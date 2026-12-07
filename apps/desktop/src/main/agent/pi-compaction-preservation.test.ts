@@ -183,6 +183,18 @@ describe("buildPreservationMarkdown", () => {
     }
   });
 
+  it("never truncates decisions, errors or evidence beyond 12 items", () => {
+    const many = Array.from({ length: 14 }, (_, i) => `item-${i}`);
+    const block = buildPreservationMarkdown({
+      decisions: many,
+      activeErrors: many,
+      evidence: many,
+    });
+    for (let i = 0; i < 14; i++) {
+      expect((block.match(new RegExp(`item-${i}`, "g")) ?? []).length).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it("renders nothing when input is empty", () => {
     expect(buildPreservationMarkdown({})).toBe("");
     expect(appendPreservationToSummary("native", {})).toBe("native");

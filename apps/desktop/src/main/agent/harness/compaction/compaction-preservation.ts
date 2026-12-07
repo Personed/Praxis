@@ -25,7 +25,6 @@ export type CompactionPreservationInput = {
 };
 
 const MAX_LINE = 240;
-const MAX_ITEMS_PER_SECTION = 12;
 
 function clip(text: string): string {
   const collapsed = text.replace(/\s+/g, " ").trim();
@@ -34,15 +33,11 @@ function clip(text: string): string {
 
 function section(title: string, items: readonly string[] | undefined): string[] {
   if (!items || items.length === 0) return [];
-  const lines = [`### ${title}`];
-  for (const item of items.slice(-MAX_ITEMS_PER_SECTION)) {
-    lines.push(`- ${clip(item)}`);
-  }
-  if (items.length > MAX_ITEMS_PER_SECTION) {
-    lines.push(`- … (${items.length - MAX_ITEMS_PER_SECTION} earlier items omitted)`);
-  }
-  lines.push("");
-  return lines;
+  // Items are never truncated: extraction already bounds the query (most
+  // recent signals of the current run) and every dropped line would be state
+  // the compacted session can no longer see. The durable event store remains
+  // the complete record for anything summarized here.
+  return [`### ${title}`, ...items.map((item) => `- ${clip(item)}`), ""];
 }
 
 const CRITERION_STATUS_LABEL: Record<string, string> = {
