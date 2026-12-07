@@ -61,7 +61,7 @@ const CHECK_LABELS: Record<HarnessTaskCheckKind, string> = {
   build: "Build",
 };
 
-function taskPlanFingerprint(plan: Pick<PlanRef, "id" | "hash" | "spec" | "todos">): string {
+export function taskPlanFingerprint(plan: Pick<PlanRef, "id" | "hash" | "spec" | "todos">): string {
   const spec = plan.spec
     ? {
         requirements: plan.spec.requirements.map(({ id, text }) => ({ id, text })),

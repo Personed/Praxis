@@ -139,6 +139,7 @@ import {
   updateAgentSessionWorktree,
 } from "./agent-store";
 import { createCheckpoint } from "./checkpoint-service";
+import { extractCompactionPreservation } from "./compaction-preservation-extraction";
 import {
   activateGoalTools,
   goalToolsActive,
@@ -3107,11 +3108,23 @@ export class PiSdkRuntime implements AgentRuntime {
                     toolRegistry.getEntry(toolName)?.kind === "builtin" &&
                     toolRegistry.isReadOnlySafe(toolName),
                 );
+                const piSession = runtimeSession.session;
                 return {
                   sessionId,
                   runId: activeRun.id,
                   observerSessionToken: runtimeSession.observerSessionToken,
                   toolNames,
+                  preservation: () =>
+                    extractCompactionPreservation({
+                      sessionId,
+                      runId: activeRun.id,
+                      workspaceId: runtimeSession.info.workspaceId,
+                    }),
+                  // Native fidelity: reuse the session's own stream function
+                  // and thinking level for the compaction LLM call, exactly as
+                  // Pi's internal compaction path does.
+                  streamFn: () => piSession?.agent?.streamFn,
+                  thinkingLevel: () => piSession?.thinkingLevel,
                 };
               }),
             ]

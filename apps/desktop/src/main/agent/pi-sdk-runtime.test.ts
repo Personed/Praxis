@@ -12521,7 +12521,7 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
       expect(piSession.model?.id).toBe("model");
       expect(piSession.model?.provider).toBe("mock");
       expect(piSession.extensionRunner.hasHandlers("context")).toBe(true);
-      expect(piSession.extensionRunner.hasHandlers("session_before_compact")).toBe(false);
+      expect(piSession.extensionRunner.hasHandlers("session_before_compact")).toBe(true);
     } finally {
       await runtime.releaseRuntime(sessionId);
     }
@@ -12729,7 +12729,7 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
       }
 
       const piSession = sessionAt();
-      expect(piSession.extensionRunner.hasHandlers("session_before_compact")).toBe(false);
+      expect(piSession.extensionRunner.hasHandlers("session_before_compact")).toBe(true);
       expect(piSession.sessionManager.getBranch().length).toBeGreaterThan(10);
       await runtime.compact(window, sessionId);
       expect(

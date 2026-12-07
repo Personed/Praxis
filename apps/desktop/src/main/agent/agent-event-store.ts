@@ -3095,3 +3095,101 @@ function backfillUserPromptEvents(
 
   return result;
 }
+
+/** One summarized harness decision/failure row for compaction preservation. */
+export type HarnessCompactionSignalRow = {
+  type: "harness.decision" | "harness.failure";
+  createdAt: string;
+  payload: Record<string, unknown>;
+};
+
+/**
+ * Recent harness decisions and failures for a session, oldest first, for the
+ * X1 structured compaction preservation block. Payloads are small by contract
+ * (decision/attempt objects); rows with invalid JSON are skipped.
+ */
+export function getSessionHarnessCompactionSignals(
+  sessionId: string,
+  limit = 20,
+  runId?: string,
+): HarnessCompactionSignalRow[] {
+  if (!SAFE_TASK_STATE_ID.test(sessionId)) return [];
+  if (runId !== undefined && !SAFE_TASK_STATE_ID.test(runId)) return [];
+  const db = getDatabase();
+  const rows = runId
+    ? (db
+        .prepare(
+          `select e.type as type, e.created_at as created_at, e.payload_json as payload_json
+           from agent_events e
+           where e.session_id = ? and e.run_id = ? and e.type in ('harness.decision', 'harness.failure')
+             and json_valid(e.payload_json)
+           order by e.rowid desc
+           limit ?`,
+        )
+        .all(sessionId, runId, Math.max(1, Math.min(100, limit))) as Array<Record<string, unknown>>)
+    : (db
+        .prepare(
+          `select e.type as type, e.created_at as created_at, e.payload_json as payload_json
+           from agent_events e
+           where e.session_id = ? and e.type in ('harness.decision', 'harness.failure')
+             and json_valid(e.payload_json)
+           order by e.rowid desc
+           limit ?`,
+        )
+        .all(sessionId, Math.max(1, Math.min(100, limit))) as Array<Record<string, unknown>>);
+  const signals: HarnessCompactionSignalRow[] = [];
+  for (const row of rows.reverse()) {
+    if (row.type !== "harness.decision" && row.type !== "harness.failure") continue;
+    if (typeof row.created_at !== "string") continue;
+    try {
+      const payload = JSON.parse(String(row.payload_json)) as Record<string, unknown>;
+      if (payload && typeof payload === "object") {
+        signals.push({ type: row.type, createdAt: row.created_at, payload });
+      }
+    } catch {
+      // skip malformed payloads
+    }
+  }
+  return signals;
+}
+
+/**
+ * The durable user prompt text for one agent run (`agent_runs.prompt`), used
+ * as the free-text objective in the X1 compaction preservation block.
+ */
+export function getAgentRunPrompt(runId: string): string | undefined {
+  if (!SAFE_TASK_STATE_ID.test(runId)) return undefined;
+  const db = getDatabase();
+  const row = db.prepare(`select prompt from agent_runs where id = ? limit 1`).get(runId) as
+    | { prompt?: unknown }
+    | undefined;
+  return typeof row?.prompt === "string" && row.prompt.trim().length > 0
+    ? row.prompt.trim()
+    : undefined;
+}
+
+/**
+ * Latest `plan.updated` payload for one session (plans are session-scoped).
+ * Used by X1 compaction extraction to resolve durable acceptance-criteria
+ * descriptions for opaque plan-criterion ids.
+ */
+export function getLatestSessionPlan(sessionId: string): Record<string, unknown> | undefined {
+  if (!SAFE_TASK_STATE_ID.test(sessionId)) return undefined;
+  const db = getDatabase();
+  const row = db
+    .prepare(
+      `select payload_json from agent_events
+       where session_id = ? and type = 'plan.updated' and json_valid(payload_json)
+       order by rowid desc limit 1`,
+    )
+    .get(sessionId) as { payload_json?: unknown } | undefined;
+  if (!row || typeof row.payload_json !== "string") return undefined;
+  try {
+    const parsed = JSON.parse(row.payload_json) as { plan?: unknown };
+    return parsed.plan && typeof parsed.plan === "object"
+      ? (parsed.plan as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
