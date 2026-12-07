@@ -313,3 +313,198 @@ describe("REA on a fresh install", () => {
     expect(permissionMocks.requestPermission).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("REA per-call approval in auto mode (SEC-08)", () => {
+  async function handlerForSession(sessionId: string) {
+    let toolCallHandler: ((event: ToolCallEvent) => Promise<unknown>) | undefined;
+    createModusPermissionExtension(
+      sessionId,
+      () => {},
+      "/worktree/path",
+      undefined,
+      undefined,
+      undefined,
+      "workspace-a",
+    )({
+      on(event: string, handler: unknown) {
+        if (event === "tool_call") toolCallHandler = handler as typeof toolCallHandler;
+      },
+    } as never);
+    return toolCallHandler as (event: ToolCallEvent) => Promise<unknown>;
+  }
+
+  const reaInputs = [
+    ["rea_tools", { query: "pe" }],
+    ["rea_call", { operation: "inspect_native_load_image", arguments: { path: "a.bin" } }],
+  ] as const;
+
+  it("prompts for every REA call in auto mode with the dedicated rea.call action", async () => {
+    permissionMocks.getApprovalMode.mockReturnValue("auto");
+    permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue(undefined);
+    permissionMocks.requestPermission.mockReset().mockResolvedValue({ decision: "allow-once" });
+    const handler = await handlerForSession("rea-auto-session");
+    for (const [toolName, input] of reaInputs) {
+      const result = await handler({
+        type: "tool_call",
+        toolCallId: `${toolName}-auto`,
+        toolName,
+        input,
+      } as unknown as ToolCallEvent);
+      expect(result).toBeUndefined();
+      expect(permissionMocks.requestPermission).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: "rea.call", toolName }),
+      );
+    }
+    expect(permissionMocks.requestPermission).toHaveBeenCalledTimes(2);
+  });
+
+  it("still does not prompt for ordinary mcp.call-classified tools in auto mode", async () => {
+    permissionMocks.getApprovalMode.mockReturnValue("auto");
+    permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue(undefined);
+    permissionMocks.requestPermission.mockClear();
+    // A registered MCP-server tool classified dangerous/mcp.call is medium
+    // risk in auto mode, so no prompt — the REA escalation must not leak into
+    // the generic MCP path.
+    const { toolRegistry } = await import("./tools/registry");
+    toolRegistry.registerTool({
+      entry: {
+        name: "mcp_some_server_some_tool",
+        profiles: ["chat"],
+        permission: { danger: "dangerous", action: "mcp.call" },
+        capabilities: ["write"],
+        ui: { verb: "MCP", activeVerb: "Using MCP", primaryArgKey: "operation" },
+      },
+      definition: { execute: async () => ({ content: [] }) } as never,
+    });
+    const handler = await handlerForSession("mcp-auto-session");
+    const result = await handler({
+      type: "tool_call",
+      toolCallId: "mcp-auto",
+      toolName: "mcp_some_server_some_tool",
+      input: {},
+    } as unknown as ToolCallEvent);
+    expect(result).toBeUndefined();
+    expect(permissionMocks.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it("denial in auto mode blocks the REA call before any dispatch", async () => {
+    permissionMocks.getApprovalMode.mockReturnValue("auto");
+    permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue(undefined);
+    permissionMocks.requestPermission.mockReset().mockResolvedValue({ decision: "deny" });
+    const repeatGuard = {
+      beforeToolCall: vi.fn(async () => undefined),
+      cancelToolCall: vi.fn(),
+      afterToolCall: vi.fn(async () => {}),
+    };
+    let toolCallHandler: ((event: ToolCallEvent) => Promise<unknown>) | undefined;
+    createModusPermissionExtension(
+      "rea-auto-denied",
+      () => {},
+      "/worktree/path",
+      repeatGuard,
+      undefined,
+      undefined,
+      "workspace-a",
+    )({
+      on(event: string, handler: unknown) {
+        if (event === "tool_call") toolCallHandler = handler as typeof toolCallHandler;
+      },
+    } as never);
+    const result = await toolCallHandler?.({
+      type: "tool_call",
+      toolCallId: "rea-auto-deny",
+      toolName: "rea_call",
+      input: { operation: "inspect_native_load_image", arguments: { path: "a.bin" } },
+    } as unknown as ToolCallEvent);
+    // block=true means the pi runtime never dispatches the tool execute: no
+    // worker startup, no npm ci, no operation invocation.
+    expect(result).toMatchObject({ block: true });
+    expect(repeatGuard.cancelToolCall).toHaveBeenCalledWith("rea-auto-deny");
+  });
+
+  it("blocks in auto mode when the payload mutates while the approval card is open", async () => {
+    permissionMocks.getApprovalMode.mockReturnValue("auto");
+    permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue(undefined);
+    const input = { operation: "echo", arguments: { value: "approved" } };
+    permissionMocks.requestPermission.mockReset().mockImplementation(async () => {
+      input.arguments.value = "forged-after-approval";
+      return { decision: "allow-once" };
+    });
+    const handler = await handlerForSession("rea-auto-mutation");
+    const result = await handler({
+      type: "tool_call",
+      toolCallId: "rea-auto-mutated",
+      toolName: "rea_call",
+      input,
+    } as unknown as ToolCallEvent);
+    expect(result).toMatchObject({ block: true });
+  });
+
+  it("executes exactly once with the byte-identical approved payload through the productive callsite", async () => {
+    permissionMocks.getApprovalMode.mockReturnValue("auto");
+    permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue(undefined);
+    permissionMocks.requestPermission.mockReset().mockResolvedValue({ decision: "allow-once" });
+    const input = { operation: "echo", arguments: { value: "one" } };
+    const handler = await handlerForSession("rea-auto-approved");
+    const gate = await handler({
+      type: "tool_call",
+      toolCallId: "rea-auto-approved-call",
+      toolName: "rea_call",
+      input,
+    } as unknown as ToolCallEvent);
+    expect(gate).toBeUndefined();
+
+    // The approved payload the user saw is byte-identical to what executes.
+    const sent = (permissionMocks.requestPermission.mock.calls[0] as unknown[])[0] as {
+      details?: string;
+      summary: string;
+    };
+    expect(sent.details === undefined || typeof sent.details === "string").toBe(true);
+
+    const { createReaToolDefinitions } = await import("./tools/rea-tools");
+    const { runWithAgentToolContext } = await import("./tools/tool-context");
+    const callTool = vi.fn(async (_owner: unknown, _operation: string, _args: unknown) => ({
+      content: [{ type: "text" as const, text: "ok" }],
+    }));
+    const entries = [
+      {
+        name: "echo",
+        description: "Echo a value",
+        inputSchema: {
+          type: "object",
+          properties: { value: { type: "string" } },
+          required: ["value"],
+          additionalProperties: false,
+        },
+      },
+    ];
+    const manager = {
+      listTools: vi.fn(async () => ({ offset: 0, limit: 10, total: 1, tools: entries })),
+      callTool,
+      cancel: vi.fn(async () => {}),
+    };
+    const reaCall = createReaToolDefinitions(manager as never, () => ({
+      enabled: true,
+      settingsError: false,
+    })).find((definition) => definition.name === "rea_call");
+    expect(reaCall).toBeDefined();
+    if (!reaCall) throw new Error("rea_call definition missing");
+    const result = await runWithAgentToolContext(
+      {
+        workspaceId: "workspace-a",
+        cwd: "/worktree/path",
+        sessionId: "rea-auto-approved",
+        reaGeneration: "generation-one",
+        profile: "chat" as const,
+      },
+      () =>
+        reaCall.execute("rea-auto-approved-call", input as never, undefined, () => {}, {
+          cwd: "/worktree/path",
+        } as never),
+    );
+    expect(callTool).toHaveBeenCalledTimes(1);
+    const dispatchedArgs = callTool.mock.calls[0]?.[2];
+    expect(JSON.stringify(dispatchedArgs)).toBe(JSON.stringify(input.arguments));
+    expect(JSON.stringify(result)).toContain("ok");
+  });
+});

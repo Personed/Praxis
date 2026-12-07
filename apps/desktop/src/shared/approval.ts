@@ -28,7 +28,7 @@ export const APPROVAL_MODE_BY_ID: Record<ApprovalMode, ApprovalModeMeta> = {
   auto: {
     id: "auto",
     label: "Auto",
-    description: "Only ask for high-risk actions like deletes and git pushes.",
+    description: "Only ask for high-risk actions like deletes, git pushes, and REA operations.",
   },
   "full-access": {
     id: "full-access",
@@ -46,10 +46,16 @@ export const APPROVAL_MODES: readonly ApprovalModeMeta[] = [
 
 export const DEFAULT_APPROVAL_MODE: ApprovalMode = "request-approval";
 
-/** Actions destructive enough to still prompt under the `auto` mode. */
+/**
+ * Actions destructive enough to still prompt under the `auto` mode. `rea.call`
+ * is high risk because REA self-installs its locked runtime (`npm ci`) and
+ * executes powerful analysis operations; the explicit per-call approval is the
+ * security contract, independent of the one-time settings opt-in.
+ */
 const HIGH_RISK_ACTIONS: ReadonlySet<PermissionAction> = new Set<PermissionAction>([
   "file.delete",
   "git.write",
+  "rea.call",
 ]);
 
 export function actionRisk(action: PermissionAction): "high" | "medium" {
@@ -60,7 +66,7 @@ export function actionRisk(action: PermissionAction): "high" | "medium" {
  * The whole feature in one pure function: given the global mode and a tool's
  * danger classification, decide whether the agent must pause for approval.
  * - `request-approval`: every dangerous action prompts (the safe default).
- * - `auto`: only high-risk actions prompt; ordinary writes/commands run.
+ * - `auto`: only high-risk actions prompt; ordinary writes/commands/mcp calls run.
  * - `full-access`: nothing prompts.
  * Non-dangerous actions never prompt, regardless of mode.
  */

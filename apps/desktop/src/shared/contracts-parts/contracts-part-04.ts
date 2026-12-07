@@ -46,6 +46,7 @@ export type PermissionAction =
   | "file.delete"
   | "git.write"
   | "mcp.call"
+  | "rea.call"
   | "external.open"
   | "browser.control";
 

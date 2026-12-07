@@ -525,6 +525,7 @@ export const permissionDecideSchema = z.object({
     "file.delete",
     "git.write",
     "mcp.call",
+    "rea.call",
     "external.open",
     "browser.control",
   ]),

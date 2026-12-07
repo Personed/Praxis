@@ -102,6 +102,7 @@ export function ApprovalPanel({ onDecide, request, now = Date.now }: ApprovalPan
 
 function approvalTitle(action: PermissionRequest["action"]): string {
   if (action === "mcp.call") return "Allow using this MCP tool?";
+  if (action === "rea.call") return "Allow using this REA operation?";
   if (action === "shell.execute") return "Allow running this command?";
   if (action === "git.write") return "Allow changing git state?";
   if (action === "file.write") return "Allow editing files?";
