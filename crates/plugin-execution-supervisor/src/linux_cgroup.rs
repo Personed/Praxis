@@ -1871,6 +1871,8 @@ pub(super) fn launch_worker_in_cgroup_for_session(
     group: &WorkerCgroupLease,
     executable: &Path,
     challenge: &str,
+    fuel_limit: u64,
+    memory_limit_bytes: u64,
 ) -> io::Result<LinuxWorkerProcess> {
     let identity = current_host_worker_identity()?;
     launch_worker_in_cgroup_impl(
@@ -1882,6 +1884,7 @@ pub(super) fn launch_worker_in_cgroup_for_session(
         &mut SystemParentIdentitySynchronizer,
         None,
         true,
+        Some((fuel_limit, memory_limit_bytes)),
     )
 }
 
@@ -1903,6 +1906,7 @@ fn launch_worker_in_cgroup_with(
         synchronizer,
         quota_probe_scenario,
         false,
+        None,
     )
 }
 
@@ -1916,6 +1920,7 @@ fn launch_worker_in_cgroup_impl(
     synchronizer: &mut impl ParentIdentitySynchronizer,
     quota_probe_scenario: Option<&str>,
     session_protocol: bool,
+    session_limits: Option<(u64, u64)>,
 ) -> io::Result<LinuxWorkerProcess> {
     let executable = std::ffi::CString::new(executable.as_os_str().as_bytes())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid worker path"))?;
@@ -1947,6 +1952,16 @@ fn launch_worker_in_cgroup_impl(
     });
     let session_marker = session_protocol
         .then(|| std::ffi::CString::new("MODUS_WORKER_SESSION_PROTOCOL=1").unwrap());
+    // Declared Wasm fuel/memory limits ride in the launch environment so the
+    // enforcement configuration exists from process birth — before any byte
+    // is transferred. The worker fail-closed cross-checks them against the
+    // signed manifest values carried in the Execute payload.
+    let session_limit_envs = session_limits.map(|(fuel, memory)| {
+        [
+            std::ffi::CString::new(format!("MODUS_WORKER_FUEL_LIMIT={fuel}")).unwrap(),
+            std::ffi::CString::new(format!("MODUS_WORKER_MEMORY_LIMIT_BYTES={memory}")).unwrap(),
+        ]
+    });
     let argv = [executable.as_ptr(), std::ptr::null()];
     let mut envp_storage = vec![challenge.as_ptr()];
     if let Some(probe) = &probe {
@@ -1963,6 +1978,11 @@ fn launch_worker_in_cgroup_impl(
     }
     if let Some(session_marker) = &session_marker {
         envp_storage.push(session_marker.as_ptr());
+    }
+    if let Some(envs) = &session_limit_envs {
+        for env in envs {
+            envp_storage.push(env.as_ptr());
+        }
     }
     envp_storage.push(std::ptr::null());
     let envp = envp_storage.as_ptr();

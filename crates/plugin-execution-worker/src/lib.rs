@@ -115,6 +115,11 @@ pub fn run_bootstrap<R: Read + Send + 'static, W: Write + Send + 'static>(
 /// production worker environment because no production adapter exists yet.
 pub const SESSION_PROTOCOL_ENV: &str = "MODUS_WORKER_SESSION_PROTOCOL";
 
+/// Fixed readiness bytes emitted once after the post-exec lockdown, before
+/// the session handshake. The length is part of the contract: the supervisor
+/// consumes exactly this many bytes before framed I/O begins.
+pub const CONTROLS_READY_MARKER: &[u8] = b"MODUS_WORKER_CONTROLS_READY\n";
+
 /// Capability the host uses to execute a wasm export through the session
 /// protocol. It is host-owned routing, not a plugin-declared hostcall.
 pub const SESSION_EXECUTE_CAPABILITY: &str = "plugin.wasm.invoke";
@@ -204,19 +209,43 @@ fn execute_session_capability<R: Read + Send + 'static, W: Write + Send + 'stati
     };
     // Declared manifest limits are honored but can never exceed the worker's
     // hard ceilings: an absent or malformed value falls back to the default,
-    // never to something larger.
+    // never to something larger. When the supervisor injects the limits into
+    // the launch environment (active from process birth, before any byte
+    // transfer), the environment is authoritative and the payload values must
+    // match it exactly — a mismatch means the frame does not carry the signed
+    // manifest's limits and execution fails closed.
     let parse_bounded = |payload: &serde_json::Value, key: &str, default: u64| -> u64 {
         match payload.get(key).and_then(serde_json::Value::as_u64) {
             Some(value) if value > 0 => value.min(default),
             _ => default,
         }
     };
-    let fuel_limit = parse_bounded(payload, "fuel_limit", DEFAULT_FUEL_LIMIT);
-    let memory_limit = parse_bounded(
+    let env_limit = |key: &str| -> Option<u64> {
+        std::env::var(key)
+            .ok()
+            .and_then(|raw| raw.parse::<u64>().ok())
+    };
+    let payload_fuel = parse_bounded(payload, "fuel_limit", DEFAULT_FUEL_LIMIT);
+    let payload_memory = parse_bounded(
         payload,
         "memory_limit_bytes",
         DEFAULT_MEMORY_LIMIT_BYTES as u64,
-    ) as usize;
+    );
+    let (fuel_limit, memory_limit) = match (
+        env_limit("MODUS_WORKER_FUEL_LIMIT"),
+        env_limit("MODUS_WORKER_MEMORY_LIMIT_BYTES"),
+    ) {
+        (Some(env_fuel), Some(env_memory)) => {
+            if env_fuel != payload_fuel || env_memory != payload_memory {
+                return WorkerExecutionOutcome::Failure {
+                    error: "limit_mismatch_fail_closed".to_owned(),
+                };
+            }
+            (env_fuel.min(DEFAULT_FUEL_LIMIT), env_memory)
+        }
+        _ => (payload_fuel, payload_memory),
+    };
+    let memory_limit = memory_limit as usize;
     let mut runtime = match ComputeRuntime::new(fuel_limit, memory_limit) {
         Ok(runtime) => runtime,
         Err(error) => {

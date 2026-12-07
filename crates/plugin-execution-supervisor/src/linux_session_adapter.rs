@@ -163,6 +163,12 @@ mod linux {
     /// one host process never collide on cgroup identity: the cgroup path
     /// embeds pid+generation+sequence, and `LinuxCgroupV2::discover` resets
     /// its sequence per construction, so the generation must be unique.
+    /// Readiness bytes emitted by the worker after its post-exec lockdown,
+    /// before the session handshake. Must stay byte-identical to
+    /// `modus_plugin_execution_worker::CONTROLS_READY_MARKER` — the constant
+    /// lives here because the supervisor does not depend on the worker crate.
+    const CONTROLS_READY_MARKER: &[u8] = b"MODUS_WORKER_CONTROLS_READY\n";
+
     static NEXT_EXECUTION_GENERATION: AtomicU64 = AtomicU64::new(1);
 
     /// Counts every worker process actually spawned by this adapter. Tests use
@@ -421,6 +427,8 @@ mod linux {
         worker_path: &std::path::Path,
         provenance: &modus_plugin_execution_protocol::HostProvenance,
         challenge: &str,
+        fuel_limit: u64,
+        memory_limit_bytes: u64,
     ) -> Result<LinuxSessionTransport, FixtureSessionError> {
         let manager = LinuxCgroupV2::discover()
             .map_err(|error| FixtureSessionError::SpawnFailed(format!("cgroup: {error:?}")))?;
@@ -432,8 +440,16 @@ mod linux {
             &cgroup,
             worker_path,
             challenge,
+            fuel_limit,
+            memory_limit_bytes,
         ) {
-            Ok(child) => child,
+            Ok(child) => {
+                // The counter increments at process creation so zero-spawn
+                // evidence is exact even when a post-spawn check rejects the
+                // process.
+                SPAWNED_WORKER_COUNT.fetch_add(1, Ordering::Relaxed);
+                child
+            }
             Err(error) => {
                 if cgroup.cleanup().is_err() {
                     return Err(FixtureSessionError::SpawnFailed(
@@ -471,7 +487,82 @@ mod linux {
                 FixtureSessionError::SpawnFailed("nonblocking pipe setup".to_owned()),
             ));
         }
-        SPAWNED_WORKER_COUNT.fetch_add(1, Ordering::Relaxed);
+        // Same-PID readiness/readback barrier before any assessment: the
+        // worker emits fixed bytes only after its post-exec Landlock/seccomp
+        // lockdown is confirmed active in this exact process (a failed lockdown
+        // exits before writing). Kernel readbacks corroborate the exact PID:
+        // seccomp filter mode in /proc/pid/status and the declared fuel/memory
+        // limits in /proc/pid/environ — both verified before any assessment
+        // exists or any artifact byte is transferred.
+        let mut marker = vec![0u8; CONTROLS_READY_MARKER.len()];
+        let marker_deadline = Instant::now() + Duration::from_millis(10_000);
+        let mut read_offset = 0;
+        while read_offset < marker.len() {
+            match deadline_read_fd(
+                output.as_raw_fd(),
+                &mut marker[read_offset..],
+                marker_deadline,
+            ) {
+                Ok(0) => {
+                    return Err(fail_spawn_cleanup(
+                        child,
+                        cgroup,
+                        FixtureSessionError::SpawnFailed(
+                            "worker closed before readiness".to_owned(),
+                        ),
+                    ));
+                }
+                Ok(n) => read_offset += n,
+                Err(_) => {
+                    return Err(fail_spawn_cleanup(
+                        child,
+                        cgroup,
+                        FixtureSessionError::SpawnFailed("readiness barrier timed out".to_owned()),
+                    ));
+                }
+            }
+        }
+        if marker != CONTROLS_READY_MARKER {
+            return Err(fail_spawn_cleanup(
+                child,
+                cgroup,
+                FixtureSessionError::SpawnFailed("readiness marker mismatch".to_owned()),
+            ));
+        }
+        let pid = child.id();
+        let seccomp_mode = std::fs::read_to_string(format!("/proc/{pid}/status"))
+            .ok()
+            .and_then(|status| {
+                status
+                    .lines()
+                    .find(|line| line.starts_with("Seccomp:"))
+                    .and_then(|line| line.split_whitespace().nth(1)?.parse::<u32>().ok())
+            });
+        if seccomp_mode != Some(2) {
+            return Err(fail_spawn_cleanup(
+                child,
+                cgroup,
+                FixtureSessionError::SpawnFailed(
+                    "seccomp readback missing or not filter mode".to_owned(),
+                ),
+            ));
+        }
+        let environ = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
+        let environ_text = String::from_utf8_lossy(&environ).replace('\0', "\n");
+        let fuel_entry = format!("MODUS_WORKER_FUEL_LIMIT={fuel_limit}");
+        let memory_entry = format!("MODUS_WORKER_MEMORY_LIMIT_BYTES={memory_limit_bytes}");
+        if !environ_text.contains(&fuel_entry) || !environ_text.contains(&memory_entry) {
+            return Err(fail_spawn_cleanup(
+                child,
+                cgroup,
+                FixtureSessionError::SpawnFailed(
+                    "declared-limit environ readback mismatch".to_owned(),
+                ),
+            ));
+        }
+        eprintln!(
+            "telemetry: session-adapter-barrier pid={pid} readiness=exact seccomp=filter fuel={fuel_limit} memory={memory_limit_bytes} environ=verified"
+        );
         Ok(LinuxSessionTransport {
             child,
             cgroup,
@@ -503,7 +594,13 @@ mod linux {
         )?;
         let challenge = create_bootstrap_challenge()
             .map_err(|error| FixtureSessionError::SpawnFailed(format!("challenge: {error:?}")))?;
-        let transport = spawn_session_worker(worker_path, &decision.provenance, &challenge)?;
+        let transport = spawn_session_worker(
+            worker_path,
+            &decision.provenance,
+            &challenge,
+            decision.admission.manifest.limits.fuel,
+            decision.admission.manifest.limits.memory as u64,
+        )?;
         let worker_pid = transport.child.id();
         // Exact-process control readbacks for evidence: the cgroup of the
         // spawned process must list exactly this pid, report populated, and
@@ -515,9 +612,18 @@ mod linux {
                 .ok()
                 .and_then(|raw| raw.trim().parse::<u64>().ok())
                 .unwrap_or(0);
+            let lease_path = transport.cgroup.path().to_path_buf();
+            let readback = |name: &str| {
+                std::fs::read_to_string(lease_path.join(name))
+                    .map(|raw| raw.trim().to_owned())
+                    .unwrap_or_else(|_| "unreadable".to_owned())
+            };
             eprintln!(
-                "telemetry: session-adapter-controls pid={worker_pid} procs={} pids_current={pids_current} placement=exact",
-                procs.len()
+                "telemetry: session-adapter-controls pid={worker_pid} procs={} pids_current={pids_current} memory_max={} cpu_max={} pids_max={} placement=exact",
+                procs.len(),
+                readback("memory.max"),
+                readback("cpu.max"),
+                readback("pids.max"),
             );
         }
 
@@ -558,7 +664,7 @@ mod linux {
             "artifact_base64": artifact_base64,
             "export": export,
             "fuel_limit": decision.admission.manifest.limits.fuel,
-            "memory_limit_bytes": decision.admission.manifest.limits.memory,
+            "memory_limit_bytes": decision.admission.manifest.limits.memory as u64,
         });
         let deadline = Instant::now()
             + Duration::from_millis(APPROVED_RESOURCE_POLICY.execution_timeout_ms.max(30_000));
@@ -1116,6 +1222,8 @@ mod linux_real_smoke {
             std::path::Path::new("/bin/true"),
             &decision.provenance,
             &challenge,
+            1_000_000,
+            8 * 1024 * 1024,
         );
         let error = result
             .err()
