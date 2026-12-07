@@ -16,6 +16,7 @@ const kind = "rev005-context-bundle-canonical-artifact";
 
 type Scope = ReviewLedgerScope & { originMessageId: string };
 type Refs = readonly string[];
+type HistoryEntries = ReturnType<ReviewHistoryStore["readPage"]>["entries"];
 
 function stable(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stable);
@@ -87,6 +88,36 @@ async function collectHistory(
   return { snapshot, entries, pages };
 }
 
+function historyPage(entries: HistoryEntries, page: number, frozenCursor: number) {
+  if (!entries.length) throw new Error("frozen history page is empty");
+  const cursors: number[] = [];
+  const legacyPromptIdsWithoutCursor: string[] = [];
+  for (const entry of entries) {
+    const { originEventCursor: cursor } = entry;
+    if (cursor === null && entry.kind === "legacy_prompt") {
+      legacyPromptIdsWithoutCursor.push(entry.recordId);
+    } else if (
+      cursor !== null &&
+      Number.isSafeInteger(cursor) &&
+      cursor > 0 &&
+      cursor <= frozenCursor
+    ) {
+      cursors.push(cursor);
+    } else {
+      throw new Error("frozen history page has an invalid origin cursor");
+    }
+  }
+  const endCursor = cursors.length ? Math.max(...cursors) : null;
+  return {
+    page,
+    startCursor: cursors.length ? Math.min(...cursors) : null,
+    endCursor,
+    eventIds: entries.map((entry) => entry.recordId),
+    completeThroughCursor: endCursor === frozenCursor,
+    ...(legacyPromptIdsWithoutCursor.length ? { legacyPromptIdsWithoutCursor } : {}),
+  };
+}
+
 /** Builds and persists the immutable REV-005 context bundle artifact.
  * This slice is deliberately scoped to saved files on disk: editor buffers are
  * an explicit omission, secrets/isolation are declared but not runtime-enforced,
@@ -144,20 +175,9 @@ export async function buildReviewContextBundle(input: {
   const frozenCursor = replay.snapshot.eventCursor;
   if (!Number.isSafeInteger(frozenCursor) || (frozenCursor as number) < 1)
     throw new Error("frozen review history cursor is invalid");
-  const historyPages = replay.pages.map((pageEntries, index) => {
-    const cursors = pageEntries
-      .map((entry) => entry.originEventCursor)
-      .filter((v) => typeof v === "number");
-    if (pageEntries.length === 0 || cursors.length !== pageEntries.length)
-      throw new Error("frozen history page lacks factual origin cursors");
-    return {
-      page: index + 1,
-      startCursor: Math.min(...cursors),
-      endCursor: Math.max(...cursors),
-      eventIds: pageEntries.map((entry) => entry.recordId),
-      completeThroughCursor: Math.max(...cursors) === frozenCursor,
-    };
-  });
+  const historyPages = replay.pages.map((entries, index) =>
+    historyPage(entries, index + 1, frozenCursor),
+  );
   const omissions = [
     {
       kind: "editor_buffer",
@@ -310,18 +330,22 @@ export async function validateReviewContextBundle(
       "utf8",
     ),
   ) as {
-    entries?: Array<{ recordId?: unknown }>;
+    entries: HistoryEntries;
   };
-  const bundleHistoryIds = Array.isArray(parsed.historyPages)
-    ? parsed.historyPages.flatMap((page) =>
-        Array.isArray((page as { eventIds?: unknown }).eventIds)
-          ? ((page as { eventIds: unknown[] }).eventIds as unknown[])
-          : [],
-      )
-    : [];
+  const savedPages = Array.isArray(parsed.historyPages) ? parsed.historyPages : [];
+  let indexedEntries = 0;
+  const factualPages = savedPages.map((page, index) => {
+    const ids = (page as { eventIds?: unknown } | null)?.eventIds;
+    if (!Array.isArray(ids)) throw new Error("canonical history page lacks its entry identities");
+    const end = indexedEntries + ids.length;
+    const entries = historyArtifact.entries.slice(indexedEntries, end);
+    indexedEntries = end;
+    return historyPage(entries, index + 1, historyReference.snapshot.eventCursor as number);
+  });
   if (
-    JSON.stringify((historyArtifact.entries ?? []).map((entry) => entry.recordId)) !==
-    JSON.stringify(bundleHistoryIds)
+    indexedEntries !== historyArtifact.entries.length ||
+    !factualPages.some((page) => page.completeThroughCursor) ||
+    JSON.stringify(stable(factualPages)) !== JSON.stringify(stable(savedPages))
   ) {
     throw new Error("canonical history entries do not match the context bundle pages");
   }
