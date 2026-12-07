@@ -148,8 +148,11 @@ fn run_session_loop<R: Read + Send + 'static, W: Write + Send + 'static>(
     let env_memory = std::env::var("MODUS_WORKER_MEMORY_LIMIT_BYTES")
         .ok()
         .and_then(|raw| raw.parse::<u64>().ok());
-    // Fail closed before reading any Execute frame: without birth-time limits
-    // and a working enforcement runtime, no artifact byte may be transferred.
+    // Fail closed before reading any Execute frame: without valid birth-time
+    // limits and a constructed enforcement runtime, the worker never reads,
+    // decodes, processes, or executes the frame. The pre-transfer evidence
+    // remains the launch environment plus the supervisor's exact-PID readback
+    // before assessment.
     let (Some(fuel), Some(memory)) = (env_fuel, env_memory) else {
         return Err(ProtocolError::InvalidState);
     };
