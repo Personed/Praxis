@@ -614,13 +614,17 @@ function existingToolLifecycleEvent(
   return row;
 }
 
-export function recordAgentEvent(event: AgentEvent, options?: { idempotencyKey?: string }): number {
-  if (options?.idempotencyKey !== undefined) {
-    if (!options.idempotencyKey.trim()) {
-      throw new Error("Agent event idempotency key cannot be empty.");
-    }
-    const id = `event:${createHash("sha256").update(options.idempotencyKey).digest("hex")}`;
-    const db = getDatabase();
+export function recordAgentEvent(
+  event: AgentEvent,
+  options?: { idempotencyKey?: string; database?: ReturnType<typeof getDatabase> },
+): number {
+  const idempotencyKey = options?.idempotencyKey;
+  if (idempotencyKey !== undefined && !idempotencyKey.trim()) {
+    throw new Error("Agent event idempotency key cannot be empty.");
+  }
+  const db = options?.database ?? getDatabase();
+  if (idempotencyKey !== undefined) {
+    const id = `event:${createHash("sha256").update(idempotencyKey).digest("hex")}`;
     const eventIdentity = JSON.stringify(eventWithoutInternalQAFields(event));
     const existingBeforeInsert = db
       .prepare(
@@ -680,7 +684,6 @@ export function recordAgentEvent(event: AgentEvent, options?: { idempotencyKey?:
     return Number(existing.rowid);
   }
 
-  const db = getDatabase();
   const originalToolEvent = existingToolLifecycleEvent(event, db);
   if (originalToolEvent) return Number(originalToolEvent.rowid);
   const insertResult = db

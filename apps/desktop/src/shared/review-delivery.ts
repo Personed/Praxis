@@ -1,0 +1,37 @@
+export const reviewAssessmentValues = {
+  reviewVerdict: [
+    "pending",
+    "no_defects_confirmed",
+    "defects_confirmed",
+    "hypotheses_only",
+    "inconclusive",
+  ],
+  coverageStatus: ["planned", "partial", "complete", "blocked"],
+  testVerdict: ["not_run", "running", "passed", "failed", "infrastructure_failed", "incomplete"],
+  evidenceStatus: ["pending", "partial", "incomplete", "complete"],
+} as const;
+
+export type ReviewAssessment = {
+  [Key in keyof typeof reviewAssessmentValues]: (typeof reviewAssessmentValues)[Key][number];
+};
+
+export type ReviewDeliveryResult = ReviewAssessment & {
+  schemaVersion: 1;
+  resultId: string;
+  runId: string;
+  attemptId: string | null;
+  originSessionId: string;
+  originAgentRunId: string;
+  originMessageId: string;
+  sourceSnapshotId: string | null;
+  executionStatus: "completed" | "failed" | "cancelled";
+  summary: string;
+  /** Import metadata. Availability is determined when the host opens and verifies the bytes. */
+  artifactRefs: Array<{
+    artifactId: string;
+    attemptId: string;
+    kind: string;
+    completeness: "complete" | "partial";
+  }>;
+  persistedAt: string;
+};

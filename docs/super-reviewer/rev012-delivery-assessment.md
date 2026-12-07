@@ -2,9 +2,17 @@
 
 Data: 2026-12-05. Fonte normativa: issue [#929](https://github.com/Personed/Praxis/issues/929), contratos REV-007 e REV-009 já integrados em main.
 
+## Persistência e leitura por cursor
+
+`ReviewDeliveryStore` grava o resultado final e a intenção de entrega na mesma linha SQLite. O `attemptId` fica nulo se o run terminou antes de iniciar uma tentativa. A publicação grava `review.result` no event-store da sessão admitida e fixa seu cursor na mesma transação. O renderer deduplica os eventos pela identidade do resultado, inclusive quando duas revisões pertencem ao mesmo turno. `getResult` lê o resultado assim que estiver selado, sem publicar um evento ou iniciar um turno.
+
+Uma sessão arquivada mantém a entrega no histórico e suprime a notificação imediata. Excluir a sessão remove resultado, outbox e evento e conserva somente o ID da revisão removida e o horário da remoção. O ID fica reservado para impedir que uma nova execução seja confundida com a revisão anterior. O resultado inclui a completude registrada na importação de cada artefato. A disponibilidade para leitura depende da verificação dos bytes pelo host.
+
+Os testes reabrem uma base SQLite, injetam falha na gravação do cursor após o append, simulam perda da notificação após o commit e exercitam duas sessões, reentrega divergente, arquivamento, exclusão e artefato parcial. O teste do timeline confirma uma projeção por resultado quando histórico e evento ao vivo se sobrepõem. A chamada pelo produtor, integração com `wait`, recuperação automática pelo runtime e prova em pacote Tauri seguem na #929. Reabrir recupera estado persistido. A execução de modelo com o aplicativo fechado exigiria um serviço independente.
+
 ## Limite anti-fabricação
 
-Esta fatia entrega somente inventário, reconciliação contratual e validador estrutural executável. Ela **não** implementa outbox, projeção de eventos, reconciliação de runtime, reconexão por cursor, tombstones, integração de renderer/wait nem crash injection. O status permanece `contract_only_not_implemented`; zero itens são `verified` ou `homologated`.
+O inventário e os exemplos abaixo descrevem o contrato estrutural original. O status `contract_only_not_implemented` se refere aos exemplos no JSON. A implementação SQLite acima tem testes próprios.
 
 Contrato ≠ prova. Um documento aceito pelo validador é apenas estruturalmente compatível; não demonstra entrega real, recuperação após crash, reconciliação de processo nem não duplicação em UI.
 

@@ -31,6 +31,61 @@ function tool(id: string, name: string, complete = true, isError = false) {
 }
 
 describe("buildBlocks", () => {
+  it("keeps one notice per delivered review when live events overlap persisted history", () => {
+    const event: AgentEvent = {
+      type: "review.result",
+      runId: "turn",
+      sessionId: "origin",
+      eventCursor: 10,
+      result: {
+        schemaVersion: 1,
+        resultId: "result-1",
+        runId: "review-1",
+        attemptId: "attempt-1",
+        originSessionId: "origin",
+        originAgentRunId: "turn",
+        originMessageId: "message",
+        sourceSnapshotId: "snapshot",
+        executionStatus: "completed",
+        reviewVerdict: "inconclusive",
+        coverageStatus: "partial",
+        testVerdict: "not_run",
+        evidenceStatus: "partial",
+        summary: "First review",
+        artifactRefs: [],
+        persistedAt: "2026-12-07T00:00:00Z",
+      },
+    };
+    const events = appendAgentEvents(
+      [item("persisted-1", event)],
+      [
+        item("live-1", event),
+        item("live-2", {
+          ...event,
+          eventCursor: 11,
+          result: {
+            ...event.result,
+            resultId: "result-2",
+            runId: "review-2",
+            summary: "Second review",
+          },
+        }),
+      ],
+    );
+    expect(buildVisibleTimelineBlocks(events)).toEqual([
+      expect.objectContaining({
+        type: "notice",
+        id: "review-result:result-1",
+        body: "First review",
+      }),
+      expect.objectContaining({
+        type: "notice",
+        id: "review-result:result-2",
+        body: "Second review",
+      }),
+    ]);
+  });
+
   it("L2: an idle branch switch renders 'Branch alterada para X' as a system notice", () => {
     const blocks = buildVisibleTimelineBlocks([
       item("switch", { type: "session.branch_changed", sessionId: "s", branch: "feat/l2" }),
