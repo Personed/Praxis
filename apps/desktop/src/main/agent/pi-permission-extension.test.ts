@@ -457,7 +457,10 @@ describe("REA per-call approval in auto mode (SEC-08)", () => {
     });
     const handler = await handlerForSession("rea-identity-session");
     const result = await handler(event);
-    expect(result).toMatchObject({ block: true, reason: "Tool identity changed after approval; blocked." });
+    expect(result).toMatchObject({
+      block: true,
+      reason: "Tool identity changed after approval; blocked.",
+    });
   });
 
   it("blocks in auto mode when the payload mutates while the approval card is open", async () => {
