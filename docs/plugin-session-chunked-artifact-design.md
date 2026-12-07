@@ -1,4 +1,4 @@
-# Chunked artifact transfer with hash binding — design analysis v2 (PR-B)
+# Chunked artifact transfer with hash binding — design analysis v3.1 (PR-B)
 
 _v3: added the Execute-reference cross-binding requirement (artifact_ref
 must exactly equal the assembled stream metadata, derived host-side from
