@@ -10,6 +10,7 @@ const serviceOps = vi.hoisted(() => ({
   removeTerminal: vi.fn(),
   writeTerminal: vi.fn(),
   resizeTerminal: vi.fn(),
+  createTerminal: vi.fn(() => ({ id: "term-new", workspaceId: "workspace-a" })),
 }));
 
 vi.mock("../terminal/terminal-service", () => ({
@@ -19,7 +20,7 @@ vi.mock("../terminal/terminal-service", () => ({
   writeTerminal: serviceOps.writeTerminal,
   resizeTerminal: serviceOps.resizeTerminal,
   readTerminal: vi.fn(),
-  createTerminal: vi.fn(),
+  createTerminal: serviceOps.createTerminal,
   runAgentCommand: vi.fn(),
   shutdownTerminals: vi.fn(),
   getTerminalOutput: vi.fn(),
@@ -45,7 +46,10 @@ vi.mock("electron", () => ({
     ),
     on: vi.fn(),
   },
-  BrowserWindow: vi.fn(),
+  BrowserWindow: Object.assign(vi.fn(), {
+    fromWebContents: vi.fn(() => ({ id: 1, isDestroyed: () => false })),
+    getAllWindows: vi.fn(() => []),
+  }),
   nativeTheme: { themeSource: "system", on: vi.fn() },
   shell: { openExternal: vi.fn(), openPath: vi.fn() },
   dialog: { showOpenDialog: vi.fn() },
@@ -240,5 +244,45 @@ describe("terminal:list IPC is filtered to the sender's workspace", () => {
 
   it("returns an empty list when the sender has no workspace binding", () => {
     expect(invokeList(senderA)).toEqual([]);
+  });
+});
+
+describe("terminal:create binds to the sender window's main-owned workspace", () => {
+  const senderA = { id: "window-a" };
+
+  beforeEach(async () => {
+    selectionMock.selected.clear();
+    serviceOps.createTerminal.mockClear();
+    if (ipcHandlers.size === 0) {
+      const { registerAppIpc } = await import("./register-app-ipc");
+      registerAppIpc();
+    }
+  });
+
+  function invoke(channel: string, sender: object | undefined, input: unknown) {
+    const handler = ipcHandlers.get(channel);
+    if (!handler) throw new Error(`handler for ${channel} not registered`);
+    return handler({ sender }, input);
+  }
+
+  it("allows creation in the sender's own selected workspace", () => {
+    selectionMock.selected.set(senderA, "workspace-a");
+    invoke("terminal:create", senderA, { workspaceId: "workspace-a" });
+    expect(serviceOps.createTerminal).toHaveBeenCalledTimes(1);
+  });
+
+  it("denies creation targeting another workspace without invoking the service", () => {
+    selectionMock.selected.set(senderA, "workspace-a");
+    expect(() => invoke("terminal:create", senderA, { workspaceId: "workspace-b" })).toThrow(
+      "not this window's selected workspace",
+    );
+    expect(serviceOps.createTerminal).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the sender has no workspace binding", () => {
+    expect(() => invoke("terminal:create", senderA, { workspaceId: "workspace-a" })).toThrow(
+      "not this window's selected workspace",
+    );
+    expect(serviceOps.createTerminal).not.toHaveBeenCalled();
   });
 });

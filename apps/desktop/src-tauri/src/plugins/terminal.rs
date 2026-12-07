@@ -329,7 +329,29 @@ fn execute_rust_terminal(
 ) -> modus_plugin_core::Result<Value> {
   match channel {
     CREATE_CHANNEL => {
+      // SEC-05 write path: creation is the origin of every later terminal
+      // operation. When the capability context carries a main-owned
+      // `windowLabel` (injected at the Tauri boundary, never renderer input),
+      // the requested workspace must be exactly the window's selected
+      // workspace; a window without a selection fails closed. Contexts
+      // without a window label are internal callers and keep prior behavior.
+      let window_label = context
+        .as_object()
+        .and_then(|object| object.get("windowLabel"))
+        .and_then(Value::as_str);
       let input = create_input(&context)?;
+      if let Some(window_label) = window_label {
+        let selection = workspace_selections().get(window_label);
+        match selection {
+          Some(workspace_id) if workspace_id == input.workspace_id => {}
+          _ => {
+            return Err(PluginError::execution(format!(
+              "Terminal creation targets workspace {}, which is not this window's selected workspace; {CREATE_CHANNEL} from this window is not allowed.",
+              input.workspace_id
+            )));
+          }
+        }
+      }
       let outcome = owner.service().create_terminal(&input).map_err(|error| {
         PluginError::execution(error.to_string())
       })?;
@@ -593,6 +615,55 @@ done
     match outcome {
       TerminalCreateOutcome::Reused(info) | TerminalCreateOutcome::Spawned(info, _) => info.id,
     }
+  }
+
+  #[test]
+  fn rust_owner_create_enforces_window_workspace() {
+    let owner = test_owner();
+    workspace_selections().set("window-create-a", Some("ws-a".to_string()));
+    workspace_selections().set("window-create-b", Some("ws-b".to_string()));
+    workspace_selections().set("window-create-none", None);
+
+    // Same-workspace creation succeeds and the contract is preserved.
+    let local = serde_json::json!({ "workspaceId": "ws-a", "windowLabel": "window-create-a" });
+    let created = execute_rust_terminal(CREATE_CHANNEL, Arc::clone(&owner), local);
+    assert!(created.is_ok(), "same-workspace create must be allowed: {:?}", created.err());
+
+    // Cross-workspace creation is denied before any terminal spawns.
+    let foreign = serde_json::json!({ "workspaceId": "ws-b", "windowLabel": "window-create-a" });
+    let denied = execute_rust_terminal(CREATE_CHANNEL, Arc::clone(&owner), foreign);
+    assert!(denied.is_err(), "cross-workspace create must be denied");
+    assert!(denied.unwrap_err().to_string().contains("not this window's selected workspace"));
+
+    // A window without any workspace selection fails closed.
+    let unbound = serde_json::json!({ "workspaceId": "ws-a", "windowLabel": "window-create-none" });
+    assert!(execute_rust_terminal(CREATE_CHANNEL, Arc::clone(&owner), unbound).is_err());
+
+    // Internal callers without a window label keep prior behavior.
+    let internal = serde_json::json!({ "workspaceId": "ws-internal" });
+    assert!(
+      execute_rust_terminal(CREATE_CHANNEL, Arc::clone(&owner), internal).is_ok(),
+      "internal callers without window labels must keep prior behavior",
+    );
+
+    // A renderer-supplied windowLabel inside the input is overwritten at the
+    // Tauri boundary: `terminal_window_context_for_label` injects the real
+    // main-owned label (`window-create-a`, bound to ws-a), replacing the
+    // renderer's `window-create-b`. The enforcement then compares ws-b against
+    // the real window's selection ws-a and rejects before create_terminal.
+    let renderer_input = serde_json::json!({ "workspaceId": "ws-b", "windowLabel": "window-create-b" });
+    let boundary_context = terminal_window_context_for_label("window-create-a", renderer_input);
+    let laundered = execute_rust_terminal(CREATE_CHANNEL, Arc::clone(&owner), boundary_context);
+    assert!(laundered.is_err(), "renderer label overwrite must not launder a foreign workspace");
+    assert!(laundered.unwrap_err().to_string().contains("not this window's selected workspace"));
+
+    // Same-workspace positive through the same boundary path.
+    let legit_input = serde_json::json!({ "workspaceId": "ws-a", "windowLabel": "window-create-b" });
+    let legit_context = terminal_window_context_for_label("window-create-a", legit_input);
+    assert!(
+      execute_rust_terminal(CREATE_CHANNEL, Arc::clone(&owner), legit_context).is_ok(),
+      "same-workspace creation through the boundary context must be allowed even when the renderer supplies a bogus label",
+    );
   }
 
   #[test]

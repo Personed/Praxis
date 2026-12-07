@@ -550,8 +550,8 @@ async fn modus_context_search(host: tauri::State<'_, PluginHost>, input: serde_j
 }
 
 #[tauri::command]
-async fn modus_terminal_create(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
-  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_CREATE, input).await
+async fn modus_terminal_create(window: tauri::Window, host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_CREATE, terminal_window_context(&window, input)).await
 }
 
 /// SEC-05: binds the calling window's label — main-owned, never renderer input —
