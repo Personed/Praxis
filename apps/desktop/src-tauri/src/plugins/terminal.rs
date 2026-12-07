@@ -383,8 +383,29 @@ fn execute_rust_terminal(
       })?;
       Ok(Value::Null)
     }
-    LIST_CHANNEL => serde_json::to_value(owner.service().list())
-      .map_err(|error| PluginError::execution(error.to_string())),
+    LIST_CHANNEL => {
+      // SEC-05 read path: window-scoped callers only see their own
+      // workspace's terminals. Contexts without a window label are internal
+      // callers (the sidecar reverse-RPC agent-tool path, which resolves
+      // ownership itself) and keep the unfiltered list.
+      let window_label = context
+        .as_object()
+        .and_then(|object| object.get("windowLabel"))
+        .and_then(Value::as_str);
+      let terminals = match window_label {
+        Some(label) => match workspace_selections().get(label) {
+          Some(workspace_id) => owner
+            .service()
+            .list()
+            .into_iter()
+            .filter(|terminal| terminal.workspace_id == workspace_id)
+            .collect::<Vec<_>>(),
+          None => Vec::new(),
+        },
+        None => owner.service().list(),
+      };
+      serde_json::to_value(terminals).map_err(|error| PluginError::execution(error.to_string()))
+    }
     _ => Err(invalid_input(channel)),
   }
 }
@@ -628,6 +649,55 @@ done
 
     workspace_selections().clear_window("window-test-a");
     workspace_selections().clear_window("window-test-b");
+  }
+
+  #[test]
+  fn rust_owner_list_filters_to_window_workspace() {
+    let owner = test_owner();
+    let terminal_a = create_terminal_in(&owner, "ws-a");
+    let terminal_b = create_terminal_in(&owner, "ws-b");
+
+    workspace_selections().set("window-test-list-a", Some("ws-a".to_string()));
+
+    let context = serde_json::json!({ "windowLabel": "window-test-list-a" });
+    let result = execute_rust_terminal(LIST_CHANNEL, Arc::clone(&owner), context)
+      .expect("window-scoped list must succeed");
+    let entries = result.as_array().expect("list must be an array");
+    let workspace_ids: Vec<&str> = entries
+      .iter()
+      .filter_map(|entry| entry.get("workspace_id").and_then(Value::as_str))
+      .collect();
+    assert!(
+      workspace_ids.iter().all(|workspace| *workspace == "ws-a"),
+      "window-scoped list must only contain the sender workspace, got {workspace_ids:?}",
+    );
+    let ids: Vec<&str> = entries
+      .iter()
+      .filter_map(|entry| entry.get("id").and_then(Value::as_str))
+      .collect();
+    assert!(ids.contains(&terminal_a.as_str()), "same-workspace terminal must remain visible");
+    assert!(!ids.contains(&terminal_b.as_str()), "foreign workspace terminal must be omitted");
+
+    // Unbound windows fail closed: no workspace selection means an empty list.
+    let unbound = serde_json::json!({ "windowLabel": "window-test-list-unbound" });
+    let result = execute_rust_terminal(LIST_CHANNEL, Arc::clone(&owner), unbound)
+      .expect("unbound list must still succeed");
+    assert_eq!(result.as_array().map(Vec::len), Some(0), "unbound window must see no terminals");
+
+    // Internal callers without a window label keep the unfiltered list: the
+    // sidecar reverse-RPC agent-tool path needs it to resolve ownership.
+    let internal = serde_json::json!({});
+    let result = execute_rust_terminal(LIST_CHANNEL, Arc::clone(&owner), internal)
+      .expect("internal list must succeed");
+    let ids: Vec<&str> = result
+      .as_array()
+      .expect("list must be an array")
+      .iter()
+      .filter_map(|entry| entry.get("id").and_then(Value::as_str))
+      .collect();
+    assert!(ids.contains(&terminal_a.as_str()) && ids.contains(&terminal_b.as_str()));
+
+    workspace_selections().clear_window("window-test-list-a");
   }
 
   #[test]

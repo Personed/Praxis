@@ -582,8 +582,8 @@ async fn modus_terminal_remove(window: tauri::Window, host: tauri::State<'_, Plu
 }
 
 #[tauri::command]
-async fn modus_terminal_list(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
-  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_LIST, serde_json::Value::Null).await
+async fn modus_terminal_list(window: tauri::Window, host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_LIST, terminal_window_context(&window, serde_json::Value::Null)).await
 }
 
 #[tauri::command]

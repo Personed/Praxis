@@ -560,7 +560,13 @@ export function registerAppIpc({
 
   ipcMain.handle(IPC_CHANNELS.terminalList, (event) => {
     assertTrustedSender(event);
-    return listTerminals();
+    // SEC-05 read path: terminal metadata is workspace-scoped. The sender's
+    // binding is main-owned (never renderer input); terminals from other
+    // workspaces are omitted entirely, and a sender without a workspace
+    // binding sees nothing.
+    const senderWorkspace = event.sender ? getSelectedWorkspace(event.sender) : undefined;
+    if (!senderWorkspace) return [];
+    return listTerminals().filter((terminal) => terminal.workspaceId === senderWorkspace);
   });
 
   ipcMain.handle(IPC_CHANNELS.processList, (event, input) => {
