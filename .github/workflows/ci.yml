@@ -433,7 +433,7 @@ jobs:
               "sessionFailureReap": r"telemetry: session-adapter case=failure outcome=execution-failure reap=complete",
               "sessionForeignKeyDeny": r"telemetry: session-adapter case=foreign-key outcome=default-deny spawn_count_delta=0",
               "sessionConcurrent": r"telemetry: session-adapter case=concurrent outcome=success runs=2 collision=none",
-              "sessionMemoryLimit": r"telemetry: session-adapter case=memory-limit outcome=exhausted propagated=true",
+              "sessionMemoryLimit": r"telemetry: session-adapter case=memory-limit outcome=memory-exhausted propagated=true",
               "sessionControlsReadback": r"telemetry: session-adapter-controls pid=\d+ procs=1 pids_current=[1-9]\d* memory_max=\S+ cpu_max=\S+ pids_max=\S+ placement=exact",
               "sessionReadinessBarrier": r"telemetry: session-adapter-barrier pid=\d+ readiness=exact seccomp=filter fuel=\d+ memory=\d+ environ=verified",
               "sessionUndeclaredFsRead": r"telemetry: session-adapter case=undeclared-fs-read outcome=denied sentinel=-2 process-backed=true",

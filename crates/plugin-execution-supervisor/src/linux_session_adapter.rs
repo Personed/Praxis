@@ -1077,17 +1077,17 @@ mod linux_real_smoke {
             signature,
         })
         .expect("foreign manifest serialization");
-        // End-to-end zero-spawn proof: run the full adapter path with the
-        // foreign-key manifest — admission must reject it and the process
-        // counter must not move.
-        let spawns_before = super::linux::spawned_worker_count();
         let result = validate_fixture_execution(&manifest, artifact, 100, true, 1);
         assert!(
             matches!(result.err(), Some(FixtureSessionError::Admission(_))),
             "NO-GO: non-fixture key must default-deny",
         );
         if fixture_gate_ready() {
+            // End-to-end zero-spawn proof: the baseline is taken under the
+            // scope lock so no parallel fixture can move the process-global
+            // counter between snapshot and assertion.
             let _guard = scope_lock();
+            let spawns_before = super::linux::spawned_worker_count();
             prepare_l4_fs_scope().expect("NO-GO: unable to prepare fs-read scope fixture");
             let worker = stage_worker();
             let e2e =
@@ -1101,10 +1101,12 @@ mod linux_real_smoke {
                 spawns_before,
                 "NO-GO: foreign-key execution must spawn zero processes",
             );
+            eprintln!(
+                "telemetry: session-adapter case=foreign-key outcome=default-deny spawn_count_delta=0"
+            );
+        } else {
+            eprintln!("telemetry: session-adapter case=foreign-key outcome=default-deny");
         }
-        eprintln!(
-            "telemetry: session-adapter case=foreign-key outcome=default-deny spawn_count_delta=0"
-        );
     }
 
     #[test]
@@ -1311,11 +1313,21 @@ mod linux_real_smoke {
         let outcome =
             execute_fixture_session_linux(&manifest, artifact, "read_inside", 100, &worker)
                 .expect("NO-GO: memory-limited execution errored at host level");
+        // The failure must name memory specifically — a generic failure would
+        // not prove the declared memory limit was the enforcing mechanism.
+        let reason = match &outcome {
+            InvocationOutcome::Failure(reason) => reason.to_lowercase(),
+            other => panic!(
+                "NO-GO: memory=4096 must fail inside the worker — declared memory limits must reach the process: {other:?}",
+            ),
+        };
         assert!(
-            matches!(outcome, InvocationOutcome::Failure(_)),
-            "NO-GO: memory=4096 must fail inside the worker — declared memory limits must reach the process: {outcome:?}",
+            reason.contains("memory"),
+            "NO-GO: failure must be memory-specific, got: {reason}",
         );
-        eprintln!("telemetry: session-adapter case=memory-limit outcome=exhausted propagated=true");
+        eprintln!(
+            "telemetry: session-adapter case=memory-limit outcome=memory-exhausted propagated=true"
+        );
     }
 
     #[test]

@@ -144,12 +144,13 @@ fn run_session_loop<R: Read + Send + 'static, W: Write + Send + 'static>(
     let env_memory = std::env::var("MODUS_WORKER_MEMORY_LIMIT_BYTES")
         .ok()
         .and_then(|raw| raw.parse::<u64>().ok());
-    let runtime = match (env_fuel, env_memory) {
-        (Some(fuel), Some(memory)) => {
-            ComputeRuntime::new(fuel.min(DEFAULT_FUEL_LIMIT), memory as usize).ok()
-        }
-        _ => None,
+    // Fail closed before reading any Execute frame: without birth-time limits
+    // and a working enforcement runtime, no artifact byte may be transferred.
+    let (Some(fuel), Some(memory)) = (env_fuel, env_memory) else {
+        return Err(ProtocolError::InvalidState);
     };
+    let runtime = ComputeRuntime::new(fuel.min(DEFAULT_FUEL_LIMIT), memory as usize)
+        .map_err(|_| ProtocolError::InvalidState)?;
     loop {
         let frame = match read_bounded_frame(&mut input) {
             Ok(frame) => frame,
@@ -191,7 +192,7 @@ fn execute_session_capability<R: Read + Send + 'static, W: Write + Send + 'stati
     output: SharedIo<W>,
     capability: &str,
     payload: &serde_json::Value,
-    prebuilt_runtime: Option<ComputeRuntime>,
+    prebuilt_runtime: ComputeRuntime,
 ) -> WorkerExecutionOutcome {
     if capability != SESSION_EXECUTE_CAPABILITY {
         return WorkerExecutionOutcome::Failure {
@@ -264,19 +265,10 @@ fn execute_session_capability<R: Read + Send + 'static, W: Write + Send + 'stati
         }
         _ => (payload_fuel, payload_memory),
     };
-    let memory_limit = memory_limit as usize;
-    let mut runtime = match prebuilt_runtime {
-        Some(runtime) => Ok(runtime),
-        None => ComputeRuntime::new(fuel_limit, memory_limit),
-    };
-    let mut runtime = match runtime {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            return WorkerExecutionOutcome::Failure {
-                error: format!("runtime_unavailable: {error}"),
-            };
-        }
-    };
+    // The enforcement runtime was built before any Execute frame was read;
+    // the declared limits only cross-check here, never reconfigure it.
+    let _ = (fuel_limit, memory_limit);
+    let mut runtime = prebuilt_runtime;
     if let Err(error) = runtime.load(&artifact) {
         return WorkerExecutionOutcome::Failure {
             error: format!("compile_failed: {error}"),
