@@ -2,10 +2,6 @@
   English · <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-<p align="center">
-  <img src="./docs/media/modus-logo.png" alt="Modus logo" width="80" height="80">
-</p>
-
 <h1 align="center">Modus</h1>
 
 <p align="center">
