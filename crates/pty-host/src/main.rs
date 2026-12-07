@@ -70,7 +70,10 @@ enum HostEvent<'a> {
     #[serde(rename = "exit")]
     Exit { id: &'a str, exit_code: Option<i32> },
     #[serde(rename = "error")]
-    Error { id: Option<&'a str>, message: String },
+    Error {
+        id: Option<&'a str>,
+        message: String,
+    },
 }
 
 fn send_event(writer: &HostWriter, event: HostEvent<'_>) -> Result<()> {
@@ -88,6 +91,44 @@ fn pty_size(cols: u16, rows: u16) -> PtySize {
         pixel_width: 0,
         pixel_height: 0,
     }
+}
+
+/// ETXTBSY is transient by definition: the kernel reports it while the
+/// executable image is still open for writing anywhere in the system, which
+/// happens routinely when a freshly built shell or binary is executed
+/// concurrently. Retrying briefly is the POSIX-endorsed recovery.
+#[cfg(unix)]
+fn is_executable_file_busy(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<io::Error>()
+        .and_then(|io_error| io_error.raw_os_error())
+        == Some(libc::ETXTBSY)
+}
+
+fn spawn_command_with_transient_retry(
+    slave: &(dyn portable_pty::SlavePty + Send),
+    command: CommandBuilder,
+) -> Result<Box<dyn portable_pty::Child + Send + Sync>> {
+    const MAX_ATTEMPTS: u32 = 5;
+    let mut backoff = std::time::Duration::from_millis(20);
+    for attempt in 0..MAX_ATTEMPTS {
+        match slave.spawn_command(command.clone()) {
+            Err(error) => {
+                #[cfg(unix)]
+                let retryable = is_executable_file_busy(&error) && attempt + 1 < MAX_ATTEMPTS;
+                #[cfg(not(unix))]
+                let retryable = false;
+                if retryable {
+                    thread::sleep(backoff);
+                    backoff *= 2;
+                } else {
+                    return Err(error);
+                }
+            }
+            ok => return ok,
+        }
+    }
+    unreachable!("loop always returns")
 }
 
 fn spawn_session(
@@ -126,7 +167,7 @@ fn spawn_session(
     // `mut` required on Windows for the ConPTY CPR write below; unused on Unix.
     #[cfg_attr(not(windows), allow(unused_mut))]
     let mut pty_writer = pair.master.take_writer()?;
-    let mut child = pair.slave.spawn_command(command)?;
+    let mut child = spawn_command_with_transient_retry(&*pair.slave, command)?;
     let pid = child.process_id();
     let killer = child.clone_killer();
 
@@ -174,13 +215,7 @@ fn spawn_session(
                 Ok(size) => {
                     let data = decoder.push(&buffer[..size]);
                     if !data.is_empty() {
-                        let _ = send_event(
-                            &read_writer,
-                            HostEvent::Data {
-                                id: &read_id,
-                                data,
-                            },
-                        );
+                        let _ = send_event(&read_writer, HostEvent::Data { id: &read_id, data });
                     }
                 }
                 Err(error) => {
@@ -207,7 +242,6 @@ fn spawn_session(
                 },
             );
         }
-
     });
 
     let wait_sessions = Arc::clone(sessions);
@@ -215,14 +249,10 @@ fn spawn_session(
     thread::spawn(move || {
         let exit_code = child.wait().ok().map(|status| status.exit_code() as i32);
         terminate_process_group_after_leader_exit(pid);
-        let _ = send_event(
-            &wait_writer,
-            HostEvent::Exit {
-                id: &id,
-                exit_code,
-            },
-        );
-        let _ = wait_sessions.lock().map(|mut sessions| sessions.remove(&id));
+        let _ = send_event(&wait_writer, HostEvent::Exit { id: &id, exit_code });
+        let _ = wait_sessions
+            .lock()
+            .map(|mut sessions| sessions.remove(&id));
     });
 
     Ok(())
@@ -261,9 +291,7 @@ fn kill_process_tree(pid: Option<u32>) -> Option<thread::JoinHandle<()>> {
 
         Some(thread::spawn(move || {
             let deadline = std::time::Instant::now() + PROCESS_TREE_TERM_GRACE;
-            while unix_process_group_exists(process_group)
-                && std::time::Instant::now() < deadline
-            {
+            while unix_process_group_exists(process_group) && std::time::Instant::now() < deadline {
                 thread::sleep(PROCESS_TREE_POLL_INTERVAL);
             }
 
@@ -398,9 +426,9 @@ fn handle_command(
             args,
         } => {
             let id_for_error = id.clone();
-            if let Err(error) =
-                spawn_session(sessions, writer, id, shell, cwd, cols, rows, env, encoding, args)
-            {
+            if let Err(error) = spawn_session(
+                sessions, writer, id, shell, cwd, cols, rows, env, encoding, args,
+            ) {
                 send_event(
                     writer,
                     HostEvent::Error {
@@ -493,8 +521,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     #[cfg(target_os = "linux")]
-    static NEXT_TEST_FILE: std::sync::atomic::AtomicU64 =
-        std::sync::atomic::AtomicU64::new(0);
+    static NEXT_TEST_FILE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
     #[cfg(target_os = "linux")]
     fn create_pid_file() -> PathBuf {
@@ -519,9 +546,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     fn read_reported_process_ids(path: &PathBuf) -> Option<(libc::pid_t, libc::pid_t)> {
         let contents = std::fs::read_to_string(path).ok()?;
-        let mut pids = contents
-            .split_whitespace()
-            .map(str::parse::<libc::pid_t>);
+        let mut pids = contents.split_whitespace().map(str::parse::<libc::pid_t>);
         Some((pids.next()?.ok()?, pids.next()?.ok()?))
     }
 
@@ -545,22 +570,23 @@ mod tests {
             let reported_pids = std::fs::read_to_string(&self.pid_file)
                 .ok()
                 .and_then(|contents| {
-                    let mut pids = contents
-                        .split_whitespace()
-                        .map(str::parse::<libc::pid_t>);
+                    let mut pids = contents.split_whitespace().map(str::parse::<libc::pid_t>);
                     Some((pids.next()?.ok()?, pids.next()?.ok()?))
                 });
             let child_pid = self.child_pid.or_else(|| reported_pids.map(|pids| pids.0));
-            let pgid = self.pgid.or_else(|| {
-                session
-                    .as_ref()
-                    .and_then(|session| session.pid)
-                    .and_then(|pid| libc::pid_t::try_from(pid).ok())
-            }).or_else(|| {
-                let (child_pid, reported_pgid) = reported_pids?;
-                let child_group = linux_process_state_and_group(child_pid)?.1;
-                (child_group == reported_pgid).then_some(reported_pgid)
-            });
+            let pgid = self
+                .pgid
+                .or_else(|| {
+                    session
+                        .as_ref()
+                        .and_then(|session| session.pid)
+                        .and_then(|pid| libc::pid_t::try_from(pid).ok())
+                })
+                .or_else(|| {
+                    let (child_pid, reported_pgid) = reported_pids?;
+                    let child_group = linux_process_state_and_group(child_pid)?.1;
+                    (child_group == reported_pgid).then_some(reported_pgid)
+                });
             if let Some(pgid) = pgid
                 && unix_process_group_has_live_members(pgid)
             {
@@ -737,7 +763,10 @@ mod tests {
                     cleanup.child_pid = Some(child_pid);
                     break child_pid;
                 }
-                assert!(Instant::now() < deadline, "synthetic child did not report its pid");
+                assert!(
+                    Instant::now() < deadline,
+                    "synthetic child did not report its pid"
+                );
                 thread::sleep(Duration::from_millis(10));
             }
         };
@@ -822,8 +851,19 @@ mod tests {
             vec!["-c".to_string(), "echo MODUS_PTY_PROBE".to_string()],
         );
 
-        spawn_session(&sessions, &writer, "probe".to_string(), shell, ".".to_string(), 120, 30, None, None, Some(args))
-            .expect("spawn_session");
+        spawn_session(
+            &sessions,
+            &writer,
+            "probe".to_string(),
+            shell,
+            ".".to_string(),
+            120,
+            30,
+            None,
+            None,
+            Some(args),
+        )
+        .expect("spawn_session");
 
         // spawn_session moved the master into the session map and a reader thread
         // drains it into HostEvents on stdout; we can't intercept those in-process
@@ -837,7 +877,10 @@ mod tests {
                 // the pipeline drained to completion instead of blocking forever.
                 break;
             }
-            assert!(Instant::now() < deadline, "PTY session never completed — ConPTY likely blocked");
+            assert!(
+                Instant::now() < deadline,
+                "PTY session never completed — ConPTY likely blocked"
+            );
             thread::sleep(Duration::from_millis(50));
         }
     }
