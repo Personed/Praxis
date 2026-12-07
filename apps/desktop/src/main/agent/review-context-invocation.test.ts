@@ -116,7 +116,7 @@ describe("review context invocation", () => {
     );
   });
 
-  it("admits, snapshots and marks a real reviewer context invocation", async () => {
+  it("admits and snapshots a reviewer context including the original attachment reference", async () => {
     const originAttachment = {
       type: "image",
       mimeType: "image/png",
@@ -155,10 +155,9 @@ describe("review context invocation", () => {
       },
       db,
     });
-    prepared.markEnvironmentReady("child");
-
     expect(prepared.reference.artifactRoot).toBe(join(dir, "artifacts"));
     expect(prepared.reference.contextSnapshotId).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(prepared.reference.reviewRunId).toBe(prepared.runId);
     const context = await validateReviewContextBundle(
       prepared.reference.contextSnapshotId,
       prepared.reference.artifactRoot,
@@ -172,9 +171,9 @@ describe("review context invocation", () => {
       originAgentRunId: "agent-run",
     });
     expect(run).toMatchObject({
-      executionStatus: "running",
+      executionStatus: "preparing",
       mode: "build",
-      childSessionId: "child",
+      childSessionId: null,
       environmentProfileId: REVIEW_CONTEXT_ENVIRONMENT_PROFILE_ID,
     });
     expect(run.modelSelection).toMatchObject({
@@ -189,7 +188,6 @@ describe("review context invocation", () => {
       "queued",
       "admitted",
       "snapshot_persisted",
-      "environment_ready",
     ]);
 
     db.exec(

@@ -18,6 +18,7 @@ import type {
   SkillSelection,
   ThinkingLevel,
 } from "../../shared/contracts";
+import type { ReviewDeliveryResult } from "../../shared/review-delivery";
 import type { PlanBuildOwnerEpoch } from "./harness/plan-build-store";
 import type { ReviewContextBundleReference } from "./review-context-dispatch";
 
@@ -202,6 +203,7 @@ export type BackgroundWaitResult = {
     task: string;
     status: "running" | "completed" | "error" | "missing";
     output?: string;
+    reviewResult?: ReviewDeliveryResult;
     /** Host-recorded child evidence; provisional until revalidated against the parent's source. */
     runId?: string;
     qa?: HarnessQAResult;

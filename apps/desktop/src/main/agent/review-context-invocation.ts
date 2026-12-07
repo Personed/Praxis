@@ -77,9 +77,8 @@ export async function prepareReviewContextInvocation(input: {
   reviewerPolicy: ReviewerPolicy;
   db?: DatabaseSync;
 }): Promise<{
-  reference: { artifactRoot: string; contextSnapshotId: string };
+  reference: { artifactRoot: string; contextSnapshotId: string; reviewRunId: string };
   runId: string;
-  markEnvironmentReady: (childSessionId: string) => void;
   markPreparationFailed: () => void;
   markSnapshotFailed: () => void;
 }> {
@@ -164,10 +163,9 @@ export async function prepareReviewContextInvocation(input: {
       reference: {
         artifactRoot: realArtifactRoot,
         contextSnapshotId: bundle.contextSnapshotId,
+        reviewRunId: scope.runId,
       },
       runId: scope.runId,
-      markEnvironmentReady: (childSessionId) =>
-        transition({ type: "environment_ready", childSessionId }),
       markPreparationFailed: () =>
         transition({ type: "preparation_failed", reasonCode: "dispatch_rejected" }),
       markSnapshotFailed: () =>

@@ -122,6 +122,15 @@ const waitTool: ToolDefinition = defineTool({
     for (const child of result.subagents) {
       lines.push(`subagent ${child.id} [${child.status}] ${child.task}`);
       if (child.runId) lines.push(`run ${child.runId}`);
+      if (child.reviewResult) {
+        const review = child.reviewResult;
+        lines.push(`review ${review.resultId} [${review.executionStatus}]`);
+        if (review.sourceSnapshotId)
+          lines.push(`review source snapshot ${review.sourceSnapshotId}`);
+        lines.push(
+          `verdict ${review.reviewVerdict} · coverage ${review.coverageStatus} · tests ${review.testVerdict} · evidence ${review.evidenceStatus}`,
+        );
+      }
       if (child.delivery)
         lines.push(`delivery: ${child.delivery.status} (${child.delivery.reasonCodes.join(", ")})`);
       if (child.qa) {

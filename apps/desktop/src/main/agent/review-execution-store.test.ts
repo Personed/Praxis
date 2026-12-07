@@ -154,6 +154,29 @@ afterEach(() => {
 });
 
 describe("review execution journal", () => {
+  it("preserves unknown capture policy and scenario on existing artifact references", () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    execution.recordArtifactReference(scope, artifactInput);
+    db.exec("alter table review_artifacts drop column scenario_id");
+    db.exec("alter table review_artifacts drop column capture_policy_id");
+    db.close();
+    open();
+    const artifact = execution.getArtifactReference(scope, artifactInput.artifactId);
+    expect(artifact).toMatchObject({
+      sessionScope: scope.sessionScope,
+      scenarioId: null,
+      capturePolicyId: null,
+      sha256: artifactInput.sha256,
+    });
+    expect(execution.recordArtifactReference(scope, artifactInput)).toEqual(artifact);
+    expect(() =>
+      execution.recordArtifactReference(scope, {
+        ...artifactInput,
+        capturePolicyId: "unrecorded-policy",
+      }),
+    ).toThrow(/conflicting/i);
+  });
+
   it("adds execution tables while preserving reviews from the lifecycle-only schema", () => {
     const before = ledger.getRun(scope);
     db.exec(`

@@ -34,6 +34,7 @@ import type { HarnessKernel } from "./harness/kernel/harness-kernel";
 import { canonicalSourceSnapshotContentDirectory } from "./review-canonical-snapshots";
 import { buildReviewContextBundle } from "./review-context-bundle";
 import * as reviewContextDispatch from "./review-context-dispatch";
+import { ReviewLedgerStore } from "./review-ledger-store";
 
 let userData: string;
 let cwd: string;
@@ -700,11 +701,12 @@ function insertSession(
     );
 }
 
-async function createReviewContextFixture(): Promise<{
+async function createReviewContextFixture(bindLedger = false): Promise<{
   artifactRoot: string;
   artifactPath: string;
   contextSnapshotId: string;
   parentSessionId: string;
+  reviewRunId: string;
   sourceSnapshotId: string;
   sourceContentDirectory: string;
 }> {
@@ -712,17 +714,18 @@ async function createReviewContextFixture(): Promise<{
   const snapshotParent = join(fixtureRoot, "review-staging");
   await mkdir(snapshotParent, { recursive: true });
   const parentSessionId = `session-${crypto.randomUUID()}`;
-  insertSession(
-    parentSessionId,
-    `workspace-${crypto.randomUUID()}`,
-    join(userData, "missing.jsonl"),
-  );
+  const workspaceId = `workspace-${crypto.randomUUID()}`;
+  insertSession(parentSessionId, workspaceId, join(userData, "missing.jsonl"));
   const origin = createAgentRun({
     sessionId: parentSessionId,
     userMessageId: "message",
     prompt: "Review frozen snapshot",
   });
-  const scope = { runId: "run", originSessionId: parentSessionId, originAgentRunId: origin.id };
+  const scope = {
+    runId: crypto.randomUUID(),
+    originSessionId: parentSessionId,
+    originAgentRunId: origin.id,
+  };
   const built = await buildReviewContextBundle({
     artifactRoot,
     workspaceRoot: cwd,
@@ -752,11 +755,45 @@ async function createReviewContextFixture(): Promise<{
     createdAt: "2026-01-01T00:00:00.000Z",
   });
   const sourceSnapshot = built.document.sourceSnapshot as { sourceSnapshotId: string };
+  if (bindLedger) {
+    const ledger = new ReviewLedgerStore(getDatabase());
+    ledger.admit({
+      ...scope,
+      originMessageId: "message",
+      workspaceId,
+      mode: "review",
+      modelSelection: {
+        providerId: "mock",
+        modelId: "model",
+        effortId: "high",
+        source: "origin-session-user-selection",
+      },
+      environmentProfileId: "review-context-fixture",
+      policySnapshotId: "review-context-policy",
+    });
+    const admission = ledger.getRun(scope);
+    ledger.transition(scope, {
+      id: "fixture-admitted",
+      afterSequence: admission.lifecycleSequence,
+      change: { type: "admitted" },
+    });
+    const admitted = ledger.getRun(scope);
+    ledger.transition(scope, {
+      id: "fixture-snapshot",
+      afterSequence: admitted.lifecycleSequence,
+      change: {
+        type: "snapshot_persisted",
+        contextSnapshotId: built.contextSnapshotId,
+        sourceSnapshotId: sourceSnapshot.sourceSnapshotId,
+      },
+    });
+  }
   return {
     artifactRoot,
     artifactPath: built.artifactPath,
     contextSnapshotId: built.contextSnapshotId,
     parentSessionId,
+    reviewRunId: scope.runId,
     sourceSnapshotId: sourceSnapshot.sourceSnapshotId,
     sourceContentDirectory: canonicalSourceSnapshotContentDirectory(
       artifactRoot,
@@ -8448,7 +8485,7 @@ describe("PiSdkRuntime", () => {
   });
 
   it("transports an explicit review context bundle into a read-only child and revalidates it", async () => {
-    const bundle = await createReviewContextFixture();
+    const bundle = await createReviewContextFixture(true);
     const { parentSessionId } = bundle;
     const prompt = vi.fn(async (_message: string) => {
       mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
@@ -8463,7 +8500,8 @@ describe("PiSdkRuntime", () => {
       session: createMockPiSession({ prompt }),
     }));
     const runtime = new PiSdkRuntime();
-    const started = await runtime.runSubagent(createWindowStub(), {
+    const window = createWindowStub();
+    const started = await runtime.runSubagent(window, {
       parentSessionId,
       task: "Review frozen snapshot",
       prompt: "Review the frozen tree.",
@@ -8477,6 +8515,7 @@ describe("PiSdkRuntime", () => {
       reviewContextBundle: {
         artifactRoot: bundle.artifactRoot,
         contextSnapshotId: bundle.contextSnapshotId,
+        reviewRunId: bundle.reviewRunId,
       },
     });
 
@@ -8497,12 +8536,49 @@ describe("PiSdkRuntime", () => {
       subagentIds: [started.session.id],
     });
     expect(waited.subagents).toEqual([
-      expect.objectContaining({ status: "completed", output: "review done" }),
+      expect.objectContaining({
+        status: "completed",
+        output: "review done",
+        reviewResult: expect.objectContaining({
+          runId: bundle.reviewRunId,
+          originSessionId: parentSessionId,
+          originMessageId: "message",
+          executionStatus: "completed",
+          summary: "review done",
+        }),
+      }),
     ]);
+    expect(window.webContents.send).toHaveBeenCalledWith(
+      "agent:event",
+      expect.objectContaining({
+        type: "review.result",
+        sessionId: parentSessionId,
+        eventCursor: expect.any(Number),
+      }),
+    );
+    const reopened = await new PiSdkRuntime().waitBackground({
+      sessionId: parentSessionId,
+      timeoutMs: 0,
+      subagentIds: [started.session.id],
+    });
+    expect(reopened.subagents[0]?.reviewResult).toEqual(waited.subagents[0]?.reviewResult);
+    const otherSession = await new PiSdkRuntime().waitBackground({
+      sessionId: "another-session",
+      timeoutMs: 0,
+      subagentIds: [started.session.id],
+    });
+    expect(otherSession.subagents[0]).toMatchObject({ status: "missing" });
+    expect(otherSession.subagents[0]?.reviewResult).toBeUndefined();
+    expect(
+      getDatabase()
+        .prepare("select count(*) as count from agent_runs where session_id = ?")
+        .get(parentSessionId),
+    ).toEqual({ count: 1 });
+    expect(prompt).toHaveBeenCalledTimes(1);
   });
 
   it("marks a review-context child failed when canonical content is mutated during execution", async () => {
-    const bundle = await createReviewContextFixture();
+    const bundle = await createReviewContextFixture(true);
     const { parentSessionId } = bundle;
     const prompt = vi.fn(async (_message: string) => {
       writeFileSync(join(bundle.sourceContentDirectory, "package.json"), "mutated\n");
@@ -8527,6 +8603,7 @@ describe("PiSdkRuntime", () => {
       reviewContextBundle: {
         artifactRoot: bundle.artifactRoot,
         contextSnapshotId: bundle.contextSnapshotId,
+        reviewRunId: bundle.reviewRunId,
       },
     });
 
@@ -8539,9 +8616,19 @@ describe("PiSdkRuntime", () => {
       expect.objectContaining({
         status: "error",
         output: expect.stringMatching(/Review context snapshot was adulterated/),
+        reviewResult: expect.objectContaining({ executionStatus: "failed" }),
       }),
     ]);
     expect(waited.subagents[0]?.output).not.toContain("must not be trusted");
+    const reopened = await new PiSdkRuntime().waitBackground({
+      sessionId: parentSessionId,
+      timeoutMs: 0,
+      subagentIds: [started.session.id],
+    });
+    expect(reopened.subagents[0]).toMatchObject({
+      status: "error",
+      output: expect.stringMatching(/Review context snapshot was adulterated/),
+    });
   });
 
   it.each([
