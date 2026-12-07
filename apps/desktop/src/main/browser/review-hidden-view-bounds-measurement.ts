@@ -98,8 +98,21 @@ function logRev003HiddenViewBoundsDiagnostic(input: {
   );
 }
 
-const rendererReportSeenByTab = new Set<string>();
-let rendererReportTotalCount = 0;
+type RendererReportEvent = { tabId: string; epoch: number };
+
+// Per-measurement evidence: every measurement window increments the epoch and
+// drops prior events, so timeout classification only ever uses fresh evidence
+// captured inside the current window — never stale cross-measurement state.
+// Hidden-view probe measurements are serial by design; concurrent windows are
+// out of scope.
+const rendererReportEvents: RendererReportEvent[] = [];
+let measurementEpoch = 0;
+
+function dropRendererReportEvents(tabId: string): void {
+  for (let index = rendererReportEvents.length - 1; index >= 0; index -= 1) {
+    if (rendererReportEvents[index].tabId === tabId) rendererReportEvents.splice(index, 1);
+  }
+}
 
 function validMeasuredBounds(value: BrowserBounds): boolean {
   return (
@@ -121,6 +134,11 @@ function copy(bounds: BrowserBounds): BrowserBounds {
  * commands and are never measurement. */
 export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: BrowserBounds): void {
   const workspaceId = measurementWorkspaceByTab.get(tabId);
+  // Epoch evidence is recorded unconditionally for every renderer report —
+  // valid or invalid: any report is liveness evidence for the current
+  // measurement window. Boundedness comes from epoch-window pruning at
+  // measurement start, not from filtering.
+  rendererReportEvents.push({ tabId, epoch: measurementEpoch });
   if (workspaceId !== undefined && hiddenViewProbeDiagnosticsEnabled()) {
     logRev003HiddenViewBoundsDiagnostic({
       phase: "measurement-renderer-report",
@@ -131,10 +149,6 @@ export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: Brows
     });
   }
   if (!validMeasuredBounds(bounds)) {
-    if (workspaceId !== undefined || [...waiters].some((waiter) => waiter.tabId === tabId)) {
-      rendererReportSeenByTab.add(tabId);
-      rendererReportTotalCount += 1;
-    }
     if (workspaceId !== undefined) {
       logRev003HiddenViewBoundsDiagnostic({
         phase: "measurement-rejected",
@@ -148,7 +162,6 @@ export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: Brows
   }
   const measured = copy(bounds);
   measuredByTab.set(tabId, measured);
-  rendererReportSeenByTab.delete(tabId);
   if (workspaceId !== undefined) {
     logRev003HiddenViewBoundsDiagnostic({
       phase: "measurement-recorded",
@@ -168,7 +181,7 @@ export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: Brows
 
 export function clearRendererMeasuredBrowserBounds(tabId: string): void {
   measuredByTab.delete(tabId);
-  rendererReportSeenByTab.delete(tabId);
+  dropRendererReportEvents(tabId);
 }
 
 export function getRendererMeasuredBrowserBounds(tabId: string): BrowserBounds | undefined {
@@ -179,6 +192,7 @@ export function getRendererMeasuredBrowserBounds(tabId: string): BrowserBounds |
 export async function waitForRendererMeasuredBrowserBounds(
   tabId: string,
   timeoutMs = 3_000,
+  epoch = measurementEpoch,
 ): Promise<BrowserBounds> {
   const existing = getRendererMeasuredBrowserBounds(tabId);
   if (existing) return existing;
@@ -187,9 +201,11 @@ export async function waitForRendererMeasuredBrowserBounds(
       for (const waiter of [...waiters]) {
         if (waiter.timeout === timeout) waiters.delete(waiter);
       }
-      const rendererResponded = rendererReportSeenByTab.has(tabId);
+      const windowEvents = rendererReportEvents.filter((event) => event.epoch === epoch);
+      const tabReported = windowEvents.some((event) => event.tabId === tabId);
+      const otherSurfaceReported = windowEvents.some((event) => event.tabId !== tabId);
       if (![...waiters].some((waiter) => waiter.tabId === tabId)) {
-        rendererReportSeenByTab.delete(tabId);
+        dropRendererReportEvents(tabId);
       }
       // Instrumented three-way distinction: a renderer silent everywhere
       // points at the render pipeline never producing layout (e.g.
@@ -198,11 +214,11 @@ export async function waitForRendererMeasuredBrowserBounds(
       // to this measurement surface; a renderer that reported for this tab
       // only with invalid bounds points at the surface existing but not
       // being measurable.
-      const detail = rendererResponded
+      const detail = tabReported
         ? "renderer browser-surface layout measurement timed out (renderer responded for this surface only with invalid or unmatched reports)"
-        : rendererReportTotalCount > 0
+        : otherSurfaceReported
           ? "renderer browser-surface layout measurement timed out (renderer emitted measurement reports for other surfaces but never for this measurement surface)"
-          : "renderer browser-surface layout measurement timed out (renderer never emitted any measurement report)";
+          : "renderer browser-surface layout measurement timed out (renderer never emitted any measurement report within this measurement window)";
       reject(new Error(detail));
     }, timeoutMs);
     waiters.add({ tabId, resolve, reject, timeout });
@@ -222,7 +238,7 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
     input: { workspaceId: string; url?: string; select?: boolean },
   ): { id: string };
   closeTab(tabId: string): void;
-  waitForMeasuredBounds?(tabId: string, timeoutMs?: number): Promise<BrowserBounds>;
+  waitForMeasuredBounds?(tabId: string, timeoutMs?: number, epoch?: number): Promise<BrowserBounds>;
   onMeasurementTabCreated?(tabId: string): void | Promise<void>;
 }): Promise<BrowserBounds> {
   const waitForMeasuredBounds = input.waitForMeasuredBounds ?? waitForRendererMeasuredBrowserBounds;
@@ -238,6 +254,9 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
     url: "about:blank#rev003-layout-measurement",
     select: true,
   });
+  measurementEpoch += 1;
+  const epoch = measurementEpoch;
+  rendererReportEvents.length = 0;
   measurementWorkspaceByTab.set(tab.id, input.workspaceId);
   logRev003HiddenViewBoundsDiagnostic({
     phase: "measurement-tab-created",
@@ -248,7 +267,7 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
   });
   try {
     await input.onMeasurementTabCreated?.(tab.id);
-    const measured = await waitForMeasuredBounds(tab.id, input.timeoutMs ?? 3_000);
+    const measured = await waitForMeasuredBounds(tab.id, input.timeoutMs ?? 3_000, epoch);
     logRev003HiddenViewBoundsDiagnostic({
       phase: "measurement-wait-finished",
       tabId: tab.id,
@@ -275,7 +294,7 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
     );
   } finally {
     measurementWorkspaceByTab.delete(tab.id);
-    rendererReportSeenByTab.delete(tab.id);
+    dropRendererReportEvents(tab.id);
     try {
       input.closeTab(tab.id);
     } catch {
@@ -296,8 +315,8 @@ export function sameMeasuredBrowserBounds(left: BrowserBounds, right: BrowserBou
 export function resetRendererMeasuredBrowserBoundsForTests(): void {
   measuredByTab.clear();
   measurementWorkspaceByTab.clear();
-  rendererReportSeenByTab.clear();
-  rendererReportTotalCount = 0;
+  rendererReportEvents.length = 0;
+  measurementEpoch = 0;
   for (const waiter of [...waiters]) {
     clearTimeout(waiter.timeout);
     waiter.reject(new Error("measurement reset"));

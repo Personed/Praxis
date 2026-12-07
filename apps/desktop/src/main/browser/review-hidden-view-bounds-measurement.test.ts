@@ -130,7 +130,9 @@ describe("hidden-view browser bounds measurement", () => {
         createTab: () => ({ id: "tab-silent" }),
         closeTab: () => undefined,
       }).catch((error: unknown) => error);
-      expect(String(silentError)).toContain("never emitted any measurement report");
+      expect(String(silentError)).toContain(
+        "never emitted any measurement report within this measurement window",
+      );
 
       const invalidErrorPromise = measureHiddenViewBrowserSurfaceBounds({
         window: undefined as never,
@@ -168,9 +170,13 @@ describe("hidden-view browser bounds measurement", () => {
     expect(String(error)).not.toContain("never emitted any measurement report");
   });
 
-  it("clears per-tab report tracking when bounds are cleared, keeping state bounded", async () => {
+  it("scopes classification to the measurement window and keeps cleared state bounded", async () => {
+    // A report recorded before any measurement window is out-of-window
+    // evidence: it must never classify a later measurement as renderer-alive,
+    // whether or not it was cleared.
     recordRendererMeasuredBrowserBounds("tab-cleared", { x: 0, y: 0, width: 640, height: 480 });
     clearRendererMeasuredBrowserBounds("tab-cleared");
+    expect(getRendererMeasuredBrowserBounds("tab-cleared")).toBeUndefined();
     const errorPromise = measureHiddenViewBrowserSurfaceBounds({
       window: undefined as never,
       workspaceId: "workspace-1",
@@ -179,11 +185,10 @@ describe("hidden-view browser bounds measurement", () => {
       closeTab: () => undefined,
     }).catch((error: unknown) => error);
     const error = await errorPromise;
-    // The earlier report for this tab was cleared, so it must not count as
-    // a report for the new measurement wait on the same tab id.
     expect(String(error)).toContain(
-      "reports for other surfaces but never for this measurement surface",
+      "never emitted any measurement report within this measurement window",
     );
+    expect(String(error)).not.toContain("reports for other surfaces");
   });
 
   it("emits fixed-shape probe diagnostics with window flags and numeric bounds", async () => {
