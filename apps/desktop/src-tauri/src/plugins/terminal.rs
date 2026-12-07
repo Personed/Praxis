@@ -264,6 +264,20 @@ fn create_input(context: &Value) -> modus_plugin_core::Result<TerminalCreateInpu
   })
 }
 
+/// Builds the window-scoped capability context for terminal operations. The
+/// label must come from main-owned state (`window.label()` at the Tauri
+/// command boundary) — never from renderer input; a renderer-supplied
+/// `windowLabel` key is always overwritten.
+pub(crate) fn terminal_window_context_for_label(window_label: &str, input: Value) -> Value {
+  match input {
+    Value::Object(mut object) => {
+      object.insert("windowLabel".to_string(), Value::String(window_label.to_string()));
+      Value::Object(object)
+    }
+    terminal_id => serde_json::json!({ "terminalId": terminal_id, "windowLabel": window_label }),
+  }
+}
+
 /// SEC-05 closure of the Rust-owner path: when the capability context carries
 /// a `windowLabel` (injected by the Tauri command from `window.label()` —
 /// main-owned, never renderer input), the terminal's workspace must match the
@@ -593,9 +607,23 @@ done
     let unbound = serde_json::json!({ "terminalId": terminal_id, "windowLabel": "window-test-unbound" });
     assert!(execute_rust_terminal(KILL_CHANNEL, Arc::clone(&owner), unbound).is_err());
 
+    // Same-workspace kill/remove positives: the panel's normal operations in
+    // the owning workspace must keep working through the guard.
+    let local_kill = serde_json::json!({ "terminalId": terminal_id, "windowLabel": "window-test-a" });
+    assert!(
+      execute_rust_terminal(KILL_CHANNEL, Arc::clone(&owner), local_kill).is_ok(),
+      "same-workspace kill must be allowed",
+    );
+    let local_remove = serde_json::json!({ "terminalId": terminal_id, "windowLabel": "window-test-a" });
+    assert!(
+      execute_rust_terminal(REMOVE_CHANNEL, Arc::clone(&owner), local_remove).is_ok(),
+      "same-workspace remove must be allowed",
+    );
+
     // Internal callers (no window label) keep their prior behavior: the plain
     // string shape still parses and reaches the service.
-    let internal = serde_json::json!(terminal_id);
+    let recreate = create_terminal_in(&owner, "ws-a");
+    let internal = serde_json::json!(recreate);
     assert!(execute_rust_terminal(KILL_CHANNEL, Arc::clone(&owner), internal).is_ok());
 
     workspace_selections().clear_window("window-test-a");
@@ -604,18 +632,40 @@ done
 
   #[test]
   fn window_context_binding_overrides_renderer_supplied_label() {
-    // The Tauri command helper is in lib.rs; the contract it relies on is that
-    // a renderer-supplied windowLabel can never win. Here we prove the plugin
-    // acts on the context as given — the overwrite itself is structural
-    // (`object.insert` in `terminal_window_context`), so a mismatched label in
-    // context is what decides. Cross-check: a context whose label does not
-    // match the terminal workspace is denied even when other fields are valid.
+    // Exercises the exact injection the Tauri commands perform: the renderer
+    // supplies a windowLabel inside its input, and the main-owned label must
+    // overwrite it. The resulting context is passed through the production
+    // execution path for both denial and success.
     let owner = test_owner();
     let terminal_id = create_terminal_in(&owner, "ws-c");
-    workspace_selections().set("window-test-c", Some("ws-other".to_string()));
-    let spoofed = serde_json::json!({ "terminalId": terminal_id, "windowLabel": "window-test-c" });
-    assert!(execute_rust_terminal(REMOVE_CHANNEL, Arc::clone(&owner), spoofed).is_err());
+    workspace_selections().set("window-test-c", Some("ws-c".to_string()));
+
+    // Foreign denial first: remove is destructive, so the denial must be
+    // proven before any successful removal mutates the registry.
+    workspace_selections().set("window-test-foreign", Some("ws-other".to_string()));
+    let renderer_input = serde_json::json!({ "terminalId": terminal_id, "windowLabel": "window-test-c" });
+    let context = terminal_window_context_for_label("window-test-foreign", renderer_input);
+    assert!(
+      execute_rust_terminal(REMOVE_CHANNEL, Arc::clone(&owner), context).is_err(),
+      "foreign denial must hold through the real injection even when the renderer spoofs the owning label",
+    );
+
+    // Renderer tries to spoof a foreign window label; the main-owned label wins.
+    let renderer_input = serde_json::json!({ "terminalId": terminal_id, "windowLabel": "window-test-b" });
+    let context = terminal_window_context_for_label("window-test-c", renderer_input);
+    assert_eq!(context.get("windowLabel").and_then(Value::as_str), Some("window-test-c"));
+    assert!(
+      execute_rust_terminal(REMOVE_CHANNEL, Arc::clone(&owner), context).is_ok(),
+      "same-workspace success must survive the real injection",
+    );
+
+    // String-shaped input (kill/remove wire shape) gets wrapped with the label.
+    let context = terminal_window_context_for_label("window-test-c", serde_json::json!(terminal_id));
+    assert_eq!(context.get("terminalId").and_then(Value::as_str), Some(terminal_id.as_str()));
+    assert_eq!(context.get("windowLabel").and_then(Value::as_str), Some("window-test-c"));
+
     workspace_selections().clear_window("window-test-c");
+    workspace_selections().clear_window("window-test-foreign");
   }
 
   #[test]

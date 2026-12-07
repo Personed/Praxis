@@ -558,14 +558,7 @@ async fn modus_terminal_create(host: tauri::State<'_, PluginHost>, input: serde_
 /// into the capability context so terminal write/resize/kill/remove enforce the
 /// window's workspace selection inside the plugin regardless of owner mode.
 fn terminal_window_context(window: &tauri::Window, input: serde_json::Value) -> serde_json::Value {
-  let label = window.label().to_string();
-  match input {
-    serde_json::Value::Object(mut object) => {
-      object.insert("windowLabel".to_string(), serde_json::Value::String(label));
-      serde_json::Value::Object(object)
-    }
-    terminal_id => serde_json::json!({ "terminalId": terminal_id, "windowLabel": label }),
-  }
+  plugins::terminal::terminal_window_context_for_label(window.label(), input)
 }
 
 #[tauri::command]

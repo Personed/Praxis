@@ -471,6 +471,7 @@ describe("terminal ownership enforcement through the reverse backend", () => {
         tool.execute("tool-call", params, undefined, undefined, { cwd: "/tmp" }),
       ),
     ).rejects.toThrow("belongs to another session or workspace");
+    expect(reverseMocks.operations?.readTerminal).not.toHaveBeenCalled();
     expect(reverseMocks.operations?.writeTerminal).not.toHaveBeenCalled();
     expect(reverseMocks.operations?.killTerminal).not.toHaveBeenCalled();
   });
@@ -487,6 +488,9 @@ describe("terminal ownership enforcement through the reverse backend", () => {
         tool.execute("tool-call", params, undefined, undefined, { cwd: "/tmp" }),
       ),
     ).rejects.toThrow("belongs to another session or workspace");
+    expect(reverseMocks.operations?.readTerminal).not.toHaveBeenCalled();
+    expect(reverseMocks.operations?.writeTerminal).not.toHaveBeenCalled();
+    expect(reverseMocks.operations?.killTerminal).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -501,5 +505,12 @@ describe("terminal ownership enforcement through the reverse backend", () => {
         tool.execute("tool-call", params, undefined, undefined, { cwd: "/tmp" }),
       ),
     ).resolves.toBeDefined();
+    const operation =
+      name === "terminal_read"
+        ? reverseMocks.operations?.readTerminal
+        : name === "terminal_write"
+          ? reverseMocks.operations?.writeTerminal
+          : reverseMocks.operations?.killTerminal;
+    expect(operation, `${name} must reach the reverse backend operation`).toHaveBeenCalledTimes(1);
   });
 });

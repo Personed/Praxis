@@ -5,12 +5,19 @@ const selectionMock = vi.hoisted(() => ({
   selected: new Map<object, string>(),
 }));
 
-vi.mock("../terminal/terminal-service", () => ({
-  listTerminals: listTerminalsMock,
+const serviceOps = vi.hoisted(() => ({
   killTerminal: vi.fn(),
   removeTerminal: vi.fn(),
   writeTerminal: vi.fn(),
   resizeTerminal: vi.fn(),
+}));
+
+vi.mock("../terminal/terminal-service", () => ({
+  listTerminals: listTerminalsMock,
+  killTerminal: serviceOps.killTerminal,
+  removeTerminal: serviceOps.removeTerminal,
+  writeTerminal: serviceOps.writeTerminal,
+  resizeTerminal: serviceOps.resizeTerminal,
   readTerminal: vi.fn(),
   createTerminal: vi.fn(),
   runAgentCommand: vi.fn(),
@@ -130,6 +137,10 @@ describe("registered terminal IPC handlers enforce workspace closure end-to-end"
 
   beforeEach(async () => {
     selectionMock.selected.clear();
+    serviceOps.killTerminal.mockClear();
+    serviceOps.removeTerminal.mockClear();
+    serviceOps.writeTerminal.mockClear();
+    serviceOps.resizeTerminal.mockClear();
     listTerminalsMock.mockReturnValue([
       terminal("term-a", "workspace-a"),
       terminal("term-b", "workspace-b"),
@@ -146,40 +157,48 @@ describe("registered terminal IPC handlers enforce workspace closure end-to-end"
     return handler({ sender }, input);
   }
 
-  it("terminal:kill and terminal:remove deny cross-workspace ids through the registered handler", () => {
+  it("terminal:kill and terminal:remove deny cross-workspace ids without invoking the service", () => {
     selectionMock.selected.set(senderA, "workspace-a");
     expect(() => invoke("terminal:kill", senderA, "term-b")).toThrow(
       "belongs to another workspace",
     );
+    expect(serviceOps.killTerminal).not.toHaveBeenCalled();
     expect(() => invoke("terminal:remove", senderA, "term-b")).toThrow(
       "belongs to another workspace",
     );
+    expect(serviceOps.removeTerminal).not.toHaveBeenCalled();
   });
 
-  it("terminal:kill and terminal:remove allow same-workspace ids through the registered handler", () => {
+  it("terminal:kill and terminal:remove invoke the service exactly once for same-workspace ids", () => {
     selectionMock.selected.set(senderA, "workspace-a");
-    expect(() => invoke("terminal:kill", senderA, "term-a")).not.toThrow();
-    expect(() => invoke("terminal:remove", senderA, "term-a")).not.toThrow();
+    invoke("terminal:kill", senderA, "term-a");
+    expect(serviceOps.killTerminal).toHaveBeenCalledTimes(1);
+    expect(serviceOps.killTerminal).toHaveBeenCalledWith("term-a");
+    invoke("terminal:remove", senderA, "term-a");
+    expect(serviceOps.removeTerminal).toHaveBeenCalledTimes(1);
+    expect(serviceOps.removeTerminal).toHaveBeenCalledWith("term-a");
   });
 
-  it("terminal:write denies cross-workspace and allows same-workspace user terminals through the registered handler", () => {
+  it("terminal:write invokes the service only for same-workspace user terminals", () => {
     selectionMock.selected.set(senderA, "workspace-a");
     selectionMock.selected.set(senderB, "workspace-b");
     expect(() => invoke("terminal:write", senderA, { terminalId: "term-b", data: "ls" })).toThrow(
       "belongs to another workspace",
     );
-    expect(() =>
-      invoke("terminal:write", senderA, { terminalId: "term-a", data: "ls" }),
-    ).not.toThrow();
+    expect(serviceOps.writeTerminal).not.toHaveBeenCalled();
+    invoke("terminal:write", senderA, { terminalId: "term-a", data: "ls" });
+    expect(serviceOps.writeTerminal).toHaveBeenCalledTimes(1);
+    expect(serviceOps.writeTerminal).toHaveBeenCalledWith("term-a", "ls");
   });
 
-  it("terminal:resize denies cross-workspace and allows same-workspace user terminals through the registered handler", () => {
+  it("terminal:resize invokes the service only for same-workspace user terminals", () => {
     selectionMock.selected.set(senderA, "workspace-a");
     expect(() =>
       invoke("terminal:resize", senderA, { terminalId: "term-b", cols: 100, rows: 30 }),
     ).toThrow("belongs to another workspace");
-    expect(() =>
-      invoke("terminal:resize", senderA, { terminalId: "term-a", cols: 100, rows: 30 }),
-    ).not.toThrow();
+    expect(serviceOps.resizeTerminal).not.toHaveBeenCalled();
+    invoke("terminal:resize", senderA, { terminalId: "term-a", cols: 100, rows: 30 });
+    expect(serviceOps.resizeTerminal).toHaveBeenCalledTimes(1);
+    expect(serviceOps.resizeTerminal).toHaveBeenCalledWith("term-a", 100, 30);
   });
 });
