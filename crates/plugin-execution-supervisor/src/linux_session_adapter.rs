@@ -1226,31 +1226,21 @@ mod linux_real_smoke {
         .expect("undeclared manifest serialization");
         let worker = stage_worker();
         // Undeclared fs-read is denied end-to-end through the real worker
-        // process. The harness denies the capability before execution when it
-        // is absent from the host-granted set (host-level CapabilityDenied —
-        // strictly stronger than the broker's in-guest -2); the broker denial
-        // remains the fallback evidence if execution does start. Both forms
-        // prove process-backed default-deny of an undeclared capability.
+        // process. The guest executes and reaches the fs-read hostcall; the
+        // harness's host-grant check rejects the Invoke frame before broker
+        // dispatch and before any file access, because the capability is
+        // absent from the host-granted set. The assertion names exactly that
+        // layer — a broker-only -2 here would mean the host-grant enforcement
+        // regressed.
         let result =
             execute_fixture_session_linux(&manifest, artifact, "read_inside", 100, &worker);
         let host_denied = matches!(&result, Err(FixtureSessionError::Protocol(reason)) if reason.contains("CapabilityDenied"));
-        let broker_denied = result
-            .as_ref()
-            .ok()
-            .and_then(success_results)
-            .map(|results| results == vec![-2])
-            .unwrap_or(false);
         assert!(
-            host_denied || broker_denied,
-            "NO-GO: undeclared fs-read must be denied process-backed (host CapabilityDenied or broker -2): {result:?}",
+            host_denied,
+            "NO-GO: undeclared fs-read must be denied at the host-grant layer process-backed: {result:?}",
         );
-        let layer = if host_denied {
-            "host-capability-denied"
-        } else {
-            "broker-sentinel"
-        };
         eprintln!(
-            "telemetry: session-adapter case=undeclared-fs-read outcome=denied layer={layer} process-backed=true"
+            "telemetry: session-adapter case=undeclared-fs-read outcome=denied layer=host-capability-denied process-backed=true"
         );
     }
 
