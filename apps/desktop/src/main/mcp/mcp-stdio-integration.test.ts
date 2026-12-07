@@ -150,7 +150,11 @@ describe("SEC-09 real stdio MCP integration", () => {
     let dispatchOutcome = "lookup-miss";
     if (dispatchEntry) {
       try {
-        await dispatchEntry.execute("probe", { text: "x" }, undefined, undefined, { cwd: dir });
+        // Probe-only context: the lookup must miss, so this never executes;
+        // if it ever did, a minimal cwd context is all the probe needs.
+        await dispatchEntry.execute("probe", { text: "x" }, undefined, undefined, {
+          cwd: dir,
+        } as never);
         dispatchOutcome = "executed";
       } catch {
         dispatchOutcome = "execute-rejected";
