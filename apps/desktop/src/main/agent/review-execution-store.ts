@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import {
+  type ReviewArtifactFailureReason,
+  type ReviewArtifactImportFailure,
+  reviewArtifactFailureStates,
+} from "../../shared/review-delivery";
 import { getDatabase } from "../db/database";
 import {
   type ReviewLedgerScope,
@@ -590,6 +595,10 @@ export class ReviewExecutionStore {
         );
       if (inserted.changes !== 1)
         throw new Error("Review artifact is unavailable in the requested scope");
+      this.db
+        .prepare(`delete from review_artifact_import_failures
+        where review_id = ? and attempt_id = ? and artifact_id = ?`)
+        .run(scope.runId, input.attemptId, input.artifactId);
       return this.getArtifactReference(scope, input.artifactId);
     });
   }
@@ -598,6 +607,44 @@ export class ReviewExecutionStore {
     const artifact = this.findArtifact(scope, artifactId);
     if (!artifact) throw new Error("Review artifact is unavailable in the requested scope");
     return artifact;
+  }
+
+  recordArtifactImportFailure(
+    scope: ReviewExecutionScope,
+    input: Pick<ArtifactInput, "artifactId" | "attemptId">,
+    reasonCode: ReviewArtifactFailureReason,
+  ): void {
+    requireReviewLedgerIdentity(input.artifactId);
+    withReviewLedgerWrite(this.db, () => {
+      this.getAttempt(scope, input.attemptId);
+      this.db
+        .prepare(`insert into review_artifact_import_failures
+          (review_id, attempt_id, artifact_id, reason_code, recorded_at)
+        select ?, ?, ?, ?, ? where not exists (select 1 from review_artifacts where id = ?)
+        on conflict(review_id, attempt_id, artifact_id) do update
+          set reason_code = excluded.reason_code, recorded_at = excluded.recorded_at`)
+        .run(
+          scope.runId,
+          input.attemptId,
+          input.artifactId,
+          reasonCode,
+          new Date().toISOString(),
+          input.artifactId,
+        );
+    });
+  }
+
+  listArtifactImportFailures(scope: ReviewExecutionScope): ReviewArtifactImportFailure[] {
+    this.getRun(scope);
+    const rows = this.db
+      .prepare(`select artifact_id as artifactId, attempt_id as attemptId,
+        reason_code as reasonCode from review_artifact_import_failures
+        where review_id = ? order by recorded_at, attempt_id, artifact_id`)
+      .all(scope.runId) as Array<Omit<ReviewArtifactImportFailure, "completeness">>;
+    return rows.map((row) => ({
+      ...row,
+      completeness: reviewArtifactFailureStates[row.reasonCode],
+    }));
   }
 
   /** A fact ID addresses one observation, including a planned test or the result of a retry. */

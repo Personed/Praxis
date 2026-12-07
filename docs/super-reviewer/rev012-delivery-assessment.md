@@ -14,6 +14,12 @@ O revisor Pi que recebe o bundle opt-in vincula a sessão filha e inicia a tenta
 
 Os testes reabrem uma base SQLite, injetam falha ao gravar a intenção e ao gravar o cursor, simulam perda da notificação após o commit e exercitam duas sessões, reentrega divergente, arquivamento, exclusão e artefato parcial. Os testes do runner e do timeline conferem a ordem entre gravação e notificação e a projeção de uma entrada quando histórico e evento ao vivo se sobrepõem. Os testes Pi usam uma sessão de modelo simulada e recuperam resultados de sucesso e falha por `wait`. A reconciliação de processos e recursos e a prova em pacote Tauri seguem na #929. Reabrir recupera estado persistido. A execução de modelo com o aplicativo fechado exigiria um serviço independente.
 
+## Recuperação de tentativa Pi
+
+O host registra o PID do sidecar na transação que abre a tentativa Pi. Na inicialização, consulta o PID das tentativas sem resultado. Quando o sistema operacional informa que o processo não existe, a tentativa recebe o estado `interrupted` e o resultado da interrupção entra na fila da sessão original na mesma transação. Uma reserva de comando sem resultado continua incerta e não pode ser despachada novamente. O processamento segue para a próxima tentativa se o SQLite recusar a gravação.
+
+Um PID presente ou inacessível não confirma a identidade do processo. Essas tentativas continuam sem conclusão observada. Essa recuperação cobre tentativas Pi com registro de proprietário. A reconciliação de processos externos, leases e recursos do Kiri segue na [REV-012](https://github.com/Personed/Praxis/issues/929).
+
 ## Limite anti-fabricação
 
 O inventário e os exemplos abaixo descrevem o contrato estrutural original. O status `contract_only_not_implemented` se refere aos exemplos no JSON. A implementação SQLite acima tem testes próprios.

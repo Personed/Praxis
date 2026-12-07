@@ -83,6 +83,11 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       ended_at text not null
     );
 
+    create table if not exists review_context_attempt_owners (
+      attempt_id text primary key not null references review_attempts(id) on delete cascade,
+      pid integer not null check (pid between 1 and 2147483647)
+    );
+
     create table if not exists review_commands (
       id text primary key not null,
       review_id text not null,
@@ -128,6 +133,16 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       storage_key text not null,
       imported_at text not null,
       unique (review_id, sequence),
+      foreign key (review_id, attempt_id) references review_attempts(review_id, id) on delete cascade
+    );
+
+    create table if not exists review_artifact_import_failures (
+      review_id text not null,
+      attempt_id text not null,
+      artifact_id text not null,
+      reason_code text not null check (reason_code in ('quota_exceeded', 'transfer_interrupted', 'integrity_mismatch')),
+      recorded_at text not null,
+      primary key (review_id, attempt_id, artifact_id),
       foreign key (review_id, attempt_id) references review_attempts(review_id, id) on delete cascade
     );
 

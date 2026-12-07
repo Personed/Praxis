@@ -86,3 +86,7 @@ O ensaio exercita o armazenamento local e a leitura pelo host. A retomada autom�
 ## Proveniência da captura
 
 A referência do ledger inclui a sessão que executou a revisão, o cenário e a política de captura. O finalizador de captura bruta registra o cenário solicitado e a política `rev003-hidden-view-raw-v1` e mede os arquivos exportados por stream. O importador vincula esses campos à identidade do artefato para conferir reentregas e retomadas. A migração conserva valores nulos quando os campos eram desconhecidos. Achados continuam associados aos IDs dos artefatos no ledger, usando os mesmos bytes.
+
+## Falhas de importação
+
+O ledger registra falhas de quota, integridade e interrupção de transferência com o ID do artefato e a tentativa. A publicação inclui esses estados separadamente das referências importadas. A retomada conserva os checkpoints válidos. Quando os bytes completos são verificados e publicados, a mesma transação remove o estado de falha pendente. Os testes conferem a leitura do estado após reabrir o SQLite, a resolução após retomada e a presença de um artefato parcial junto da causa de quota de outro arquivo.

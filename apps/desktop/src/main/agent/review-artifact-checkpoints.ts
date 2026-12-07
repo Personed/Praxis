@@ -9,6 +9,8 @@ export type ReviewArtifactSource = (
   signal?: AbortSignal,
 ) => AsyncIterable<Uint8Array>;
 
+export class ReviewArtifactIntegrityError extends Error {}
+
 function hasCode(error: unknown, code: string): boolean {
   return (error as NodeJS.ErrnoException)?.code === code;
 }
@@ -96,7 +98,7 @@ export async function* readCheckpointedReviewArtifact(
   for await (const received of source(offset, signal)) {
     signal?.throwIfAborted();
     if (received.length > sizeBytes - offset - filled) {
-      throw new Error("Review artifact stream exceeded its expected size");
+      throw new ReviewArtifactIntegrityError("Review artifact stream exceeded its expected size");
     }
     let consumed = 0;
     while (consumed < received.length) {

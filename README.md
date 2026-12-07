@@ -1,12 +1,4 @@
-<p align="center">
-  English · <a href="./README.zh-CN.md">简体中文</a>
-</p>
-
-<p align="center">
-  <img src="./docs/media/modus-logo.png" alt="Modus logo" width="80" height="80">
-</p>
-
-<h1 align="center">Modus</h1>
+<h1 align="center">Praxis</h1>
 
 <p align="center">
   A minimal desktop workspace for AI-assisted development.<br>
@@ -24,8 +16,6 @@
   <a href="#build-from-source">Build from source</a> ·
   <a href="./CONTRIBUTING.md">Contribute</a>
 </p>
-
-![Modus desktop workspace with project navigation and the prompt composer](./docs/media/modus-ui.png)
 
 Open a project, choose your model, and describe the result you want. Modus brings the conversation, agent tools, code, terminal, browser, and Git into one desktop workspace, with activity available when you need to inspect it.
 
