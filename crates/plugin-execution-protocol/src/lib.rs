@@ -762,6 +762,18 @@ fn validate_blob(blob: &BlobTransfer<'_>) -> Result<(), ProtocolError> {
     if total_chunks > MAX_ARTIFACT_CHUNKS {
         return Err(ProtocolError::FrameTooLarge);
     }
+    // Host-side consistency check as documented: the declared hash must
+    // match the exact bytes about to be transferred. The worker remains the
+    // independent verifier — this catches host-side wiring bugs before any
+    // byte hits the transport.
+    use sha2::Digest;
+    let computed = sha2::Sha256::digest(blob.bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    if computed != blob.sha256 {
+        return Err(ProtocolError::InvalidJson);
+    }
     Ok(())
 }
 
@@ -2051,7 +2063,11 @@ mod tests {
         let mut session = fixture_worker_session(transport);
         let deadline = Instant::now() + Duration::from_secs(1);
         let blob_bytes = vec![7u8; 1024];
-        let sha = "ab".repeat(32);
+        use sha2::Digest;
+        let sha = sha2::Sha256::digest(&blob_bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
         let violation = session.execute_with_blob_until(
             "fixture.execute",
             json!({}),
@@ -2066,6 +2082,36 @@ mod tests {
         assert!(
             sink.0.lock().unwrap().is_empty(),
             "no byte written before Ready"
+        );
+    }
+
+    #[test]
+    fn execute_with_blob_rejects_sha_diverging_from_bytes_before_writes() {
+        // Host-side consistency: a well-formed hex sha256 that does not match
+        // the exact bytes is rejected before any frame is written.
+        let sink = OutgoingSink::default();
+        let transport = FixtureTransport {
+            sink: Some(sink.clone()),
+            ..FixtureTransport::default()
+        };
+        let mut session = fixture_worker_session(transport);
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let blob_bytes = vec![5u8; 2048];
+        let divergent_but_valid_hex = "ab".repeat(32);
+        let violation = session.execute_with_blob_until(
+            "fixture.execute",
+            json!({}),
+            Some(BlobTransfer {
+                bytes: &blob_bytes,
+                sha256: &divergent_but_valid_hex,
+            }),
+            deadline,
+            |_invocation| InvocationOutcome::Failure("unexpected".to_owned()),
+        );
+        assert!(matches!(violation, Err(ProtocolError::InvalidJson)));
+        assert!(
+            sink.0.lock().unwrap().is_empty(),
+            "no byte written for a hash-divergent blob"
         );
     }
 
