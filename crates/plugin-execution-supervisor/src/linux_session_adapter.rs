@@ -719,12 +719,13 @@ mod linux {
                 4242,
             );
             // pids.max is relaxed exactly enough to admit the planted tree —
-            // the production policy allows zero guest child processes. The
-            // relaxation is test-only planting surface, mirroring the
-            // lifecycle smoke; the enforcement under test is tree termination
-            // and bounded reap, not the pids ceiling.
+            // the production policy allows zero guest child processes, and
+            // max_guest_child_processes=1 maps to pids.max=2, the two slots
+            // this test plants. The relaxation is test-only planting surface,
+            // mirroring the lifecycle smoke; the enforcement under test is
+            // tree termination and bounded reap, not the pids ceiling.
             let relaxed = modus_plugin_execution_protocol::resource_policy::ResourcePolicy {
-                max_guest_child_processes: 3,
+                max_guest_child_processes: 1,
                 ..REQUIRED_POLICY
             };
             let mut cgroup = manager
@@ -738,18 +739,56 @@ mod linux {
                 match spawn_cgroup_paused_child(&cgroup) {
                     Ok(pid) => planted.push(pid),
                     Err(error) => {
-                        let _ = cgroup.kill_process_tree();
+                        // Bounded cleanup: the tree kill is non-blocking, each
+                        // planted child also gets a direct non-blocking SIGKILL
+                        // fallback, and reaping uses WNOHANG against a deadline
+                        // — nothing here can hang, and every failure surfaces
+                        // in the panic instead of being silently dropped.
+                        let kill_tree_result = cgroup.kill_process_tree();
                         for pid in &planted {
-                            let _ = super::super::super::linux_cgroup::reap_planted_child(*pid);
+                            // SAFETY: SIGKILL on a planted child pid has no
+                            // pointer arguments; failure means already gone.
+                            unsafe {
+                                libc::kill(*pid, libc::SIGKILL);
+                            }
                         }
-                        let deadline = Instant::now() + Duration::from_secs(5);
-                        while Instant::now() < deadline {
+                        let reap_deadline = Instant::now() + Duration::from_secs(5);
+                        let mut reaped = vec![false; planted.len()];
+                        while reaped.iter().any(|done| !done) && Instant::now() < reap_deadline {
+                            for (index, pid) in planted.iter().enumerate() {
+                                if reaped[index] {
+                                    continue;
+                                }
+                                let mut status: libc::c_int = 0;
+                                // SAFETY: status is writable storage and pid
+                                // is a child of this process.
+                                let result =
+                                    unsafe { libc::waitpid(*pid, &mut status, libc::WNOHANG) };
+                                if result == *pid || result < 0 {
+                                    reaped[index] = true;
+                                }
+                            }
+                            if reaped.iter().any(|done| !done) {
+                                std::thread::sleep(Duration::from_millis(2));
+                            }
+                        }
+                        let unreaped = reaped.iter().filter(|done| !**done).count();
+                        let mut cleanup_ok = false;
+                        while Instant::now() < reap_deadline {
                             if cgroup.cleanup().is_ok() {
+                                cleanup_ok = true;
                                 break;
                             }
                             std::thread::sleep(Duration::from_millis(5));
                         }
-                        panic!("NO-GO: unable to plant child: {error}");
+                        panic!(
+                            "NO-GO: unable to plant child: {error}; cleanup: kill_tree={} unreaped={unreaped} lease_removed={cleanup_ok}",
+                            if kill_tree_result.is_ok() {
+                                "ok"
+                            } else {
+                                "failed"
+                            },
+                        );
                     }
                 }
             }
