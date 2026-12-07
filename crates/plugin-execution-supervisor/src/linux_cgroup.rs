@@ -256,15 +256,18 @@ impl LinuxCgroupV2 {
             path.file_name()
                 .is_some_and(|name| name.to_string_lossy().starts_with("modus-worker-"))
         }) {
-            let owner_pid = worker_owner_pid(path).ok_or(CgroupV2Error::CleanupFailed)?;
-            if process_is_alive(owner_pid)? {
-                // A group whose owner host process is alive is that host's own
-                // responsibility: it is either an active concurrent execution —
-                // which must be legitimate, since one host runs several workers
-                // simultaneously — or leased in-process where the owner reaps
-                // it. Abandoned-group recovery only applies across process
-                // death; erroring here would make concurrent executions in one
-                // host structurally impossible.
+            let (owner_pid, owner_starttime) =
+                worker_owner_identity(path).ok_or(CgroupV2Error::CleanupFailed)?;
+            if owner_is_live_host(owner_pid, owner_starttime)? {
+                // A group whose owner host process is the same live process
+                // that created it (verified by pid plus start-time, so pid
+                // reuse cannot impersonate the owner) is that host's own
+                // responsibility: it is either an active concurrent execution
+                // — which must be legitimate, since one host runs several
+                // workers simultaneously — or leased in-process where the
+                // owner reaps it. Abandoned-group recovery only applies across
+                // process death; erroring here would make concurrent
+                // executions in one host structurally impossible.
                 continue;
             }
             remove_empty_group(self.fs.as_ref(), path)?;
@@ -284,7 +287,7 @@ impl LinuxCgroupV2 {
         let sequence = self.next_group_id.fetch_add(1, Ordering::Relaxed);
         let path = self.delegated_root.join(format!(
             "modus-worker-pool-{}-{}-{sequence}",
-            std::process::id(),
+            owner_token(),
             identity.generation()
         ));
         self.fs
@@ -353,16 +356,14 @@ impl LinuxCgroupV2 {
         let sequence = self.next_group_id.fetch_add(1, Ordering::Relaxed);
         self.delegated_root.join(format!(
             "modus-worker-{}-{generation}-{sequence}",
-            std::process::id()
+            owner_token()
         ))
     }
 
     #[cfg(test)]
     fn worker_path_for_test(&self, generation: u64) -> PathBuf {
-        self.delegated_root.join(format!(
-            "modus-worker-{}-{generation}-0",
-            std::process::id()
-        ))
+        self.delegated_root
+            .join(format!("modus-worker-{}-{generation}-0", owner_token()))
     }
 }
 
@@ -440,7 +441,7 @@ impl WorkerPoolCgroupLease {
         let sequence = self.next_worker.fetch_add(1, Ordering::Relaxed);
         let path = self.path.join(format!(
             "modus-worker-{}-{}-{sequence}",
-            std::process::id(),
+            owner_token(),
             identity.generation()
         ));
         self.fs
@@ -2294,14 +2295,57 @@ fn tokens(contents: &str) -> HashSet<&str> {
     contents.split_whitespace().collect()
 }
 
-fn worker_owner_pid(path: &Path) -> Option<u32> {
-    path.file_name()?
+/// Owner identity embedded in a worker cgroup name: the owning host pid plus,
+/// when the host could read its own `/proc/self/stat` at creation time, the
+/// host process start-time in clock ticks. The start-time distinguishes a
+/// live owner from an unrelated process that later reused the same pid;
+/// legacy names without it fall back to the weaker pid-only check.
+fn worker_owner_identity(path: &Path) -> Option<(u32, Option<u64>)> {
+    let token = path
+        .file_name()?
         .to_str()?
         .strip_prefix("modus-worker-")?
         .split_once('-')?
-        .0
-        .parse()
-        .ok()
+        .0;
+    match token.split_once('s') {
+        Some((pid, starttime)) => Some((pid.parse().ok()?, Some(starttime.parse().ok()?))),
+        None => Some((token.parse().ok()?, None)),
+    }
+}
+
+/// Parses the start-time (field 22) of a `/proc/<pid>/stat` line. The comm
+/// field may contain spaces or parentheses, so parsing starts after the last
+/// closing parenthesis, where the first token is the state field (field 3).
+fn parse_proc_stat_starttime(contents: &str) -> Option<u64> {
+    let after_comm = contents.rsplit_once(')')?.1;
+    after_comm.split_whitespace().nth(19)?.parse().ok()
+}
+
+fn process_starttime(pid: u32) -> Result<Option<u64>, CgroupV2Error> {
+    match fs::read_to_string(Path::new("/proc").join(pid.to_string()).join("stat")) {
+        Ok(contents) => Ok(parse_proc_stat_starttime(&contents)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(CgroupV2Error::DelegationUnavailable),
+    }
+}
+
+fn host_process_starttime() -> Option<u64> {
+    use std::sync::OnceLock;
+    static STARTTIME: OnceLock<Option<u64>> = OnceLock::new();
+    *STARTTIME.get_or_init(|| {
+        fs::read_to_string("/proc/self/stat")
+            .ok()
+            .and_then(|contents| parse_proc_stat_starttime(&contents))
+    })
+}
+
+/// The owner token for new worker cgroup names: pid plus the host start-time
+/// when available, so abandoned-group recovery can reject pid reuse.
+fn owner_token() -> String {
+    match host_process_starttime() {
+        Some(starttime) => format!("{}s{starttime}", std::process::id()),
+        None => std::process::id().to_string(),
+    }
 }
 
 fn process_is_alive(pid: u32) -> Result<bool, CgroupV2Error> {
@@ -2309,6 +2353,24 @@ fn process_is_alive(pid: u32) -> Result<bool, CgroupV2Error> {
         Ok(metadata) => Ok(metadata.is_dir()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(_) => Err(CgroupV2Error::DelegationUnavailable),
+    }
+}
+
+/// Whether the owner recorded in a worker cgroup name is the same live host
+/// process that created it. A group whose owner process is dead — or whose
+/// pid was reused by an unrelated process with a different start-time — is
+/// abandoned and eligible for recovery. An unreadable `/proc` entry is a
+/// fail-closed error rather than a silent skip or a destructive removal.
+fn owner_is_live_host(pid: u32, starttime: Option<u64>) -> Result<bool, CgroupV2Error> {
+    if !process_is_alive(pid)? {
+        return Ok(false);
+    }
+    let Some(expected) = starttime else {
+        return Ok(true);
+    };
+    match process_starttime(pid)? {
+        Some(actual) => Ok(actual == expected),
+        None => Ok(false),
     }
 }
 
@@ -3584,6 +3646,50 @@ mod tests {
             .unwrap();
         assert!(!fs.directories.lock().unwrap().contains(&abandoned));
         assert!(fs.directories.lock().unwrap().contains(group.path()));
+    }
+
+    #[test]
+    fn owner_identity_parses_legacy_and_starttime_formats() {
+        let legacy = Path::new(ROOT).join("modus-worker-1234-4-0");
+        assert_eq!(super::worker_owner_identity(&legacy), Some((1234, None)));
+        let stamped = Path::new(ROOT).join("modus-worker-1234s987654321-4-0");
+        assert_eq!(
+            super::worker_owner_identity(&stamped),
+            Some((1234, Some(987654321)))
+        );
+        let garbage = Path::new(ROOT).join("modus-worker-pool-1-2");
+        assert_eq!(super::worker_owner_identity(&garbage), None);
+    }
+
+    #[test]
+    fn owner_starttime_distinguishes_the_real_host_from_a_pid_impostor() {
+        // The live test process is its own real owner: pid plus its actual
+        // start-time validates as live, while any different start-time — what
+        // a pid-reusing process would present — is rejected as stale.
+        let pid = std::process::id();
+        let actual = super::process_starttime(pid)
+            .expect("own stat readable")
+            .expect("own starttime present");
+        assert_eq!(super::owner_is_live_host(pid, Some(actual)), Ok(true));
+        assert_eq!(
+            super::owner_is_live_host(pid, Some(actual.wrapping_add(1))),
+            Ok(false)
+        );
+        assert_eq!(super::owner_is_live_host(pid, None), Ok(true));
+        assert_eq!(super::owner_is_live_host(u32::MAX, None), Ok(false));
+    }
+
+    #[test]
+    fn parse_proc_stat_starttime_handles_comm_with_spaces_and_parens() {
+        // Field 22 counting: after the last ')', the first token is state
+        // (field 3), so starttime is index 19 of the remaining tokens.
+        let fields = (3..=21)
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let stat = format!("1234 (weird comm)with) parens) {fields} 424242 99 100");
+        assert_eq!(super::parse_proc_stat_starttime(&stat), Some(424242));
+        assert_eq!(super::parse_proc_stat_starttime("garbage"), None);
     }
 
     #[test]
