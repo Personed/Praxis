@@ -15,6 +15,21 @@ export type ReviewAssessment = {
   [Key in keyof typeof reviewAssessmentValues]: (typeof reviewAssessmentValues)[Key][number];
 };
 
+export const reviewArtifactFailureStates = {
+  quota_exceeded: "incomplete_quota",
+  transfer_interrupted: "incomplete_interrupted",
+  integrity_mismatch: "missing",
+} as const;
+
+export type ReviewArtifactFailureReason = keyof typeof reviewArtifactFailureStates;
+
+export type ReviewArtifactImportFailure = {
+  artifactId: string;
+  attemptId: string;
+  reasonCode: ReviewArtifactFailureReason;
+  completeness: (typeof reviewArtifactFailureStates)[ReviewArtifactFailureReason];
+};
+
 export type ReviewDeliveryResult = ReviewAssessment & {
   schemaVersion: 1;
   resultId: string;
@@ -33,5 +48,6 @@ export type ReviewDeliveryResult = ReviewAssessment & {
     kind: string;
     completeness: "complete" | "partial";
   }>;
+  artifactImportFailures?: ReviewArtifactImportFailure[];
   persistedAt: string;
 };
