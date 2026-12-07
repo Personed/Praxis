@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { __invokeIpc, ipcMain } from "../../sidecar/electron-shim";
 import {
+  clearRendererMeasuredBrowserBounds,
   getRendererMeasuredBrowserBounds,
   measureHiddenViewBrowserSurfaceBounds,
   recordRendererMeasuredBrowserBounds,
@@ -149,6 +150,40 @@ describe("hidden-view browser bounds measurement", () => {
     } finally {
       delete process.env.MODUS_REV003_HIDDEN_VIEW_PROBE;
     }
+  });
+
+  it("classifies renderer reports for other surfaces as renderer-alive evidence", async () => {
+    const errorPromise = measureHiddenViewBrowserSurfaceBounds({
+      window: undefined as never,
+      workspaceId: "workspace-1",
+      timeoutMs: 20,
+      createTab: () => ({ id: "tab-requested" }),
+      closeTab: () => undefined,
+    }).catch((error: unknown) => error);
+    recordRendererMeasuredBrowserBounds("tab-other", { x: 0, y: 0, width: 640, height: 480 });
+    const error = await errorPromise;
+    expect(String(error)).toContain(
+      "reports for other surfaces but never for this measurement surface",
+    );
+    expect(String(error)).not.toContain("never emitted any measurement report");
+  });
+
+  it("clears per-tab report tracking when bounds are cleared, keeping state bounded", async () => {
+    recordRendererMeasuredBrowserBounds("tab-cleared", { x: 0, y: 0, width: 640, height: 480 });
+    clearRendererMeasuredBrowserBounds("tab-cleared");
+    const errorPromise = measureHiddenViewBrowserSurfaceBounds({
+      window: undefined as never,
+      workspaceId: "workspace-1",
+      timeoutMs: 10,
+      createTab: () => ({ id: "tab-cleared" }),
+      closeTab: () => undefined,
+    }).catch((error: unknown) => error);
+    const error = await errorPromise;
+    // The earlier report for this tab was cleared, so it must not count as
+    // a report for the new measurement wait on the same tab id.
+    expect(String(error)).toContain(
+      "reports for other surfaces but never for this measurement surface",
+    );
   });
 
   it("emits fixed-shape probe diagnostics with window flags and numeric bounds", async () => {

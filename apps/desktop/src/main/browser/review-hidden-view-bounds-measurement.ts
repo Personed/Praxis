@@ -99,6 +99,7 @@ function logRev003HiddenViewBoundsDiagnostic(input: {
 }
 
 const rendererReportSeenByTab = new Set<string>();
+let rendererReportTotalCount = 0;
 
 function validMeasuredBounds(value: BrowserBounds): boolean {
   return (
@@ -132,6 +133,7 @@ export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: Brows
   if (!validMeasuredBounds(bounds)) {
     if (workspaceId !== undefined || [...waiters].some((waiter) => waiter.tabId === tabId)) {
       rendererReportSeenByTab.add(tabId);
+      rendererReportTotalCount += 1;
     }
     if (workspaceId !== undefined) {
       logRev003HiddenViewBoundsDiagnostic({
@@ -189,18 +191,19 @@ export async function waitForRendererMeasuredBrowserBounds(
       if (![...waiters].some((waiter) => waiter.tabId === tabId)) {
         rendererReportSeenByTab.delete(tabId);
       }
-      // Instrumented distinction: a renderer that never emitted any IPC
-      // measurement report points at the render pipeline never producing
-      // layout (e.g. compositing never frames under a headless display);
-      // a renderer that responded only with invalid bounds points at the
-      // surface existing but not being measurable.
-      reject(
-        new Error(
-          rendererResponded
-            ? "renderer browser-surface layout measurement timed out (renderer responded only with invalid or unmatched reports)"
-            : "renderer browser-surface layout measurement timed out (renderer never emitted any measurement report)",
-        ),
-      );
+      // Instrumented three-way distinction: a renderer silent everywhere
+      // points at the render pipeline never producing layout (e.g.
+      // compositing never frames under a headless display); a renderer that
+      // reported only for other surfaces is alive, so the failure is scoped
+      // to this measurement surface; a renderer that reported for this tab
+      // only with invalid bounds points at the surface existing but not
+      // being measurable.
+      const detail = rendererResponded
+        ? "renderer browser-surface layout measurement timed out (renderer responded for this surface only with invalid or unmatched reports)"
+        : rendererReportTotalCount > 0
+          ? "renderer browser-surface layout measurement timed out (renderer emitted measurement reports for other surfaces but never for this measurement surface)"
+          : "renderer browser-surface layout measurement timed out (renderer never emitted any measurement report)";
+      reject(new Error(detail));
     }, timeoutMs);
     waiters.add({ tabId, resolve, reject, timeout });
   });
@@ -293,6 +296,8 @@ export function sameMeasuredBrowserBounds(left: BrowserBounds, right: BrowserBou
 export function resetRendererMeasuredBrowserBoundsForTests(): void {
   measuredByTab.clear();
   measurementWorkspaceByTab.clear();
+  rendererReportSeenByTab.clear();
+  rendererReportTotalCount = 0;
   for (const waiter of [...waiters]) {
     clearTimeout(waiter.timeout);
     waiter.reject(new Error("measurement reset"));

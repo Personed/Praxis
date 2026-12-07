@@ -7,6 +7,11 @@ on:
         description: "Explicitly authorize one hidden-view probe execution by entering RUN_REV003_HIDDEN_VIEW_PROBE."
         required: true
         type: string
+      webkit_env_experiment:
+        description: "Optional controlled experiment: space-separated allowlisted VAR=value assignments injected into the probe app environment (empty = baseline)."
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -87,6 +92,8 @@ jobs:
       # Missing production implementation must fail closed as infrastructure_inconclusive.
       - name: Execute hidden-view probe in packaged product
         id: execute
+        env:
+          MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT: ${{ inputs.webkit_env_experiment }}
         continue-on-error: true
         run: apps/desktop/scripts/run-rev003-hidden-view-ci-probe.sh hidden-view-probe
 

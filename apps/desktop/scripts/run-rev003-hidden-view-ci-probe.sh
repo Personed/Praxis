@@ -117,8 +117,8 @@ log="$output/diagnostics/packaged-app.log"
 # default — no workaround is retained without supporting evidence.
 experiment_env=()
 if [[ -n "${MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT:-}" ]]; then
-  # shellcheck disable=SC2206
-  experiment_assignments=(${MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT})
+  experiment_assignments=()
+  IFS=' ' read -r -a experiment_assignments <<< "${MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT}"
   for assignment in "${experiment_assignments[@]}"; do
     case "$assignment" in
       LIBGL_ALWAYS_SOFTWARE=*|WEBKIT_DISABLE_DMABUF_RENDERER=*|WEBKIT_DISABLE_COMPOSITING_MODE=*|GDK_BACKEND=*|WEBKIT_FORCE_SANDBOX=*)
