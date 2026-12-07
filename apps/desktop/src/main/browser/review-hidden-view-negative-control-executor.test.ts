@@ -190,11 +190,13 @@ describe("executeHiddenViewNegativeControls", () => {
     const focusOrder = deps.focusConversation.mock.invocationCallOrder;
     const selectedOrder = deps.waitForWorkspaceSelected.mock.invocationCallOrder;
     const engageOrder = deps.engageAgentBrowser.mock.invocationCallOrder;
+    const readinessOrder = deps.waitForCdpReadiness.mock.invocationCallOrder;
     const captureOrder = begin.mock.invocationCallOrder;
     for (let index = 0; index < controls.length; index += 1) {
       expect(focusOrder[index]).toBeLessThan(selectedOrder[index] as number);
       expect(selectedOrder[index]).toBeLessThan(engageOrder[index] as number);
-      expect(engageOrder[index]).toBeLessThan(captureOrder[index] as number);
+      expect(engageOrder[index]).toBeLessThan(readinessOrder[index] as number);
+      expect(readinessOrder[index]).toBeLessThan(captureOrder[index] as number);
     }
     expect(controls.find((control) => control.trigger === "container_removed")).toMatchObject({
       artifactFinalized: false,
