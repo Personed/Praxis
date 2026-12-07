@@ -348,7 +348,7 @@ Contribute code or documentation: read CONTRIBUTING.md.
 
 Report a security vulnerability privately: follow SECURITY.md.
 
-License
+## License
 
 Praxis is licensed under Apache-2.0. Bundled components and built-in skills retain their own licenses; see Third-party notices.
 
