@@ -114,11 +114,11 @@ describe("SEC-09 real stdio MCP integration", () => {
   async function syncAndApprove(): Promise<void> {
     await syncWorkspaceMcp(dir, harness.configFiles());
     const listed = listMcpServers().find((server) => server.name === SERVER_NAME);
-    expect(listed, "server listed after first sync").toBeDefined();
+    if (!listed) throw new Error("server missing after first sync");
     await approveMcpServer(
       dir,
       SERVER_NAME,
-      listed!.configFingerprint ?? "",
+      listed.configFingerprint ?? "",
       harness.configFiles(),
     );
   }
