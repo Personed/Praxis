@@ -65,17 +65,23 @@ export function ApprovalPanel({ onDecide, request, now = Date.now }: ApprovalPan
   }, [expired, request.expiresAt, now]);
 
   const target = request.summary ? undefined : request.target.trim() || request.action;
+  // rea.call approvals are strictly per-call: the durable workspace grant is
+  // degraded to allow-once in the broker, so offering it here would be a lie.
+  const options =
+    request.action === "rea.call"
+      ? APPROVAL_OPTIONS.filter((option) => option.id !== "allow-workspace")
+      : APPROVAL_OPTIONS;
   return (
     <QuestionCard
       approveLabel="Submit"
       badge={request.action}
-      choices={APPROVAL_OPTIONS}
+      choices={options}
       defaultChoice="allow-once"
       denyChoice="deny"
       expiredMessage={APPROVAL_EXPIRED_MESSAGE}
       mode="approval"
       onDecide={async (choiceId) => {
-        const option = APPROVAL_OPTIONS.find((item) => item.id === choiceId);
+        const option = options.find((item) => item.id === choiceId);
         if (!option) return;
         if (request.expiresAt !== undefined && now() >= request.expiresAt) {
           setExpired(true);
