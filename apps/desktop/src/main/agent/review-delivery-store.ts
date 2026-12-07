@@ -212,6 +212,14 @@ export class ReviewDeliveryStore {
       throw new Error("Review artifacts require a captured snapshot and child session");
     }
     const artifactRefs = this.artifactReferences(run, artifactIds);
+    const artifactImportFailures =
+      sourceSnapshotId !== null && childSessionId !== null
+        ? this.execution.listArtifactImportFailures({
+            ...run,
+            sourceSnapshotId,
+            sessionScope: childSessionId,
+          })
+        : [];
 
     return {
       schemaVersion: 1,
@@ -229,6 +237,7 @@ export class ReviewDeliveryStore {
       evidenceStatus: run.evidenceStatus,
       summary: input.summary,
       artifactRefs,
+      ...(artifactImportFailures.length ? { artifactImportFailures } : {}),
       persistedAt: new Date().toISOString(),
     };
   }

@@ -284,6 +284,22 @@ it("scopes imported artifact metadata to the captured snapshot and preserves par
     chunks(),
     { maxBytes: bytes.length },
   );
+  await expect(
+    artifacts.importArtifact(
+      scope,
+      {
+        artifactId: "quota-video",
+        attemptId: "attempt",
+        kind: "video",
+        mediaType: "video/webm",
+        completeness: "complete",
+        sizeBytes: bytes.length,
+        sha256: reference.sha256,
+      },
+      chunks(),
+      { maxBytes: bytes.length - 1 },
+    ),
+  ).rejects.toThrow(/quota/);
   advance({ type: "execution_settled" });
   const transition = {
     id: "collection-completed",
@@ -303,6 +319,14 @@ it("scopes imported artifact metadata to the captured snapshot and preserves par
       attemptId: "attempt",
       completeness: "partial",
       kind: "trace",
+    },
+  ]);
+  expect(result.artifactImportFailures).toEqual([
+    {
+      artifactId: "quota-video",
+      attemptId: "attempt",
+      reasonCode: "quota_exceeded",
+      completeness: "incomplete_quota",
     },
   ]);
   expect(store.publish(origin).event.result).toEqual(result);

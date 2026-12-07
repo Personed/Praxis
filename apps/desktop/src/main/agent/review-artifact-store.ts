@@ -15,8 +15,10 @@ import { join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import type { ReviewArtifactFailureReason } from "../../shared/review-delivery";
 import { getDatabase } from "../db/database";
 import {
+  ReviewArtifactIntegrityError,
   type ReviewArtifactSource,
   readCheckpointedReviewArtifact,
 } from "./review-artifact-checkpoints";
@@ -84,8 +86,8 @@ function validateImport(input: ArtifactImport, maxBytes: number): void {
   ) {
     throw new Error("Invalid expected review artifact metadata");
   }
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0 || input.sizeBytes > maxBytes) {
-    throw new Error("Review artifact exceeds its import quota");
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+    throw new Error("Invalid review artifact import quota");
   }
 }
 
@@ -136,6 +138,14 @@ export class ReviewArtifactStore {
     validateImport(input, options.maxBytes);
     options.signal?.throwIfAborted();
     this.execution.getAttempt(scope, input.attemptId);
+    if (input.sizeBytes > options.maxBytes) {
+      this.failImport(
+        scope,
+        input,
+        "quota_exceeded",
+        new Error("Review artifact exceeds its import quota"),
+      );
+    }
 
     const scopeDir = scopeDirectory(scope);
     const name = blobName(input.artifactId, input.sha256);
@@ -168,6 +178,7 @@ export class ReviewArtifactStore {
     const staging = await mkdtemp(join(parent, "import-"));
     let checkpoints: string | undefined;
     let discardCheckpoints = false;
+    let transferring = false;
     try {
       let stream: AsyncIterable<Uint8Array>;
       if (typeof source === "function") {
@@ -188,23 +199,29 @@ export class ReviewArtifactStore {
         transform(chunk: Buffer, _encoding, callback) {
           sizeBytes += chunk.length;
           if (sizeBytes > input.sizeBytes) {
-            callback(new Error("Review artifact stream exceeded its expected size"));
+            callback(
+              new ReviewArtifactIntegrityError("Review artifact stream exceeded its expected size"),
+            );
             return;
           }
           hash.update(chunk);
           callback(null, chunk);
         },
       });
+      transferring = true;
       await pipeline(
         Readable.from(stream),
         measure,
         createWriteStream(stagedFile, { flags: "wx", mode: 0o600, flush: true }),
         { signal: options.signal },
       );
+      transferring = false;
       const sha256 = hash.digest("hex");
       if (sizeBytes !== input.sizeBytes || sha256 !== input.sha256) {
         discardCheckpoints = true;
-        throw new Error("Review artifact stream size or SHA-256 did not match the export manifest");
+        throw new ReviewArtifactIntegrityError(
+          "Review artifact stream size or SHA-256 did not match the export manifest",
+        );
       }
       await chmod(stagedFile, 0o400);
       options.signal?.throwIfAborted();
@@ -234,11 +251,32 @@ export class ReviewArtifactStore {
         );
         if (reference) return reference;
       }
+      if (error instanceof ReviewArtifactIntegrityError) {
+        this.failImport(scope, input, "integrity_mismatch", error);
+      }
+      if (transferring) this.failImport(scope, input, "transfer_interrupted", error);
       throw error;
     } finally {
       await removeImportDirectory(staging);
       if (discardCheckpoints && checkpoints) await removeImportDirectory(checkpoints);
     }
+  }
+
+  private failImport(
+    scope: ReviewExecutionScope,
+    input: ArtifactImport,
+    reason: ReviewArtifactFailureReason,
+    error: unknown,
+  ): never {
+    try {
+      this.execution.recordArtifactImportFailure(scope, input, reason);
+    } catch (recordError) {
+      throw new AggregateError(
+        [error, recordError],
+        "Could not record the review artifact import failure",
+      );
+    }
+    throw error;
   }
 
   async openArtifact(scope: ReviewExecutionScope, artifactId: string, range?: ArtifactRange) {

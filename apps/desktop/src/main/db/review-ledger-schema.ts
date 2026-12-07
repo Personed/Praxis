@@ -129,6 +129,16 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       foreign key (review_id, attempt_id) references review_attempts(review_id, id) on delete cascade
     );
 
+    create table if not exists review_artifact_import_failures (
+      review_id text not null,
+      attempt_id text not null,
+      artifact_id text not null,
+      reason_code text not null check (reason_code in ('quota_exceeded', 'transfer_interrupted', 'integrity_mismatch')),
+      recorded_at text not null,
+      primary key (review_id, attempt_id, artifact_id),
+      foreign key (review_id, attempt_id) references review_attempts(review_id, id) on delete cascade
+    );
+
     create table if not exists review_tests (
       id text primary key not null,
       review_id text not null,

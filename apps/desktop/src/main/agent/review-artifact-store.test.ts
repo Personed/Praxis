@@ -160,6 +160,18 @@ it("resumes at a durable checkpoint after an interrupted export and database reo
   db = new DatabaseSync(join(root, "desktop.sqlite"));
   store = new ReviewArtifactStore(root, db);
   await expect(store.openArtifact(scope, resumable.artifactId)).rejects.toThrow(/scope/);
+  const execution = new ReviewExecutionStore(db);
+  expect(execution.listArtifactImportFailures(scope)).toEqual([
+    {
+      artifactId: resumable.artifactId,
+      attemptId: resumable.attemptId,
+      reasonCode: "transfer_interrupted",
+      completeness: "incomplete_interrupted",
+    },
+  ]);
+  expect(() =>
+    execution.listArtifactImportFailures({ ...scope, sessionScope: "another-child" }),
+  ).toThrow(/scope/);
   const reference = await store.importArtifact(
     scope,
     resumable,
@@ -171,6 +183,7 @@ it("resumes at a durable checkpoint after an interrupted export and database reo
     options,
   );
   expect(requested).toEqual([0, 2 * checkpointBytes]);
+  expect(execution.listArtifactImportFailures(scope)).toEqual([]);
   expect(reference).toMatchObject({ sha256: resumable.sha256, sizeBytes: content.length });
   const download = await store.openArtifact(scope, resumable.artifactId);
   const hash = createHash("sha256");
@@ -308,16 +321,33 @@ it("publishes verified bytes before metadata and recovers an interrupted publica
 
 it("rejects quota, size and digest mismatches before publishing metadata", async () => {
   const maxBytes = input.sizeBytes;
+  const execution = new ReviewExecutionStore(db);
   await expect(
     store.importArtifact(scope, input, bytes(), { maxBytes: maxBytes - 1 }),
   ).rejects.toThrow(/quota/);
+  expect(execution.listArtifactImportFailures(scope)).toEqual([
+    {
+      artifactId: input.artifactId,
+      attemptId: input.attemptId,
+      reasonCode: "quota_exceeded",
+      completeness: "incomplete_quota",
+    },
+  ]);
   await expect(
     store.importArtifact(scope, input, bytes(Buffer.alloc(maxBytes + 1)), { maxBytes }),
   ).rejects.toThrow(/expected size/);
   await expect(
     store.importArtifact(scope, input, bytes(Buffer.alloc(maxBytes)), { maxBytes }),
   ).rejects.toThrow(/SHA-256/);
-  expect(new ReviewExecutionStore(db).listArtifactReferences(scope).artifacts).toEqual([]);
+  expect(execution.listArtifactReferences(scope).artifacts).toEqual([]);
+  expect(execution.listArtifactImportFailures(scope)).toEqual([
+    {
+      artifactId: input.artifactId,
+      attemptId: input.attemptId,
+      reasonCode: "integrity_mismatch",
+      completeness: "missing",
+    },
+  ]);
 });
 
 it("rejects a replaced blob and a same-size blob whose digest changed", async () => {
