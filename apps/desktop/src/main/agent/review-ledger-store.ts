@@ -128,13 +128,16 @@ export function requireReviewLedgerIdentity(value: string): void {
 }
 
 export function withReviewLedgerWrite<T>(db: DatabaseSync, operation: () => T): T {
-  db.exec("begin immediate");
+  const nested = db.isTransaction;
+  db.exec(nested ? "savepoint review_ledger_write" : "begin immediate");
   try {
     const result = operation();
-    db.exec("commit");
+    db.exec(nested ? "release review_ledger_write" : "commit");
     return result;
   } catch (error) {
-    if (db.isTransaction) db.exec("rollback");
+    if (db.isTransaction) {
+      db.exec(nested ? "rollback to review_ledger_write; release review_ledger_write" : "rollback");
+    }
     throw error;
   }
 }

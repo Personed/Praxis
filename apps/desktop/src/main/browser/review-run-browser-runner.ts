@@ -11,6 +11,7 @@ import {
   showNativeWindow,
 } from "../../sidecar/window-controls-reverse";
 import { ReviewArtifactStore } from "../agent/review-artifact-store";
+import { ReviewDeliveryStore } from "../agent/review-delivery-store";
 import type { ReviewExecutionScope, ReviewExecutionStore } from "../agent/review-execution-store";
 import { ReviewExecutionStore as ProductionReviewExecutionStore } from "../agent/review-execution-store";
 import type { ReviewLifecycleChange, ReviewRun } from "../agent/review-ledger-store";
@@ -93,6 +94,7 @@ type RunnerCoordinator = {
 
 type RunnerDeps = {
   lifecycle: RunnerLifecycle;
+  delivery?: Pick<ReviewDeliveryStore, "finalizeRun" | "publish">;
   coordinator: RunnerCoordinator;
   createTab(
     window: BrowserWindowType | undefined,
@@ -271,7 +273,11 @@ export class ReviewRunBrowserRunner {
         this.closeTab(controlTabId);
         controlTabClosed = true;
       }
-      this.transition(input.scope, { type: "collection_completed" });
+      this.transition(
+        input.scope,
+        { type: "collection_completed" },
+        { window: input.window, summary: "Browser execution and evidence collection finished." },
+      );
       return {
         tabId,
         captureSessionId: capture.captureSessionId,
@@ -297,15 +303,19 @@ export class ReviewRunBrowserRunner {
         captureActive = false;
       }
       if (!captureCompleted) {
-        this.transitionBestEffort(input.scope, {
-          type: "execution_infrastructure_failed",
-          reasonCode: "browser_runner_failed",
-        });
+        this.transitionFailure(
+          input.scope,
+          { type: "execution_infrastructure_failed", reasonCode: "browser_runner_failed" },
+          input.window,
+          "Browser review execution failed.",
+        );
       } else if (executionSettled) {
-        this.transitionBestEffort(input.scope, {
-          type: "collection_failed",
-          reasonCode: "browser_runner_collection_failed",
-        });
+        this.transitionFailure(
+          input.scope,
+          { type: "collection_failed", reasonCode: "browser_runner_collection_failed" },
+          input.window,
+          "Browser review evidence collection failed.",
+        );
       }
       throw error;
     } finally {
@@ -573,18 +583,46 @@ export class ReviewRunBrowserRunner {
     this.deps.closeTab(tabId);
   }
 
-  private transition(scope: ReviewExecutionScope, change: ReviewLifecycleChange): void {
+  private transition(
+    scope: ReviewExecutionScope,
+    change: ReviewLifecycleChange,
+    final?: { window: BrowserWindowType; summary: string },
+  ): void {
     const run = this.deps.lifecycle.getRun(scope);
-    this.deps.lifecycle.transition(scope, {
+    const transition = {
       id: `review-browser-runner-${scope.runId}-${change.type}-${run.lifecycleSequence + 1}`,
       afterSequence: run.lifecycleSequence,
       change,
+    };
+    const delivery = this.deps.delivery;
+    if (!delivery || !final) {
+      this.deps.lifecycle.transition(scope, transition);
+      return;
+    }
+    delivery.finalizeRun(scope, transition, {
+      resultId: `review:${scope.runId}`,
+      summary: final.summary,
     });
+    try {
+      const published = delivery.publish(scope);
+      if (published.shouldNotify)
+        final.window.webContents.send(IPC_CHANNELS.agentEvent, published.event);
+    } catch (error) {
+      console.warn(
+        "[modus] Could not notify the origin of the committed browser review result.",
+        error,
+      );
+    }
   }
 
-  private transitionBestEffort(scope: ReviewExecutionScope, change: ReviewLifecycleChange): void {
+  private transitionFailure(
+    scope: ReviewExecutionScope,
+    change: ReviewLifecycleChange,
+    window: BrowserWindowType,
+    summary: string,
+  ): void {
     try {
-      this.transition(scope, change);
+      this.transition(scope, change, { window, summary });
     } catch (transitionError) {
       console.warn(
         "[modus] Could not record ReviewRun browser-runner lifecycle failure.",
@@ -603,6 +641,7 @@ export function createReviewRunBrowserRunner(input: {
   const execution = input.execution ?? new ProductionReviewExecutionStore();
   return new ReviewRunBrowserRunner({
     lifecycle: input.lifecycle ?? new ProductionReviewLedgerStore(),
+    delivery: new ReviewDeliveryStore(),
     coordinator:
       input.coordinator ??
       new ReviewRunCaptureCoordinator({

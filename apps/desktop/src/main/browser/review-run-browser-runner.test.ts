@@ -1,5 +1,6 @@
 import type { BrowserWindow as BrowserWindowType } from "electron";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { ReviewDeliveryResult } from "../../shared/review-delivery";
 import type { ReviewExecutionScope } from "../agent/review-execution-store";
 import type { ReviewExecutionStatus, ReviewLifecycleChange } from "../agent/review-ledger-store";
 import { ReviewRunHiddenViewRawFinalizer } from "./review-hidden-view-raw-finalizer";
@@ -122,6 +123,67 @@ const input = {
 };
 
 describe("ReviewRunBrowserRunner", () => {
+  it("commits the capture result before notifying its origin session", async () => {
+    const { deps, events, runner } = harness();
+    const result: ReviewDeliveryResult = {
+      schemaVersion: 1,
+      resultId: `review:${scope.runId}`,
+      runId: scope.runId,
+      originSessionId: scope.originSessionId,
+      originAgentRunId: scope.originAgentRunId,
+      sourceSnapshotId: scope.sourceSnapshotId,
+      originMessageId: "origin-message",
+      attemptId: input.attemptId,
+      executionStatus: "completed",
+      reviewVerdict: "pending",
+      coverageStatus: "planned",
+      testVerdict: "not_run",
+      evidenceStatus: "pending",
+      summary: "Browser execution and evidence collection finished.",
+      artifactRefs: [],
+      persistedAt: "now",
+    };
+    const event = {
+      type: "review.result" as const,
+      sessionId: scope.originSessionId,
+      runId: scope.originAgentRunId,
+      eventCursor: 42,
+      result,
+    };
+    const finalizeRun = vi.fn(() => {
+      events.push("seal");
+      return result;
+    });
+    const publish = vi.fn(() => {
+      events.push("publish");
+      return { event, shouldNotify: true };
+    });
+    deps.delivery = { finalizeRun, publish };
+    const send = vi.fn(() => events.push("notify"));
+    await runner.run({
+      ...input,
+      conversationId: "different-visible-conversation",
+      window: { webContents: { send } } as unknown as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+    });
+
+    expect(finalizeRun).toHaveBeenCalledWith(
+      scope,
+      expect.objectContaining({ change: { type: "collection_completed" } }),
+      { resultId: result.resultId, summary: result.summary },
+    );
+    expect(publish).toHaveBeenCalledExactlyOnceWith(scope);
+    expect(send).toHaveBeenCalledExactlyOnceWith("agent:event", event);
+    expect(events.slice(-6)).toEqual([
+      "complete",
+      "transition:execution_settled",
+      "close",
+      "seal",
+      "publish",
+      "notify",
+    ]);
+  });
+
   it("starts capture before browser mutation and finalizes imports before collection completion", async () => {
     const { events, runner } = harness();
     const result = await runner.run({
