@@ -16,7 +16,11 @@ export type CompactionPreservationInput = {
   objective?: string | undefined;
   /** Recent harness decisions, newest last, already summarized to one line each. */
   decisions?: readonly string[] | undefined;
-  /** Active or recent failures/errors the agent must not lose. */
+  /**
+   * Recent run failures the agent must not lose. The event store records no
+   * resolution event, so these cannot be certified as still-active; the
+   * section is labelled as recent failures, never as open errors.
+   */
   activeErrors?: readonly string[] | undefined;
   /** Evidence summaries (QA checks, confirmations) worth keeping. */
   evidence?: readonly string[] | undefined;
@@ -96,7 +100,7 @@ export function buildPreservationMarkdown(input: CompactionPreservationInput): s
   }
 
   lines.push(...section("Decisões tomadas", input.decisions));
-  lines.push(...section("Erros ativos", input.activeErrors));
+  lines.push(...section("Falhas recentes do run", input.activeErrors));
   lines.push(...section("Evidências", input.evidence));
 
   if (input.spillIds && input.spillIds.length > 0) {

@@ -131,7 +131,7 @@ describe("buildPreservationMarkdown", () => {
     expect(block).toContain("[falhou] crit-lint");
     expect(block).toContain("### Decisões tomadas");
     expect(block).toContain("usar sessões efêmeras");
-    expect(block).toContain("### Erros ativos");
+    expect(block).toContain("### Falhas recentes do run");
     expect(block).toContain("permission denied");
     expect(block).toContain("### Referências spill recuperáveis");
     expect(block).toContain("spill-1");
