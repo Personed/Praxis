@@ -9,6 +9,7 @@ import type { TerminalEvent, TerminalInfo } from "../../shared/contracts";
 import { TerminalInputCodec } from "../../shared/terminal-input-codec";
 import { getDatabase } from "../db/database";
 import { IPC_CHANNELS } from "../ipc/channels";
+import { getSelectedWorkspace } from "../ipc/workspace-selection";
 import { publishManagedProcessChange } from "../process/managed-process-bus";
 import { agentCommandEnv, agentCommandExecution, defaultShellFor } from "./agent-command-policy";
 import {
@@ -28,6 +29,10 @@ import {
   readyProbeSignal,
   readyProbes,
 } from "./terminal-agent-run";
+import {
+  terminalEventWorkspaceId,
+  workspaceMayReceiveTerminalEvent,
+} from "./terminal-event-isolation";
 import { TerminalGrid } from "./terminal-grid";
 import { applyTerminalHostEvent, type HostEvent } from "./terminal-host-events";
 import { pushHostEventLines } from "./terminal-host-lines";
@@ -143,21 +148,40 @@ function resolveSidecarPath(): string {
   return match;
 }
 
-/** Best window to deliver terminal events to (single-window app). */
-function targetWindow(explicit?: BrowserWindowType): BrowserWindowType | undefined {
+/**
+ * SEC-05/S4 delivery boundary: terminal events carry workspace-sensitive
+ * output, so they are only delivered to windows whose main-owned workspace
+ * selection matches the terminal's workspace. A window that never selected a
+ * workspace — or switched away — receives nothing, and events whose owning
+ * terminal can no longer be resolved fail closed. This replaces the former
+ * single-window broadcast, which leaked output across workspaces in the same
+ * renderer process.
+ */
+export function emitTerminalEvent(event: TerminalEvent, explicit?: BrowserWindowType): void {
+  const eventWorkspace = terminalEventWorkspaceId(
+    event,
+    (terminalId) => terminals.get(terminalId)?.info.workspaceId,
+  );
+  if (!eventWorkspace) {
+    return;
+  }
+  const candidates = new Set<BrowserWindowType>();
   if (explicit && !explicit.isDestroyed()) {
-    return explicit;
+    candidates.add(explicit);
   }
   if (lastWindow && !lastWindow.isDestroyed()) {
-    return lastWindow;
+    candidates.add(lastWindow);
   }
-  return BrowserWindow.getAllWindows().find((window) => !window.isDestroyed());
-}
-
-function emit(event: TerminalEvent, explicit?: BrowserWindowType): void {
-  const window = targetWindow(explicit);
-  if (window) {
-    window.webContents.send(IPC_CHANNELS.terminalEvent, event);
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      candidates.add(window);
+    }
+  }
+  for (const window of candidates) {
+    const windowWorkspace = getSelectedWorkspace(window.webContents);
+    if (workspaceMayReceiveTerminalEvent(eventWorkspace, windowWorkspace)) {
+      window.webContents.send(IPC_CHANNELS.terminalEvent, event);
+    }
   }
 }
 
@@ -261,7 +285,7 @@ function applyHostEventEffects(event: HostEvent): void {
   }
 
   for (const terminalEvent of effects.events) {
-    emit(terminalEvent);
+    emitTerminalEvent(terminalEvent);
   }
 
   for (const terminal of effects.exitedRecords) {
@@ -343,7 +367,7 @@ function spawnTerminal(input: SpawnTerminalInput): TerminalRecord {
   writeHost(spawnHostCommand(id, input, process.cwd(), AGENT_COMMAND_ENV));
 
   for (const event of registration.events) {
-    emit(event, input.window);
+    emitTerminalEvent(event, input.window);
   }
   if (registration.managedProcessChanged) {
     publishManagedProcessChange();
