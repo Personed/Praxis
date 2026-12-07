@@ -522,6 +522,16 @@ export function registerAppIpc({
   ipcMain.handle(IPC_CHANNELS.terminalCreate, (event, input) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(terminalCreateSchema, input, IPC_CHANNELS.terminalCreate);
+    // SEC-05 write path: creation is the origin of every later terminal
+    // operation, so the target workspace must be the sender window's own
+    // main-owned selection — never renderer input. A sender without a
+    // workspace binding fails closed.
+    const senderWorkspace = event.sender ? getSelectedWorkspace(event.sender) : undefined;
+    if (!senderWorkspace || parsed.workspaceId !== senderWorkspace) {
+      throw new Error(
+        `Terminal creation targets workspace ${parsed.workspaceId}, which is not this window's selected workspace; ${IPC_CHANNELS.terminalCreate} is not allowed.`,
+      );
+    }
     return createTerminal(getSenderWindow(event), {
       workspaceId: parsed.workspaceId,
       ...(parsed.cwd !== undefined ? { cwd: parsed.cwd } : {}),
