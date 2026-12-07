@@ -168,4 +168,63 @@ controlled("SEC-03 controlled-browser admission", () => {
       events.every((event) => typeof event.method === "string" && typeof event.kind === "string"),
     ).toBe(true);
   }, 30_000);
+
+  it("proves parser canonicalization matches Chromium effective navigation", async () => {
+    const session = new CdpSession(view.webContents as unknown as WebContents);
+    await session.attach();
+    const sendSpy = vi.spyOn(view.webContents.debugger, "sendCommand");
+    sendSpy.mockClear();
+
+    const base = new URL(localUrl);
+    const port = base.port;
+    const cases = [
+      {
+        name: "scheme case and dot segments",
+        raw: `HTTP://127.0.0.1:${port}//a/../b?x=%61#frag`,
+      },
+      {
+        name: "shorthand IPv4 host",
+        raw: `http://127.1:${port}/a/./b/../c?x=1#shorthand`,
+      },
+      {
+        name: "hex IPv4 host",
+        raw: `http://0x7f.0.0.1:${port}/%7e%41//d?hex=1`,
+      },
+      {
+        name: "space and unicode path bytes",
+        raw: `http://127.0.0.1:${port}/a b/é?x=1#unicode`,
+      },
+    ];
+
+    for (const testCase of cases) {
+      const parserCanonicalUrl = new URL(testCase.raw).href;
+      // Non-vacuous negative control: every input is non-canonical as received,
+      // so equality between parserCanonicalUrl and Chromium's observed URL is a
+      // real parser-versus-browser comparison. The final dispatch assertion
+      // pins that the admitted input bytes are also the bytes sent to CDP.
+      expect(parserCanonicalUrl, testCase.name).not.toBe(testCase.raw);
+
+      await session.sendAgent("Page.navigate", { url: testCase.raw }, undefined, {
+        tabId: "controlled-tab",
+        toolName: "browser_cdp",
+      });
+
+      let observedUrl = "";
+      await vi.waitFor(async () => {
+        const location = await session.sendAgent<{ result?: { value?: string } }>(
+          "Runtime.evaluate",
+          { expression: "location.href", returnByValue: true },
+          undefined,
+          { tabId: "controlled-tab", toolName: "browser_cdp" },
+        );
+        observedUrl = location.result?.value ?? "";
+        expect(observedUrl, testCase.name).toBe(parserCanonicalUrl);
+      });
+
+      const navigateCalls = sendSpy.mock.calls.filter(([method]) => method === "Page.navigate");
+      const navigateParams = navigateCalls.at(-1)?.[1] as { url?: unknown } | undefined;
+      expect(navigateParams?.url, testCase.name).toBe(testCase.raw);
+      expect(observedUrl, testCase.name).toBe(parserCanonicalUrl);
+    }
+  }, 45_000);
 });

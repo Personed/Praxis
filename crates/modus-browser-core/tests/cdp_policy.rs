@@ -80,6 +80,25 @@ fn cdp_policy_matches_committed_vectors() {
 }
 
 #[test]
+fn cdp_url_canonicalization_matches_shared_fixture() {
+    let fixture: Value = serde_json::from_str(
+        &std::fs::read_to_string(format!(
+            "{}/tests/fixtures/cdp-url-canonicalization.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    for case in fixture["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let raw = case["raw"].as_str().unwrap();
+        let canonical = case["canonical"].as_str().unwrap();
+        assert_ne!(raw, canonical, "{name}");
+        assert_eq!(url::Url::parse(raw).unwrap().as_str(), canonical, "{name}");
+    }
+}
+
+#[test]
 fn cdp_complete_input_accepts_navigation_params() {
     let chromium_version = cdp_catalog_audited_chromium().unwrap();
     let params = json!({ "url": "https://example.com/" });
