@@ -96,7 +96,7 @@ function gitMetadataPath(path: string): boolean {
   return path.split("/").some((part) => part.toLowerCase() === ".git");
 }
 
-function sameStat(a: BigIntStats, b: BigIntStats): boolean {
+export function sameReviewFileStat(a: BigIntStats, b: BigIntStats): boolean {
   return (
     a.dev === b.dev &&
     a.ino === b.ino &&
@@ -251,7 +251,7 @@ async function copyRegularFile(
   }
   try {
     await verifyCanonicalPath(source);
-    if (!sameStat(stat, await input.stat({ bigint: true })))
+    if (!sameReviewFileStat(stat, await input.stat({ bigint: true })))
       throw new Error("Review snapshot source changed before copying");
     await mkdir(dirname(target), { recursive: true });
     const digest = createHash("sha256");
@@ -272,7 +272,10 @@ async function copyRegularFile(
       measure,
       createWriteStream(target, { flags: "wx", mode: 0o600 }),
     );
-    if (BigInt(sizeBytes) !== stat.size || !sameStat(stat, await input.stat({ bigint: true }))) {
+    if (
+      BigInt(sizeBytes) !== stat.size ||
+      !sameReviewFileStat(stat, await input.stat({ bigint: true }))
+    ) {
       throw new Error("Review snapshot source changed while copying");
     }
     const permissions = Number(stat.mode & 0o777n);
@@ -430,7 +433,7 @@ export async function materializeReviewSource(
     let filesStatCompared = 0;
     for (const [path, stat] of inputFiles) {
       await verifyInputPath(path);
-      if (!sameStat(stat, await lstat(path, { bigint: true })))
+      if (!sameReviewFileStat(stat, await lstat(path, { bigint: true })))
         throw new Error("Review snapshot source changed while copying");
       filesStatCompared += 1;
     }
