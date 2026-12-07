@@ -37,7 +37,7 @@ Estados permitidos: **Validado**, **Parcial**, **Implementado sem evidência**, 
 | S2 isolamento real de execução/filesystem | Não iniciado | probes de enforcement e decisão de sandbox real; não aceitar checagem superficial de paths como sandbox |
 | S3 CDP, URLs e abas autenticadas | Parcial | fechar bypass raw CDP após correção já validada de `browser_tabs` |
 | S4 autorização/posse de terminais | Não iniciado | #858 em correção; validar sessão/workspace em read/write/kill e registrar que terminais `origin=user` são recurso compartilhado mutável dentro do mesmo workspace |
-| S5 keychain nativo e CSP | Não iniciado | remover `.storage-key` plano; restaurar CSP compatível |
+| S5 keychain nativo e CSP | Parcial | #1141 integrada em main `ae4a31ee` (2026-12-06): evidência packaged exact-SHA nas 3 plataformas (run 47715626592) — migração byte-exata, keychain-only, disagreement fail-closed, CSP explícita válida; residuais documentados na matriz: keychain-unavailable nativo só em Linux, backend volátil só em unitário, wildcard `localhost` indeterminado, `unsafe-eval` retido sem prova dinâmica |
 | S6 SSRF e limites de streaming | Não iniciado | recorte em implementação; bloquear destinos proibidos e limitar stream antes de materializar corpo |
 | S7 REA opt-in e trust MCP | Não iniciado | REA opt-in/perigoso; invalidar trust quando schemas/descrições mudarem |
 | S8 subagente desconhecido fail-safe | Parcial | #857 mergeado; reexecução diferencial já presente em main `fc7b76ce` (`subagent-admission-parity.test.ts` verde no exact-main run 47702902978, job 146250780036); vetores typos/case/whitespace/unicode e evidência no callsite ampliados, com validação independente pendente |
