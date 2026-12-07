@@ -1068,6 +1068,8 @@ struct LinuxWorkerBootstrapEvidence {
     delegated_subtree_control: String,
     worker_cgroup_path: String,
     worker_apparmor_label: String,
+    worker_exit_code: Option<i32>,
+    worker_exit_signal: Option<i32>,
 }
 
 #[cfg(target_os = "linux")]
@@ -1270,6 +1272,8 @@ fn bootstrap_linux_worker_with_evidence(
                 delegated_subtree_control,
                 worker_cgroup_path,
                 worker_apparmor_label,
+                worker_exit_code: status.code(),
+                worker_exit_signal: status.signal(),
             })
         }
         Ok(_) => {
@@ -1425,9 +1429,48 @@ pub fn run_linux_boot_probe() -> LinuxBootProbeReport {
 #[cfg(target_os = "linux")]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct LinuxSec12ExitStatusReport {
+    kind: String,
+    code: Option<i32>,
+    signal: Option<i32>,
+    signal_name: Option<String>,
+}
+
+#[cfg(target_os = "linux")]
+impl LinuxSec12ExitStatusReport {
+    fn from_status_parts(code: Option<i32>, signal: Option<i32>) -> Self {
+        let kind = if signal.is_some() {
+            "signal"
+        } else if code.is_some() {
+            "exit"
+        } else {
+            "unknown"
+        };
+        let signal_name = signal.and_then(|value| {
+            match value {
+                libc::SIGSYS => Some("SIGSYS"),
+                libc::SIGKILL => Some("SIGKILL"),
+                libc::SIGTERM => Some("SIGTERM"),
+                _ => None,
+            }
+            .map(str::to_owned)
+        });
+        Self {
+            kind: kind.into(),
+            code,
+            signal,
+            signal_name,
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LinuxSec12ScenarioReport {
     scenario: String,
     bootstrap: String,
+    exit_status: Option<LinuxSec12ExitStatusReport>,
     failure: Option<String>,
 }
 
@@ -1516,6 +1559,10 @@ pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
         }
         scenarios.push(match result {
             Ok(evidence) => {
+                let exit_status = LinuxSec12ExitStatusReport::from_status_parts(
+                    evidence.worker_exit_code,
+                    evidence.worker_exit_signal,
+                );
                 delegated_root.get_or_insert(evidence.delegated_root);
                 delegated_subtree_control.get_or_insert(evidence.delegated_subtree_control);
                 worker_cgroup_paths.push(evidence.worker_cgroup_path);
@@ -1523,12 +1570,14 @@ pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
                 LinuxSec12ScenarioReport {
                     scenario: scenario.into(),
                     bootstrap: "pass".into(),
+                    exit_status: Some(exit_status),
                     failure: None,
                 }
             }
             Err(failure) => LinuxSec12ScenarioReport {
                 scenario: scenario.into(),
                 bootstrap: "failed".into(),
+                exit_status: None,
                 failure: Some(failure),
             },
         });
@@ -3875,6 +3924,28 @@ mod tests {
         );
 
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn sec12_exit_status_serializes_sigsys_and_normal_exit() {
+        let sigsys = serde_json::to_value(LinuxSec12ExitStatusReport::from_status_parts(
+            None,
+            Some(libc::SIGSYS),
+        ))
+        .expect("serialize sigsys status");
+        assert_eq!(
+            sigsys,
+            json!({"kind":"signal","code":null,"signal":libc::SIGSYS,"signalName":"SIGSYS"})
+        );
+
+        let exit =
+            serde_json::to_value(LinuxSec12ExitStatusReport::from_status_parts(Some(0), None))
+                .expect("serialize exit status");
+        assert_eq!(
+            exit,
+            json!({"kind":"exit","code":0,"signal":null,"signalName":null})
+        );
     }
 
     #[cfg(target_os = "linux")]

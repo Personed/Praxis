@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import signal
 
 
 def fail(message):
@@ -80,15 +81,64 @@ def validate_sec12(report, root, label_prefix):
     scenarios = array_field(report, "scenarios")
     if not scenarios:
         fail("SEC-12 report has no scenarios")
+    scenario_names = [scenario.get("scenario") for scenario in scenarios]
+    expected_scenarios = {"filesystem", "socket", "exec", "mount"}
+    if len(scenario_names) != len(expected_scenarios) or set(scenario_names) != expected_scenarios:
+        fail(f"SEC-12 scenarios {scenario_names!r} are not exactly {sorted(expected_scenarios)!r}")
+    scenario_status = {}
     for scenario in scenarios:
+        name = scenario.get("scenario")
         if scenario.get("bootstrap") != "pass":
-            fail(f"SEC-12 scenario {scenario.get('scenario')!r} bootstrap did not pass: {scenario!r}")
+            fail(f"SEC-12 scenario {name!r} bootstrap did not pass: {scenario!r}")
+        status = scenario.get("exitStatus")
+        if not isinstance(status, dict):
+            fail(f"SEC-12 scenario {name!r} lacks exitStatus: {scenario!r}")
+        if name == "filesystem":
+            if status.get("kind") != "exit" or status.get("code") != 0 or status.get("signal") is not None:
+                fail(f"SEC-12 filesystem scenario did not exit normally: {status!r}")
+        elif (
+            status.get("kind") != "signal"
+            or status.get("signal") != signal.SIGSYS
+            or status.get("signalName") != "SIGSYS"
+            or status.get("code") is not None
+        ):
+            fail(f"SEC-12 fatal scenario {name!r} did not terminate with SIGSYS: {status!r}")
+        scenario_status[name] = status
+
     probes = report.get("probes")
     if not isinstance(probes, dict) or not probes:
         fail("SEC-12 report has no probe results")
+    landlock_probe_count = 0
+    fatal_probe_scenarios = set()
     for name, probe in probes.items():
         if probe.get("enforced") is not True:
             fail(f"SEC-12 probe {name} is not enforced")
+        if probe.get("workerObserved") is not True:
+            fail(f"SEC-12 probe {name} lacks worker observation")
+        if probe.get("bootstrap") != "pass":
+            fail(f"SEC-12 probe {name} bootstrap did not pass")
+        if probe.get("expected") == "denied" and probe.get("observed") == "denied":
+            if probe.get("errno") not in {1, 13}:
+                fail(f"SEC-12 Landlock probe {name} errno is not EPERM/EACCES: {probe.get('errno')!r}")
+            expected_status = scenario_status["filesystem"]
+            landlock_probe_count += 1
+        elif probe.get("expected") == "denied-by-sigsys" and probe.get("observed") == "denied-by-sigsys":
+            if name not in scenario_status or name == "filesystem":
+                fail(f"SEC-12 fatal probe {name} does not correspond to a fatal scenario")
+            expected_status = scenario_status[name]
+            fatal_probe_scenarios.add(name)
+        else:
+            fail(f"SEC-12 probe {name} has unknown enforcement attribution: {probe!r}")
+        if probe.get("exitStatus") != expected_status:
+            fail(
+                f"SEC-12 probe {name} exitStatus does not match its scenario: "
+                f"{probe.get('exitStatus')!r} != {expected_status!r}"
+            )
+    if landlock_probe_count == 0:
+        fail("SEC-12 report has no Landlock errno-attributed probe")
+    missing_fatal = {"socket", "exec", "mount"} - fatal_probe_scenarios
+    if missing_fatal:
+        fail(f"SEC-12 report lacks fatal probes for scenarios: {sorted(missing_fatal)!r}")
     scenario_count = len(scenarios)
     count = validate_worker_shape(report, root, label_prefix, scenario_count)
     return count, scenario_count

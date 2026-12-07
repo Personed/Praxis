@@ -137,7 +137,17 @@ jobs:
           # only meaningful if the probe binary actually ran and evaluated the
           # input, so the python gate receives the probe exit code explicitly.
           python3 - <<'PYSTUB'
-          stub = '#!/bin/bash\necho \'{"outcome":"pass","platform":{"os":"linux"},"scenarios":[{"scenario":"filesystem","bootstrap":"pass"},{"scenario":"socket","bootstrap":"pass"},{"scenario":"exec","bootstrap":"pass"},{"scenario":"mount","bootstrap":"pass"}]}\'\nexit 0\n'
+          import json as _json
+          normal = {"kind":"exit","code":0,"signal":None,"signalName":None}
+          sigsys = {"kind":"signal","code":None,"signal":31,"signalName":"SIGSYS"}
+          scenarios = [
+              {"scenario":"filesystem","bootstrap":"pass","exitStatus":normal,"failure":None},
+              {"scenario":"socket","bootstrap":"pass","exitStatus":sigsys,"failure":None},
+              {"scenario":"exec","bootstrap":"pass","exitStatus":sigsys,"failure":None},
+              {"scenario":"mount","bootstrap":"pass","exitStatus":sigsys,"failure":None},
+          ]
+          report = _json.dumps({"outcome":"pass","platform":{"os":"linux"},"scenarios":scenarios}, separators=(",",":"))
+          stub = '#!/bin/bash\necho \'' + report + '\'\nexit 0\n'
           with open('/tmp/fake-supervisor-vacuous.sh', 'w') as handle:
               handle.write(stub)
           PYSTUB
@@ -203,7 +213,15 @@ jobs:
           lines = "".join(
               "echo 'MODUS_SEC12_OBSERVATION " + _json.dumps(o).replace("'", "'\\''") + "' >&2\n" for o in observations
           )
-          report = '{"outcome":"pass","platform":{"os":"linux"},"scenarios":[{"scenario":"filesystem","bootstrap":"pass"},{"scenario":"socket","bootstrap":"pass"},{"scenario":"exec","bootstrap":"pass"},{"scenario":"mount","bootstrap":"pass"}]}'
+          normal = {"kind":"exit","code":0,"signal":None,"signalName":None}
+          sigsys = {"kind":"signal","code":None,"signal":31,"signalName":"SIGSYS"}
+          scenarios = [
+              {"scenario":"filesystem","bootstrap":"pass","exitStatus":normal,"failure":None},
+              {"scenario":"socket","bootstrap":"pass","exitStatus":sigsys,"failure":None},
+              {"scenario":"exec","bootstrap":"pass","exitStatus":sigsys,"failure":None},
+              {"scenario":"mount","bootstrap":"pass","exitStatus":sigsys,"failure":None},
+          ]
+          report = _json.dumps({"outcome":"pass","platform":{"os":"linux"},"scenarios":scenarios}, separators=(",",":"))
           stub = '#!/bin/bash\n' + lines + 'echo \'' + report + '\'\nexit 0\n'
           with open('/tmp/fake-supervisor-escape.sh', 'w') as handle:
               handle.write(stub)
@@ -334,10 +352,27 @@ jobs:
         run: |
           python3 - <<'PY'
           import json
+          import signal
           from pathlib import Path
           artifact = Path("plugin-sandbox-probe-artifact")
           runtime_path = artifact / "runtime-report.json"
           expected = {"fsReadEtcPasswd", "fsWriteOutsideScope", "socket", "exec", "mount"}
+          filesystem_probes = {"fsReadEtcPasswd", "fsWriteOutsideScope"}
+          landlock_errnos = {1, 13}
+
+          def termination_complete(name, probe):
+              status = probe.get("exitStatus")
+              if not isinstance(status, dict):
+                  return False, f"probe {name} missing exitStatus"
+              if name in filesystem_probes:
+                  if probe.get("errno") not in landlock_errnos:
+                      return False, f"probe {name} errno={probe.get('errno')} not Landlock EACCES/EPERM"
+                  if status.get("kind") != "exit" or status.get("code") != 0 or status.get("signal") is not None:
+                      return False, f"probe {name} filesystem exitStatus is not normal exit 0"
+                  return True, "landlock errno and normal exit serialized"
+              if status.get("kind") != "signal" or status.get("signal") != signal.SIGSYS or status.get("signalName") != "SIGSYS" or status.get("code") is not None:
+                  return False, f"probe {name} exitStatus is not SIGSYS"
+              return True, "SIGSYS serialized"
 
           def positive_complete(report):
               if report.get("schemaVersion") != 1:
@@ -352,6 +387,9 @@ jobs:
               for name, probe in probes.items():
                   if probe.get("enforced") is not True or probe.get("workerObserved") is not True or probe.get("bootstrap") != "pass":
                       return False, f"probe {name} incomplete"
+                  termination_ok, termination_reason = termination_complete(name, probe)
+                  if not termination_ok:
+                      return False, termination_reason
               return True, "positive gate complete"
 
           def negative_control_state(path, want_worker_observed):
@@ -434,7 +472,7 @@ jobs:
             exit 1
           fi
           python3 - <<'PY'
-          import json, sys
+          import json, signal, sys
           from pathlib import Path
           report = json.loads(Path("plugin-sandbox-probe-artifact/runtime-report.json").read_text())
           if report.get("schemaVersion") != 1:
@@ -452,6 +490,8 @@ jobs:
               sys.exit(1)
           probes = report.get("probes") or {}
           expected = {"fsReadEtcPasswd", "fsWriteOutsideScope", "socket", "exec", "mount"}
+          filesystem_probes = {"fsReadEtcPasswd", "fsWriteOutsideScope"}
+          landlock_errnos = {1, 13}
           if set(probes.keys()) != expected:
               print(f"gate failed: probe keys {sorted(probes.keys())} != exact set {sorted(expected)}", file=sys.stderr)
               sys.exit(1)
@@ -465,7 +505,21 @@ jobs:
               if probe.get("bootstrap") != "pass":
                   print(f"gate failed: probe {name} bootstrap={probe.get('bootstrap')} != pass", file=sys.stderr)
                   sys.exit(1)
-          print("runtime probe gate passed: exact 5 enforcement scenarios enforced with worker observations and bootstrap pass")
+              status = probe.get("exitStatus")
+              if not isinstance(status, dict):
+                  print(f"gate failed: probe {name} missing exitStatus: {probe}", file=sys.stderr)
+                  sys.exit(1)
+              if name in filesystem_probes:
+                  if probe.get("errno") not in landlock_errnos:
+                      print(f"gate failed: probe {name} errno={probe.get('errno')} not Landlock EACCES/EPERM", file=sys.stderr)
+                      sys.exit(1)
+                  if status.get("kind") != "exit" or status.get("code") != 0 or status.get("signal") is not None:
+                      print(f"gate failed: probe {name} filesystem exitStatus is not normal exit 0: {status}", file=sys.stderr)
+                      sys.exit(1)
+              elif status.get("kind") != "signal" or status.get("signal") != signal.SIGSYS or status.get("signalName") != "SIGSYS" or status.get("code") is not None:
+                  print(f"gate failed: probe {name} exitStatus is not SIGSYS: {status}", file=sys.stderr)
+                  sys.exit(1)
+          print("runtime probe gate passed: exact 5 enforcement scenarios enforced with worker observations, bootstrap pass, Landlock errno, and serialized SIGSYS/exit status")
           PY
           positive_gate=$?
           if [ "$positive_gate" != "0" ]; then

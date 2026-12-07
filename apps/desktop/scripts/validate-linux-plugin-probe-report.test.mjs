@@ -15,24 +15,65 @@ function writeReport(report) {
   return path;
 }
 
+function normalExitStatus() {
+  return { kind: "exit", code: 0, signal: null, signalName: null };
+}
+
+function sigsysExitStatus(signal = 31) {
+  return { kind: "signal", code: null, signal, signalName: "SIGSYS" };
+}
+
 function sec12Report({
-  scenarios = 2,
-  workers = scenarios,
-  labels = scenarios,
+  workers = 4,
+  labels = 4,
   enforced = true,
+  errno = 13,
+  fatalSignal = 31,
+  includeScenarioExitStatus = true,
 } = {}) {
+  const normalExit = normalExitStatus();
+  const sigsysExit = sigsysExitStatus(fatalSignal);
+  const scenario = (name, exitStatus) => ({
+    scenario: name,
+    bootstrap: "pass",
+    ...(includeScenarioExitStatus ? { exitStatus } : {}),
+  });
+  const fatalProbe = () => ({
+    expected: "denied-by-sigsys",
+    observed: "denied-by-sigsys",
+    errno: null,
+    enforced,
+    workerObserved: true,
+    bootstrap: "pass",
+    exitStatus: sigsysExit,
+  });
+  const filesystemProbe = () => ({
+    expected: "denied",
+    observed: "denied",
+    errno,
+    enforced,
+    workerObserved: true,
+    bootstrap: "pass",
+    exitStatus: normalExit,
+  });
   return {
     outcome: "pass",
     cgroupSelf: "0::/user.slice/user-1000.slice/user@1000.service/app.slice/probe.scope/seed",
     delegatedRoot: root,
     delegatedSubtreeControl: "cpu memory pids",
-    scenarios: Array.from({ length: scenarios }, (_, index) => ({
-      scenario: `scenario-${index}`,
-      bootstrap: "pass",
-    })),
-    probes: Object.fromEntries(
-      Array.from({ length: scenarios }, (_, index) => [`probe-${index}`, { enforced }]),
-    ),
+    scenarios: [
+      scenario("filesystem", normalExit),
+      scenario("socket", sigsysExit),
+      scenario("exec", sigsysExit),
+      scenario("mount", sigsysExit),
+    ],
+    probes: {
+      fsReadEtcPasswd: filesystemProbe(),
+      fsWriteOutsideScope: filesystemProbe(),
+      socket: fatalProbe(),
+      exec: fatalProbe(),
+      mount: fatalProbe(),
+    },
     workerCgroupPaths: Array.from(
       { length: workers },
       (_, index) => `${root}/modus-worker-100-${index}-0`,
@@ -45,40 +86,41 @@ function runValidator(args) {
   return execFileSync("python3", [validator, ...args], { encoding: "utf8" });
 }
 
-test("sec12 validator derives cardinality dynamically from scenarios", () => {
-  const output = runValidator([
+function validate(report) {
+  return runValidator([
     "--mode",
     "sec12",
     "--report",
-    writeReport(sec12Report({ scenarios: 2 })),
+    writeReport(report),
     "--expected-root",
     root,
   ]);
-  expect(output).toContain("workers=2 labels=2 scenarios=2");
+}
+
+test("sec12 validator accepts serialized SIGSYS and Landlock errno evidence", () => {
+  const output = validate(sec12Report());
+  expect(output).toContain("workers=4 labels=4 scenarios=4");
 });
 
 test("sec12 validator rejects worker/scenario cardinality mismatch", () => {
-  expect(() =>
-    runValidator([
-      "--mode",
-      "sec12",
-      "--report",
-      writeReport(sec12Report({ scenarios: 2, workers: 3, labels: 3 })),
-      "--expected-root",
-      root,
-    ]),
-  ).toThrow();
+  expect(() => validate(sec12Report({ workers: 5, labels: 5 }))).toThrow();
 });
 
-test("sec12 validator rejects any non-enforced probe without hardcoded names", () => {
-  expect(() =>
-    runValidator([
-      "--mode",
-      "sec12",
-      "--report",
-      writeReport(sec12Report({ enforced: false })),
-      "--expected-root",
-      root,
-    ]),
-  ).toThrow();
+test("sec12 validator rejects any non-enforced probe", () => {
+  expect(() => validate(sec12Report({ enforced: false }))).toThrow();
+});
+
+test("sec12 validator requires serialized SIGSYS in fatal scenarios", () => {
+  expect(() => validate(sec12Report({ fatalSignal: 15 }))).toThrow();
+  expect(() => validate(sec12Report({ includeScenarioExitStatus: false }))).toThrow();
+});
+
+test("sec12 validator requires Landlock errno attribution", () => {
+  expect(() => validate(sec12Report({ errno: 22 }))).toThrow();
+});
+
+test("sec12 validator requires probe exit status to match its scenario", () => {
+  const report = sec12Report();
+  report.probes.mount.exitStatus = normalExitStatus();
+  expect(() => validate(report)).toThrow();
 });
