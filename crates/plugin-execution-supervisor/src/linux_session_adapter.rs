@@ -1251,6 +1251,120 @@ mod linux_real_smoke {
         );
     }
 
+    /// Append a wasm custom section so the artifact reaches exactly
+    /// `target_len` bytes while remaining a valid module — custom sections
+    /// are linker metadata ignored by the engine, so execution semantics are
+    /// unchanged. This is how chunk-boundary and full-ceiling proofs exercise
+    /// large artifacts without a multi-MiB fixture binary in the repo.
+    fn padded_wasm(base: &[u8], target_len: usize) -> Vec<u8> {
+        fn leb128(mut value: usize) -> Vec<u8> {
+            let mut out = Vec::new();
+            loop {
+                let mut byte = (value & 0x7f) as u8;
+                value >>= 7;
+                if value != 0 {
+                    byte |= 0x80;
+                }
+                out.push(byte);
+                if value == 0 {
+                    break;
+                }
+            }
+            out
+        }
+        let name = b"pad";
+        // Solve for the payload length accounting for the LEB128 length of
+        // the section size itself (fixed-point iteration over 1..=5 bytes).
+        let mut payload_len = target_len
+            .checked_sub(base.len())
+            .expect("padding target exceeds base artifact");
+        for _ in 0..8 {
+            let section_size = leb128(name.len()).len() + name.len() + payload_len;
+            let overhead = 1 + leb128(section_size).len() + leb128(name.len()).len() + name.len();
+            let needed = target_len - base.len() - overhead;
+            if needed == payload_len {
+                break;
+            }
+            payload_len = needed;
+        }
+        let section_size = leb128(name.len()).len() + name.len() + payload_len;
+        let mut out = base.to_vec();
+        out.push(0x00); // custom section id
+        out.extend_from_slice(&leb128(section_size));
+        out.extend_from_slice(&leb128(name.len()));
+        out.extend_from_slice(name);
+        out.extend(std::iter::repeat(0u8).take(payload_len));
+        assert_eq!(out.len(), target_len, "padding must reach the exact target");
+        out
+    }
+
+    fn run_padded_export(
+        artifact: &[u8],
+        export: &str,
+    ) -> Result<InvocationOutcome, FixtureSessionError> {
+        let worker = stage_worker();
+        let manifest = l4_manifest(artifact);
+        execute_fixture_session_linux(&manifest, artifact, export, 100, &worker)
+    }
+
+    #[test]
+    fn linux_session_adapter_chunked_positive_multi_chunk() {
+        if !fixture_gate_ready() {
+            return;
+        }
+        let _guard = scope_lock();
+        prepare_l4_fs_scope().expect("NO-GO: unable to prepare fs-read scope fixture");
+        // 300 KiB raw: above the inline ceiling, splits into 3 chunks
+        // (128+128+44). Execution must still prove the scoped read through
+        // the assembled artifact.
+        let artifact = padded_wasm(FS_READ_ARTIFACT, 300 * 1024);
+        let started = std::time::Instant::now();
+        let outcome =
+            run_padded_export(&artifact, "read_inside").expect("NO-GO: chunked execution failed");
+        let elapsed_ms = started.elapsed().as_millis();
+        assert_eq!(
+            success_results(&outcome),
+            Some(vec![10]),
+            "NO-GO: chunked read_inside must return the scoped file length: {outcome:?}",
+        );
+        eprintln!(
+            "telemetry: session-adapter case=chunked-positive outcome=success results=10 chunks=3 elapsed_ms={elapsed_ms} protocol=shared-session"
+        );
+    }
+
+    #[test]
+    fn linux_session_adapter_chunked_full_ceiling_within_deadline() {
+        if !fixture_gate_ready() {
+            return;
+        }
+        let _guard = scope_lock();
+        prepare_l4_fs_scope().expect("NO-GO: unable to prepare fs-read scope fixture");
+        // Full 16 MiB ceiling: exactly 128 chunks — the worst case the
+        // protocol admits. Measured end-to-end execution must complete well
+        // inside the approved 10s execution deadline. This is evidence, not
+        // an estimate.
+        let artifact = padded_wasm(
+            FS_READ_ARTIFACT,
+            modus_plugin_execution_protocol::MAX_WASM_ARTIFACT_BYTES,
+        );
+        let started = std::time::Instant::now();
+        let outcome = run_padded_export(&artifact, "read_inside")
+            .expect("NO-GO: full-ceiling chunked execution failed");
+        let elapsed_ms = started.elapsed().as_millis();
+        assert_eq!(
+            success_results(&outcome),
+            Some(vec![10]),
+            "NO-GO: full-ceiling read_inside must return the scoped file length: {outcome:?}",
+        );
+        assert!(
+            elapsed_ms < 10_000,
+            "NO-GO: full-ceiling transfer+execution exceeded the approved deadline: {elapsed_ms}ms",
+        );
+        eprintln!(
+            "telemetry: session-adapter case=chunked-full-ceiling outcome=success results=10 chunks=128 artifact_bytes=16777216 elapsed_ms={elapsed_ms} deadline_ms=10000 protocol=shared-session"
+        );
+    }
+
     #[test]
     fn linux_session_adapter_denies_dotdot_escape() {
         if !fixture_gate_ready() {
