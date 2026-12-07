@@ -177,7 +177,7 @@ import {
 import { registerToolFilterIpcHandlers, type ToolFilterIpcController } from "./tool-filter-ipc";
 import { assertTrustedSender } from "./trusted-sender";
 import { registerUpdateIpcHandlers } from "./update-ipc";
-import { clearSelectedWorkspace } from "./workspace-selection";
+import { clearSelectedWorkspace, getSelectedWorkspace } from "./workspace-selection";
 
 function getSenderWindow(event: IpcMainInvokeEvent): BrowserWindowType {
   const window = BrowserWindow.fromWebContents(event.sender);
@@ -187,6 +187,28 @@ function getSenderWindow(event: IpcMainInvokeEvent): BrowserWindowType {
   }
 
   return window;
+}
+
+// SEC-05 closure path: a renderer-supplied terminal id alone proves nothing.
+// The sender's workspace binding is main-owned (workspace-selection is keyed
+// by the sender object, never by renderer input), so a window may only
+// terminate or remove terminals whose workspace matches its own binding.
+// Unknown ids fall through to the service unchanged, preserving existing
+// behavior for terminals that no longer exist; a sender without a workspace
+// binding fails closed.
+export function assertTerminalInSenderWorkspace(
+  sender: object | undefined,
+  terminalId: string,
+  channel: string,
+): void {
+  const terminal = listTerminals().find((candidate) => candidate.id === terminalId);
+  if (!terminal) return;
+  const senderWorkspace = sender ? getSelectedWorkspace(sender) : undefined;
+  if (!senderWorkspace || terminal.workspaceId !== senderWorkspace) {
+    throw new Error(
+      `Terminal ${terminalId} belongs to another workspace; ${channel} from this window is not allowed.`,
+    );
+  }
 }
 
 export function registerAppIpc({
@@ -522,12 +544,16 @@ export function registerAppIpc({
 
   ipcMain.handle(IPC_CHANNELS.terminalKill, (event, terminalId: string) => {
     assertTrustedSender(event);
-    killTerminal(parseIpcInput(sessionIdSchema, terminalId, IPC_CHANNELS.terminalKill));
+    const parsed = parseIpcInput(sessionIdSchema, terminalId, IPC_CHANNELS.terminalKill);
+    assertTerminalInSenderWorkspace(event.sender, parsed, IPC_CHANNELS.terminalKill);
+    killTerminal(parsed);
   });
 
   ipcMain.handle(IPC_CHANNELS.terminalRemove, (event, terminalId: string) => {
     assertTrustedSender(event);
-    removeTerminal(parseIpcInput(sessionIdSchema, terminalId, IPC_CHANNELS.terminalRemove));
+    const parsed = parseIpcInput(sessionIdSchema, terminalId, IPC_CHANNELS.terminalRemove);
+    assertTerminalInSenderWorkspace(event.sender, parsed, IPC_CHANNELS.terminalRemove);
+    removeTerminal(parsed);
   });
 
   ipcMain.handle(IPC_CHANNELS.terminalList, (event) => {

@@ -26,6 +26,22 @@ vi.mock("../../process/app-process-service", () => ({
   listApps: listAppsMock,
 }));
 
+const reverseMocks = vi.hoisted(() => ({
+  operations: undefined as
+    | undefined
+    | {
+        listTerminals: ReturnType<typeof vi.fn>;
+        readTerminal: ReturnType<typeof vi.fn>;
+        writeTerminal: ReturnType<typeof vi.fn>;
+        killTerminal: ReturnType<typeof vi.fn>;
+      },
+}));
+
+vi.mock("../../terminal/terminal-reverse-owner", () => ({
+  terminalReverseOperationsFromEnv: vi.fn(() => reverseMocks.operations),
+  terminalReverseEndpointFromEnv: vi.fn(() => undefined),
+}));
+
 /**
  * Base result for a finished command. Tests override only the fields that
  * matter to the case, so each assertion isolates exactly one behavior of
@@ -370,5 +386,120 @@ describe("terminal ownership enforcement", () => {
       ),
     ).rejects.toThrow("belongs to another session");
     terminalMocks.isAppId.mockReturnValue(false);
+  });
+});
+
+describe("terminal ownership enforcement through the reverse backend", () => {
+  const ownerContext = {
+    workspaceId: "workspace-a",
+    cwd: "/tmp",
+    sessionId: "session-owner",
+  };
+  const foreignSessionTerminal = {
+    id: "term-foreign",
+    sessionId: "session-other",
+    workspaceId: "workspace-a",
+    origin: "agent",
+    status: "running",
+    shell: "bash",
+    cwd: "/tmp",
+    startedAt: new Date().toISOString(),
+  };
+  const foreignWorkspaceTerminal = {
+    id: "term-foreign-ws",
+    workspaceId: "workspace-b",
+    origin: "user",
+    status: "running",
+    shell: "bash",
+    cwd: "/tmp",
+    startedAt: new Date().toISOString(),
+  };
+  const userTerminalSameWorkspace = {
+    id: "term-user",
+    workspaceId: "workspace-a",
+    origin: "user",
+    status: "running",
+    shell: "bash",
+    cwd: "/tmp",
+    startedAt: new Date().toISOString(),
+  };
+
+  beforeEach(() => {
+    terminalMocks.isAppId.mockReturnValue(false);
+    reverseMocks.operations = {
+      listTerminals: vi.fn(async () => []),
+      readTerminal: vi.fn(async () => ({
+        terminalId: "term-user",
+        status: "running",
+        origin: "user",
+        cwd: "/tmp",
+        shell: "bash",
+        startedAt: new Date().toISOString(),
+        output: "",
+        cursor: 0,
+        truncated: false,
+      })),
+      writeTerminal: vi.fn(async () => undefined),
+      killTerminal: vi.fn(async () => undefined),
+    };
+  });
+
+  function toolOf(name: string) {
+    registerTerminalTools();
+    return toolRegistry
+      .getCustomToolDefinitions("chat")
+      .find((entry) => entry.name === name) as unknown as {
+      execute: (
+        toolCallId: string,
+        params: Record<string, unknown>,
+        signal?: unknown,
+        onUpdate?: unknown,
+        ctx?: unknown,
+      ) => Promise<unknown>;
+    };
+  }
+
+  it.each([
+    ["terminal_read", { terminal_id: "term-foreign" }],
+    ["terminal_write", { terminal_id: "term-foreign", input: "ls" }],
+    ["terminal_kill", { terminal_id: "term-foreign" }],
+  ])("rejects cross-session %s with the reverse backend active", async (name, params) => {
+    reverseMocks.operations?.listTerminals.mockResolvedValue([foreignSessionTerminal]);
+    const tool = toolOf(name);
+    await expect(
+      runWithAgentToolContext(ownerContext, () =>
+        tool.execute("tool-call", params, undefined, undefined, { cwd: "/tmp" }),
+      ),
+    ).rejects.toThrow("belongs to another session or workspace");
+    expect(reverseMocks.operations?.writeTerminal).not.toHaveBeenCalled();
+    expect(reverseMocks.operations?.killTerminal).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["terminal_read", { terminal_id: "term-foreign-ws" }],
+    ["terminal_write", { terminal_id: "term-foreign-ws", input: "ls" }],
+    ["terminal_kill", { terminal_id: "term-foreign-ws" }],
+  ])("rejects cross-workspace user terminal for %s with the reverse backend active", async (name, params) => {
+    reverseMocks.operations?.listTerminals.mockResolvedValue([foreignWorkspaceTerminal]);
+    const tool = toolOf(name);
+    await expect(
+      runWithAgentToolContext(ownerContext, () =>
+        tool.execute("tool-call", params, undefined, undefined, { cwd: "/tmp" }),
+      ),
+    ).rejects.toThrow("belongs to another session or workspace");
+  });
+
+  it.each([
+    ["terminal_read", { terminal_id: "term-user" }],
+    ["terminal_write", { terminal_id: "term-user", input: "ls" }],
+    ["terminal_kill", { terminal_id: "term-user" }],
+  ])("allows user terminal in the same workspace for %s with the reverse backend active", async (name, params) => {
+    reverseMocks.operations?.listTerminals.mockResolvedValue([userTerminalSameWorkspace]);
+    const tool = toolOf(name);
+    await expect(
+      runWithAgentToolContext(ownerContext, () =>
+        tool.execute("tool-call", params, undefined, undefined, { cwd: "/tmp" }),
+      ),
+    ).resolves.toBeDefined();
   });
 });
