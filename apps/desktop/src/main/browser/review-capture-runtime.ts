@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { realpath } from "node:fs/promises";
+import { constants } from "node:fs";
+import { open, realpath } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
+import type { ReviewArtifactSource } from "../agent/review-artifact-checkpoints";
 import type { ReviewExecutionScope } from "../agent/review-execution-store";
 import {
   cancelKiriRuntimeConsumer,
@@ -44,7 +45,7 @@ export type ReviewArtifactImporter = {
       sha256: string;
       completeness: "complete" | "partial";
     },
-    source: AsyncIterable<Uint8Array>,
+    source: ReviewArtifactSource,
     options: { maxBytes: number },
   ): Promise<unknown>;
 };
@@ -116,12 +117,33 @@ async function containedPackageFile(
   artifactPath: string,
 ): Promise<string> {
   const outputRoot = await realpath(outputDirectory);
-  const candidate = await realpath(resolve(outputRoot, artifactPath));
+  const requested = resolve(outputRoot, artifactPath);
+  const candidate = await realpath(requested);
   const rel = relative(outputRoot, candidate);
-  if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`)) {
-    throw new Error("hidden-view package artifact escapes its output directory");
+  if (
+    rel === "" ||
+    rel === ".." ||
+    rel.startsWith(`..${sep}`) ||
+    relative(requested, candidate) !== ""
+  ) {
+    throw new Error("hidden-view package artifact is indirect or escapes its output directory");
   }
   return candidate;
+}
+
+async function* readPackageFile(path: string, offset: number, signal?: AbortSignal) {
+  const file = await open(
+    path,
+    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+  );
+  try {
+    if (!(await file.stat()).isFile() || relative(path, await realpath(path)) !== "") {
+      throw new Error("hidden-view package artifact is no longer a direct regular file");
+    }
+    yield* file.createReadStream({ start: offset, signal, autoClose: false });
+  } finally {
+    await file.close();
+  }
 }
 
 type ActiveCapture = {
@@ -392,7 +414,7 @@ export class ReviewRunCaptureCoordinator {
             sha256: artifact.sha256,
             completeness: "complete",
           },
-          createReadStream(path),
+          (offset, signal) => readPackageFile(path, offset, signal),
           { maxBytes: artifact.sizeBytes },
         ),
       );
