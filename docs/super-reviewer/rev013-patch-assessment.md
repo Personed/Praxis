@@ -45,3 +45,9 @@ O contrato está em [`rev013-patch-contract.json`](rev013-patch-contract.json) e
 ## Verificação futura necessária
 
 A implementação real precisa contratos de staleness/três-vias/operações/journal, workspace real com dirty/untracked e mudanças concorrentes, crash injetado no meio da aplicação e fluxo Tauri com buffer não salvo. Mocks ou este contrato não contam como homologação.
+
+## Pré-verificação em disco
+
+O plano associa a base e o resultado canônicos às operações de criar, alterar e excluir arquivos. O hash da precondição vincula as operações aos hashes, tamanhos e modos dos arquivos. A verificação usa o workspace admitido e compara os alvos com o estado salvo em disco. Ela registra conflitos quando o usuário alterou ou removeu um arquivo, ocupou um alvo novo ou quando um caminho atravessa um link. Diretórios vazios e substituições entre arquivo e diretório exigem suporte explícito antes da aplicação.
+
+Os testes usam duas cópias canônicas e um workspace real. Foram exercitados uma edição concorrente de mesmo tamanho, um alvo ocupado, um binário novo, mudança de modo, um link e referência de outra sessão. A pré-verificação preserva o disco. A aplicação com journal, a comparação de buffers e a validação em pacote Tauri continuam na [REV-013](https://github.com/Personed/Praxis/issues/936).

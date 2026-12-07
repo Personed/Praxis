@@ -51,10 +51,10 @@ export function listProjectWorkspaces(): WorkspaceInfo[] {
   return listWorkspaces().filter((workspace) => !workspace.inbox);
 }
 
-export function getWorkspace(id: string): WorkspaceInfo | undefined {
-  const row = getDatabase()
-    .prepare(`select ${SELECT_COLUMNS} from workspaces where id = ?`)
-    .get(id) as WorkspaceRow | undefined;
+export function getWorkspace(id: string, db = getDatabase()): WorkspaceInfo | undefined {
+  const row = db.prepare(`select ${SELECT_COLUMNS} from workspaces where id = ?`).get(id) as
+    | WorkspaceRow
+    | undefined;
   return row ? toWorkspace(row) : undefined;
 }
 
