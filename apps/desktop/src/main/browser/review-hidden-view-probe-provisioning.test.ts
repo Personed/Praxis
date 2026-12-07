@@ -212,6 +212,7 @@ function deps(workspaceId: string) {
       waitForWorkspaceSelected: vi.fn(async () => undefined),
       focusConversation: vi.fn(async () => undefined),
       engageAgentBrowser: vi.fn(),
+      waitForCdpReadiness: vi.fn(async () => undefined),
       runtimeInput: () => ({
         installationId: "installation",
         compatibleProfileKey: "profile",
@@ -327,6 +328,7 @@ describe("hidden-view probe provenance provisioning", () => {
         waitForWorkspaceSelected: vi.fn(async () => undefined),
         focusConversation: vi.fn(async () => undefined),
         engageAgentBrowser: vi.fn(),
+        waitForCdpReadiness: vi.fn(async () => undefined),
         runtimeInput: () => ({
           installationId: "installation",
           compatibleProfileKey: "profile",

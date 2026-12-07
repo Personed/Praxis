@@ -110,7 +110,8 @@ let measurementEpoch = 0;
 
 function dropRendererReportEvents(tabId: string): void {
   for (let index = rendererReportEvents.length - 1; index >= 0; index -= 1) {
-    if (rendererReportEvents[index].tabId === tabId) rendererReportEvents.splice(index, 1);
+    const event = rendererReportEvents[index];
+    if (event !== undefined && event.tabId === tabId) rendererReportEvents.splice(index, 1);
   }
 }
 
