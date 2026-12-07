@@ -440,6 +440,7 @@ jobs:
               "sessionFuelLimit": r"telemetry: session-adapter case=fuel-limit outcome=exhausted propagated=true",
               "sessionSpawnFailure": r"telemetry: session-adapter case=spawn-failure outcome=bounded-cleanup residual=none transfer=never",
               "sessionTreeReap": r"telemetry: session-adapter case=tree-reap outcome=empty residual=none descendants=2",
+              "sessionStickyTermination": r"telemetry: session-adapter case=sticky-termination outcome=repeated-reap-still-denied",
               "sessionStalledReader": r"telemetry: session-adapter case=stalled-reader outcome=timed-out bounded=true",
           }
           results = {}
