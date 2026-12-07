@@ -6,6 +6,7 @@ import {
   getRendererMeasuredBrowserBounds,
   measureHiddenViewBrowserSurfaceBounds,
   recordRendererMeasuredBrowserBounds,
+  rendererReportEvidenceSizeForTests,
   resetRendererMeasuredBrowserBoundsForTests,
   waitForRendererMeasuredBrowserBounds,
 } from "./review-hidden-view-bounds-measurement";
@@ -321,5 +322,53 @@ describe("hidden-view browser bounds measurement", () => {
     }
     expect(diagnosticLines(log)).toEqual([]);
     log.mockRestore();
+  });
+});
+
+describe("renderer report evidence boundedness", () => {
+  it("does not accumulate unbounded state from repeated production reports outside any measurement window", () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    // Production traffic outside measurements reports constantly: thousands of
+    // reports must collapse into one entry per tab, never grow unboundedly.
+    for (let index = 0; index < 2_000; index += 1) {
+      recordRendererMeasuredBrowserBounds("production-tab", {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 480,
+      });
+    }
+    expect(rendererReportEvidenceSizeForTests()).toBe(1);
+    for (let index = 0; index < 2_000; index += 1) {
+      recordRendererMeasuredBrowserBounds("production-tab", { x: 0, y: 0, width: 0, height: 0 });
+    }
+    expect(rendererReportEvidenceSizeForTests()).toBe(1);
+    clearRendererMeasuredBrowserBounds("production-tab");
+    expect(rendererReportEvidenceSizeForTests()).toBe(0);
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("keeps in-window other-surface reports classifiable after heavy out-of-window traffic", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    for (let index = 0; index < 500; index += 1) {
+      recordRendererMeasuredBrowserBounds("noisy-tab", { x: 0, y: 0, width: 640, height: 480 });
+    }
+    const closeTab = vi.fn();
+    const createTab = vi.fn(() => ({ id: "measurement-tab" }));
+    const measurement = measureHiddenViewBrowserSurfaceBounds({
+      window: {} as never,
+      workspaceId: "workspace-1",
+      timeoutMs: 80,
+      createTab,
+      closeTab,
+    });
+    const asserted = expect(measurement).rejects.toThrow(
+      "emitted measurement reports for other surfaces but never for this measurement surface",
+    );
+    // In-window liveness evidence for another surface must still classify the
+    // timeout even after the out-of-window flood above.
+    recordRendererMeasuredBrowserBounds("noisy-tab", { x: 0, y: 0, width: 640, height: 480 });
+    await asserted;
+    resetRendererMeasuredBrowserBoundsForTests();
   });
 });

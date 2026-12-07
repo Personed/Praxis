@@ -98,21 +98,29 @@ function logRev003HiddenViewBoundsDiagnostic(input: {
   );
 }
 
-type RendererReportEvent = { tabId: string; epoch: number };
-
 // Per-measurement evidence: every measurement window increments the epoch and
 // drops prior events, so timeout classification only ever uses fresh evidence
 // captured inside the current window — never stale cross-measurement state.
 // Hidden-view probe measurements are serial by design; concurrent windows are
 // out of scope.
-const rendererReportEvents: RendererReportEvent[] = [];
+//
+// Boundedness: one entry per reporting tab, keyed by tab id — classification
+// only ever tests existence (`some`), so repeated reports for the same tab
+// overwrite the single entry instead of accumulating. The map size can never
+// exceed the number of live reporting tabs, entries are dropped on tab close
+// and measurement start, and production traffic outside a measurement window
+// cannot grow this state unboundedly no matter how often it reports.
+const rendererReportEpochByTab = new Map<string, number>();
 let measurementEpoch = 0;
 
 function dropRendererReportEvents(tabId: string): void {
-  for (let index = rendererReportEvents.length - 1; index >= 0; index -= 1) {
-    const event = rendererReportEvents[index];
-    if (event !== undefined && event.tabId === tabId) rendererReportEvents.splice(index, 1);
-  }
+  rendererReportEpochByTab.delete(tabId);
+}
+
+/** Test-only introspection: number of per-tab report entries currently held,
+ * so regressions can prove production traffic cannot accumulate state. */
+export function rendererReportEvidenceSizeForTests(): number {
+  return rendererReportEpochByTab.size;
 }
 
 function validMeasuredBounds(value: BrowserBounds): boolean {
@@ -137,9 +145,9 @@ export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: Brows
   const workspaceId = measurementWorkspaceByTab.get(tabId);
   // Epoch evidence is recorded unconditionally for every renderer report —
   // valid or invalid: any report is liveness evidence for the current
-  // measurement window. Boundedness comes from epoch-window pruning at
-  // measurement start, not from filtering.
-  rendererReportEvents.push({ tabId, epoch: measurementEpoch });
+  // measurement window. Boundedness comes from single-entry-per-tab overwrite
+  // plus epoch-window pruning at measurement start, never from filtering.
+  rendererReportEpochByTab.set(tabId, measurementEpoch);
   if (workspaceId !== undefined && hiddenViewProbeDiagnosticsEnabled()) {
     logRev003HiddenViewBoundsDiagnostic({
       phase: "measurement-renderer-report",
@@ -202,9 +210,13 @@ export async function waitForRendererMeasuredBrowserBounds(
       for (const waiter of [...waiters]) {
         if (waiter.timeout === timeout) waiters.delete(waiter);
       }
-      const windowEvents = rendererReportEvents.filter((event) => event.epoch === epoch);
-      const tabReported = windowEvents.some((event) => event.tabId === tabId);
-      const otherSurfaceReported = windowEvents.some((event) => event.tabId !== tabId);
+      let tabReported = false;
+      let otherSurfaceReported = false;
+      for (const [reportTabId, reportEpoch] of rendererReportEpochByTab) {
+        if (reportEpoch !== epoch) continue;
+        if (reportTabId === tabId) tabReported = true;
+        else otherSurfaceReported = true;
+      }
       if (![...waiters].some((waiter) => waiter.tabId === tabId)) {
         dropRendererReportEvents(tabId);
       }
@@ -257,7 +269,7 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
   });
   measurementEpoch += 1;
   const epoch = measurementEpoch;
-  rendererReportEvents.length = 0;
+  rendererReportEpochByTab.clear();
   measurementWorkspaceByTab.set(tab.id, input.workspaceId);
   logRev003HiddenViewBoundsDiagnostic({
     phase: "measurement-tab-created",
@@ -316,7 +328,7 @@ export function sameMeasuredBrowserBounds(left: BrowserBounds, right: BrowserBou
 export function resetRendererMeasuredBrowserBoundsForTests(): void {
   measuredByTab.clear();
   measurementWorkspaceByTab.clear();
-  rendererReportEvents.length = 0;
+  rendererReportEpochByTab.clear();
   measurementEpoch = 0;
   for (const waiter of [...waiters]) {
     clearTimeout(waiter.timeout);

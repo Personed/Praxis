@@ -291,6 +291,97 @@ describe("executeHiddenViewNegativeControls", () => {
     expect(begin).not.toHaveBeenCalled();
   });
 
+  it("never begins capture while cdp readiness remains pending", async () => {
+    const artifactRoot = mkdtempSync(join(tmpdir(), "negative-controls-cdp-pending-"));
+    const captureRoot = join(artifactRoot, "captures");
+    const state: Record<string, unknown> = {
+      lifecycleSequence: 0,
+      executionStatus: "admitted",
+    };
+    const begin = vi.fn(async () => ({
+      captureDirectory: join(captureRoot, "capture-1"),
+      captureSessionId: "capture-1",
+    }));
+    let rejectReadiness: (error: Error) => void = () => undefined;
+    let readinessSettled = false;
+    const readinessGate = new Promise<void>((_resolve, reject) => {
+      rejectReadiness = (error) => {
+        readinessSettled = true;
+        reject(error);
+      };
+    });
+    const deps = {
+      upsertWorkspace: vi.fn((rootPath: string) => ({ id: "workspace-1", rootPath })),
+      createAgentSessionRecord: vi.fn((input: { parentSessionId?: string }) => ({
+        id: input.parentSessionId ? "child-1" : "origin-1",
+      })),
+      createAgentRun: vi.fn(() => ({ id: "agent-run-1" })),
+      updateAgentRunStatus: vi.fn(),
+      recordAgentEvent: vi.fn(),
+      materializeReviewSource: vi.fn(async () => ({
+        sourceSnapshotId: `sha256:${"a".repeat(64)}`,
+      })),
+      canonicalizeSourceSnapshot: vi.fn(async (source: { sourceSnapshotId: string }) => source),
+      persistContextSnapshot: vi.fn(async () => ({
+        contextSnapshotId: `sha256:${"c".repeat(64)}`,
+        artifactPath: "context-artifact",
+      })),
+      ledger: {
+        admit: (scope: Record<string, unknown>) => Object.assign(state, scope),
+        getRun: () => state,
+        transition: (_scope: unknown, input: { change: { type: string } }) => {
+          state.lifecycleSequence = (state.lifecycleSequence as number) + 1;
+          if (input.change.type === "environment_ready") state.executionStatus = "running";
+        },
+      },
+      history: { getSnapshot: vi.fn(() => ({ entries: [] })) },
+      execution: {},
+      focusConversation: vi.fn(async () => {}),
+      waitForWorkspaceSelected: vi.fn(async () => {}),
+      engageAgentBrowser: vi.fn(),
+      waitForCdpReadiness: vi.fn(async () => readinessGate),
+      createTab: vi.fn(() => ({ id: "tab-1" })),
+      closeTab: vi.fn(),
+      removeProject: vi.fn(async () => []),
+      forceRemoveContainer: vi.fn(),
+      coordinator: () => ({
+        begin,
+        cancel: vi.fn(async () => {}),
+        complete: vi.fn(async () => {}),
+      }),
+    };
+
+    const execution = executeHiddenViewNegativeControls({
+      artifactRoot,
+      captureRoot,
+      workspaceParent: join(artifactRoot, "workspaces"),
+      runtime: {
+        installationId: "installation",
+        compatibleProfileKey: "profile",
+        platform: "linux-x64",
+        ownership: "managed",
+      },
+      admissionFacts: {
+        modelSelection: { providerId: "provider", modelId: "model", effortId: "effort" },
+        environmentProfileId: "environment",
+        policySnapshotId: "policy",
+      },
+      window: {} as never,
+      deps: deps as never,
+    }).catch((error: unknown) => error);
+
+    // While the remote transport readiness is still pending — the exact
+    // fire-and-forget attach race — capture coordination must not begin.
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 40));
+    expect(readinessSettled).toBe(false);
+    expect(begin).not.toHaveBeenCalled();
+
+    rejectReadiness(new Error("remote chromium attach failed"));
+    const failure = await execution;
+    expect(String(failure)).toContain("cdp readiness");
+    expect(begin).not.toHaveBeenCalled();
+  });
+
   it("cancels the capture and closes the tab when frame measurement fails", async () => {
     const artifactRoot = mkdtempSync(join(tmpdir(), "negative-controls-frame-failure-"));
     const captureRoot = join(artifactRoot, "captures");

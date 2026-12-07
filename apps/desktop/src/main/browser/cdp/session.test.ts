@@ -448,9 +448,100 @@ describe("cdp session concurrent attach serialization", () => {
     expect(secondResolved).toBe(false);
 
     // Release the held command; both callers resolve only now.
-    firstCommandRelease!();
+    firstCommandRelease?.();
     await first;
     await second;
     expect(secondResolved).toBe(true);
+  });
+});
+
+describe("cdp session remote transport readiness", () => {
+  function remoteLikeWebContents(options: {
+    attachReady: () => Promise<void>;
+    sendCommand?: ReturnType<typeof vi.fn>;
+  }): { webContents: WebContents; sendCommand: ReturnType<typeof vi.fn> } {
+    let attached = false;
+    const sendCommand = options.sendCommand ?? vi.fn(async () => ({}));
+    const dbg = {
+      isAttached: () => attached,
+      attach: () => {
+        attached = true;
+      },
+      detach: () => {
+        attached = false;
+      },
+      on: () => undefined,
+      sendCommand,
+      modusAttachReady: options.attachReady,
+    };
+    return { webContents: { debugger: dbg } as unknown as WebContents, sendCommand };
+  }
+
+  it("keeps attach pending and sends no enable command while remote transport readiness is pending", async () => {
+    let releaseReady: () => void = () => undefined;
+    const readyGate = new Promise<void>((resolvePromise) => {
+      releaseReady = resolvePromise;
+    });
+    const { webContents, sendCommand } = remoteLikeWebContents({
+      attachReady: () => readyGate,
+    });
+    const session = new CdpSession(webContents);
+    let attachResolved = false;
+    const attachPromise = session.attach().then(() => {
+      attachResolved = true;
+    });
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 30));
+    expect(attachResolved).toBe(false);
+    // Domains are never enabled before the real transport session exists:
+    // this is the exact regression of the fire-and-forget remote attach.
+    expect(sendCommand).not.toHaveBeenCalled();
+    releaseReady();
+    await attachPromise;
+    expect(attachResolved).toBe(true);
+    expect(sendCommand).toHaveBeenCalledWith("Page.enable", {});
+  });
+
+  it("rejects attach when remote transport readiness fails instead of reporting readiness", async () => {
+    const { webContents, sendCommand } = remoteLikeWebContents({
+      attachReady: async () => {
+        throw new Error("remote chromium attach failed");
+      },
+    });
+    const session = new CdpSession(webContents);
+    await expect(session.attach()).rejects.toThrow("remote chromium attach failed");
+    expect(sendCommand).not.toHaveBeenCalled();
+    expect(session.isAttached).toBe(false);
+  });
+
+  it("rejects attach when a required root domain enable fails", async () => {
+    const sendCommand = vi.fn(async (method: string) => {
+      if (method === "Network.enable") {
+        throw new Error("target closed mid-enable");
+      }
+      return {};
+    });
+    const { webContents } = remoteLikeWebContents({
+      attachReady: async () => undefined,
+      sendCommand,
+    });
+    const session = new CdpSession(webContents);
+    await expect(session.attach()).rejects.toThrow("target closed mid-enable");
+    expect(session.isAttached).toBe(false);
+  });
+
+  it("tolerates unsupported optional bookkeeping domains while requiring root domains", async () => {
+    const sendCommand = vi.fn(async (method: string) => {
+      if (method === "Accessibility.enable" || method === "Target.setAutoAttach") {
+        throw new Error("unsupported on this target");
+      }
+      return {};
+    });
+    const { webContents } = remoteLikeWebContents({
+      attachReady: async () => undefined,
+      sendCommand,
+    });
+    const session = new CdpSession(webContents);
+    await session.attach();
+    expect(session.isAttached).toBe(true);
   });
 });
