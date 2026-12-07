@@ -4,9 +4,17 @@ import { infrastructureInconclusive } from "./review-hidden-control-error";
 
 type Waiter = {
   tabId: string;
+  epoch: number;
   resolve(bounds: BrowserBounds): void;
   reject(error: Error): void;
   timeout: NodeJS.Timeout;
+  // Window-level classification facts, set at record time and immune to the
+  // evidence map's bounded eviction: once the measurement window is active,
+  // a report for the target or for any other surface is recorded here
+  // permanently, so timeout classification can never lose it to overflow —
+  // no matter how many distinct surfaces report inside the window.
+  targetReported: boolean;
+  otherSurfaceReported: boolean;
 };
 
 const measuredByTab = new Map<string, BrowserBounds>();
@@ -118,6 +126,31 @@ const MAX_RENDERER_REPORT_ENTRIES = 128;
 const rendererReportEpochByTab = new Map<string, number>();
 let measurementEpoch = 0;
 
+// Measurement-window-level classification facts. Measurements are serial by
+// design; the window registers its facts synchronously at measurement start —
+// before any await — so even a report arriving during the window's own setup
+// (before the waiter exists) is preserved, and unlike the bounded evidence
+// map these two bits can never be evicted by overflow.
+type MeasurementWindowFacts = {
+  epoch: number;
+  tabId: string;
+  targetReported: boolean;
+  otherSurfaceReported: boolean;
+};
+let activeMeasurementWindow: MeasurementWindowFacts | null = null;
+
+function markActiveWaiters(tabId: string): void {
+  if (activeMeasurementWindow !== null && activeMeasurementWindow.epoch === measurementEpoch) {
+    if (activeMeasurementWindow.tabId === tabId) activeMeasurementWindow.targetReported = true;
+    else activeMeasurementWindow.otherSurfaceReported = true;
+  }
+  for (const waiter of waiters) {
+    if (waiter.epoch !== measurementEpoch) continue;
+    if (waiter.tabId === tabId) waiter.targetReported = true;
+    else waiter.otherSurfaceReported = true;
+  }
+}
+
 function recordRendererReportEvidence(tabId: string): void {
   if (rendererReportEpochByTab.has(tabId)) {
     rendererReportEpochByTab.set(tabId, measurementEpoch);
@@ -172,6 +205,7 @@ export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: Brows
   // measurement window. Boundedness comes from single-entry-per-tab overwrite
   // plus epoch-window pruning at measurement start, never from filtering.
   recordRendererReportEvidence(tabId);
+  markActiveWaiters(tabId);
   if (workspaceId !== undefined && hiddenViewProbeDiagnosticsEnabled()) {
     logRev003HiddenViewBoundsDiagnostic({
       phase: "measurement-renderer-report",
@@ -234,12 +268,22 @@ export async function waitForRendererMeasuredBrowserBounds(
   const existing = getRendererMeasuredBrowserBounds(tabId);
   if (existing) return existing;
   return await new Promise<BrowserBounds>((resolve, reject) => {
+    let waiterFlags: { targetReported: boolean; otherSurfaceReported: boolean } | undefined;
     const timeout = setTimeout(() => {
       for (const waiter of [...waiters]) {
         if (waiter.timeout === timeout) waiters.delete(waiter);
       }
-      let tabReported = false;
-      let otherSurfaceReported = false;
+      // Classification facts come primarily from the waiter-level flags —
+      // set at record time and immune to bounded eviction — with the bounded
+      // map scan covering reports that arrived before this waiter registered.
+      let tabReported = waiterFlags?.targetReported ?? false;
+      let otherSurfaceReported = waiterFlags?.otherSurfaceReported ?? false;
+      if (activeMeasurementWindow !== null && activeMeasurementWindow.epoch === epoch) {
+        if (activeMeasurementWindow.tabId === tabId && activeMeasurementWindow.targetReported) {
+          tabReported = true;
+        }
+        if (activeMeasurementWindow.otherSurfaceReported) otherSurfaceReported = true;
+      }
       for (const [reportTabId, reportEpoch] of rendererReportEpochByTab) {
         if (reportEpoch !== epoch) continue;
         if (reportTabId === tabId) tabReported = true;
@@ -259,7 +303,17 @@ export async function waitForRendererMeasuredBrowserBounds(
           : "renderer browser-surface layout measurement timed out (renderer never emitted any measurement report within this measurement window)";
       reject(new Error(detail));
     }, timeoutMs);
-    waiters.add({ tabId, resolve, reject, timeout });
+    const waiter: Waiter = {
+      tabId,
+      epoch,
+      resolve,
+      reject,
+      timeout,
+      targetReported: false,
+      otherSurfaceReported: false,
+    };
+    waiterFlags = waiter;
+    waiters.add(waiter);
   });
 }
 
@@ -295,6 +349,12 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
   measurementEpoch += 1;
   const epoch = measurementEpoch;
   rendererReportEpochByTab.clear();
+  activeMeasurementWindow = {
+    epoch,
+    tabId: tab.id,
+    targetReported: false,
+    otherSurfaceReported: false,
+  };
   measurementWorkspaceByTab.set(tab.id, input.workspaceId);
   logRev003HiddenViewBoundsDiagnostic({
     phase: "measurement-tab-created",
@@ -331,6 +391,7 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
       `initial browser-surface bounds are not factually measured after layout: ${detail}`,
     );
   } finally {
+    if (activeMeasurementWindow?.epoch === epoch) activeMeasurementWindow = null;
     measurementWorkspaceByTab.delete(tab.id);
     try {
       input.closeTab(tab.id);
@@ -354,6 +415,7 @@ export function resetRendererMeasuredBrowserBoundsForTests(): void {
   measurementWorkspaceByTab.clear();
   rendererReportEpochByTab.clear();
   measurementEpoch = 0;
+  activeMeasurementWindow = null;
   for (const waiter of [...waiters]) {
     clearTimeout(waiter.timeout);
     waiter.reject(new Error("measurement reset"));

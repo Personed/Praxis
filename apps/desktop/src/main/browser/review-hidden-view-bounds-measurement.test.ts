@@ -386,6 +386,67 @@ describe("renderer report evidence boundedness", () => {
     resetRendererMeasuredBrowserBoundsForTests();
   });
 
+  it("classifies target-report correctly when >128 distinct ids overflow the evidence map in-window", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    const closeTab = vi.fn();
+    const createTab = vi.fn(() => ({ id: "measurement-tab" }));
+    const measurement = measureHiddenViewBrowserSurfaceBounds({
+      window: {} as never,
+      workspaceId: "workspace-1",
+      timeoutMs: 150,
+      createTab,
+      closeTab,
+    });
+    const asserted = expect(measurement).rejects.toThrow(
+      "renderer responded for this surface only with invalid or unmatched reports",
+    );
+    // The measurement target reports first — with invalid bounds, so the
+    // window does not resolve — then a flood of distinct surfaces overflows
+    // the 128-entry cap. Even if the target's map entry is evicted, the
+    // window-level fact survives and classification must stay exact.
+    recordRendererMeasuredBrowserBounds("measurement-tab", { x: 0, y: 0, width: 0, height: 0 });
+    for (let index = 0; index < 200; index += 1) {
+      recordRendererMeasuredBrowserBounds(`flood-${index}`, {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 480,
+      });
+    }
+    await asserted;
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("classifies other-surface evidence correctly when >128 distinct ids overflow the evidence map in-window", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    const closeTab = vi.fn();
+    const createTab = vi.fn(() => ({ id: "measurement-tab" }));
+    const measurement = measureHiddenViewBrowserSurfaceBounds({
+      window: {} as never,
+      workspaceId: "workspace-1",
+      timeoutMs: 150,
+      createTab,
+      closeTab,
+    });
+    const asserted = expect(measurement).rejects.toThrow(
+      "emitted measurement reports for other surfaces but never for this measurement surface",
+    );
+    // One other surface reports in-window, then 200 distinct floods fill the
+    // map past capacity: whichever entries eviction drops, the other-surface
+    // fact must survive for timeout classification.
+    recordRendererMeasuredBrowserBounds("first-other", { x: 0, y: 0, width: 0, height: 0 });
+    for (let index = 0; index < 200; index += 1) {
+      recordRendererMeasuredBrowserBounds(`flood-${index}`, {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 480,
+      });
+    }
+    await asserted;
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
   it("still clears measured bounds on close while retaining report evidence", () => {
     resetRendererMeasuredBrowserBoundsForTests();
     recordRendererMeasuredBrowserBounds("closing-tab", { x: 0, y: 0, width: 640, height: 480 });
