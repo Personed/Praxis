@@ -397,6 +397,7 @@ jobs:
           echo "smoke shell cgroup after seed placement: $(cat /proc/self/cgroup)" | tee s2-linux-enforcement-evidence/placement.txt
           export MODUS_PLUGIN_LINUX_SMOKE=1 MODUS_WORKER_ENFORCEMENT_PROBE=1 MODUS_PLUGIN_WORKER_SOURCE="$PWD/target/release/modus-plugin-worker" MODUS_PLUGIN_TEST_CGROUP_ROOT=/sys/fs/cgroup/modus-plugin-execution
           CARGO_TERM_COLOR=never cargo test --locked --release -p modus-plugin-execution-supervisor linux_l2_real_smoke_enforces_namespaces_landlock_seccomp_and_handshake -- --nocapture 2>&1 | tee s2-linux-enforcement-evidence/linux-real-smoke.log
+          CARGO_TERM_COLOR=never cargo test --locked --release -p modus-plugin-execution-supervisor linux_session_adapter -- --nocapture 2>&1 | tee -a s2-linux-enforcement-evidence/linux-real-smoke.log
 
       - name: Gate retained Linux S2 enforcement evidence
         if: always()
@@ -425,6 +426,12 @@ jobs:
               "l5CatalogPositive": r"telemetry: l5-catalog-positive outcome=executed-mediated-result",
               "l5CatalogMixed": r"telemetry: l5-catalog-mixed valid=executed invalid-signature=denied unknown-capability=denied",
               "l5ProductionDefaultDeny": r"telemetry: l5-production-default-deny outcome=denied-before-spawn",
+              "sessionPositive": r"telemetry: session-adapter case=read-inside outcome=success results=10 protocol=shared-session",
+              "sessionDotdotDenied": r"telemetry: session-adapter case=dotdot-escape outcome=denied sentinel=-2",
+              "sessionSymlinkDenied": r"telemetry: session-adapter case=symlink-escape outcome=denied sentinel=-2",
+              "sessionHashMismatch": r"telemetry: session-adapter case=hash-mismatch blocked=pre-transfer spawn=never",
+              "sessionFailureReap": r"telemetry: session-adapter case=failure outcome=execution-failure reap=complete",
+              "sessionForeignKeyDeny": r"telemetry: session-adapter case=foreign-key outcome=default-deny",
           }
           results = {}
           missing = []

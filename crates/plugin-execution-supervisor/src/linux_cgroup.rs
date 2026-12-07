@@ -1851,6 +1851,28 @@ pub(super) fn launch_worker_in_cgroup_with_quota_probe(
     )
 }
 
+/// Launch a worker that speaks the shared session protocol after bootstrap.
+/// The marker is always added by this host-side launch path; the worker
+/// environment remains otherwise minimal.
+#[cfg(target_os = "linux")]
+pub(super) fn launch_worker_in_cgroup_for_session(
+    group: &WorkerCgroupLease,
+    executable: &Path,
+    challenge: &str,
+) -> io::Result<LinuxWorkerProcess> {
+    let identity = current_host_worker_identity()?;
+    launch_worker_in_cgroup_impl(
+        group,
+        executable,
+        challenge,
+        identity,
+        &mut SystemClone3Invoker,
+        &mut SystemParentIdentitySynchronizer,
+        None,
+        true,
+    )
+}
+
 fn launch_worker_in_cgroup_with(
     group: &WorkerCgroupLease,
     executable: &Path,
@@ -1859,6 +1881,29 @@ fn launch_worker_in_cgroup_with(
     invoker: &mut impl Clone3Invoker,
     synchronizer: &mut impl ParentIdentitySynchronizer,
     quota_probe_scenario: Option<&str>,
+) -> io::Result<LinuxWorkerProcess> {
+    launch_worker_in_cgroup_impl(
+        group,
+        executable,
+        challenge,
+        identity,
+        invoker,
+        synchronizer,
+        quota_probe_scenario,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn launch_worker_in_cgroup_impl(
+    group: &WorkerCgroupLease,
+    executable: &Path,
+    challenge: &str,
+    identity: HostWorkerIdentity,
+    invoker: &mut impl Clone3Invoker,
+    synchronizer: &mut impl ParentIdentitySynchronizer,
+    quota_probe_scenario: Option<&str>,
+    session_protocol: bool,
 ) -> io::Result<LinuxWorkerProcess> {
     let executable = std::ffi::CString::new(executable.as_os_str().as_bytes())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid worker path"))?;
@@ -1888,6 +1933,8 @@ fn launch_worker_in_cgroup_with(
     let quota_probe = quota_probe_scenario.map(|scenario| {
         std::ffi::CString::new(format!("MODUS_WORKER_QUOTA_PROBE={scenario}")).unwrap()
     });
+    let session_marker = session_protocol
+        .then(|| std::ffi::CString::new("MODUS_WORKER_SESSION_PROTOCOL=1").unwrap());
     let argv = [executable.as_ptr(), std::ptr::null()];
     let mut envp_storage = vec![challenge.as_ptr()];
     if let Some(probe) = &probe {
@@ -1901,6 +1948,9 @@ fn launch_worker_in_cgroup_with(
     }
     if let Some(quota_probe) = &quota_probe {
         envp_storage.push(quota_probe.as_ptr());
+    }
+    if let Some(session_marker) = &session_marker {
+        envp_storage.push(session_marker.as_ptr());
     }
     envp_storage.push(std::ptr::null());
     let envp = envp_storage.as_ptr();
