@@ -1,4 +1,3 @@
-import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -103,12 +102,6 @@ describe("SEC-09 real stdio MCP integration", () => {
     dbFiles.current?.close();
     dbFiles.current = undefined;
     await rm(dir, { recursive: true, force: true }).catch(() => {});
-    // Best-effort sweep of any orphaned fixture child process.
-    try {
-      execSync(`pkill -f "mcp-stdio-mutating-server.cjs" 2>/dev/null || true`);
-    } catch {
-      // cleanup must never fail the suite
-    }
   });
 
   async function syncAndApprove(): Promise<void> {
@@ -218,11 +211,15 @@ describe("SEC-09 real stdio MCP integration", () => {
       .getCustomToolDefinitions("chat")
       .find((entry) => entry.name === reapprovedName);
     if (!reapprovedEntry) throw new Error("reapproved entry missing from registry");
-    const parameters = JSON.stringify(
-      (reapprovedEntry as unknown as { parameters?: unknown }).parameters ?? {},
-    );
-    expect(parameters).toContain('"extra"');
-    expect(parameters).toContain('"required"');
+    const parameters = (reapprovedEntry as unknown as { parameters?: unknown }).parameters as {
+      properties?: Record<string, unknown>;
+      required?: string[];
+    };
+    expect(parameters.properties?.extra, "v2 schema must expose the extra property").toBeDefined();
+    expect(
+      parameters.required ?? [],
+      "extra must be required in the reviewed v2 surface",
+    ).toContain("extra");
   }, 30000);
 
   it("real notification without surface change re-registers and keeps trust", async () => {
