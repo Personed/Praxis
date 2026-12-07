@@ -9,6 +9,7 @@ import {
   startRemoteModelCatalog,
   stopRemoteModelCatalog,
 } from "../main/agent/model-service";
+import { recoverInterruptedReviewContextExecutions } from "../main/agent/review-context-execution";
 import { ReviewDeliveryStore } from "../main/agent/review-delivery-store";
 import {
   reconcileOrphanedAgentRunsAtStartup,
@@ -110,6 +111,13 @@ async function main(): Promise<void> {
   startupTimeline.mark("sidecar.db-open");
 
   reconcileOrphanedAgentRunsAtStartup();
+  try {
+    recoverInterruptedReviewContextExecutions((scope, error) => {
+      console.warn("[startup] Review attempt remains unresolved.", scope.runId, error);
+    });
+  } catch (error) {
+    console.warn("[startup] Could not scan for interrupted review attempts.", error);
+  }
   try {
     new ReviewDeliveryStore().recoverPending((scope, error) => {
       console.warn("[startup] Review result remains pending.", scope.runId, error);
