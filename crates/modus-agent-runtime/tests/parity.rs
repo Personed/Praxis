@@ -36,6 +36,12 @@ use modus_agent_runtime::plan_build_finalization::{
 };
 use modus_agent_runtime::plan_evidence::plan_evidence_from_qa;
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
+use modus_agent_runtime::repeat_guards::{
+    DominantSignature, FailureAttempt, FailureLoopAction, HypothesisRepeatAnalysis, JsArgValue,
+    RepeatGuardConfigOverrides, RepeatPattern, ToolInvocation, detect_failure_loop,
+    detect_repeat_hypothesis, detect_repeat_tools, detect_unproductive_tool_repeat,
+    fingerprint_tool_args, repeat_guard_config,
+};
 use modus_agent_runtime::required_checks::{requested_check_kinds, required_checks_for_run};
 use modus_agent_runtime::reverse_runtime::{
     RuntimeOperation, automation_runtime_request, parse_automation_runtime_request,
@@ -96,7 +102,7 @@ use modus_agent_runtime::turn_token_budget::{
     estimate_pi_message_tokens, estimate_turn_token_budget, project_memory_blocks_from_messages,
     remaining_memory_token_budget, rules_blocks_from_system_prompt,
 };
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 fn fixture(name: &str) -> Value {
     let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -2162,6 +2168,264 @@ fn assert_same_f64(actual: f64, expected: f64, label: &str) {
     );
 }
 
+fn optional_string(value: &Value, key: &str) -> Option<String> {
+    value.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+fn js_arg_value(value: &Value) -> JsArgValue {
+    if let Some(object) = value.as_object() {
+        if object.len() == 1 {
+            if let Some(tag) = object.get("$arg").and_then(Value::as_str) {
+                return match tag {
+                    "undefined" => JsArgValue::Undefined,
+                    "circular" => JsArgValue::Circular,
+                    other => panic!("unknown argument tag {other}"),
+                };
+            }
+            if let Some(tag) = object.get("$number").and_then(Value::as_str) {
+                return JsArgValue::Number(match tag {
+                    "NaN" => f64::NAN,
+                    "Infinity" => f64::INFINITY,
+                    "-Infinity" => f64::NEG_INFINITY,
+                    "-0" => -0.0,
+                    other => panic!("unknown number tag {other}"),
+                });
+            }
+        }
+        if object.get("$arg").and_then(Value::as_str) == Some("bigint") {
+            return JsArgValue::BigInt(object["value"].as_str().unwrap().to_owned());
+        }
+        return JsArgValue::Object(
+            object
+                .iter()
+                .map(|(key, item)| (key.clone(), js_arg_value(item)))
+                .collect(),
+        );
+    }
+    match value {
+        Value::Null => JsArgValue::Null,
+        Value::Bool(flag) => JsArgValue::Bool(*flag),
+        Value::Number(number) => JsArgValue::Number(number.as_f64().unwrap()),
+        Value::String(text) => JsArgValue::String(text.clone()),
+        Value::Array(items) => JsArgValue::Array(items.iter().map(js_arg_value).collect()),
+        Value::Object(_) => unreachable!(),
+    }
+}
+
+fn repeat_config_overrides(row: &Value) -> RepeatGuardConfigOverrides {
+    let Some(config) = row.get("configOverrides") else {
+        return RepeatGuardConfigOverrides::default();
+    };
+    RepeatGuardConfigOverrides {
+        tool_repeat_window_ms: config.get("toolRepeatWindowMs").map(tagged_f64),
+        tool_repeat_threshold: config.get("toolRepeatThreshold").map(tagged_f64),
+        hypothesis_repeat_ratio: config.get("hypothesisRepeatRatio").map(tagged_f64),
+        max_failure_attempts: config.get("maxFailureAttempts").map(tagged_f64),
+        max_tracked_invocations: config.get("maxTrackedInvocations").map(tagged_f64),
+        whitelisted_tools: config.get("whitelistedTools").map(|tools| {
+            tools
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|tool| tool.as_str().unwrap().to_owned())
+                .collect()
+        }),
+    }
+}
+
+fn repeat_config(row: &Value) -> modus_agent_runtime::repeat_guards::RepeatGuardConfig {
+    repeat_guard_config(&repeat_config_overrides(row))
+}
+
+fn tool_invocation(value: &Value) -> ToolInvocation {
+    ToolInvocation {
+        session_id: optional_string(value, "sessionId"),
+        run_id: optional_string(value, "runId"),
+        tool_name: value["toolName"].as_str().unwrap().to_owned(),
+        args_fingerprint: value["argsFingerprint"].as_str().unwrap().to_owned(),
+        timestamp: tagged_f64(&value["timestamp"]),
+        tool_call_id: optional_string(value, "toolCallId"),
+        outcome: optional_string(value, "outcome"),
+        result_fingerprint: optional_string(value, "resultFingerprint"),
+        progress_fingerprint: optional_string(value, "progressFingerprint"),
+    }
+}
+
+fn repeat_pattern(value: &Value) -> RepeatPattern {
+    RepeatPattern {
+        tool_name: value["toolName"].as_str().unwrap().to_owned(),
+        count: tagged_f64(&value["count"]),
+        window_ms: tagged_f64(&value["windowMs"]),
+        identical: value["identical"].as_bool().unwrap(),
+        args_fingerprint: optional_string(value, "argsFingerprint"),
+        reasons: string_array(&value["reasons"]),
+        pattern_kind: optional_string(value, "patternKind"),
+    }
+}
+
+fn assert_repeat_pattern_eq(actual: &RepeatPattern, expected: &RepeatPattern, label: &str) {
+    assert_eq!(actual.tool_name, expected.tool_name, "{label} toolName");
+    assert_same_f64(actual.count, expected.count, &format!("{label} count"));
+    assert_same_f64(
+        actual.window_ms,
+        expected.window_ms,
+        &format!("{label} windowMs"),
+    );
+    assert_eq!(actual.identical, expected.identical, "{label} identical");
+    assert_eq!(
+        actual.args_fingerprint, expected.args_fingerprint,
+        "{label} argsFingerprint"
+    );
+    assert_eq!(actual.reasons, expected.reasons, "{label} reasons");
+    assert_eq!(
+        actual.pattern_kind, expected.pattern_kind,
+        "{label} patternKind"
+    );
+}
+
+fn failure_attempt(value: &Value) -> FailureAttempt {
+    FailureAttempt {
+        strategy_code: value["strategyCode"].as_str().unwrap().to_owned(),
+        hypothesis_code: optional_string(value, "hypothesisCode"),
+        revision: optional_string(value, "revision"),
+        status: value["status"].as_str().unwrap().to_owned(),
+    }
+}
+
+fn dominant_signature(value: &Value) -> DominantSignature {
+    DominantSignature {
+        signature: value["signature"].as_str().unwrap().to_owned(),
+        count: tagged_f64(&value["count"]),
+        strategy_code: value["strategyCode"].as_str().unwrap().to_owned(),
+    }
+}
+
+fn hypothesis_analysis(value: &Value) -> HypothesisRepeatAnalysis {
+    HypothesisRepeatAnalysis {
+        is_repeating: value["isRepeating"].as_bool().unwrap(),
+        total_attempts: tagged_f64(&value["totalAttempts"]),
+        unique_signatures: tagged_f64(&value["uniqueSignatures"]),
+        ratio: tagged_f64(&value["ratio"]),
+        dominant_signatures: value["dominantSignatures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(dominant_signature)
+            .collect(),
+        reasons: string_array(&value["reasons"]),
+    }
+}
+
+fn assert_hypothesis_eq(
+    actual: &HypothesisRepeatAnalysis,
+    expected: &HypothesisRepeatAnalysis,
+    label: &str,
+) {
+    assert_eq!(
+        actual.is_repeating, expected.is_repeating,
+        "{label} isRepeating"
+    );
+    assert_same_f64(
+        actual.total_attempts,
+        expected.total_attempts,
+        &format!("{label} totalAttempts"),
+    );
+    assert_same_f64(
+        actual.unique_signatures,
+        expected.unique_signatures,
+        &format!("{label} uniqueSignatures"),
+    );
+    assert_same_f64(actual.ratio, expected.ratio, &format!("{label} ratio"));
+    assert_eq!(
+        actual.dominant_signatures.len(),
+        expected.dominant_signatures.len(),
+        "{label} dominant length"
+    );
+    for (index, (actual, expected)) in actual
+        .dominant_signatures
+        .iter()
+        .zip(&expected.dominant_signatures)
+        .enumerate()
+    {
+        assert_eq!(
+            actual.signature, expected.signature,
+            "{label} dominant {index}"
+        );
+        assert_same_f64(
+            actual.count,
+            expected.count,
+            &format!("{label} dominant {index} count"),
+        );
+        assert_eq!(
+            actual.strategy_code, expected.strategy_code,
+            "{label} dominant {index} strategyCode"
+        );
+    }
+    assert_eq!(actual.reasons, expected.reasons, "{label} reasons");
+}
+
+fn failure_loop_action_value(action: &FailureLoopAction) -> Value {
+    let mut object = Map::new();
+    match action {
+        FailureLoopAction::ChangeStrategy {
+            suggestion,
+            reason_codes,
+        } => {
+            object.insert(
+                "action".to_owned(),
+                Value::String("change_strategy".to_owned()),
+            );
+            object.insert("suggestion".to_owned(), Value::String(suggestion.clone()));
+            object.insert(
+                "reasonCodes".to_owned(),
+                Value::Array(reason_codes.iter().cloned().map(Value::String).collect()),
+            );
+        }
+        FailureLoopAction::Delegate {
+            role,
+            task,
+            reason_codes,
+        } => {
+            object.insert("action".to_owned(), Value::String("delegate".to_owned()));
+            object.insert("role".to_owned(), Value::String(role.clone()));
+            object.insert("task".to_owned(), Value::String(task.clone()));
+            object.insert(
+                "reasonCodes".to_owned(),
+                Value::Array(reason_codes.iter().cloned().map(Value::String).collect()),
+            );
+        }
+        FailureLoopAction::ConsultOracle {
+            reason,
+            reason_codes,
+        } => {
+            object.insert(
+                "action".to_owned(),
+                Value::String("consult_oracle".to_owned()),
+            );
+            object.insert("reason".to_owned(), Value::String(reason.clone()));
+            object.insert(
+                "reasonCodes".to_owned(),
+                Value::Array(reason_codes.iter().cloned().map(Value::String).collect()),
+            );
+        }
+        FailureLoopAction::CircuitBreak {
+            reason,
+            reason_codes,
+        } => {
+            object.insert(
+                "action".to_owned(),
+                Value::String("circuit_break".to_owned()),
+            );
+            object.insert("reason".to_owned(), Value::String(reason.clone()));
+            object.insert(
+                "reasonCodes".to_owned(),
+                Value::Array(reason_codes.iter().cloned().map(Value::String).collect()),
+            );
+        }
+    }
+    Value::Object(object)
+}
+
 fn assert_same_scores(
     actual: &[ContextUncertaintyScore],
     expected: &[ContextUncertaintyScore],
@@ -2246,6 +2510,112 @@ fn context_engine_matches_typescript() {
         );
         let expected = string_array(&row["expected"]);
         assert_eq!(actual, expected, "{name}");
+    }
+}
+
+#[test]
+fn repeat_guards_match_typescript() {
+    let fixture = fixture("repeat-guards.json");
+
+    for row in fixture["fingerprintCases"].as_array().unwrap() {
+        assert_eq!(
+            fingerprint_tool_args(&js_arg_value(&row["args"])),
+            row["expected"].as_str().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+
+    for row in fixture["repeatToolsCases"].as_array().unwrap() {
+        let invocations = row["invocations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(tool_invocation)
+            .collect::<Vec<_>>();
+        let actual =
+            detect_repeat_tools(&invocations, &repeat_config(row), tagged_f64(&row["now"]));
+        let expected = row["expected"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(repeat_pattern)
+            .collect::<Vec<_>>();
+        assert_eq!(actual.len(), expected.len(), "{} length", row["name"]);
+        for (index, (actual, expected)) in actual.iter().zip(&expected).enumerate() {
+            assert_repeat_pattern_eq(
+                actual,
+                expected,
+                &format!("{} pattern {index}", row["name"].as_str().unwrap()),
+            );
+        }
+    }
+
+    for row in fixture["unproductiveCases"].as_array().unwrap() {
+        let invocations = row["invocations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(tool_invocation)
+            .collect::<Vec<_>>();
+        let actual = detect_unproductive_tool_repeat(
+            &invocations,
+            row["toolName"].as_str().unwrap(),
+            &js_arg_value(&row["args"]),
+            &repeat_config(row),
+            tagged_f64(&row["now"]),
+        );
+        if row["expected"].is_null() {
+            assert!(actual.is_none(), "{}", row["name"]);
+        } else {
+            assert_repeat_pattern_eq(
+                &actual.unwrap(),
+                &repeat_pattern(&row["expected"]),
+                row["name"].as_str().unwrap(),
+            );
+        }
+    }
+
+    for row in fixture["hypothesisCases"].as_array().unwrap() {
+        let attempts = row["attempts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(failure_attempt)
+            .collect::<Vec<_>>();
+        let actual = detect_repeat_hypothesis(&attempts, &repeat_config(row));
+        assert_hypothesis_eq(
+            &actual,
+            &hypothesis_analysis(&row["expected"]),
+            row["name"].as_str().unwrap(),
+        );
+    }
+
+    for row in fixture["failureLoopCases"].as_array().unwrap() {
+        let attempts = row["attempts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(failure_attempt)
+            .collect::<Vec<_>>();
+        let repeat_tools = row["repeatTools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(repeat_pattern)
+            .collect::<Vec<_>>();
+        let hypothesis = row.get("hypothesisAnalysis").map(hypothesis_analysis);
+        let actual = detect_failure_loop(&attempts, &repeat_tools, hypothesis, &repeat_config(row));
+        if row["expected"].is_null() {
+            assert!(actual.is_none(), "{}", row["name"]);
+        } else {
+            assert_eq!(
+                failure_loop_action_value(&actual.unwrap()),
+                row["expected"],
+                "{}",
+                row["name"]
+            );
+        }
     }
 }
 

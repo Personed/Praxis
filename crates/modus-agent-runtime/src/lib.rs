@@ -65,6 +65,8 @@
 //!   `turnSettled/questionPending`) that a Rust conductor will consume later.
 //! - [`runtime_support`]: JavaScript-`Map` tool dedupe and bounded continuation
 //!   prompt formatting (`tool-dedupe.ts`, `runtime-qa-helper.ts`).
+//! - [`repeat_guards`]: repeat-tool, hypothesis-loop, and failure-loop
+//!   mitigation decisions (`harness/guards/repeat-*.ts`).
 //! - [`required_checks`]: affirmative/prohibited check directives and
 //!   plan-linked required-check composition (`harness/required-checks.ts`,
 //!   `runtime-qa-helper.ts`).
@@ -112,6 +114,7 @@ pub mod prompt_queue;
 pub mod qa_aborted_projection;
 pub mod qa_revision_binding;
 pub mod qa_scope;
+pub mod repeat_guards;
 pub mod required_checks;
 pub mod reverse_runtime;
 pub mod run_cancellation;

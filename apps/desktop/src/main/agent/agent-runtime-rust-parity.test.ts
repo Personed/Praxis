@@ -21,6 +21,7 @@ import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/
 import qaAbortedProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-aborted-projection.json";
 import qaRevisionBindingFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-revision-binding.json";
 import qaScopeFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-scope.json";
+import repeatGuardsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/repeat-guards.json";
 import requiredChecksFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/required-checks.json";
 import reverseRuntimeContractFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/reverse-runtime-contract.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
@@ -42,7 +43,7 @@ import turnContinuationFixture from "../../../../../crates/modus-agent-runtime/t
 import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-lane.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import turnTokenBudgetFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-token-budget.json";
-import type { ContextUncertaintyScore } from "../../shared/contracts";
+import type { AdaptiveFailureAttempt, ContextUncertaintyScore } from "../../shared/contracts";
 import { resolveActiveToolNames } from "./active-tool-resolution";
 import { assistantOutputFromEventPages } from "./assistant-output";
 import {
@@ -66,6 +67,19 @@ import {
   selectUncertaintyReducingIds,
 } from "./harness/context-engine";
 import { assessDeliveryAcceptance } from "./harness/delivery-acceptance";
+import { detectFailureLoop } from "./harness/guards/failure-loop-guard";
+import type { RepeatGuardConfig } from "./harness/guards/repeat-guard-config";
+import {
+  detectRepeatHypothesis,
+  type HypothesisRepeatAnalysis,
+} from "./harness/guards/repeat-hypothesis-guard";
+import {
+  detectRepeatTools,
+  detectUnproductiveToolRepeat,
+  fingerprintToolArgs,
+  type RepeatPattern,
+  type ToolInvocation,
+} from "./harness/guards/repeat-tool-guard";
 import {
   capOracleDigest,
   escapeOracleDigestForEnvelope,
@@ -249,6 +263,39 @@ function decodeSpecialNumbers(value: unknown): unknown {
     return Object.fromEntries(
       Object.entries(record).map(([key, item]) => [key, decodeSpecialNumbers(item)]),
     );
+  }
+  return value;
+}
+
+function decodeRepeatGuardValues(
+  value: unknown,
+  rootRef: { current: unknown } = { current: undefined },
+  isRoot = true,
+): unknown {
+  if (Array.isArray(value)) {
+    const output: unknown[] = [];
+    if (isRoot) rootRef.current = output;
+    for (const item of value) output.push(decodeRepeatGuardValues(item, rootRef, false));
+    return output;
+  }
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    if (record.$arg === "undefined" && Object.keys(record).length === 1) return undefined;
+    if (record.$arg === "circular" && Object.keys(record).length === 1) return rootRef.current;
+    if (record.$arg === "bigint" && typeof record.value === "string") return BigInt(record.value);
+    const tag = record[SPECIAL_NUMBER_TAG];
+    if (typeof tag === "string" && Object.keys(record).length === 1) {
+      if (tag === "NaN") return Number.NaN;
+      if (tag === "Infinity") return Number.POSITIVE_INFINITY;
+      if (tag === "-Infinity") return Number.NEGATIVE_INFINITY;
+      if (tag === "-0") return -0;
+    }
+    const output: Record<string, unknown> = {};
+    if (isRoot) rootRef.current = output;
+    for (const [key, item] of Object.entries(record)) {
+      output[key] = decodeRepeatGuardValues(item, rootRef, false);
+    }
+    return output;
   }
   return value;
 }
@@ -1227,6 +1274,66 @@ describe("agent runtime Rust parity fixtures", () => {
         }),
         row.name,
       ).toBe(row.expected);
+    }
+  });
+
+  it("fingerprints tool arguments exactly like the fixtures", () => {
+    for (const row of repeatGuardsFixture.fingerprintCases as Row[]) {
+      const args = decodeRepeatGuardValues(row.args);
+      expect(fingerprintToolArgs(args), row.name).toBe(row.expected);
+    }
+  });
+
+  it("detects repeat tools exactly like the fixtures", () => {
+    for (const row of repeatGuardsFixture.repeatToolsCases as Row[]) {
+      const actual = detectRepeatTools(
+        decodeRepeatGuardValues(row.invocations) as ToolInvocation[],
+        decodeRepeatGuardValues(row.configOverrides) as Partial<RepeatGuardConfig> | undefined,
+        decodeRepeatGuardValues(row.now) as number,
+      );
+      expect(actual, row.name).toEqual(row.expected);
+    }
+  });
+
+  it("detects unproductive tool repeats exactly like the fixtures", () => {
+    for (const row of repeatGuardsFixture.unproductiveCases as Row[]) {
+      const actual = detectUnproductiveToolRepeat(
+        decodeRepeatGuardValues(row.invocations) as ToolInvocation[],
+        row.toolName,
+        decodeRepeatGuardValues(row.args),
+        decodeRepeatGuardValues(row.configOverrides) as Partial<RepeatGuardConfig> | undefined,
+        decodeRepeatGuardValues(row.now) as number,
+      );
+      expect(actual ?? null, row.name).toEqual(row.expected);
+    }
+  });
+
+  it("detects repeat hypotheses exactly like the fixtures", () => {
+    for (const row of repeatGuardsFixture.hypothesisCases as Row[]) {
+      const actual = detectRepeatHypothesis(
+        decodeRepeatGuardValues(row.attempts) as AdaptiveFailureAttempt[],
+        decodeRepeatGuardValues(row.configOverrides) as Partial<RepeatGuardConfig> | undefined,
+      );
+      expect(actual, row.name).toEqual(row.expected);
+    }
+  });
+
+  it("detects failure loops exactly like the fixtures", () => {
+    for (const row of repeatGuardsFixture.failureLoopCases as Row[]) {
+      const input: Row = {
+        attempts: decodeRepeatGuardValues(row.attempts) as AdaptiveFailureAttempt[],
+        repeatTools: decodeRepeatGuardValues(row.repeatTools) as RepeatPattern[],
+        configOverrides: decodeRepeatGuardValues(row.configOverrides),
+      };
+      if ("hypothesisAnalysis" in row) {
+        input.hypothesisAnalysis = decodeRepeatGuardValues(
+          row.hypothesisAnalysis,
+        ) as HypothesisRepeatAnalysis;
+      }
+      expect(
+        detectFailureLoop(input as Parameters<typeof detectFailureLoop>[0]) ?? null,
+        row.name,
+      ).toEqual(row.expected);
     }
   });
 
