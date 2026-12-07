@@ -120,7 +120,6 @@ function copy(bounds: BrowserBounds): BrowserBounds {
  * commands and are never measurement. */
 export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: BrowserBounds): void {
   const workspaceId = measurementWorkspaceByTab.get(tabId);
-  rendererReportSeenByTab.add(tabId);
   if (workspaceId !== undefined && hiddenViewProbeDiagnosticsEnabled()) {
     logRev003HiddenViewBoundsDiagnostic({
       phase: "measurement-renderer-report",
@@ -131,6 +130,9 @@ export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: Brows
     });
   }
   if (!validMeasuredBounds(bounds)) {
+    if (workspaceId !== undefined || [...waiters].some((waiter) => waiter.tabId === tabId)) {
+      rendererReportSeenByTab.add(tabId);
+    }
     if (workspaceId !== undefined) {
       logRev003HiddenViewBoundsDiagnostic({
         phase: "measurement-rejected",
@@ -144,6 +146,7 @@ export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: Brows
   }
   const measured = copy(bounds);
   measuredByTab.set(tabId, measured);
+  rendererReportSeenByTab.delete(tabId);
   if (workspaceId !== undefined) {
     logRev003HiddenViewBoundsDiagnostic({
       phase: "measurement-recorded",
@@ -163,6 +166,7 @@ export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: Brows
 
 export function clearRendererMeasuredBrowserBounds(tabId: string): void {
   measuredByTab.delete(tabId);
+  rendererReportSeenByTab.delete(tabId);
 }
 
 export function getRendererMeasuredBrowserBounds(tabId: string): BrowserBounds | undefined {
@@ -182,7 +186,9 @@ export async function waitForRendererMeasuredBrowserBounds(
         if (waiter.timeout === timeout) waiters.delete(waiter);
       }
       const rendererResponded = rendererReportSeenByTab.has(tabId);
-      rendererReportSeenByTab.delete(tabId);
+      if (![...waiters].some((waiter) => waiter.tabId === tabId)) {
+        rendererReportSeenByTab.delete(tabId);
+      }
       // Instrumented distinction: a renderer that never emitted any IPC
       // measurement report points at the render pipeline never producing
       // layout (e.g. compositing never frames under a headless display);
@@ -266,6 +272,7 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
     );
   } finally {
     measurementWorkspaceByTab.delete(tab.id);
+    rendererReportSeenByTab.delete(tab.id);
     try {
       input.closeTab(tab.id);
     } catch {

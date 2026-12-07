@@ -119,7 +119,6 @@ describe("hidden-view browser bounds measurement", () => {
     resetRendererMeasuredBrowserBoundsForTests();
   });
 
-
   it("distinguishes a silent renderer from invalid-only reports in the timeout detail", async () => {
     process.env.MODUS_REV003_HIDDEN_VIEW_PROBE = "1";
     try {
