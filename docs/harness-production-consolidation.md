@@ -1,6 +1,6 @@
 # Praxis Harness 2.0 — Production Consolidation
 
-Data da fotografia: 2026-12-03. Base operacional: `fca9810a` após os merges de #855, #856 e #857. Este documento é a fila executiva principal do harness; a migração Rust passa a ser avaliada por propriedade produtiva real, não por volume de código migrado.
+Data da fotografia inicial: 2026-12-03. Base operacional original: `fca9810a` após os merges de #855, #856 e #857. A tabela de status e os buckets agregados são vivos e foram reconciliados em 2026-12-07 contra `6050d872` (S4/S8 Validado); a seção `Resumo da contagem (2026-12-06)` permanece como histórico datado. Este documento é a fila executiva principal do harness; a migração Rust passa a ser avaliada por propostas independentes.
 
 A matriz independente de critérios, reproduções e evidências vive em [`general-review-validation-coverage-matrix.md`](./general-review-validation-coverage-matrix.md). Ela é a fonte fina de subcritérios SEC/FUN/QA/HAR/PERF/ARCH/CI/EVAL. A contagem mestre abaixo é de 40 unidades; não há pontuação duplicada entre as duas matrizes.
 

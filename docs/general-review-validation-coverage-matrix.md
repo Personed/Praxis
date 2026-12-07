@@ -2,7 +2,7 @@
 
 > Snapshot versionado em 2026-12-03 para o tracker das 40 unidades. A matriz viva de validação é atualizada pela frente independente e novas mudanças de estado devem entrar por PRs subsequentes.
 
-Data: 2026-12-03
+Data: 2026-12-03 (documento vivo — a matriz de status da seção 16 é atualizada por PRs subsequentes com evidência vinculada a SHA; reconciliação corrente em 2026-12-07 contra `6050d872`)
 Base: revisão anexada `pasted-1796263206049.txt`, commit auditado `46b0a7a`
 Papel desta frente: **validação/E2E/eval independente e cobertura de CI**, sem duplicar implementação do Backend.
 
@@ -274,7 +274,7 @@ A harness V0 foi reexecutada contra `2381484623a7295d971568eef83faa1d688a84a3` (
 
 Sistema de contagem mestre exigido pela diretriz. Cada unidade vale 1 ponto e só é **Validado** quando TODOS os seus critérios/subcritérios passam com evidência vinculada a SHA. Os IDs SEC/FUN/QA/HAR/PERF/ARCH/CI/EVAL das seções 1-13 são subcritérios/evidência, não pontos duplicados. Estados: Validado / Parcial / Implementado sem evidência / Não iniciado / Bloqueado / Regressão.
 
-Baseline de status em 2026-12-03 pós-#857 (`fca9810a` em main):
+Baseline de status aberto em 2026-12-03 pós-#857 (`fca9810a` em main) e reconciliado em 2026-12-07 contra `6050d872` (S4/S8 Validado; contagens recalculadas):
 
 ### P0 — Segurança e isolamento (S1-S8)
 
