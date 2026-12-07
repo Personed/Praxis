@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   linux-deb:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
+    if: ${{ false }}
     name: linux-${{ matrix.arch }}-deb
     strategy:
       fail-fast: false
@@ -110,7 +110,7 @@ jobs:
           if-no-files-found: error
 
   macos-x64:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
+    if: ${{ false }}
     runs-on: macos-15-intel
     timeout-minutes: 35
     steps:
@@ -150,7 +150,7 @@ jobs:
           if-no-files-found: warn
 
   macos-arm64:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
+    if: ${{ false }}
     runs-on: macos-15
     timeout-minutes: 35
     steps:

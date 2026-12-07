@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "kiriVersion": "0.3.1",
+  "artifacts": [
+    {
+      "platform": "windows",
+      "arch": "x86_64",
+      "package": "Kiri-0.3.1-x86_64.msi",
+      "url": "https://github.com/libracoder/kiri/releases/download/v0.3.1/Kiri-0.3.1-x86_64.msi",
+      "sha256": "a1a8c2c5d598315d18747bd6faa25c386cdd807e7ee422b44aa7a68433f6c3f0"
+    },
+    {
+      "platform": "windows",
+      "arch": "aarch64",
+      "package": "Kiri-0.3.1-arm64.msi",
+      "url": "https://github.com/libracoder/kiri/releases/download/v0.3.1/Kiri-0.3.1-arm64.msi",
+      "sha256": "570a8f6b1fee29499385b6370fabc7438a7b588db1f5b730fcf0a2904498aed8"
+    }
+  ]
+}

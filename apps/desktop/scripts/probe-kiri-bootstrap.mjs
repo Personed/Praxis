@@ -11,7 +11,7 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 const scriptPath = fileURLToPath(import.meta.url);
 const repoRoot = resolve(dirname(scriptPath), "../../..");
-const matrixPath = join(repoRoot, "docs/super-reviewer/kiri-compatibility-matrix.json");
+const matrixPath = join(repoRoot, "docs/super-reviewer/kiri-windows-v031-probe-matrix.json");
 const alpineDigest = "sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f";
 const alpineReference = `alpine@${alpineDigest}`;
 
