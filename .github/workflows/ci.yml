@@ -422,6 +422,9 @@ jobs:
               "lifecycleReapDeadline": r"telemetry: lifecycle-reap-deadline enforcement=verified escalation=direct-sigkill-bounded-reap rounds=3",
               "lifecycleChildTree": r"telemetry: lifecycle-child-tree enforcement=verified descendants=2 reaped-per-pid=true",
               "lifecycleConcurrent": r"telemetry: lifecycle-concurrent enforcement=verified iterations=3 workers-per-iteration=3 residuals=0",
+              "l5CatalogPositive": r"telemetry: l5-catalog-positive outcome=executed-mediated-result",
+              "l5CatalogMixed": r"telemetry: l5-catalog-mixed valid=executed invalid-signature=denied unknown-capability=denied",
+              "l5ProductionDefaultDeny": r"telemetry: l5-production-default-deny outcome=denied-before-spawn",
           }
           results = {}
           missing = []
@@ -444,7 +447,7 @@ jobs:
           if missing:
               print("S2 Linux enforcement evidence gate failed; missing: " + ", ".join(missing), file=sys.stderr)
               sys.exit(1)
-          print("S2 Linux enforcement evidence gate passed: quotas, RLIMIT_NOFILE, lifecycle and concurrent teardown evidence retained")
+          print("S2 Linux enforcement evidence gate passed: quotas, RLIMIT_NOFILE, lifecycle, concurrent teardown and catalog/admission evidence retained")
           PY
 
       - name: Upload Linux S2 enforcement evidence
