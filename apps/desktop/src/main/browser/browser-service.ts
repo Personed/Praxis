@@ -47,6 +47,14 @@ export function getActiveBrowserTab(workspaceId: string): BrowserTabInfo | undef
   return tab ? updateTabInfo(tab) : undefined;
 }
 
+/** Live-tab check for validating renderer-reported surface evidence: reports
+ * for closed or never-existent tab ids must never be recorded, otherwise
+ * arbitrary renderer-controlled ids could recreate or pollute measurement
+ * evidence after cleanup. */
+export function hasBrowserTab(tabId: string): boolean {
+  return getTab(tabId) !== undefined;
+}
+
 export function createBrowserTab(
   window: BrowserWindowType | undefined,
   input: { workspaceId: string; url?: string; select?: boolean },

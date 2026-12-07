@@ -343,8 +343,56 @@ describe("renderer report evidence boundedness", () => {
       recordRendererMeasuredBrowserBounds("production-tab", { x: 0, y: 0, width: 0, height: 0 });
     }
     expect(rendererReportEvidenceSizeForTests()).toBe(1);
-    clearRendererMeasuredBrowserBounds("production-tab");
-    expect(rendererReportEvidenceSizeForTests()).toBe(0);
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("stays bounded under many distinct forged tab ids", () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    // Even if validation upstream were bypassed, arbitrary distinct ids hit
+    // the hard cap: evidence can never grow without bound.
+    for (let index = 0; index < 500; index += 1) {
+      recordRendererMeasuredBrowserBounds(`forged-${index}`, {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 480,
+      });
+    }
+    expect(rendererReportEvidenceSizeForTests()).toBeLessThanOrEqual(128);
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("retains in-window other-surface evidence across tab close for timeout classification", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    const closeTab = vi.fn();
+    const createTab = vi.fn(() => ({ id: "measurement-tab" }));
+    const measurement = measureHiddenViewBrowserSurfaceBounds({
+      window: {} as never,
+      workspaceId: "workspace-1",
+      timeoutMs: 80,
+      createTab,
+      closeTab,
+    });
+    const asserted = expect(measurement).rejects.toThrow(
+      "emitted measurement reports for other surfaces but never for this measurement surface",
+    );
+    // A report arrives inside the active window for another surface, then
+    // that surface closes before the timeout: the close path must not erase
+    // the liveness evidence, or an alive renderer would be misclassified as
+    // silent.
+    recordRendererMeasuredBrowserBounds("other-surface", { x: 0, y: 0, width: 640, height: 480 });
+    clearRendererMeasuredBrowserBounds("other-surface");
+    await asserted;
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("still clears measured bounds on close while retaining report evidence", () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    recordRendererMeasuredBrowserBounds("closing-tab", { x: 0, y: 0, width: 640, height: 480 });
+    expect(getRendererMeasuredBrowserBounds("closing-tab")).toBeDefined();
+    clearRendererMeasuredBrowserBounds("closing-tab");
+    expect(getRendererMeasuredBrowserBounds("closing-tab")).toBeUndefined();
+    expect(rendererReportEvidenceSizeForTests()).toBe(1);
     resetRendererMeasuredBrowserBoundsForTests();
   });
 

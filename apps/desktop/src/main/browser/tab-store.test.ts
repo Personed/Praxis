@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  getRendererMeasuredBrowserBounds,
+  recordRendererMeasuredBrowserBounds,
+  resetRendererMeasuredBrowserBoundsForTests,
+} from "./review-hidden-view-bounds-measurement";
 import { closeTab, createTab, getTab, resolveTab } from "./tab-store";
 
 const mocks = vi.hoisted(() => ({
@@ -113,5 +118,19 @@ describe("tab-store close lifecycle", () => {
     expect(getTab(info.id)).toBeUndefined();
     expect(mocks.visualDispose).toHaveBeenCalledTimes(1);
     expect(mocks.webContents.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears measured-bounds state through the close funnel every path converges on", () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    const info = createTab(undefined, { workspaceId: "workspace-bounds-close" });
+    // Ctrl/Cmd+W and service-layer closeBrowserTab both reach closeTab: the
+    // measured-bounds cleanup must live here, not only in the wrapper.
+    recordRendererMeasuredBrowserBounds(info.id, { x: 0, y: 0, width: 640, height: 480 });
+    expect(getRendererMeasuredBrowserBounds(info.id)).toBeDefined();
+
+    closeTab(info.id);
+
+    expect(getRendererMeasuredBrowserBounds(info.id)).toBeUndefined();
+    resetRendererMeasuredBrowserBoundsForTests();
   });
 });

@@ -105,16 +105,40 @@ function logRev003HiddenViewBoundsDiagnostic(input: {
 // out of scope.
 //
 // Boundedness: one entry per reporting tab, keyed by tab id — classification
-// only ever tests existence (`some`), so repeated reports for the same tab
-// overwrite the single entry instead of accumulating. The map size can never
-// exceed the number of live reporting tabs, entries are dropped on tab close
-// and measurement start, and production traffic outside a measurement window
-// cannot grow this state unboundedly no matter how often it reports.
+// only ever tests existence, so repeated reports for the same tab overwrite
+// the single entry instead of accumulating. Entries are intentionally NOT
+// dropped on tab close: a report received inside the active measurement
+// window remains valid liveness evidence even if that surface then closes
+// before the window times out, and dropping it would misclassify an alive
+// renderer as silent. Boundedness instead comes from a hard entry cap with
+// stale-epoch-first eviction plus the clear at every measurement start —
+// production traffic outside a measurement window can never grow this state
+// unboundedly no matter how often or how many distinct tabs report.
+const MAX_RENDERER_REPORT_ENTRIES = 128;
 const rendererReportEpochByTab = new Map<string, number>();
 let measurementEpoch = 0;
 
-function dropRendererReportEvents(tabId: string): void {
-  rendererReportEpochByTab.delete(tabId);
+function recordRendererReportEvidence(tabId: string): void {
+  if (rendererReportEpochByTab.has(tabId)) {
+    rendererReportEpochByTab.set(tabId, measurementEpoch);
+    return;
+  }
+  if (rendererReportEpochByTab.size >= MAX_RENDERER_REPORT_ENTRIES) {
+    // Evict useless entries first: evidence from an older epoch can never
+    // satisfy the current window's classification. Insertion order then
+    // bounds the worst case when everything belongs to the live epoch.
+    for (const [evictTabId, evictEpoch] of rendererReportEpochByTab) {
+      if (evictEpoch !== measurementEpoch) {
+        rendererReportEpochByTab.delete(evictTabId);
+        break;
+      }
+    }
+    if (rendererReportEpochByTab.size >= MAX_RENDERER_REPORT_ENTRIES) {
+      const oldest = rendererReportEpochByTab.keys().next();
+      if (!oldest.done) rendererReportEpochByTab.delete(oldest.value);
+    }
+  }
+  rendererReportEpochByTab.set(tabId, measurementEpoch);
 }
 
 /** Test-only introspection: number of per-tab report entries currently held,
@@ -147,7 +171,7 @@ export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: Brows
   // valid or invalid: any report is liveness evidence for the current
   // measurement window. Boundedness comes from single-entry-per-tab overwrite
   // plus epoch-window pruning at measurement start, never from filtering.
-  rendererReportEpochByTab.set(tabId, measurementEpoch);
+  recordRendererReportEvidence(tabId);
   if (workspaceId !== undefined && hiddenViewProbeDiagnosticsEnabled()) {
     logRev003HiddenViewBoundsDiagnostic({
       phase: "measurement-renderer-report",
@@ -189,8 +213,12 @@ export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: Brows
 }
 
 export function clearRendererMeasuredBrowserBounds(tabId: string): void {
+  // Only the measured-bounds cache is tab-lifecycle state: once the tab is
+  // gone its bounds are meaningless. Report evidence is deliberately retained
+  // across close — inside an active measurement window it is still valid
+  // liveness proof for timeout classification, and boundedness is enforced by
+  // the hard cap and the epoch clear, not by tab lifetime.
   measuredByTab.delete(tabId);
-  dropRendererReportEvents(tabId);
 }
 
 export function getRendererMeasuredBrowserBounds(tabId: string): BrowserBounds | undefined {
@@ -216,9 +244,6 @@ export async function waitForRendererMeasuredBrowserBounds(
         if (reportEpoch !== epoch) continue;
         if (reportTabId === tabId) tabReported = true;
         else otherSurfaceReported = true;
-      }
-      if (![...waiters].some((waiter) => waiter.tabId === tabId)) {
-        dropRendererReportEvents(tabId);
       }
       // Instrumented three-way distinction: a renderer silent everywhere
       // points at the render pipeline never producing layout (e.g.
@@ -307,7 +332,6 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
     );
   } finally {
     measurementWorkspaceByTab.delete(tab.id);
-    dropRendererReportEvents(tab.id);
     try {
       input.closeTab(tab.id);
     } catch {
