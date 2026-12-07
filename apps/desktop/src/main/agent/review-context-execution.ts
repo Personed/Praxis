@@ -11,6 +11,10 @@ import {
 
 export type ReviewContextExecution = { scope: ReviewExecutionScope; attemptId: string };
 
+const REVIEW_RECOVERY_PAGE_SIZE = 128;
+
+type OwnedAttemptRow = ReviewExecutionScope & { attemptId: string; pid: number; rowId: number };
+
 export function startReviewContextExecution(
   scope: ReviewExecutionScope,
   input: { contextSnapshotId: string; originMessageId: string },
@@ -34,13 +38,17 @@ export function startReviewContextExecution(
       change: { type: "environment_ready", childSessionId: scope.sessionScope },
     });
     execution.startAttempt(scope, { attemptId });
+    db.prepare("insert into review_context_attempt_owners (attempt_id, pid) values (?, ?)").run(
+      attemptId,
+      process.pid,
+    );
   });
   return { scope, attemptId };
 }
 
 export function settleReviewContextExecution(
   { scope, attemptId }: ReviewContextExecution,
-  input: { status: ReviewDeliveryResult["executionStatus"]; summary: string },
+  input: { status: ReviewDeliveryResult["executionStatus"] | "interrupted"; summary: string },
 ): ReviewDeliveryResult {
   const db = getDatabase();
   const ledger = new ReviewLedgerStore(db);
@@ -50,7 +58,7 @@ export function settleReviewContextExecution(
   return withReviewLedgerWrite(db, () => {
     const prior = delivery.getResult(scope);
     if (prior) {
-      if (prior.executionStatus !== input.status) {
+      if (prior.executionStatus !== (input.status === "interrupted" ? "failed" : input.status)) {
         throw new Error("Reviewer result was already settled with a different status");
       }
       return delivery.sealResult(scope, result);
@@ -74,7 +82,60 @@ export function settleReviewContextExecution(
       case "failed":
         terminal = { type: "execution_infrastructure_failed", reasonCode: "reviewer_child_failed" };
         break;
+      case "interrupted":
+        terminal = {
+          type: "execution_infrastructure_failed",
+          reasonCode: "reviewer_host_exited_without_result",
+        };
+        break;
     }
     return delivery.finalizeRun(scope, transition(terminal), result);
   });
+}
+
+function ownerIsAbsent(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
+  }
+}
+
+/** Recover Pi attempts whose owning sidecar exited before it could seal a result. */
+export function recoverInterruptedReviewContextExecutions(
+  onFailure: (scope: ReviewExecutionScope, error: unknown) => void,
+): void {
+  const db = getDatabase();
+  const { through } = db
+    .prepare("select coalesce(max(rowid), 0) as through from review_context_attempt_owners")
+    .get() as { through: number };
+  const page = db.prepare(`select o.rowid as rowId, o.pid, a.id as attemptId,
+    r.id as runId, r.origin_session_id as originSessionId, r.origin_agent_run_id as originAgentRunId,
+    r.source_snapshot_id as sourceSnapshotId, r.child_session_id as sessionScope
+    from review_context_attempt_owners o join review_attempts a on a.id = o.attempt_id
+    join review_runs r on r.id = a.review_id
+    left join review_attempt_settlements s on s.attempt_id = a.id
+    where s.attempt_id is null and o.rowid > ? and o.rowid <= ? order by o.rowid limit ?`);
+  let after = 0;
+  while (after < through) {
+    const attempts = page.all(after, through, REVIEW_RECOVERY_PAGE_SIZE) as OwnedAttemptRow[];
+    if (attempts.length === 0) break;
+    for (const { attemptId, pid, rowId, ...scope } of attempts) {
+      after = rowId;
+      if (!ownerIsAbsent(pid)) continue;
+      try {
+        settleReviewContextExecution(
+          { scope, attemptId },
+          {
+            status: "interrupted",
+            summary:
+              "The reviewer host exited before saving the result. Review effects may be uncertain.",
+          },
+        );
+      } catch (error) {
+        onFailure(scope, error);
+      }
+    }
+  }
 }

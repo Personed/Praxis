@@ -7,6 +7,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { migrateDatabase } from "../db/database";
 import { listAgentEventRawPage, recordAgentEvent } from "./agent-event-store";
 import { ReviewArtifactStore } from "./review-artifact-store";
+import {
+  recoverInterruptedReviewContextExecutions,
+  startReviewContextExecution,
+} from "./review-context-execution";
 import { ReviewDeliveryStore } from "./review-delivery-store";
 import { ReviewExecutionStore } from "./review-execution-store";
 import { ReviewLedgerStore, type ReviewLifecycleChange } from "./review-ledger-store";
@@ -331,4 +335,80 @@ it("scopes imported artifact metadata to the captured snapshot and preserves par
   ]);
   expect(store.publish(origin).event.result).toEqual(result);
   expect(JSON.stringify(store.getResult(origin))).not.toContain(reference.storageKey);
+});
+
+it("recovers a review whose Pi owner disappeared while leaving live attempts and uncertain commands alone", () => {
+  db.exec(`insert into agent_sessions
+    (id, workspace_id, title, cwd, status, parent_session_id, created_at, updated_at)
+    values ('other-child', 'workspace', 'Live reviewer', '/workspace', 'idle', 'other-session', 'now', 'now')`);
+  function start(scope: typeof origin, sessionScope: string) {
+    admit(scope);
+    advance({ type: "admitted" }, scope);
+    advance(
+      { type: "snapshot_persisted", sourceSnapshotId: "snapshot", contextSnapshotId: "context" },
+      scope,
+    );
+    return startReviewContextExecution(
+      { ...scope, sessionScope, sourceSnapshotId: "snapshot" },
+      { contextSnapshotId: "context", originMessageId: `${scope.originSessionId}-message` },
+    );
+  }
+  const lost = start(origin, "child");
+  const live = start(sibling, "other-child");
+  const command = {
+    commandId: "in-flight-command",
+    attemptId: lost.attemptId,
+    tool: "test",
+    cwd: "/workspace",
+    argumentsBytes: Buffer.from("{}"),
+  };
+  const priorExecution = new ReviewExecutionStore(db);
+  priorExecution.recordIntent(lost.scope, command);
+  expect(priorExecution.claimDispatch(lost.scope, command)).toBe(true);
+  const absentPid = process.pid === 99_999 ? 99_998 : 99_999;
+  db.prepare("update review_context_attempt_owners set pid = ? where attempt_id = ?").run(
+    absentPid,
+    lost.attemptId,
+  );
+
+  reopen();
+  const signal = process.kill.bind(process);
+  const probe = vi.spyOn(process, "kill").mockImplementation((pid, code) => {
+    if (pid === absentPid && code === 0) {
+      throw Object.assign(new Error("No such process"), { code: "ESRCH" });
+    }
+    return signal(pid, code);
+  });
+  const onFailure = vi.fn();
+  try {
+    const execution = new ReviewExecutionStore(db);
+    db.exec(`create trigger fail_recovery before insert on review_result_outbox begin
+      select raise(abort, 'simulated recovery failure'); end`);
+    recoverInterruptedReviewContextExecutions(onFailure);
+    expect(onFailure).toHaveBeenCalledOnce();
+    expect(execution.getAttempt(lost.scope, lost.attemptId).state).toBe("running");
+    expect(store.getResult(origin)).toBeNull();
+    db.exec("drop trigger fail_recovery");
+    recoverInterruptedReviewContextExecutions(onFailure);
+    store.recoverPending(onFailure);
+    recoverInterruptedReviewContextExecutions(onFailure);
+    store.recoverPending(onFailure);
+    expect(onFailure).toHaveBeenCalledOnce();
+    expect(execution.getAttempt(lost.scope, lost.attemptId).state).toBe("interrupted");
+    expect(execution.getAttempt(live.scope, live.attemptId).state).toBe("running");
+    expect(execution.getCommand(lost.scope, command.commandId)).toMatchObject({
+      resultState: "uncertain",
+      automaticReplayAllowed: false,
+    });
+    expect(execution.claimDispatch(lost.scope, command)).toBe(false);
+    expect(store.getResultForChild(origin.originSessionId, "child")).toMatchObject({
+      attemptId: lost.attemptId,
+      executionStatus: "failed",
+    });
+    expect(store.getResult(sibling)).toBeNull();
+    expect(deliveryEvents(origin.originSessionId)).toHaveLength(1);
+    expect(deliveryEvents(sibling.originSessionId)).toHaveLength(0);
+  } finally {
+    probe.mockRestore();
+  }
 });

@@ -83,6 +83,11 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       ended_at text not null
     );
 
+    create table if not exists review_context_attempt_owners (
+      attempt_id text primary key not null references review_attempts(id) on delete cascade,
+      pid integer not null check (pid between 1 and 2147483647)
+    );
+
     create table if not exists review_commands (
       id text primary key not null,
       review_id text not null,
