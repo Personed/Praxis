@@ -1198,9 +1198,11 @@ mod linux_real_smoke {
         }
         let _guard = scope_lock();
         prepare_l4_fs_scope().expect("NO-GO: unable to prepare fs-read scope fixture");
-        // Process-backed negative: manifest declares NO capabilities, so the
-        // broker holds zero grants; the guest's fs-read hostcall must be
-        // denied end-to-end through the real worker (-2).
+        // Process-backed negative: the manifest declares NO capabilities, so
+        // the host-granted set is empty. The real guest executes and reaches
+        // the fs-read hostcall; WorkerSession's host-grant check rejects the
+        // Invoke frame with CapabilityDenied before broker dispatch and before
+        // any file access.
         let artifact = FS_READ_ARTIFACT;
         let payload = PluginManifestPayload {
             artifact_sha256: hex_sha256(artifact),
