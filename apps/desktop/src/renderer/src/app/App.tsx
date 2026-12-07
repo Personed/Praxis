@@ -722,11 +722,11 @@ export function App() {
     }
   }
 
-  function selectSession(session: AgentSessionInfo): void {
+  function selectSession(session: AgentSessionInfo, projects = workspaces): void {
     setSessionCreateError(undefined);
     navigateToPrimary("direct-messages");
     // Direct messages without a project keep the project context clear.
-    const project = workspaces.find((workspace) => workspace.id === session.workspaceId);
+    const project = projects.find((workspace) => workspace.id === session.workspaceId);
     setActiveWorkspace(project && !project.inbox ? project : null);
     setAgentSessions((current) => {
       const exists = current.some((item) => item.id === session.id);
@@ -739,17 +739,20 @@ export function App() {
 
   /** Open a chat by id (the groups-moved notice links the migrated room chats). */
   async function openSessionById(sessionId: string): Promise<void> {
-    const existing = agentSessions.find((session) => session.id === sessionId);
-    if (existing) {
-      selectSession(existing);
-      return;
-    }
     try {
-      const persisted: AgentSessionInfo[] = await window.modus.agent.list({
-        includeSessionId: sessionId,
-      });
-      const session = persisted.find((item: AgentSessionInfo) => item.id === sessionId);
-      if (session) selectSession(session);
+      const session =
+        agentSessions.find((item) => item.id === sessionId) ??
+        (await window.modus.agent.list({ includeSessionId: sessionId })).find(
+          (item: AgentSessionInfo) => item.id === sessionId,
+        );
+      if (!session) return;
+      if (workspaces.some((workspace) => workspace.id === session.workspaceId)) {
+        selectSession(session);
+        return;
+      }
+      const projects = await window.modus.workspace.list();
+      setWorkspaces(projects);
+      selectSession(session, projects);
     } catch (error) {
       setSessionCreateError(describeAgentError(error));
     }

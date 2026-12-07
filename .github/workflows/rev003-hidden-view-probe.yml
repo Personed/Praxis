@@ -165,10 +165,22 @@ jobs:
           exit 1
 
       - name: Upload raw hidden-view probe artifacts
+        id: raw_upload
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: rev003-hidden-view-probe-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             hidden-view-probe/**
+          if-no-files-found: warn
+
+      - name: Preserve diagnostics when the raw archive cannot be uploaded
+        if: always() && steps.raw_upload.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rev003-hidden-view-probe-${{ github.run_id }}-${{ github.run_attempt }}-diagnostics
+          path: |
+            hidden-view-probe/hidden-view-ci-probe-result.json
+            hidden-view-probe/diagnostics/*.log
+            hidden-view-probe/home/openbox.log
           if-no-files-found: warn

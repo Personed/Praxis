@@ -203,6 +203,9 @@ function productionDeps(): ProvisionDeps {
           ledger: deps.ledger,
           history: deps.history,
           execution: deps.execution,
+          focusConversation: deps.focusConversation,
+          waitForWorkspaceSelected: deps.waitForWorkspaceSelected,
+          engageAgentBrowser: deps.engageAgentBrowser,
           createTab: createBrowserTab,
           closeTab: closeBrowserTab,
           removeProject,
@@ -262,7 +265,7 @@ export async function provisionHiddenViewProbeProvenance(input: {
   }
   const runtime = deps.runtimeInput?.() ?? runtimeInput();
   const admissionFacts = deriveHiddenViewProbeAdmissionFacts(runtime);
-  const scenarioRunIds = states.map((state) => [state, `review-probe:${randomUUID()}`] as const);
+  const scenarioRunIds = states.map((state) => [state, `review-probe-${randomUUID()}`] as const);
   mkdirSync(resolve(input.workspaceRoot), { recursive: true });
   await assertWorkspaceGitBoundary(input.workspaceRoot);
   const workspace = deps.upsertWorkspace(resolve(input.workspaceRoot), false);
@@ -354,6 +357,10 @@ export async function provisionHiddenViewProbeProvenance(input: {
     negativeControls: negativeControls ?? [],
     scenarioRunIds: new Set(scenarioRunIds.map(([, runId]) => runId)),
   });
+  if (input.executeNegativeControls) {
+    await deps.focusConversation(input.virtualWindow, primary.id);
+    await deps.waitForWorkspaceSelected(workspace.id);
+  }
   const scenarios = [];
 
   for (const [hiddenState, provisionedRunId] of scenarioRunIds) {
@@ -414,7 +421,7 @@ export async function provisionHiddenViewProbeProvenance(input: {
         sourceSnapshotId: running.sourceSnapshotId as string,
         sessionScope: running.childSessionId as string,
       },
-      attemptId: `attempt:${randomUUID()}`,
+      attemptId: `attempt-${randomUUID()}`,
       provenance: {
         originMessageId,
         workspaceId: workspace.id,
