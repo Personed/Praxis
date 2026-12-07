@@ -258,7 +258,14 @@ impl LinuxCgroupV2 {
         }) {
             let owner_pid = worker_owner_pid(path).ok_or(CgroupV2Error::CleanupFailed)?;
             if process_is_alive(owner_pid)? {
-                return Err(CgroupV2Error::CleanupFailed);
+                // A group whose owner host process is alive is that host's own
+                // responsibility: it is either an active concurrent execution —
+                // which must be legitimate, since one host runs several workers
+                // simultaneously — or leased in-process where the owner reaps
+                // it. Abandoned-group recovery only applies across process
+                // death; erroring here would make concurrent executions in one
+                // host structurally impossible.
+                continue;
             }
             remove_empty_group(self.fs.as_ref(), path)?;
         }
@@ -3580,16 +3587,19 @@ mod tests {
     }
 
     #[test]
-    fn never_removes_a_worker_group_owned_by_a_live_supervisor() {
+    fn skips_but_never_removes_a_worker_group_owned_by_a_live_supervisor() {
+        // A live owner's group is skipped — never removed and never an error:
+        // one host runs several workers concurrently, so an active group
+        // belonging to a live host is legitimate, and the owner reaps its own
+        // leases. Cross-process recovery applies only to dead owners.
         let fs = FakeCgroupFs::delegated();
         let abandoned = Path::new(ROOT).join(format!("modus-worker-{}-4-0", std::process::id()));
         fs.create_dir(&abandoned).unwrap();
         fs.set_worker_empty(&abandoned);
-        assert_eq!(
+        assert!(
             adapter(&fs)
                 .prepare_worker(identity(5), REQUIRED_POLICY)
-                .err(),
-            Some(CgroupV2Error::CleanupFailed)
+                .is_ok()
         );
         assert!(fs.directories.lock().unwrap().contains(&abandoned));
     }
