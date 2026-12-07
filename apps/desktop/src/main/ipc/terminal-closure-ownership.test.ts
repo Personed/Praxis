@@ -202,3 +202,43 @@ describe("registered terminal IPC handlers enforce workspace closure end-to-end"
     expect(serviceOps.resizeTerminal).toHaveBeenCalledWith("term-a", 100, 30);
   });
 });
+
+describe("terminal:list IPC is filtered to the sender's workspace", () => {
+  const senderA = { id: "window-a" };
+  const senderB = { id: "window-b" };
+
+  beforeEach(async () => {
+    selectionMock.selected.clear();
+    listTerminalsMock.mockReturnValue([
+      terminal("term-a", "workspace-a"),
+      terminal("term-b", "workspace-b"),
+    ]);
+    if (ipcHandlers.size === 0) {
+      const { registerAppIpc } = await import("./register-app-ipc");
+      registerAppIpc();
+    }
+  });
+
+  function invokeList(sender: object) {
+    const handler = ipcHandlers.get("terminal:list");
+    if (!handler) throw new Error("terminal:list handler not registered");
+    return handler({ sender }) as Array<{ id: string; workspaceId: string }>;
+  }
+
+  it("returns only same-workspace terminals for a bound sender", () => {
+    selectionMock.selected.set(senderA, "workspace-a");
+    const result = invokeList(senderA);
+    expect(result.map((entry) => entry.id)).toEqual(["term-a"]);
+  });
+
+  it("omits terminals from every other workspace when both windows are bound", () => {
+    selectionMock.selected.set(senderA, "workspace-a");
+    selectionMock.selected.set(senderB, "workspace-b");
+    expect(invokeList(senderB).map((entry) => entry.id)).toEqual(["term-b"]);
+    expect(invokeList(senderB).some((entry) => entry.workspaceId === "workspace-a")).toBe(false);
+  });
+
+  it("returns an empty list when the sender has no workspace binding", () => {
+    expect(invokeList(senderA)).toEqual([]);
+  });
+});
