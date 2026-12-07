@@ -710,6 +710,7 @@ mod linux {
             if std::env::var_os("MODUS_PLUGIN_LINUX_SMOKE").is_none() {
                 return;
             }
+            let _guard = super::super::linux_real_smoke::scope_lock();
             let manager = LinuxCgroupV2::discover().expect("NO-GO: cgroup discovery failed");
             let identity = WorkerCgroupIdentity::new(
                 "fixture/plugin",
@@ -948,9 +949,12 @@ mod linux_real_smoke {
     /// prepare or mutate that shared scope must not overlap. Cgroup identity
     /// is already collision-free (unique generation per execution); this lock
     /// covers the shared filesystem fixture.
-    static SCOPE_LOCK: Mutex<()> = Mutex::new(());
+    /// Serializes every cgroup-backed adapter test: the fixture scope is
+    /// shared, and the concurrent test's zero-residual scan must not race a
+    /// tree-reap group owned by the same process.
+    pub(crate) static SCOPE_LOCK: Mutex<()> = Mutex::new(());
 
-    fn scope_lock() -> MutexGuard<'static, ()> {
+    pub(crate) fn scope_lock() -> MutexGuard<'static, ()> {
         SCOPE_LOCK
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
