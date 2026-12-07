@@ -1,155 +1,361 @@
+<p align="center">
+  <img src="./docs/media/modus-logo.png" width="88" height="88" alt="Praxis logo">
+</p>
+
 <h1 align="center">Praxis</h1>
 
 <p align="center">
-  A minimal desktop workspace for AI-assisted development.<br>
-  Your projects. Your models. One place to work.
+  <strong>Your projects. Your models. One place to work.</strong><br>
+  A focused desktop workspace for AI-assisted development.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Stoltembergg/modus/releases/latest"><img src="https://img.shields.io/github/v/release/Stoltembergg/modus?style=flat-square&amp;color=8b5cf6" alt="Latest release"></a>
+  <a href="https://github.com/Personed/Praxis/releases/latest"><img src="https://img.shields.io/github/v/release/Personed/Praxis?style=flat-square&amp;color=8b5cf6&amp;label=release" alt="Latest release"></a>
+  <a href="https://github.com/Personed/Praxis/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Personed/Praxis/ci.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI status"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-8b5cf6?style=flat-square" alt="Apache 2.0 license"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/desktop-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-18181b?style=flat-square" alt="Windows, macOS and Linux"></a>
 </p>
 
 <p align="center">
-  <a href="#download">Download</a> ·
+  <a href="#download"><strong>Download</strong></a> ·
   <a href="#what-you-can-do">Features</a> ·
+  <a href="#start-working">Quick start</a> ·
   <a href="#build-from-source">Build from source</a> ·
+  <a href="#roadmap">Roadmap</a> ·
   <a href="./CONTRIBUTING.md">Contribute</a>
 </p>
 
-Open a project, choose your model, and describe the result you want. Modus brings the conversation, agent tools, code, terminal, browser, and Git into one desktop workspace, with activity available when you need to inspect it.
+<br>
 
-## Download
+<p align="center">
+  <sub>Workspace preview from the repository. Some interface labels still use Modus.</sub>
+</p>
 
-**[Get the latest stable release →](https://github.com/Stoltembergg/modus/releases/latest)**
+Open a project, choose a model, and describe what you want to build. Praxis brings conversation, agents, code, terminal, browser, and Git into one workspace, with context and activity close at hand throughout the work.
 
-Choose the installer for your system from the release assets:
+Download
 
-| Platform | Architecture | Package |
-| --- | --- | --- |
-| Windows | x64 | `.exe` installer |
-| macOS | Apple Silicon or Intel | `.dmg` for your architecture |
-| Linux | x64 | `.AppImage` or `.deb` |
+Get the latest release →
 
-Windows installers are unsigned; macOS builds are ad-hoc signed and not notarized. Your OS may require confirmation on first launch. See [signing and update details](./docs/releasing.md#unsigned-builds).
+Choose the installer that matches your operating system and architecture.
 
-## What you can do
+Platform
 
-- **Choose your models.** Connect supported providers, configure custom compatible endpoints, or run local models. You control the model, provider, and available reasoning settings.
-- **Plan, then build.** Develop a reviewable plan, answer structured questions, and move into implementation. The built-in `define-goal` skill can keep an objective, completion criteria, and evidence attached to a session.
-- **Work with agents.** Reuse agents with animated avatars, delegate to specialized subagents, review their worktrees, or collaborate in Agent Groups with a coordinator and shared conversation.
-- **Keep the project in context.** Attach files, folders, images, documents, diffs, terminal output, browser state, and selected page elements. Fast Codebase provides a local code map; project memory and context compaction help carry work across turns.
-- **Review and act in one window.** Browse files, inspect changes and commit history, switch branches, commit or push, use a PTY terminal, and open the integrated browser with tabs and DevTools. Workspace checkpoints support restoration from the timeline.
-- **Extend your workflow.** Configure MCP servers and connected apps, invoke skills with `/`, and apply project instructions from supported AGENTS, Claude, and Cursor rule files. REA adds reverse-engineering tools when its runtime and analysis providers are available.
-- **Keep the interface yours.** Use light, dark, or system appearance, configurable transparency, and an English or Brazilian Portuguese interface with a live language selector.
+Architecture
 
-The Harness coordinates context, task state, verification evidence, and recovery behind the conversation. Session data is stored locally. Model requests go to the provider you select, and enabled integrations can communicate with their respective services.
+Packages
 
-## Start working
+Windows
 
-1. Open a local project or start a standalone chat.
-2. Select your model and connect its provider in **Settings → Model & Provider**.
-3. Send your prompt in **Build**, or switch to **Plan** first. Review changes and activity as the agent works.
+x64
 
-Approval settings are available globally and per project in **Settings → General**.
+.exe installer · .msi
 
-## Local models and integrations
+macOS
 
-### Local tool filter
+Apple Silicon · Intel
 
-RERANK-03 uses ONNX Runtime on CPU in a separate model process to rank the tools a request is likely to need. Core tools stay available, and the agent can expand the selection. If the model is unavailable, busy, or too slow, Modus sends the full allowed tool set.
+.dmg for your architecture
 
-The filter is **enabled by default on supported machines** and prepares in the background. Its first setup downloads approximately **415 MB** of model, tokenizer, and license files, checked against pinned SHA-256 hashes. Inference runs locally after setup. Turn it off or cancel the download in **Settings → General → Local tool filter**.
+Linux
 
-Local tool filtering is unavailable on Intel Macs. Windows requires the Microsoft Visual C++ Redistributable (2015–2022). The coding model and provider remain the ones you choose.
+x64
 
-### REA
+.AppImage · .deb · .rpm
 
-REA is disabled by default and requires explicit opt-in in **Settings → MCP & Integrations**. After opt-in, it starts only on an approved REA tool call. It requires Node.js and npm on the app's `PATH`; the pinned runtime supports Node **22.19+ in the 22.x series**, **24.11+ in the 24.x series**, or **26+**. Analysis engines such as Ghidra, IDA, and JADX have their own setup requirements.
+[!IMPORTANT]
+Windows installers are unsigned. macOS builds are ad-hoc signed and not notarized. Your operating system may require confirmation on first launch. See signing and update details.
 
-On first approved use, Modus installs REA's pinned npm dependency tree with install scripts disabled. REA runs with your normal user permissions and each call uses the normal `mcp.call` approval policy; its session process is not a sandbox.
+Release assets and some application labels still use Modus. Package names and configuration paths also retain the modus namespace.
 
-### MCP, connected apps, and skills
+What you can do
 
-Configure integrations in **Settings → MCP & Integrations**. Modus reads its MCP server configuration from:
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Choose your models</h3>
+      <p>Connect supported providers, configure compatible custom endpoints, or use local models. Select the model, provider, and reasoning settings available for your workflow.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Turn a plan into working code</h3>
+      <p>Start in <strong>Plan</strong>, answer structured questions, and move into <strong>Build</strong>. Use the built-in <code>define-goal</code> skill to keep objectives, completion criteria, and evidence attached to a session.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Work with a team of agents</h3>
+      <p>Reuse agents with animated avatars, delegate to specialized subagents, and inspect their worktrees. Agent Groups bring a coordinator and a shared conversation to collaborative work.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Keep the project in context</h3>
+      <p>Bring files, folders, images, documents, diffs, terminal output, browser state, and selected page elements into the conversation. Fast Codebase, project memory, and context compaction help carry work across turns.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Review and act in one window</h3>
+      <p>Explore files, inspect diffs and commit history, switch branches, commit, and push. Work in a PTY terminal or the integrated browser with tabs and DevTools. Restore workspace checkpoints from the timeline.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Make the workflow yours</h3>
+      <p>Connect MCP servers and apps, invoke skills with <code>/</code>, and apply supported AGENTS, Claude, and Cursor rule files. Choose light, dark, or system appearance, configurable transparency, and an English or Brazilian Portuguese interface with a live language selector.</p>
+    </td>
+  </tr>
+</table>
 
-```text
-~/.modus/mcp.json
-<workspace>/.modus/mcp.json
-```
+Behind the conversation, the Harness coordinates context, task state, verification evidence, and recovery. Fast Codebase provides a local code map to help agents navigate your project.
 
-MCP configuration from other apps is not imported automatically. Connected-app authentication uses Composio when configured. Manage skills and project rules in their respective Settings sections.
+Start working
 
-See the [desktop security baseline](./docs/architecture/desktop-security.md) and [security policy](./SECURITY.md) for the current boundaries and reporting process.
+Open your project. Choose a local workspace or start a standalone chat.
 
-## Build from source
+Connect a model. Select your provider and model in Settings → Model & Provider.
 
-You need **Node.js 24 LTS** (recommended; repository minimum `22.22.3`), npm, Git, and a recent stable Rust/Cargo toolchain with edition 2024 support. Native builds also require your OS's C/C++ build tools.
+Describe the result. Send a prompt in Build, or start in Plan. Review changes and activity as the agent works.
 
-```bash
-git clone https://github.com/Stoltembergg/modus.git
-cd modus
-npm ci
-npm --workspace @modus/desktop run prepare:fast-codebase
-npm --workspace @modus/desktop run build
-npm run dev
-```
+Manage global and project approval settings in Settings → General.
 
-The initial build creates the native PTY and supervisor binaries. For subsequent application changes, use `npm run dev`; rebuild the relevant native component after Rust changes.
+Models and integrations
+
+Configure providers in Settings → Model & Provider, and extensions in Settings → MCP & Integrations. Skills and project rules have their own Settings sections.
+
+The local tool filter is enabled by default on supported machines. Its initial background setup downloads approximately 415 MB. You can turn it off or cancel the download in Settings → General → Local tool filter.
 
 <details>
-<summary><strong>Development commands and installer builds</strong></summary>
+<summary><strong>Local tool filter — on-device tool ranking</strong></summary>
 
-| Command | Purpose |
-| --- | --- |
-| `npm run dev` | Start the desktop development app |
-| `npm run check` | Run Biome and workspace TypeScript checks |
-| `npm --workspace @modus/desktop run build` | Build desktop assets and native components |
-| `npm --workspace @modus/desktop run build:pty` | Rebuild the PTY host |
-| `npm --workspace @modus/desktop run build:rea-supervisor` | Rebuild the REA supervisor |
+RERANK-03 uses ONNX Runtime on CPU in a separate model process to rank the tools a request is likely to need.
 
-Run targeted tests for the code you change. See [Contributing](./CONTRIBUTING.md) and the [CI configuration](./.github/workflows/ci.yml) for the existing checks. Security probes and adversarial workflows retain their manual authorization gates.
+Core tools stay available, and the agent can expand the selection.
 
-Build the app, then run **one** package command on its matching operating system:
+If the filter is unavailable, busy, or too slow, Praxis sends the full allowed tool set.
 
-```bash
-npm --workspace @modus/desktop run build
+Model, tokenizer, and license files are checked against pinned SHA-256 hashes. Inference runs locally after setup.
 
-# Windows
-npm --workspace @modus/desktop run package:win -- --publish never
+Local tool filtering is unavailable on Intel Macs.
 
-# macOS
-npm --workspace @modus/desktop run package:mac -- --publish never
+Windows requires the Microsoft Visual C++ Redistributable (2015–2022).
 
-# Linux
-npm --workspace @modus/desktop run package:linux -- --publish never
-```
-
-Installers are written to `apps/desktop/dist/`. Release automation, update channels, and signing limitations are documented in [Releasing Modus](./docs/releasing.md).
+The filter selects tools; your chosen coding model and provider remain in use.
 
 </details>
 
-## Repository
+<details>
+<summary><strong>MCP, connected apps, and skills</strong></summary>
 
-| Path | Contents |
-| --- | --- |
-| `apps/desktop/` | Electron app: main process, preload bridge, React UI, and shared contracts |
-| `apps/site/` | Static website |
-| `crates/` | Rust PTY host, REA supervisor, and plugin isolation components |
-| `catalog/` | Generated model and provider catalog |
-| `scripts/` | Catalog generation and development utilities |
-| `docs/` | Architecture, security and release notes, and media |
+Praxis reads MCP server configuration from:
 
-Built with Electron, React, TypeScript, the Pi SDK, Rust, SQLite, ONNX Runtime, Tailwind CSS, Monaco, xterm.js, and the MCP SDK.
+~/.modus/mcp.json
+<workspace>/.modus/mcp.json
 
-## Planning
+MCP configuration from other applications is not imported automatically. Connected-app authentication uses Composio when configured.
 
-The [Super Reviewer plan](./docs/super-reviewer/README.md) describes the proposed on-demand review agent, Kiri environment preparation, Persona component reuse, implementation tasks, and acceptance gates. Implementation and platform qualification are tracked in the linked issues.
+Invoke skills with / and manage supported project instructions in Settings. The configuration paths above retain their existing modus names.
 
-## Contribute
+</details>
 
-Read [CONTRIBUTING.md](./CONTRIBUTING.md) for setup and PR expectations. Use [issues](https://github.com/Stoltembergg/modus/issues) for bugs and feature requests, and follow [SECURITY.md](./SECURITY.md) for private vulnerability reports.
+<details>
+<summary><strong>REA — optional reverse-engineering tools</strong></summary>
 
-## License
+REA is disabled by default. Enable it explicitly in Settings → MCP & Integrations; it starts only after an approved REA tool call.
 
-Modus is licensed under [Apache-2.0](./LICENSE). Bundled components and built-in skills retain their own licenses; see [Third-party notices](./THIRD_PARTY_NOTICES.md).
+Node.js and npm must be on the application's PATH. The pinned REA runtime supports:
+
+Node.js series
+
+Supported versions
+
+22.x
+
+22.19+
+
+24.x
+
+24.11+
+
+26 and later
+
+26+
+
+Analysis engines such as Ghidra, IDA, and JADX have their own setup requirements.
+
+On first approved use, Praxis installs REA's pinned npm dependency tree with install scripts disabled. Each call follows the normal mcp.call approval policy. REA runs with your normal user permissions; its session process is not a sandbox.
+
+</details>
+
+Data and permissions
+
+Area
+
+Behavior
+
+Session data
+
+Stored locally.
+
+Model requests
+
+Sent to the provider you select.
+
+Enabled integrations
+
+Can communicate with their respective services.
+
+Approvals
+
+Configurable globally and per project in Settings → General.
+
+See the desktop security baseline for the current boundaries and SECURITY.md for private vulnerability reports.
+
+Build from source
+
+Prerequisites
+
+Node.js 24 LTS recommended; repository minimum: 22.22.3.
+
+Rust 1.95+ and Cargo, with edition 2024 support.
+
+npm and Git.
+
+Your operating system's C/C++ build tools and Tauri platform dependencies. The release workflow documents the build environment, including Linux packages.
+
+Set up the workspace
+
+git clone https://github.com/Personed/Praxis.git
+cd Praxis
+
+npm ci
+npm --workspace @modus/desktop run prepare:fast-codebase
+npm --workspace @modus/desktop run build
+npm --workspace @modus/desktop run dev -- --no-dev-server-wait
+
+The desktop build prepares the renderer, Node sidecar, PTY host, tool filter, and supervisor binaries. The current shell serves the built renderer itself; --no-dev-server-wait skips waiting for the separate Vite URL in the Tauri configuration. Rebuild the relevant assets or native components after changing their sources.
+
+<details>
+<summary><strong>Development commands</strong></summary>
+
+Command
+
+Purpose
+
+npm --workspace @modus/desktop run dev -- --no-dev-server-wait
+
+Start the desktop using the built renderer
+
+npm run check
+
+Run Biome and workspace TypeScript checks
+
+npm --workspace @modus/desktop run build
+
+Build renderer, sidecar, and native service binaries
+
+npm --workspace @modus/desktop run build:pty
+
+Rebuild the PTY host
+
+npm --workspace @modus/desktop run build:plugin-supervisor
+
+Rebuild the plugin supervisor
+
+npm --workspace @modus/desktop run build:rea-supervisor
+
+Rebuild the REA supervisor
+
+npm --workspace @modus/desktop run build:tool-filter
+
+Rebuild the native tool filter
+
+Run targeted tests for the code you change. See Contributing and the CI configuration for existing checks. Security probes and adversarial workflows retain their manual authorization gates.
+
+</details>
+
+<details>
+<summary><strong>Build installers</strong></summary>
+
+Run one command on its matching operating system. Each command prepares Fast Codebase, builds the app, stages its runtime, and invokes Tauri packaging.
+
+# Windows
+npm --workspace @modus/desktop run package:win
+
+# macOS
+npm --workspace @modus/desktop run package:mac
+
+# Linux
+npm --workspace @modus/desktop run package:linux
+
+Bundles are written under target/release/bundle/, or target/<triple>/release/bundle/ when an explicit Rust target is used. Creating updater artifacts requires the configured Tauri signing key.
+
+See release documentation for release automation, updater artifacts, and platform signing limitations, and the desktop scripts for the current build pipeline.
+
+</details>
+
+Under the hood
+
+The current desktop uses Tauri and Rust, a React / TypeScript interface, and a Node.js sidecar. The migration notes track the ongoing move of services and UI components into Rust.
+
+Path
+
+Contents
+
+apps/desktop/
+
+Desktop application, React interface, sidecar services, and shared contracts
+
+apps/desktop/src-tauri/
+
+Tauri shell, native integrations, and bundle configuration
+
+apps/site/
+
+Static website
+
+crates/
+
+Rust services, PTY host, supervisors, plugin infrastructure, and runtime components
+
+catalog/
+
+Generated model and provider catalog
+
+scripts/
+
+Catalog generation and development utilities
+
+docs/
+
+Architecture, integrations, releases, planning, and media
+
+Also built with Pi SDK, SQLite, ONNX Runtime, Tailwind CSS, Monaco, xterm.js, and the MCP SDK.
+
+Roadmap
+
+Super Reviewer
+
+In development. An on-demand review agent designed to receive a session's context, investigate changes in its own Kiri environment, and return findings, test results, and supporting images or videos to the originating session. The plan also covers optional fixes and reuse of components from Persona.
+
+Implementation and platform qualification are tracked in the plan and its issues. Availability depends on the documented acceptance gates.
+
+Read the Super Reviewer plan → · Track implementation →
+
+Contribute
+
+Bug reports, focused fixes, documentation improvements, and feature proposals are welcome.
+
+Report a bug or request a feature: open an issue.
+
+Contribute code or documentation: read CONTRIBUTING.md.
+
+Report a security vulnerability privately: follow SECURITY.md.
+
+License
+
+Praxis is licensed under Apache-2.0. Bundled components and built-in skills retain their own licenses; see Third-party notices.
+
+<p align="center">
+  <strong>Praxis</strong><br>
+  Your projects. Your models. One place to work.<br><br>
+  <a href="https://github.com/Personed/Praxis/releases/latest">Download</a> ·
+  <a href="https://github.com/Personed/Praxis/issues">Issues</a> ·
+  <a href="./CONTRIBUTING.md">Contribute</a>
+</p>
