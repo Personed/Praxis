@@ -43,7 +43,11 @@ fn permission_pure_helpers_match_ts() {
     }
     for c in f["effectiveDecision"].as_array().unwrap() {
         assert_eq!(
-            effective_permission_decision(c["decision"].as_str().unwrap(), c.get("scope")),
+            effective_permission_decision(
+                c["decision"].as_str().unwrap(),
+                c.get("scope"),
+                c.get("action").and_then(Value::as_str),
+            ),
             c["output"]
         );
     }

@@ -45,7 +45,37 @@
       "scope": { "workspaceId": "w", "toolName": "bash" },
       "output": "allow-workspace"
     },
-    { "decision": "deny", "scope": {}, "output": "deny" }
+    { "decision": "deny", "scope": {}, "output": "deny" },
+    {
+      "decision": "allow-workspace",
+      "scope": { "workspaceId": "w", "toolName": "rea_call" },
+      "action": "rea.call",
+      "output": "allow-once"
+    },
+    {
+      "decision": "allow-workspace",
+      "scope": {},
+      "action": "rea.call",
+      "output": "allow-once"
+    },
+    {
+      "decision": "allow-once",
+      "scope": { "workspaceId": "w", "toolName": "rea_call" },
+      "action": "rea.call",
+      "output": "allow-once"
+    },
+    {
+      "decision": "allow-workspace",
+      "scope": { "workspaceId": "w", "toolName": "some_mcp_tool" },
+      "action": "mcp.call",
+      "output": "allow-workspace"
+    },
+    {
+      "decision": "deny",
+      "scope": { "workspaceId": "w", "toolName": "rea_call" },
+      "action": "rea.call",
+      "output": "deny"
+    }
   ],
   "denialSuffix": [
     { "input": "Window closed", "output": " (Window closed)" },

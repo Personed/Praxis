@@ -75,13 +75,22 @@ pub fn validate_permission_decision_scope(
     Ok(())
 }
 
-pub fn effective_permission_decision<'a>(decision: &'a str, scope: Option<&Value>) -> &'a str {
+pub fn effective_permission_decision<'a>(
+    decision: &'a str,
+    scope: Option<&Value>,
+    action: Option<&str>,
+) -> &'a str {
     let has_workspace = scope
         .and_then(|scope| scope.get("workspaceId"))
         .is_some_and(|v| v.as_str().is_some_and(|text| !text.is_empty()));
     let has_tool = scope
         .and_then(|scope| scope.get("toolName"))
         .is_some_and(|v| v.as_str().is_some_and(|text| !text.is_empty()));
+    // REA operations are per-call approval only: a workspace grant must never
+    // become durable for them, regardless of scope completeness.
+    if action == Some("rea.call") && decision == "allow-workspace" {
+        return "allow-once";
+    }
     if decision == "allow-workspace" && (!has_workspace || !has_tool) {
         "allow-once"
     } else {

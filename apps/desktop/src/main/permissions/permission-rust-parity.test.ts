@@ -26,7 +26,9 @@ describe("permission Rust parity fixtures", () => {
       else expect(run).not.toThrow();
     }
     for (const c of cases.effectiveDecision) {
-      expect(effectivePermissionDecision(c.decision as never, c.scope as never)).toBe(c.output);
+      expect(
+        effectivePermissionDecision(c.decision as never, c.scope as never, c.action as never),
+      ).toBe(c.output);
     }
     for (const c of cases.denialSuffix) expect(denialTargetSuffix(c.input)).toBe(c.output);
     for (const c of cases.decisionEnvelope) {

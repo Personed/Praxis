@@ -77,7 +77,14 @@ export function createModusPermissionExtension(
       }
 
       const target = getToolTarget(event);
-      if (workspaceId && findWorkspaceAllowDecision(action, target, workspaceId, event.toolName)) {
+      // `rea.call` is per-call approval only: a remembered workspace grant —
+      // including a legacy row written before grants were degraded to
+      // allow-once — must never bypass the prompt for REA operations.
+      if (
+        action !== "rea.call" &&
+        workspaceId &&
+        findWorkspaceAllowDecision(action, target, workspaceId, event.toolName)
+      ) {
         return undefined;
       }
 
@@ -85,6 +92,12 @@ export function createModusPermissionExtension(
       // Snapshot of the exact payload the user approves; re-checked below so
       // the code that executes is byte-identical to the code on the card.
       const approvedPayload = JSON.stringify(event.input);
+      const approvedIdentity = {
+        toolCallId: event.toolCallId,
+        toolName: event.toolName,
+        action,
+        target,
+      };
       const run = getActiveAgentRun(sessionId);
       const permissionInput: Parameters<typeof requestPermission>[0] = {
         sessionId,
@@ -117,6 +130,19 @@ export function createModusPermissionExtension(
       ) {
         repeatGuard?.cancelToolCall(event.toolCallId);
         return { block: true, reason: "Tool input changed after approval; blocked." };
+      }
+      // Re-derive the identity from the live event: nothing the user approved
+      // may be reused for a different tool, action, target, or call.
+      const postApprovalClassification = toolRegistry.classify(event);
+      if (
+        event.toolCallId !== approvedIdentity.toolCallId ||
+        event.toolName !== approvedIdentity.toolName ||
+        postApprovalClassification.action !== approvedIdentity.action ||
+        postApprovalClassification.dangerous !== dangerous ||
+        getToolTarget(event) !== approvedIdentity.target
+      ) {
+        repeatGuard?.cancelToolCall(event.toolCallId);
+        return { block: true, reason: "Tool identity changed after approval; blocked." };
       }
 
       return undefined;

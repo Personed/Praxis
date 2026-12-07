@@ -26,6 +26,14 @@ describe("ApprovalPanel (adapter)", () => {
     expect(screen.getByText("No, deny this request")).toBeTruthy();
   });
 
+  it("hides the workspace grant option for REA per-call approvals", () => {
+    render(<ApprovalPanel onDecide={vi.fn()} request={{ ...request, action: "rea.call" }} />);
+    expect(screen.getByText("Allow using this REA operation?")).toBeTruthy();
+    expect(screen.getByText("Yes, allow this time")).toBeTruthy();
+    expect(screen.queryByText("Yes, always allow in this project")).toBeNull();
+    expect(screen.getByText("No, deny this request")).toBeTruthy();
+  });
+
   it("Submit sends allow-once by default with the original request", async () => {
     const onDecide = vi.fn();
     render(<ApprovalPanel onDecide={onDecide} request={request} />);
