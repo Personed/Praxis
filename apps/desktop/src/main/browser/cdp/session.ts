@@ -126,20 +126,38 @@ export class CdpSession {
     return this.attached && this.debug.isAttached();
   }
 
-  /** Attach (idempotent) and enable the domains the browser tools rely on. */
+  private inflightAttach: Promise<void> | null = null;
+
+  /** Attach (idempotent) and enable the domains the browser tools rely on.
+   * Concurrent callers share one in-flight attach: without this serialization
+   * a second ensureAttached could observe `attached = true` (set before
+   * domain enablement) and return before enableRoot completes, so every
+   * readiness consumer would race the very enablement it depends on. */
   async attach(): Promise<void> {
-    if (!this.debug.isAttached()) {
-      try {
-        this.debug.attach("1.3");
-      } catch (error) {
-        browserDebugLog("cdp", "debugger.attach FAILED", String(error));
-        throw error;
+    if (this.inflightAttach) return this.inflightAttach;
+    const run = (async () => {
+      if (!this.debug.isAttached()) {
+        try {
+          this.debug.attach("1.3");
+        } catch (error) {
+          browserDebugLog("cdp", "debugger.attach FAILED", String(error));
+          throw error;
+        }
       }
+      this.bindListeners();
+      await this.enableRoot();
+      // Readiness means attach AND domain enablement: the flag flips only
+      // after enableRoot so a concurrent ensureAttached never observes a
+      // half-initialized session as ready.
+      this.attached = true;
+      browserDebugLog("cdp", "attached + domains enabled");
+    })();
+    this.inflightAttach = run;
+    try {
+      await run;
+    } finally {
+      if (this.inflightAttach === run) this.inflightAttach = null;
     }
-    this.attached = true;
-    this.bindListeners();
-    await this.enableRoot();
-    browserDebugLog("cdp", "attached + domains enabled");
   }
 
   /** Re-attach if the connection was lost (e.g. DevTools stole the protocol). */

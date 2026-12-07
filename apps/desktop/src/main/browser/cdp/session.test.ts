@@ -401,3 +401,56 @@ describe("SEC-03 agent CDP transport boundary", () => {
     expect(session.drainAdmissionTelemetry()).toEqual([]);
   });
 });
+
+describe("cdp session concurrent attach serialization", () => {
+  it("a concurrent ensureAttached never resolves before domain enablement completes", async () => {
+    // The FIRST domain-enable command is held in flight so the first attach
+    // is provably still inside enableRoot when the second readiness caller
+    // arrives; every later command resolves immediately.
+    let attached = false;
+    let firstCommandRelease: (() => void) | null = null;
+    let firstCommandSeen = false;
+    const sendCommand = vi.fn(() => {
+      if (!firstCommandSeen) {
+        firstCommandSeen = true;
+        return new Promise<Record<string, unknown>>((resolve) => {
+          firstCommandRelease = () => resolve({});
+        });
+      }
+      return Promise.resolve({});
+    });
+    const dbg = {
+      isAttached: () => attached,
+      attach: () => {
+        attached = true;
+      },
+      detach: () => {
+        attached = false;
+      },
+      on: () => undefined,
+      sendCommand,
+    };
+    const webContents = { debugger: dbg } as unknown as WebContents;
+    const session = new CdpSession(webContents);
+
+    const first = session.attach();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(sendCommand).toHaveBeenCalled();
+    expect(firstCommandRelease).not.toBeNull();
+
+    // Second concurrent readiness caller: without serialization it would
+    // observe attached=true and resolve immediately while enableRoot hangs.
+    let secondResolved = false;
+    const second = session.ensureAttached().then(() => {
+      secondResolved = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(secondResolved).toBe(false);
+
+    // Release the held command; both callers resolve only now.
+    firstCommandRelease!();
+    await first;
+    await second;
+    expect(secondResolved).toBe(true);
+  });
+});
