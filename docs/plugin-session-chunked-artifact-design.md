@@ -200,14 +200,20 @@ plugins.
 ### Worker-side state machine (formal)
 
 ```
-states: AwaitingHello → Ready → [transferring] → executing → complete
+states: AwaitingHello → Ready → transferring → executing → complete
+(chunks are legal exactly in the Ready/transferring pre-Execute window)
 ```
 
 Rules, all fail-closed (violation → worker exits before processing /
 host closes session and terminates):
 
-1. `ArtifactChunk` is valid only in `Ready` state, after the Hello/Ready
-   exchange and **before the first `Execute`** frame of the session.
+1. `ArtifactChunk` is valid only in `Ready` or `transferring` state —
+   i.e. after the Hello/Ready exchange and **before the first `Execute`
+   frame** of the session. The first chunk transitions `Ready →
+   transferring`; subsequent chunks are valid only in `transferring`;
+   completion of assembly keeps the session in `transferring` until the
+   `Execute` arrives (there is no separate "assembled" state — the
+   pre-execute phase is one logical transfer window).
 2. Exactly **one blob per session**: a second chunk stream (a chunk
    arriving after assembly completed, or after `Execute` was received)
    is a protocol violation.
@@ -234,9 +240,12 @@ Worst case 16 MiB = 128 chunks ≈ 22.5 MiB base64 on the wire. Pipe
 throughput between two local processes is multiple GiB/s with a draining
 reader; even with per-frame poll overhead the transfer completes in tens
 of milliseconds. The approved 10 s total execution deadline therefore
-covers worst-case transfer with orders of magnitude of headroom; the
-implementation proof includes a stalled-transfer test showing the write
-side surfaces a bounded timeout rather than hanging.
+covers worst-case transfer with orders of magnitude of headroom.
+This throughput estimate is analysis only — NOT evidence: the
+implementation proof must include measured full-ceiling 16 MiB transfer
+timing inside the approved deadline on the real Linux path, plus a
+stalled-transfer test showing the write side surfaces a bounded timeout
+rather than hanging.
 
 ## Non-vacuous proof plan (implementation PR)
 
