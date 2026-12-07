@@ -3,6 +3,7 @@ import {
   MAX_AGENT_EVENT_PAGE_SIZE,
   MAX_RUN_EVENT_PAYLOAD_PAGE_BYTES,
 } from "../../shared/agent-events";
+import type { PromptImageAttachment } from "../../shared/contracts";
 import type { ReviewLedgerScope } from "./review-ledger-store";
 
 export type ReviewHistorySnapshot = ReviewLedgerScope & {
@@ -21,6 +22,19 @@ type ReviewHistoryEntry = {
 };
 
 type HistoryCursor = ReviewLedgerScope & { eventCursor: number; afterSequence: number };
+
+function isPromptImageAttachment(value: unknown): value is PromptImageAttachment {
+  if (!value || typeof value !== "object") return false;
+  const { type, data, mimeType, name } = value as Partial<PromptImageAttachment>;
+  return (
+    type === "image" &&
+    typeof data === "string" &&
+    data.length > 0 &&
+    typeof mimeType === "string" &&
+    mimeType.startsWith("image/") &&
+    (name === undefined || typeof name === "string")
+  );
+}
 
 /** Called inside the same write transaction as the review's initial queued event. */
 export function captureReviewHistory(db: DatabaseSync, scope: ReviewLedgerScope): void {
@@ -113,6 +127,46 @@ export class ReviewHistoryStore {
     if (!entry)
       throw new Error("Frozen review history entry is unavailable in the requested scope");
     return entry;
+  }
+
+  listOriginAttachmentRefs(scope: ReviewLedgerScope): string[] {
+    return this.originAttachments(scope).map(({ reference }) => reference);
+  }
+
+  getOriginAttachment(scope: ReviewLedgerScope, reference: string): PromptImageAttachment {
+    const entry = this.originAttachments(scope).find((item) => item.reference === reference);
+    if (!entry) throw new Error("Review attachment is unavailable in the requested origin scope");
+    return entry.attachment;
+  }
+
+  private originAttachments(scope: ReviewLedgerScope): Array<{
+    reference: string;
+    attachment: PromptImageAttachment;
+  }> {
+    const snapshot = this.getSnapshot(scope);
+    const entry = this.db
+      .prepare(`select record_id as recordId, payload_json as payloadJson
+      from review_history_entries where review_id = ? and kind = 'event'
+        and case when json_valid(payload_json) then
+          json_extract(payload_json, '$.type') = 'message.started'
+          and json_extract(payload_json, '$.role') = 'user'
+          and json_extract(payload_json, '$.sessionId') = ?
+          and json_extract(payload_json, '$.messageId') = ?
+        end
+      order by sequence desc limit 1`)
+      .get(snapshot.runId, snapshot.originSessionId, snapshot.originMessageId) as
+      | { recordId: string; payloadJson: string }
+      | undefined;
+    if (!entry) return [];
+    const { attachments } = JSON.parse(entry.payloadJson) as { attachments?: unknown };
+    if (attachments === undefined || attachments === null) return [];
+    if (!Array.isArray(attachments) || !attachments.every(isPromptImageAttachment)) {
+      throw new Error("Frozen review origin has invalid prompt attachments");
+    }
+    return attachments.map((attachment, index) => ({
+      reference: `${entry.recordId}:attachment:${index}`,
+      attachment,
+    }));
   }
 
   readPage(scope: ReviewLedgerScope, options: { limit?: number; cursor?: HistoryCursor } = {}) {
