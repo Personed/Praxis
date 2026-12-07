@@ -2,7 +2,7 @@
   English · <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-<h1 align="center">Modus</h1>
+<h1 align="center">Praxis</h1>
 
 <p align="center">
   A minimal desktop workspace for AI-assisted development.<br>
