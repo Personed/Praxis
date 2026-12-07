@@ -125,19 +125,20 @@ describe("SEC-09 real stdio MCP integration", () => {
       "initial tool registration through the real stdio client",
     );
     const [registeredName] = serverRegisteredNames();
-    expect(registeredName).toBeTruthy();
+    if (!registeredName) throw new Error("no registered tool after approval");
     expect(registryHas(registeredName)).toBe(true);
     const statusConnected = listMcpServers().find((server) => server.name === SERVER_NAME);
     expect(statusConnected?.status).toBe("connected");
 
-    // Hold the follow-up tools/list before the notification goes out so the
-    // unregister can be proven independent of the refresh completing.
+    // Hold the follow-up tools/list before the mutation so the unregister
+    // can be proven independent of the refresh completing. The fixture uses
+    // the official RegisteredTool.update({ paramsSchema }) path, so the SDK
+    // itself emits the tools/list_changed notification.
     writeSignal(harness, "hold");
     writeSignal(harness, "mutate-schema");
-    writeSignal(harness, "notify");
     await waitFor(
       () => existsSync(join(harness.controlDir, "notify.sent")),
-      "fixture notification emission",
+      "fixture SDK-driven mutation and notification",
     );
 
     // While the second tools/list response is still held by the fixture, the
@@ -145,11 +146,24 @@ describe("SEC-09 real stdio MCP integration", () => {
     await waitFor(() => !registryHas(registeredName), "immediate unregister while refresh is held");
     expect(existsSync(join(harness.controlDir, "called.echo"))).toBe(false);
 
-    // Dispatching through the real registry cannot reach the server handler:
-    // the tool is gone, so no execution signal may ever appear.
+    // Real dispatch attempt through the normal registry entry path: the
+    // lookup must miss, so no execution can reach the server handler.
     expect(registryHas(registeredName), "stale registration must not exist in the registry").toBe(
       false,
     );
+    const dispatchEntry = toolRegistry
+      .getCustomToolDefinitions("chat")
+      .find((entry) => entry.name === registeredName);
+    let dispatchOutcome = "lookup-miss";
+    if (dispatchEntry) {
+      try {
+        await dispatchEntry.execute("probe", { text: "x" }, undefined, undefined, { cwd: dir });
+        dispatchOutcome = "executed";
+      } catch {
+        dispatchOutcome = "execute-rejected";
+      }
+    }
+    expect(dispatchOutcome).toBe("lookup-miss");
     expect(existsSync(join(harness.controlDir, "called.echo"))).toBe(false);
 
     // Release the held refresh: the mutated surface must not match the
@@ -194,20 +208,35 @@ describe("SEC-09 real stdio MCP integration", () => {
       "re-registration after explicit reapproval",
     );
     const [reapprovedName] = serverRegisteredNames();
+    if (!reapprovedName) throw new Error("no registered tool after reapproval");
     expect(registryHas(reapprovedName)).toBe(true);
     expect(serverSurfaceTrust(dir).state).toBe("active");
+
+    // Exactly the reviewed mutated surface came back: the registered
+    // definition must carry the v2 schema with the required `extra` field.
+    const reapprovedEntry = toolRegistry
+      .getCustomToolDefinitions("chat")
+      .find((entry) => entry.name === reapprovedName);
+    if (!reapprovedEntry) throw new Error("reapproved entry missing from registry");
+    const parameters = JSON.stringify(
+      (reapprovedEntry as unknown as { parameters?: unknown }).parameters ?? {},
+    );
+    expect(parameters).toContain('"extra"');
+    expect(parameters).toContain('"required"');
   }, 30000);
 
   it("real notification without surface change re-registers and keeps trust", async () => {
     await syncAndApprove();
     await waitFor(() => serverRegisteredNames().length > 0, "initial registration");
     const [stableName] = serverRegisteredNames();
+    if (!stableName) throw new Error("no registered tool in regression setup");
 
-    // Notification with a stable surface: no mutation signal written.
-    writeSignal(harness, "notify");
+    // Real SDK notification with a stable surface: the fixture updates the
+    // tool with the unchanged v1 shape through the same official path.
+    writeSignal(harness, "notify-only");
     await waitFor(
       () => existsSync(join(harness.controlDir, "notify.sent")),
-      "fixture notification emission",
+      "fixture SDK-driven unchanged-surface notification",
     );
 
     // The transient unregister may happen, but the surface matches the
