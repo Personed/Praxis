@@ -262,7 +262,6 @@ const taskTool: ToolDefinition = defineTool({
       }
       throw error;
     }
-    reviewContextInvocation?.markEnvironmentReady(result.session.id);
     return toResult(
       [
         `Background task started (id=${result.session.id}): ${params.description.trim()}`,

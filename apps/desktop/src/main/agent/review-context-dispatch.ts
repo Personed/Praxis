@@ -13,6 +13,7 @@ import {
 export type ReviewContextBundleReference = {
   artifactRoot: string;
   contextSnapshotId: string;
+  reviewRunId?: string;
 };
 
 export type ResolvedReviewContextDispatch = {
@@ -79,10 +80,14 @@ export async function resolveReviewContextDispatch(input: {
   if (contained(workspaceRoot, artifactRoot)) {
     throw new Error("review context artifact root must be outside the origin workspace");
   }
+  const origin = {
+    ...input.origin,
+    ...(input.reference.reviewRunId !== undefined ? { runId: input.reference.reviewRunId } : {}),
+  };
   const document = await validateReviewContextBundle(
     input.reference.contextSnapshotId,
     artifactRoot,
-    input.origin,
+    origin,
   );
   const sourceSnapshot = document.sourceSnapshot;
   if (!object(sourceSnapshot) || typeof sourceSnapshot.sourceSnapshotId !== "string") {
@@ -116,11 +121,7 @@ export async function resolveReviewContextDispatch(input: {
     sourceContentDirectory,
     promptContext,
     revalidate: async () => {
-      await validateReviewContextBundle(
-        input.reference.contextSnapshotId,
-        artifactRoot,
-        input.origin,
-      );
+      await validateReviewContextBundle(input.reference.contextSnapshotId, artifactRoot, origin);
       await validateCanonicalSourceSnapshot(sourceSnapshotId, artifactRoot);
     },
   };

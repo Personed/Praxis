@@ -156,15 +156,14 @@ describe("task routing event and explicit roles", () => {
       workspaceId: "workspace",
       cwd: process.cwd(),
     } as never);
-    const markEnvironmentReady = vi.fn();
     const markPreparationFailed = vi.fn();
     reviewContextMocks.prepare.mockResolvedValue({
       reference: {
         artifactRoot: "/review-artifacts",
         contextSnapshotId: `sha256:${"a".repeat(64)}`,
+        reviewRunId: "review-run",
       },
       runId: "review-run",
-      markEnvironmentReady,
       markPreparationFailed,
       markSnapshotFailed: vi.fn(),
     });
@@ -210,8 +209,8 @@ describe("task routing event and explicit roles", () => {
     expect(input.reviewContextBundle).toEqual({
       artifactRoot: "/review-artifacts",
       contextSnapshotId: `sha256:${"a".repeat(64)}`,
+      reviewRunId: "review-run",
     });
-    expect(markEnvironmentReady).toHaveBeenCalledWith("child-session");
     expect(markPreparationFailed).not.toHaveBeenCalled();
   });
 
@@ -231,9 +230,9 @@ describe("task routing event and explicit roles", () => {
       reference: {
         artifactRoot: "/review-artifacts",
         contextSnapshotId: `sha256:${"a".repeat(64)}`,
+        reviewRunId: "review-run",
       },
       runId: "review-run",
-      markEnvironmentReady: vi.fn(),
       markPreparationFailed,
       markSnapshotFailed: vi.fn(),
     });
