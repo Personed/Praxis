@@ -81,6 +81,12 @@ Na revisão `3e2d1ba7f7203954a64085b7c2ec918c104c36b5`, o bootstrap passou em Li
 
 No Windows x64, o WSL estava disponível sem distribuição registrada. No Windows arm64, o próprio WSL reportou ausência de instalação. Os dois MSIs instalaram, a inspeção Authenticode retornou `NotSigned` e o engine pediu o assistente de primeiro uso. O runner macOS arm64 instalou o app notarizado e bloqueou na criação do container por falta de virtualização. O estado de cada prova e o escopo observado estão na [matriz de compatibilidade](kiri-compatibility-matrix.json).
 
+## Kiri v0.3.1 em Windows
+
+A prova de 7 de dezembro de 2026 usou o candidato `10bbe26b125bc2c33d90981ffadba6ee3573fde9` em Windows Server 2025 x64 e Windows 11 arm64. Os dois MSI corresponderam aos hashes publicados, receberam `NotSigned` no Authenticode e instalaram com código 0. O x64 tinha WSL 2 sem distribuição registrada. O arm64 reportou WSL ausente. `kiri engine start` saiu com código 1 e pediu a abertura do Kiri pelo menu Iniciar nas duas arquiteturas. A execução bloqueou antes de criar container. [Dados e hashes](evidence/2026-12-07-kiri-rev002-v031-windows-gh47856173696.json) · [Run](https://github.com/Personed/Praxis/actions/runs/47856173696)
+
+O ensaio usou uma branch de diagnóstico. A matriz e os artefatos selecionados para as demais provas continuam vinculados à v0.3.0. A prova de Windows com o engine já preparado, a aprovação nativa, o checkpoint de reinício e a retomada seguem na [REV-002](https://github.com/Personed/Praxis/issues/923).
+
 ## Próximas provas mínimas
 
 1. usar o harness `apps/desktop/scripts/probe-kiri-bootstrap.mjs`, que exige container-create efêmero real, round-trip de volume, rede anexada, limpeza e `sha256Measured` antes de qualquer `verified`;

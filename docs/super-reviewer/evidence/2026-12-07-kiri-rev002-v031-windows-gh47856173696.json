@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "probe": "REV-002 candidate Windows bootstrap",
+  "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47856173696",
+  "candidateSha": "10bbe26b125bc2c33d90981ffadba6ee3573fde9",
+  "upstreamRelease": "https://github.com/libracoder/kiri/releases/tag/v0.3.1",
+  "upstreamTagCommit": "48cda3c8fcb388d2b3845f89d53511aa459a8712",
+  "kiriVersion": "0.3.1",
+  "scope": "Native MSI integrity, Authenticode, silent installation, WSL inspection and engine start on hosted Windows x64 and arm64",
+  "results": [
+    {
+      "runnerArch": "x64",
+      "host": {
+        "platform": "windows",
+        "nodePlatform": "win32",
+        "arch": "x86_64",
+        "osType": "Windows_NT",
+        "osRelease": "10.0.26100",
+        "osVersion": "Windows Server 2025 Datacenter",
+        "ci": true,
+        "runnerOs": "Windows",
+        "runnerArch": "X64",
+        "runnerName": "GitHub Actions 1000149221"
+      },
+      "observedAtUtc": "2026-12-07T15:49:39.673Z",
+      "reportArtifact": "https://github.com/Personed/Praxis/actions/runs/47856173696/artifacts/16077616498",
+      "reportArchiveSha256": "26d5224ab9bed5bc14d1af5e22791e81365e1c7148b558d302fdc12ad65eb2cc",
+      "artifact": {
+        "package": "Kiri-0.3.1-x86_64.msi",
+        "url": "https://github.com/libracoder/kiri/releases/download/v0.3.1/Kiri-0.3.1-x86_64.msi",
+        "sha256Expected": "a1a8c2c5d598315d18747bd6faa25c386cdd807e7ee422b44aa7a68433f6c3f0",
+        "sha256Measured": "a1a8c2c5d598315d18747bd6faa25c386cdd807e7ee422b44aa7a68433f6c3f0",
+        "bytes": 74559488,
+        "hashVerified": true
+      },
+      "authenticode": {
+        "status": "NotSigned",
+        "signer": null
+      },
+      "silentInstallExitCode": 0,
+      "msiRequestedRestart": false,
+      "wslState": "wsl2_without_registered_distribution",
+      "engineStartExitCode": 1,
+      "engineStartStderr": "kiri: Kiri isn't set up yet. Open Kiri from the Start menu first",
+      "containerCreateObserved": false,
+      "outcome": "blocked",
+      "blockerClass": "windows-first-run-setup-required"
+    },
+    {
+      "runnerArch": "arm64",
+      "host": {
+        "platform": "windows",
+        "nodePlatform": "win32",
+        "arch": "aarch64",
+        "osType": "Windows_NT",
+        "osRelease": "10.0.26200",
+        "osVersion": "Windows 11 Enterprise",
+        "ci": true,
+        "runnerOs": "Windows",
+        "runnerArch": "ARM64",
+        "runnerName": "GitHub Actions 1000149223"
+      },
+      "observedAtUtc": "2026-12-07T15:49:48.055Z",
+      "reportArtifact": "https://github.com/Personed/Praxis/actions/runs/47856173696/artifacts/16077486485",
+      "reportArchiveSha256": "c1a4a5cd7a6a7af41a03ae515c67e97fb42444ef4a7b39a29ead5481bedae2c6",
+      "artifact": {
+        "package": "Kiri-0.3.1-arm64.msi",
+        "url": "https://github.com/libracoder/kiri/releases/download/v0.3.1/Kiri-0.3.1-arm64.msi",
+        "sha256Expected": "570a8f6b1fee29499385b6370fabc7438a7b588db1f5b730fcf0a2904498aed8",
+        "sha256Measured": "570a8f6b1fee29499385b6370fabc7438a7b588db1f5b730fcf0a2904498aed8",
+        "bytes": 67059712,
+        "hashVerified": true
+      },
+      "authenticode": {
+        "status": "NotSigned",
+        "signer": null
+      },
+      "silentInstallExitCode": 0,
+      "msiRequestedRestart": false,
+      "wslState": "wsl_not_installed",
+      "engineStartExitCode": 1,
+      "engineStartStderr": "kiri: Kiri isn't set up yet. Open Kiri from the Start menu first",
+      "containerCreateObserved": false,
+      "outcome": "blocked",
+      "blockerClass": "windows-first-run-setup-required"
+    }
+  ]
+}
