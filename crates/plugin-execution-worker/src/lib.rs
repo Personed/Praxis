@@ -133,11 +133,15 @@ fn run_session_loop<R: Read + Send + 'static, W: Write + Send + 'static>(
     mut input: SharedIo<R>,
     mut output: SharedIo<W>,
 ) -> Result<(), ProtocolError> {
-    // The enforcement runtime is created before the first Execute frame is
-    // read — no artifact byte is ever transferred before fuel/memory limits
-    // are active. Launch-environment limits are authoritative here (they exist
-    // from process birth); the payload values are cross-checked fail-closed at
-    // execution time.
+    // Ordering, precisely: the signed fuel/memory values are configured in
+    // the launch environment from process birth and read back by the
+    // supervisor before assessment — that is the pre-transfer evidence. This
+    // runtime is constructed after the Hello/Ready exchange (the host may
+    // already have written Execute bytes to the pipe), but strictly before
+    // any worker-side Execute processing: no artifact byte is decoded or
+    // executed without enforcement active, and construction failure exits
+    // before the frame is ever read. Payload values are cross-checked
+    // fail-closed at execution time.
     let env_fuel = std::env::var("MODUS_WORKER_FUEL_LIMIT")
         .ok()
         .and_then(|raw| raw.parse::<u64>().ok());
