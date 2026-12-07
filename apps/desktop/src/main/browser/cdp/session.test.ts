@@ -408,13 +408,13 @@ describe("cdp session concurrent attach serialization", () => {
     // is provably still inside enableRoot when the second readiness caller
     // arrives; every later command resolves immediately.
     let attached = false;
-    let firstCommandRelease: (() => void) | null = null;
+    const firstCommandRelease: Array<(() => void) | null> = [null];
     let firstCommandSeen = false;
     const sendCommand = vi.fn(() => {
       if (!firstCommandSeen) {
         firstCommandSeen = true;
         return new Promise<Record<string, unknown>>((resolve) => {
-          firstCommandRelease = () => resolve({});
+          firstCommandRelease[0] = () => resolve({});
         });
       }
       return Promise.resolve({});
@@ -436,7 +436,7 @@ describe("cdp session concurrent attach serialization", () => {
     const first = session.attach();
     await new Promise((resolve) => setImmediate(resolve));
     expect(sendCommand).toHaveBeenCalled();
-    expect(firstCommandRelease).not.toBeNull();
+    expect(firstCommandRelease[0]).not.toBeNull();
 
     // Second concurrent readiness caller: without serialization it would
     // observe attached=true and resolve immediately while enableRoot hangs.
@@ -447,8 +447,10 @@ describe("cdp session concurrent attach serialization", () => {
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(secondResolved).toBe(false);
 
-    // Release the held command; both callers resolve only now.
-    firstCommandRelease?.();
+    // Release the held command; both callers resolve only now. The array
+    // indirection keeps the closure-assigned callback out of TS's null
+    // narrowing without a forbidden non-null assertion.
+    firstCommandRelease[0]?.();
     await first;
     await second;
     expect(secondResolved).toBe(true);
