@@ -1094,6 +1094,59 @@ mod tests {
         );
     }
 
+    /// Mirror of the supervisor's padding scheme, kept here so the wasm
+    /// validity of custom-section padding is enforced on every platform the
+    /// worker tests run — the Linux chunked proofs depend on it.
+    fn pad_for_test(base: &[u8], target_len: usize) -> Vec<u8> {
+        fn leb128(mut value: usize) -> Vec<u8> {
+            let mut out = Vec::new();
+            loop {
+                let mut byte = (value & 0x7f) as u8;
+                value >>= 7;
+                if value != 0 {
+                    byte |= 0x80;
+                }
+                out.push(byte);
+                if value == 0 {
+                    break;
+                }
+            }
+            out
+        }
+        let name = b"pad";
+        let mut payload_len = target_len - base.len();
+        for _ in 0..8 {
+            let section_size = leb128(name.len()).len() + name.len() + payload_len;
+            let overhead = 1 + leb128(section_size).len() + leb128(name.len()).len() + name.len();
+            let needed = target_len - base.len() - overhead;
+            if needed == payload_len {
+                break;
+            }
+            payload_len = needed;
+        }
+        let section_size = leb128(name.len()).len() + name.len() + payload_len;
+        let mut out = base.to_vec();
+        out.push(0x00);
+        out.extend_from_slice(&leb128(section_size));
+        out.extend_from_slice(&leb128(name.len()));
+        out.extend_from_slice(name);
+        out.extend(std::iter::repeat(0u8).take(payload_len));
+        assert_eq!(out.len(), target_len);
+        out
+    }
+
+    #[test]
+    fn custom_section_padding_produces_valid_compilable_wasm() {
+        let base = include_bytes!("../../plugin-execution-supervisor/fixtures/fs_read.wasm");
+        for target in [300 * 1024usize, 16 * 1024 * 1024] {
+            let padded = pad_for_test(base, target);
+            let engine = wasmtime::Engine::default();
+            wasmtime::Module::new(&engine, &padded).unwrap_or_else(|error| {
+                panic!("padded artifact at {target} bytes must compile: {error}")
+            });
+        }
+    }
+
     #[test]
     fn artifact_single_chunk_hash_mismatch_never_completes() {
         // Regression: a one-chunk assembly must verify SHA-256 at completion
