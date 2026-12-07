@@ -744,8 +744,12 @@ mod linux {
             "fuel_limit": decision.admission.manifest.limits.fuel,
             "memory_limit_bytes": decision.admission.manifest.limits.memory as u64,
         });
-        let deadline = Instant::now()
-            + Duration::from_millis(APPROVED_RESOURCE_POLICY.execution_timeout_ms.max(30_000));
+        // The caller deadline is the approved total execution budget exactly:
+        // `WorkerSession::execute_until` applies it across the whole invoke
+        // loop, so the overall execution can never exceed the approved
+        // policy — no local override.
+        let deadline =
+            Instant::now() + Duration::from_millis(APPROVED_RESOURCE_POLICY.execution_timeout_ms);
         let result = execute_assessed_worker(
             assessed,
             decision.provenance,
