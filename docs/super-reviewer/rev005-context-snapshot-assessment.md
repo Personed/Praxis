@@ -71,6 +71,8 @@ O Pi vincula o bundle à sessão, ao run ativo e à mensagem de origem. O host r
 
 A invocação recupera referências de anexos da mensagem de usuário que originou a revisão. A referência identifica a entrada congelada e a posição do anexo. O host resolve os bytes pelo ledger com o mesmo escopo de sessão, run e mensagem. O bundle leva as referências e o histórico integral continua arquivado sob o cursor fixo. O teste altera o evento ao vivo depois da admissão e verifica que os bytes congelados seguem recuperáveis e que um anexo de outra mensagem fica fora da seleção.
 
+Históricos de versões anteriores podem conter prompts sem cursor de evento. O bundle conserva o prompt e seu ID, marca a ausência de cursor e mantém o cursor real da sessão para as páginas que contêm eventos. A validação do bundle confere o índice com as entradas do histórico canônico. Um teste de invocação grava no SQLite uma página inteira de prompts legados seguida dos eventos do turno atual e verifica as duas páginas.
+
 O ledger fixa o cursor da sessão de origem e copia os eventos para o arquivo local da revisão na mesma transação da admissão. A cópia preserva os payloads, incluindo imagens anexadas a mensagens. Prompts legados sem delta de usuário ficam disponíveis como entradas próprias. Uma repetição da admissão reutiliza o mesmo histórico.
 
 O `ReviewHistoryStore` lê o histórico por páginas ou pela identidade da entrada. O cursor e as consultas são vinculados à revisão e à sessão e execução de origem. A paginação conserva uma entrada que excede o orçamento de bytes e permite lê-la sozinha. Os testes cobrem mais de 500 eventos, duas sessões, um anexo recuperado pela identidade da mensagem e a reabertura do SQLite depois de apagar as linhas originais da fixture.

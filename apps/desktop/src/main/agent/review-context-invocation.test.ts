@@ -239,4 +239,59 @@ describe("review context invocation", () => {
       }),
     ).rejects.toThrow(/outside the origin workspace/);
   });
+
+  it("retains a page of legacy prompts without inventing event cursors", async () => {
+    insertOrigin();
+    const insertLegacyRun = db.prepare(`insert into agent_runs
+      (id, session_id, user_message_id, prompt, status, started_at)
+      values (?, 'origin', ?, 'older prompt', 'completed', ?)`);
+    const legacyIds = Array.from({ length: 128 }, (_, index) => `legacy-${index}`);
+    for (const id of legacyIds) insertLegacyRun.run(id, `${id}-message`, at);
+    const artifactRoot = join(dir, "artifacts");
+    const prepared = await prepareReviewContextInvocation({
+      artifactRoot,
+      workspaceRoot: gitWorkspace(),
+      workspaceId: "workspace",
+      originSessionId: "origin",
+      originAgentRunId: "agent-run",
+      originMessageId: "user-message",
+      mode: "build",
+      objective: "review this",
+      childModelId: "provider/model",
+      reviewerPolicy: { name: "reviewer", readOnly: true, isolation: "shared" },
+      db,
+    });
+    const context = await validateReviewContextBundle(
+      prepared.reference.contextSnapshotId,
+      artifactRoot,
+    );
+    expect(context.historyPages).toEqual([
+      {
+        page: 1,
+        startCursor: null,
+        endCursor: null,
+        eventIds: legacyIds,
+        completeThroughCursor: false,
+        legacyPromptIdsWithoutCursor: legacyIds,
+      },
+      {
+        page: 2,
+        startCursor: 1,
+        endCursor: 2,
+        eventIds: ["event-1", "event-2"],
+        completeThroughCursor: true,
+      },
+    ]);
+    const archived = new ReviewHistoryStore(db).getEntry(
+      {
+        runId: prepared.runId,
+        originSessionId: "origin",
+        originAgentRunId: "agent-run",
+      },
+      "legacy_prompt",
+      "legacy-0",
+    );
+    expect(archived.originEventCursor).toBeNull();
+    expect(JSON.parse(archived.payloadJson)).toMatchObject({ prompt: "older prompt" });
+  });
 });
