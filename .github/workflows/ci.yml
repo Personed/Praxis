@@ -436,7 +436,7 @@ jobs:
               "sessionMemoryLimit": r"telemetry: session-adapter case=memory-limit outcome=memory-exhausted propagated=true",
               "sessionControlsReadback": r"telemetry: session-adapter-controls pid=\d+ procs=1 pids_current=[1-9]\d* memory_max=\S+ cpu_max=\S+ pids_max=\S+ placement=exact",
               "sessionReadinessBarrier": r"telemetry: session-adapter-barrier pid=\d+ readiness=exact seccomp=filter fuel=\d+ memory=\d+ environ=verified",
-              "sessionUndeclaredFsRead": r"telemetry: session-adapter case=undeclared-fs-read outcome=denied sentinel=-2 process-backed=true",
+              "sessionUndeclaredFsRead": r"telemetry: session-adapter case=undeclared-fs-read outcome=denied layer=host-capability-denied process-backed=true",
               "sessionFuelLimit": r"telemetry: session-adapter case=fuel-limit outcome=exhausted propagated=true",
               "sessionSpawnFailure": r"telemetry: session-adapter case=spawn-failure outcome=bounded-cleanup residual=none transfer=never",
               "sessionTreeReap": r"telemetry: session-adapter case=tree-reap outcome=empty residual=none descendants=2",

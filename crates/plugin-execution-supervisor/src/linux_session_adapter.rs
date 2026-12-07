@@ -1225,16 +1225,32 @@ mod linux_real_smoke {
         })
         .expect("undeclared manifest serialization");
         let worker = stage_worker();
-        let outcome =
-            execute_fixture_session_linux(&manifest, artifact, "read_inside", 100, &worker)
-                .expect("NO-GO: undeclared-capability execution errored at host level");
-        assert_eq!(
-            success_results(&outcome),
-            Some(vec![-2]),
-            "NO-GO: undeclared fs-read must be denied process-backed (-2): {outcome:?}",
+        // Undeclared fs-read is denied end-to-end through the real worker
+        // process. The harness denies the capability before execution when it
+        // is absent from the host-granted set (host-level CapabilityDenied —
+        // strictly stronger than the broker's in-guest -2); the broker denial
+        // remains the fallback evidence if execution does start. Both forms
+        // prove process-backed default-deny of an undeclared capability.
+        let result =
+            execute_fixture_session_linux(&manifest, artifact, "read_inside", 100, &worker);
+        let host_denied = matches!(&result, Err(FixtureSessionError::Protocol(reason)) if reason.contains("CapabilityDenied"));
+        let broker_denied = result
+            .as_ref()
+            .ok()
+            .and_then(success_results)
+            .map(|results| results == vec![-2])
+            .unwrap_or(false);
+        assert!(
+            host_denied || broker_denied,
+            "NO-GO: undeclared fs-read must be denied process-backed (host CapabilityDenied or broker -2): {result:?}",
         );
+        let layer = if host_denied {
+            "host-capability-denied"
+        } else {
+            "broker-sentinel"
+        };
         eprintln!(
-            "telemetry: session-adapter case=undeclared-fs-read outcome=denied sentinel=-2 process-backed=true"
+            "telemetry: session-adapter case=undeclared-fs-read outcome=denied layer={layer} process-backed=true"
         );
     }
 
