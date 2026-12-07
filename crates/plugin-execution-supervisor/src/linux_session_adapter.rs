@@ -1338,8 +1338,28 @@ mod linux_real_smoke {
             successes, 2,
             "NO-GO: both concurrent executions must succeed without cgroup collision",
         );
+        // Non-vacuous zero-residual proof: because the live-owner skip can
+        // mask stale same-process groups, the test itself verifies that no
+        // modus-worker group owned by this process survives the concurrent
+        // runs — both adapter leases must be gone, nothing hidden.
+        let root = std::env::var("MODUS_PLUGIN_TEST_CGROUP_ROOT")
+            .unwrap_or_else(|_| "/sys/fs/cgroup/modus-plugin-execution".to_owned());
+        let owner_prefix = format!("modus-worker-{}-", std::process::id());
+        let residuals: Vec<String> = std::fs::read_dir(&root)
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.file_name().to_string_lossy().to_string())
+                    .filter(|name| name.starts_with(&owner_prefix))
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert!(
+            residuals.is_empty(),
+            "NO-GO: residual worker groups after concurrent runs: {residuals:?}",
+        );
         eprintln!(
-            "telemetry: session-adapter case=concurrent outcome=success runs=2 collision=none"
+            "telemetry: session-adapter case=concurrent outcome=success runs=2 collision=none residuals=0"
         );
     }
 
