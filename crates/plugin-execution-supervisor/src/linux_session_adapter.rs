@@ -302,10 +302,11 @@ mod linux {
         input: File,
         output: File,
         /// Kill-syscall failures recorded during termination requests. They
-        /// are never discarded: `reap_until` surfaces them even when the reap
-        /// itself succeeds, because a failed termination syscall means the
-        /// enforcement mechanism did not operate as required — the process
-        /// tree merely happened to die anyway.
+        /// are sticky — never drained or discarded: `reap_until` surfaces
+        /// them on every call, even when the reap itself succeeds and even on
+        /// retries, because a failed termination syscall means enforcement
+        /// did not operate as required — the tree merely happened to die
+        /// anyway, and a later successful reap cannot undo that.
         termination_failures: Vec<String>,
         reaped: bool,
     }
@@ -378,15 +379,20 @@ mod linux {
         }
 
         fn request_termination(&mut self) {
-            let mut failures = std::mem::take(&mut self.termination_failures);
-            record_tree_termination(&mut self.child, &mut self.cgroup, &mut failures);
-            self.termination_failures = failures;
+            record_tree_termination(
+                &mut self.child,
+                &mut self.cgroup,
+                &mut self.termination_failures,
+            );
         }
 
         fn reap_until(&mut self, deadline: Instant) -> io::Result<()> {
             let reap = reap_bounded(&mut self.child, &mut self.cgroup, deadline);
-            let failures = std::mem::take(&mut self.termination_failures);
-            let outcome = combine_teardown_outcome(reap, failures);
+            // Failures are sticky — never drained. A retry after a transient
+            // reap error must not launder a failed kill syscall into a clean
+            // success: once enforcement failed, this transport can never
+            // report an unqualified teardown again.
+            let outcome = combine_teardown_outcome(reap, self.termination_failures.clone());
             if outcome.is_ok() {
                 self.reaped = true;
             }
@@ -811,6 +817,97 @@ mod linux {
             assert_eq!(
                 outcome.expect_err("reap failure alone surfaces").kind(),
                 std::io::ErrorKind::TimedOut
+            );
+        }
+
+        #[test]
+        fn linux_repeated_reap_never_launders_a_failed_kill() {
+            // Sticky-failure proof on real cgroups: the victim lease's
+            // directory is removed behind its back, so the cgroup.kill write
+            // fails while the direct SIGKILL still terminates the planted
+            // child. The first `reap_until` surfaces the kill failure; the
+            // second must STILL surface it — a retried reap may never launder
+            // a failed termination syscall into a clean success.
+            if std::env::var_os("MODUS_PLUGIN_LINUX_SMOKE").is_none() {
+                return;
+            }
+            let _guard = super::super::linux_real_smoke::scope_lock();
+            use std::os::fd::FromRawFd;
+            let manager = LinuxCgroupV2::discover().expect("NO-GO: cgroup discovery failed");
+            let relaxed = modus_plugin_execution_protocol::resource_policy::ResourcePolicy {
+                max_guest_child_processes: 1,
+                ..REQUIRED_POLICY
+            };
+            let identity = |generation: u64| {
+                WorkerCgroupIdentity::new(
+                    "fixture/plugin",
+                    "fixture-session",
+                    "fixture-workspace",
+                    "fixture-run",
+                    generation,
+                )
+            };
+            let victim = manager
+                .prepare_worker(identity(5555), relaxed)
+                .expect("NO-GO: victim lease preparation failed");
+            let mut host_lease = manager
+                .prepare_worker(identity(5556), relaxed)
+                .expect("NO-GO: host lease preparation failed");
+            let planted = spawn_cgroup_paused_child(&host_lease)
+                .expect("NO-GO: failed to plant paused child");
+            // The victim lease is still empty, so the directory removal
+            // succeeds — after this, cgroup.kill writes fail with ENOENT.
+            std::fs::remove_dir(victim.path()).expect("NO-GO: victim dir removal failed");
+            let mut pipe_fds = [0; 2];
+            // SAFETY: pipe_fds points to two writable integers.
+            assert_eq!(unsafe { libc::pipe(pipe_fds.as_mut_ptr()) }, 0);
+            let mut transport = super::LinuxSessionTransport {
+                child: super::super::super::linux_cgroup::LinuxWorkerProcess::from_planted_child_pid_for_test(planted),
+                cgroup: victim,
+                // SAFETY: each pipe end is uniquely owned by these Files.
+                input: unsafe { std::fs::File::from_raw_fd(pipe_fds[0]) },
+                output: unsafe { std::fs::File::from_raw_fd(pipe_fds[1]) },
+                termination_failures: Vec::new(),
+                reaped: false,
+            };
+            modus_plugin_execution_protocol::worker_admission::WorkerTransport::request_termination(
+                &mut transport,
+            );
+            let first =
+                modus_plugin_execution_protocol::worker_admission::WorkerTransport::reap_until(
+                    &mut transport,
+                    Instant::now() + Duration::from_secs(2),
+                );
+            let first_error = first.expect_err("NO-GO: kill failure must surface on first reap");
+            assert!(
+                format!("{first_error}").contains("cgroup tree kill failed"),
+                "NO-GO: first reap must name the kill failure: {first_error}",
+            );
+            let second =
+                modus_plugin_execution_protocol::worker_admission::WorkerTransport::reap_until(
+                    &mut transport,
+                    Instant::now() + Duration::from_secs(2),
+                );
+            let second_error = second.expect_err("NO-GO: sticky failure must surface on retry");
+            assert!(
+                format!("{second_error}").contains("cgroup tree kill failed"),
+                "NO-GO: retried reap laundered the kill failure: {second_error}",
+            );
+            // Bounded cleanup: the planted child is already reaped; remove
+            // the host lease tree and directory.
+            let _ = host_lease.kill_process_tree();
+            let cleanup_deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                match host_lease.cleanup() {
+                    Ok(()) => break,
+                    Err(_) if Instant::now() < cleanup_deadline => {
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                    Err(error) => panic!("NO-GO: host lease cleanup failed: {error:?}"),
+                }
+            }
+            eprintln!(
+                "telemetry: session-adapter case=sticky-termination outcome=repeated-reap-still-denied"
             );
         }
 
@@ -1605,10 +1702,19 @@ mod linux_real_smoke {
         // token (pid plus optional start-time); no group carrying both this
         // pid and generation 999 may survive.
         let owner_pid = std::process::id().to_string();
+        // Fail closed: any unreadable entry fails the scan rather than
+        // letting an incomplete listing pass as zero-residual.
         let residue_entries = std::fs::read_dir(&root)
             .unwrap_or_else(|error| panic!("NO-GO: cannot scan cgroup root: {error}"))
-            .filter_map(|entry| entry.ok())
-            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .map(|entry| {
+                entry
+                    .unwrap_or_else(|error| {
+                        panic!("NO-GO: cgroup root entry unreadable during residue scan: {error}")
+                    })
+                    .file_name()
+                    .to_string_lossy()
+                    .to_string()
+            })
             .filter(|name| {
                 let Some(rest) = name.strip_prefix("modus-worker-") else {
                     return false;
