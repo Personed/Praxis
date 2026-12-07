@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import fixture from "../../../../../../crates/modus-browser-core/tests/fixtures/cdp-policy.json";
+import urlCanonicalizationFixture from "../../../../../../crates/modus-browser-core/tests/fixtures/cdp-url-canonicalization.json";
 import {
   CDP_METHOD_CATALOG,
   CDP_METHOD_CATALOG_AUDITED_CHROMIUM,
@@ -70,6 +71,13 @@ describe("SEC-03 CDP policy Rust parity vectors", () => {
     );
     expect(cdpCatalogClassification("DOM.getDocument")?.approval.required).toBe(false);
     expect(cdpCatalogClassification("Network.getResponseBody")).toBeUndefined();
+  });
+
+  it("canonicalizes the shared non-vacuous URL fixture with the TypeScript parser", () => {
+    for (const testCase of urlCanonicalizationFixture.cases) {
+      expect(testCase.raw, testCase.name).not.toBe(testCase.canonical);
+      expect(new URL(testCase.raw).href, testCase.name).toBe(testCase.canonical);
+    }
   });
 
   it("wires the production transport boundary to the Rust decision bridge", () => {
