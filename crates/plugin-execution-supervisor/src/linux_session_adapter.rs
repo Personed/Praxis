@@ -301,6 +301,53 @@ mod linux {
         cgroup: WorkerCgroupLease,
         input: File,
         output: File,
+        /// Kill-syscall failures recorded during termination requests. They
+        /// are sticky — never drained or discarded: `reap_until` surfaces
+        /// them on every call, even when the reap itself succeeds and even on
+        /// retries, because a failed termination syscall means enforcement
+        /// did not operate as required — the tree merely happened to die
+        /// anyway, and a later successful reap cannot undo that.
+        termination_failures: Vec<String>,
+        reaped: bool,
+    }
+
+    /// Issues both non-blocking kill signals (cgroup tree kill plus direct
+    /// SIGKILL) and records any failure rather than discarding it. ESRCH on
+    /// the direct child is already mapped to success by `LinuxWorkerProcess`.
+    fn record_tree_termination(
+        child: &mut LinuxWorkerProcess,
+        cgroup: &mut WorkerCgroupLease,
+        failures: &mut Vec<String>,
+    ) {
+        if let Err(error) = cgroup.kill_process_tree() {
+            failures.push(format!("cgroup tree kill failed: {error:?}"));
+        }
+        if let Err(error) = child.kill() {
+            failures.push(format!("direct kill failed: {error}"));
+        }
+    }
+
+    /// Combines a bounded reap outcome with recorded termination-syscall
+    /// failures. Success requires both an empty reaped tree AND clean kill
+    /// syscalls: a kill failure surfaces even when the tree was reaped,
+    /// because the enforcement mechanism did not operate as required — the
+    /// tree merely happened to die anyway.
+    fn combine_teardown_outcome(reap: io::Result<()>, failures: Vec<String>) -> io::Result<()> {
+        match (reap, failures.is_empty()) {
+            (Ok(()), true) => Ok(()),
+            (Ok(()), false) => Err(io::Error::new(
+                io::ErrorKind::Other,
+                format!(
+                    "termination syscalls failed although the tree was reaped: {}",
+                    failures.join("; ")
+                ),
+            )),
+            (Err(reap_error), true) => Err(reap_error),
+            (Err(reap_error), false) => Err(io::Error::new(
+                reap_error.kind(),
+                format!("{reap_error}; {}", failures.join("; ")),
+            )),
+        }
     }
 
     impl DeadlineReader for LinuxSessionTransport {
@@ -318,49 +365,72 @@ mod linux {
     // nonblocking and every read/write is poll-driven against the absolute
     // deadline, so I/O never blocks past it; `request_termination` issues only
     // non-blocking kill syscalls covering the whole process tree (cgroup.kill
-    // plus direct SIGKILL); `reap_until` returns only after the child is
-    // reaped and the empty cgroup lease removed, or errors by the deadline.
-    // Drop repeats the non-blocking termination so an abandoned assessment
-    // cannot leave a worker running.
+    // plus direct SIGKILL) and records any syscall failure instead of
+    // discarding it; `reap_until` returns only after the child is reaped and
+    // the empty cgroup lease removed — and surfaces recorded termination
+    // failures even then — or errors by the deadline. Drop repeats the
+    // non-blocking termination as a best-effort backstop; it cannot guarantee
+    // removal (kill syscalls may fail or the process may already be
+    // unkillable), so it emits a diagnostic when a kill fails rather than
+    // claiming a worker can never be left running.
     unsafe impl WorkerTransport for LinuxSessionTransport {
         fn write_with_deadline(&mut self, frame: &[u8], deadline: Instant) -> io::Result<()> {
             deadline_write_fd(self.input.as_raw_fd(), frame, deadline)
         }
 
         fn request_termination(&mut self) {
-            let _ = self.cgroup.kill_process_tree();
-            let _ = self.child.kill();
+            record_tree_termination(
+                &mut self.child,
+                &mut self.cgroup,
+                &mut self.termination_failures,
+            );
         }
 
         fn reap_until(&mut self, deadline: Instant) -> io::Result<()> {
-            reap_bounded(&mut self.child, &mut self.cgroup, deadline)
+            let reap = reap_bounded(&mut self.child, &mut self.cgroup, deadline);
+            // Failures are sticky — never drained. A retry after a transient
+            // reap error must not launder a failed kill syscall into a clean
+            // success: once enforcement failed, this transport can never
+            // report an unqualified teardown again.
+            let outcome = combine_teardown_outcome(reap, self.termination_failures.clone());
+            if outcome.is_ok() {
+                self.reaped = true;
+            }
+            outcome
         }
     }
 
     impl Drop for LinuxSessionTransport {
         fn drop(&mut self) {
-            let _ = self.cgroup.kill_process_tree();
-            let _ = self.child.kill();
+            if self.reaped {
+                return;
+            }
+            let mut failures = Vec::new();
+            record_tree_termination(&mut self.child, &mut self.cgroup, &mut failures);
+            if !failures.is_empty() {
+                eprintln!(
+                    "session-adapter drop: termination backstop incomplete: {}",
+                    failures.join("; ")
+                );
+            }
         }
     }
 
     /// Terminate the whole cgroup tree non-blocking, then reap the child and
     /// remove the lease within the deadline. Any kill, reap, or cleanup
-    /// failure surfaces — nothing is silently discarded.
+    /// failure surfaces — nothing is silently discarded. A partial kill
+    /// failure is still a failure even when the reap completes: the
+    /// enforcement mechanism did not operate as required, and the tree
+    /// merely happened to die anyway.
     fn terminate_tree_and_reap_bounded(
         child: &mut LinuxWorkerProcess,
         cgroup: &mut WorkerCgroupLease,
         deadline: Instant,
     ) -> io::Result<()> {
-        let kill_tree = cgroup.kill_process_tree();
-        let kill_child = child.kill();
-        if kill_tree.is_err() && kill_child.is_err() {
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                "cgroup tree kill and direct kill both failed",
-            ));
-        }
-        reap_bounded(child, cgroup, deadline)
+        let mut failures = Vec::new();
+        record_tree_termination(child, cgroup, &mut failures);
+        let reap = reap_bounded(child, cgroup, deadline);
+        combine_teardown_outcome(reap, failures)
     }
 
     fn reap_bounded(
@@ -560,6 +630,8 @@ mod linux {
             cgroup,
             input,
             output,
+            termination_failures: Vec::new(),
+            reaped: false,
         })
     }
 
@@ -704,6 +776,140 @@ mod linux {
             LinuxCgroupV2, WorkerCgroupIdentity, spawn_cgroup_paused_child,
         };
         use super::terminate_tree_and_reap_bounded;
+
+        #[test]
+        fn teardown_combination_surfaces_kill_failure_even_when_reap_succeeds() {
+            // A successful reap does not launder a failed termination syscall:
+            // enforcement did not operate, the tree merely died anyway.
+            let outcome = super::combine_teardown_outcome(
+                Ok(()),
+                vec!["cgroup tree kill failed: CleanupFailed".to_owned()],
+            );
+            let error = outcome.expect_err("kill failure must surface");
+            assert!(
+                format!("{error}").contains("cgroup tree kill failed"),
+                "unexpected error: {error}",
+            );
+        }
+
+        #[test]
+        fn teardown_combination_joins_kill_and_reap_failures() {
+            let reap_error = std::io::Error::new(std::io::ErrorKind::TimedOut, "reap deadline");
+            let outcome = super::combine_teardown_outcome(
+                Err(reap_error),
+                vec!["direct kill failed: EPERM".to_owned()],
+            );
+            let error = outcome.expect_err("both failures must surface");
+            let message = format!("{error}");
+            assert!(message.contains("reap deadline"), "missing reap: {message}");
+            assert!(
+                message.contains("direct kill failed"),
+                "missing kill: {message}"
+            );
+            assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+        }
+
+        #[test]
+        fn teardown_combination_passes_through_clean_reap() {
+            assert!(super::combine_teardown_outcome(Ok(()), Vec::new()).is_ok());
+            let reap_error = std::io::Error::new(std::io::ErrorKind::TimedOut, "reap deadline");
+            let outcome = super::combine_teardown_outcome(Err(reap_error), Vec::new());
+            assert_eq!(
+                outcome.expect_err("reap failure alone surfaces").kind(),
+                std::io::ErrorKind::TimedOut
+            );
+        }
+
+        #[test]
+        fn linux_repeated_reap_never_launders_a_failed_kill() {
+            // Sticky-failure proof on real cgroups: the victim lease's
+            // directory is removed behind its back, so the cgroup.kill write
+            // fails while the direct SIGKILL still terminates the planted
+            // child. The first `reap_until` surfaces the kill failure; the
+            // second must STILL surface it — a retried reap may never launder
+            // a failed termination syscall into a clean success.
+            if std::env::var_os("MODUS_PLUGIN_LINUX_SMOKE").is_none() {
+                return;
+            }
+            let _guard = super::super::linux_real_smoke::scope_lock();
+            use std::os::fd::FromRawFd;
+            let manager = LinuxCgroupV2::discover().expect("NO-GO: cgroup discovery failed");
+            let relaxed = modus_plugin_execution_protocol::resource_policy::ResourcePolicy {
+                max_guest_child_processes: 1,
+                ..REQUIRED_POLICY
+            };
+            let identity = |generation: u64| {
+                WorkerCgroupIdentity::new(
+                    "fixture/plugin",
+                    "fixture-session",
+                    "fixture-workspace",
+                    "fixture-run",
+                    generation,
+                )
+            };
+            let victim = manager
+                .prepare_worker(identity(5555), relaxed)
+                .expect("NO-GO: victim lease preparation failed");
+            let mut host_lease = manager
+                .prepare_worker(identity(5556), relaxed)
+                .expect("NO-GO: host lease preparation failed");
+            let planted = spawn_cgroup_paused_child(&host_lease)
+                .expect("NO-GO: failed to plant paused child");
+            // The victim lease is still empty, so the directory removal
+            // succeeds — after this, cgroup.kill writes fail with ENOENT.
+            std::fs::remove_dir(victim.path()).expect("NO-GO: victim dir removal failed");
+            let mut pipe_fds = [0; 2];
+            // SAFETY: pipe_fds points to two writable integers.
+            assert_eq!(unsafe { libc::pipe(pipe_fds.as_mut_ptr()) }, 0);
+            let mut transport = super::LinuxSessionTransport {
+                child: super::super::super::linux_cgroup::LinuxWorkerProcess::from_planted_child_pid_for_test(planted),
+                cgroup: victim,
+                // SAFETY: each pipe end is uniquely owned by these Files.
+                input: unsafe { std::fs::File::from_raw_fd(pipe_fds[0]) },
+                output: unsafe { std::fs::File::from_raw_fd(pipe_fds[1]) },
+                termination_failures: Vec::new(),
+                reaped: false,
+            };
+            modus_plugin_execution_protocol::worker_admission::WorkerTransport::request_termination(
+                &mut transport,
+            );
+            let first =
+                modus_plugin_execution_protocol::worker_admission::WorkerTransport::reap_until(
+                    &mut transport,
+                    Instant::now() + Duration::from_secs(2),
+                );
+            let first_error = first.expect_err("NO-GO: kill failure must surface on first reap");
+            assert!(
+                format!("{first_error}").contains("cgroup tree kill failed"),
+                "NO-GO: first reap must name the kill failure: {first_error}",
+            );
+            let second =
+                modus_plugin_execution_protocol::worker_admission::WorkerTransport::reap_until(
+                    &mut transport,
+                    Instant::now() + Duration::from_secs(2),
+                );
+            let second_error = second.expect_err("NO-GO: sticky failure must surface on retry");
+            assert!(
+                format!("{second_error}").contains("cgroup tree kill failed"),
+                "NO-GO: retried reap laundered the kill failure: {second_error}",
+            );
+            // Bounded cleanup: the planted child is already reaped; remove
+            // the host lease tree and directory.
+            let _ = host_lease.kill_process_tree();
+            let cleanup_deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                match host_lease.cleanup() {
+                    Ok(()) => break,
+                    Err(_) if Instant::now() < cleanup_deadline => {
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                    Err(error) => panic!("NO-GO: host lease cleanup failed: {error:?}"),
+                }
+            }
+            eprintln!(
+                "telemetry: session-adapter case=sticky-termination outcome=repeated-reap-still-denied"
+            );
+        }
 
         #[test]
         fn linux_tree_reap_empties_cgroup_with_planted_descendants() {
@@ -1363,7 +1569,15 @@ mod linux_real_smoke {
         // runs — both adapter leases must be gone, nothing hidden.
         let root = std::env::var("MODUS_PLUGIN_TEST_CGROUP_ROOT")
             .unwrap_or_else(|_| "/sys/fs/cgroup/modus-plugin-execution".to_owned());
-        let owner_prefix = format!("modus-worker-{}-", std::process::id());
+        // Owner names embed the pid plus a start-time token (`<pid>s<ticks>`);
+        // match on the pid portion so both current and legacy formats count.
+        let owner_pid = std::process::id().to_string();
+        let owned_by_this_process = |name: &str| {
+            name.strip_prefix("modus-worker-")
+                .and_then(|rest| rest.split('-').next())
+                .map(|token| token.split_once('s').map_or(token, |(pid, _)| pid))
+                == Some(owner_pid.as_str())
+        };
         // Fail closed: an unreadable root or entry error is a failure, never
         // an empty residual list.
         let entries = std::fs::read_dir(&root).unwrap_or_else(|error| {
@@ -1375,7 +1589,7 @@ mod linux_real_smoke {
                 panic!("NO-GO: cgroup root entry unreadable during residual scan: {error}")
             });
             let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with(&owner_prefix) {
+            if owned_by_this_process(&name) {
                 residuals.push(name);
             }
         }
@@ -1484,10 +1698,38 @@ mod linux_real_smoke {
         // gone from the delegated root.
         let root = std::env::var("MODUS_PLUGIN_TEST_CGROUP_ROOT")
             .unwrap_or_else(|_| "/sys/fs/cgroup/modus-plugin-execution".to_owned());
-        let residue = format!("modus-worker-{}-999-0", std::process::id());
+        // The generation-999 lease name embeds the owner pid in its first
+        // token (pid plus optional start-time); no group carrying both this
+        // pid and generation 999 may survive.
+        let owner_pid = std::process::id().to_string();
+        // Fail closed: any unreadable entry fails the scan rather than
+        // letting an incomplete listing pass as zero-residual.
+        let residue_entries = std::fs::read_dir(&root)
+            .unwrap_or_else(|error| panic!("NO-GO: cannot scan cgroup root: {error}"))
+            .map(|entry| {
+                entry
+                    .unwrap_or_else(|error| {
+                        panic!("NO-GO: cgroup root entry unreadable during residue scan: {error}")
+                    })
+                    .file_name()
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .filter(|name| {
+                let Some(rest) = name.strip_prefix("modus-worker-") else {
+                    return false;
+                };
+                let mut parts = rest.split('-');
+                let owner_matches = parts
+                    .next()
+                    .map(|token| token.split_once('s').map_or(token, |(pid, _)| pid))
+                    == Some(owner_pid.as_str());
+                owner_matches && parts.next() == Some("999")
+            })
+            .collect::<Vec<_>>();
         assert!(
-            !std::path::Path::new(&format!("{root}/{residue}")).exists(),
-            "NO-GO: cgroup lease must not survive post-spawn admission failure: {residue}",
+            residue_entries.is_empty(),
+            "NO-GO: cgroup lease must not survive post-spawn admission failure: {residue_entries:?}",
         );
         eprintln!(
             "telemetry: session-adapter case=spawn-failure outcome=bounded-cleanup residual=none transfer=never"
