@@ -745,11 +745,18 @@ mod linux {
                         // — nothing here can hang, and every failure surfaces
                         // in the panic instead of being silently dropped.
                         let kill_tree_result = cgroup.kill_process_tree();
+                        let mut kill_failures = 0;
                         for pid in &planted {
                             // SAFETY: SIGKILL on a planted child pid has no
-                            // pointer arguments; failure means already gone.
-                            unsafe {
-                                libc::kill(*pid, libc::SIGKILL);
+                            // pointer arguments. ESRCH means the child is
+                            // already gone — not a failure. Anything else is
+                            // unexpected and surfaces in the panic.
+                            let result = unsafe { libc::kill(*pid, libc::SIGKILL) };
+                            if result != 0 {
+                                let errno = std::io::Error::last_os_error().raw_os_error();
+                                if errno != Some(libc::ESRCH) {
+                                    kill_failures += 1;
+                                }
                             }
                         }
                         let reap_deadline = Instant::now() + Duration::from_secs(5);
@@ -790,7 +797,7 @@ mod linux {
                             std::thread::sleep(Duration::from_millis(5));
                         }
                         panic!(
-                            "NO-GO: unable to plant child: {error}; cleanup: kill_tree={} unreaped={unreaped} lease_removed={cleanup_ok}",
+                            "NO-GO: unable to plant child: {error}; cleanup: kill_tree={} kill_failures={kill_failures} unreaped={unreaped} lease_removed={cleanup_ok}",
                             if kill_tree_result.is_ok() {
                                 "ok"
                             } else {
@@ -1345,15 +1352,21 @@ mod linux_real_smoke {
         let root = std::env::var("MODUS_PLUGIN_TEST_CGROUP_ROOT")
             .unwrap_or_else(|_| "/sys/fs/cgroup/modus-plugin-execution".to_owned());
         let owner_prefix = format!("modus-worker-{}-", std::process::id());
-        let residuals: Vec<String> = std::fs::read_dir(&root)
-            .map(|entries| {
-                entries
-                    .filter_map(Result::ok)
-                    .map(|entry| entry.file_name().to_string_lossy().to_string())
-                    .filter(|name| name.starts_with(&owner_prefix))
-                    .collect()
-            })
-            .unwrap_or_default();
+        // Fail closed: an unreadable root or entry error is a failure, never
+        // an empty residual list.
+        let entries = std::fs::read_dir(&root).unwrap_or_else(|error| {
+            panic!("NO-GO: cannot scan cgroup root for residuals: {error}")
+        });
+        let mut residuals = Vec::new();
+        for entry in entries {
+            let entry = entry.unwrap_or_else(|error| {
+                panic!("NO-GO: cgroup root entry unreadable during residual scan: {error}")
+            });
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with(&owner_prefix) {
+                residuals.push(name);
+            }
+        }
         assert!(
             residuals.is_empty(),
             "NO-GO: residual worker groups after concurrent runs: {residuals:?}",
