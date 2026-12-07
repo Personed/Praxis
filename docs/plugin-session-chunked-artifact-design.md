@@ -1,9 +1,12 @@
 # Chunked artifact transfer with hash binding — design analysis v2 (PR-B)
 
-_Revised after independent design review of v1: corrected inline-ceiling
-arithmetic, explicit extraction boundary before payload validation,
-independent chunk bounds, formal state machine, and chunk integrity
-semantics. Scope answers from the reviewer are incorporated as decisions._
+_v3: added the Execute-reference cross-binding requirement (artifact_ref
+must exactly equal the assembled stream metadata, derived host-side from
+the approved admission — never worker input), the divergent-reference
+proof, and the exact base64 constant arithmetic (174 764 chars). v2
+incorporated the v1 review: corrected inline-ceiling arithmetic, explicit
+extraction boundary before payload validation, independent chunk bounds,
+formal state machine, and chunk integrity semantics._
 
 ## Problem
 
@@ -96,7 +99,8 @@ deliberately independent of `MAX_RESULT_BYTES`:
 
 ```
 ARTIFACT_CHUNK_RAW_BYTES        = 128 * 1024                     // 128 KiB raw per chunk
-ARTIFACT_CHUNK_MAX_BASE64_CHARS = 4 * ceil(128 KiB / 3) + 4      // ≈ 174 764
+ARTIFACT_CHUNK_MAX_BASE64_CHARS = 4 * ceil(ARTIFACT_CHUNK_RAW_BYTES / 3)
+                                = 4 * ceil(131 072 / 3) = 4 * 43 691 = 174 764  // exact
 MAX_ARTIFACT_CHUNKS             = ceil(16 MiB / 128 KiB) = 128
 ```
 
@@ -131,6 +135,20 @@ Validation before buffer extension, per chunk, fail-closed:
 After the final chunk: SHA-256 of the assembled bytes must equal
 `artifact_sha256`, and total length must equal `artifact_size` — both
 verified before compile, fail-closed.
+
+**Cross-binding with the Execute reference**: `Execute.artifact_ref.sha256`
+and `artifact_ref.size` must exactly equal the assembled stream's
+`artifact_sha256`/`artifact_size` metadata — a divergence means the host
+is executing a different artifact than the one transferred and is
+rejected before compile. The reference values are not worker-input truth:
+host-side they are derived from the approved admission (the signed
+manifest's validated SHA-256 and the exact artifact bytes validated
+pre-spawn), never from worker or catalog-input data at execution time;
+the worker treats them solely as a consistency cross-check against the
+transfer it actually received. The end-to-end binding chain is therefore:
+manifest signature → host pre-spawn validation → transfer metadata →
+assembled bytes hash → Execute reference — every link verified
+fail-closed.
 
 ### Extraction boundary (explicit, before payload validation)
 
@@ -205,9 +223,10 @@ host closes session and terminates):
    execution, chunks only before it — the disjointness is structural.
 7. `chunk_index` strictly sequential from 0; `total_chunks`,
    `artifact_sha256`, `artifact_size` constant across the stream.
-8. The worker compiles only after hash+size verification succeeds;
-   compile/execute then proceeds exactly as today, including fuel/memory
-   cross-checks.
+8. The worker compiles only after hash+size verification succeeds and
+   the `Execute.artifact_ref` cross-check against the assembled stream
+   passes; compile/execute then proceeds exactly as today, including
+   fuel/memory cross-checks.
 
 ### Deadline analysis
 
@@ -234,6 +253,9 @@ side surfaces a bounded timeout rather than hanging.
 - Reordered/duplicated `chunk_index`: rejected at the violating frame.
 - Wrong-size non-final chunk or inconsistent `total_chunks`/
   `artifact_size`: rejected before allocation beyond budget.
+- Divergent reference: `Execute.artifact_ref` whose sha256 or size does
+  not match the assembled stream's metadata is rejected before compile;
+  no execution, bounded teardown.
 - Inline regression: small artifacts execute inline with zero chunk
   frames; mixed-mode Execute rejected.
 - Stalled transfer: host write deadline surfaces `TimedOut` bounded —
