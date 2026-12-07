@@ -98,6 +98,8 @@ function logRev003HiddenViewBoundsDiagnostic(input: {
   );
 }
 
+const rendererReportSeenByTab = new Set<string>();
+
 function validMeasuredBounds(value: BrowserBounds): boolean {
   return (
     [value.x, value.y, value.width, value.height].every(
@@ -118,6 +120,16 @@ function copy(bounds: BrowserBounds): BrowserBounds {
  * commands and are never measurement. */
 export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: BrowserBounds): void {
   const workspaceId = measurementWorkspaceByTab.get(tabId);
+  rendererReportSeenByTab.add(tabId);
+  if (workspaceId !== undefined && hiddenViewProbeDiagnosticsEnabled()) {
+    logRev003HiddenViewBoundsDiagnostic({
+      phase: "measurement-renderer-report",
+      tabId,
+      workspaceId,
+      outcome: "renderer_ipc_arrived",
+      bounds,
+    });
+  }
   if (!validMeasuredBounds(bounds)) {
     if (workspaceId !== undefined) {
       logRev003HiddenViewBoundsDiagnostic({
@@ -169,7 +181,20 @@ export async function waitForRendererMeasuredBrowserBounds(
       for (const waiter of [...waiters]) {
         if (waiter.timeout === timeout) waiters.delete(waiter);
       }
-      reject(new Error("renderer browser-surface layout measurement timed out"));
+      const rendererResponded = rendererReportSeenByTab.has(tabId);
+      rendererReportSeenByTab.delete(tabId);
+      // Instrumented distinction: a renderer that never emitted any IPC
+      // measurement report points at the render pipeline never producing
+      // layout (e.g. compositing never frames under a headless display);
+      // a renderer that responded only with invalid bounds points at the
+      // surface existing but not being measurable.
+      reject(
+        new Error(
+          rendererResponded
+            ? "renderer browser-surface layout measurement timed out (renderer responded only with invalid or unmatched reports)"
+            : "renderer browser-surface layout measurement timed out (renderer never emitted any measurement report)",
+        ),
+      );
     }, timeoutMs);
     waiters.add({ tabId, resolve, reject, timeout });
   });
@@ -229,6 +254,7 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
     const detail = error instanceof Error ? error.message : String(error);
     logRev003HiddenViewBoundsDiagnostic({
       phase: "measurement-wait-finished",
+      channel: detail,
       tabId: tab.id,
       workspaceId: input.workspaceId,
       outcome: detail.includes("timed out") ? "timeout" : "wait_error",
