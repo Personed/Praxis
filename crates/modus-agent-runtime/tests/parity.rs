@@ -3,6 +3,7 @@
 //! `apps/desktop/src/main/agent/agent-runtime-rust-parity.test.ts`.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use modus_agent_runtime::active_tool_resolution::{
@@ -11,6 +12,10 @@ use modus_agent_runtime::active_tool_resolution::{
 use modus_agent_runtime::compaction_policy::{
     CompactionPolicy, calculate_compaction_metrics, compaction_metrics_value,
     compaction_policy_value, get_compaction_policy,
+};
+use modus_agent_runtime::context_engine::{
+    ContextUncertaintyCandidate, ContextUncertaintyScore, ScoreContextCandidatesInput,
+    score_context_candidates, select_uncertainty_reducing_ids,
 };
 use modus_agent_runtime::event_normalizer::PiEventNormalizer;
 use modus_agent_runtime::intent_turn::previous_intent_turn;
@@ -2087,5 +2092,155 @@ fn turn_token_budget_matches_typescript() {
     for row in fixture["estimateTurnTokenBudget"].as_array().unwrap() {
         let actual = estimate_turn_token_budget(&row["input"]);
         assert_json_string(&actual, &row["expected"], row["name"].as_str().unwrap());
+    }
+}
+
+fn tagged_f64(value: &Value) -> f64 {
+    if let Some(tag) = value.get("$number").and_then(Value::as_str) {
+        return match tag {
+            "NaN" => f64::NAN,
+            "Infinity" => f64::INFINITY,
+            "-Infinity" => f64::NEG_INFINITY,
+            "-0" => -0.0,
+            other => panic!("unknown number tag {other}"),
+        };
+    }
+    value.as_f64().unwrap()
+}
+
+fn tagged_optional_f64(value: Option<&Value>) -> Option<f64> {
+    match value {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(tagged_f64(value)),
+    }
+}
+
+fn string_array(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item.as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn context_candidate(value: &Value) -> ContextUncertaintyCandidate {
+    ContextUncertaintyCandidate {
+        id: value["id"].as_str().unwrap().to_owned(),
+        source_id: value["sourceId"].as_str().unwrap().to_owned(),
+        trust: value["trust"].as_str().unwrap().to_owned(),
+        estimated_tokens: tagged_f64(&value["estimatedTokens"]),
+        addresses_criterion_ids: string_array(&value["addressesCriterionIds"]),
+        addresses_open_question_ids: string_array(&value["addressesOpenQuestionIds"]),
+        freshness_score: tagged_f64(&value["freshnessScore"]),
+        relevance_score: tagged_f64(&value["relevanceScore"]),
+    }
+}
+
+fn context_score(value: &Value) -> ContextUncertaintyScore {
+    ContextUncertaintyScore {
+        id: value["id"].as_str().unwrap().to_owned(),
+        source_id: value["sourceId"].as_str().unwrap().to_owned(),
+        score: tagged_f64(&value["score"]),
+        expected_uncertainty_reduction: tagged_f64(&value["expectedUncertaintyReduction"]),
+        reasons: string_array(&value["reasons"]),
+    }
+}
+
+fn assert_same_f64(actual: f64, expected: f64, label: &str) {
+    if actual.is_nan() && expected.is_nan() {
+        return;
+    }
+    assert_eq!(
+        actual.to_bits(),
+        expected.to_bits(),
+        "{label}: actual {actual:?}, expected {expected:?}"
+    );
+}
+
+fn assert_same_scores(
+    actual: &[ContextUncertaintyScore],
+    expected: &[ContextUncertaintyScore],
+    label: &str,
+) {
+    assert_eq!(actual.len(), expected.len(), "{label} length");
+    for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
+        let item = format!("{label}[{index}]");
+        assert_eq!(actual.id, expected.id, "{item} id");
+        assert_eq!(actual.source_id, expected.source_id, "{item} sourceId");
+        assert_same_f64(actual.score, expected.score, &format!("{item} score"));
+        assert_same_f64(
+            actual.expected_uncertainty_reduction,
+            expected.expected_uncertainty_reduction,
+            &format!("{item} expectedUncertaintyReduction"),
+        );
+        assert_eq!(actual.reasons, expected.reasons, "{item} reasons");
+    }
+}
+
+#[test]
+fn context_engine_matches_typescript() {
+    let fixture = fixture("context-engine.json");
+    let collator = formatjs_intl_collator::Collator::new(
+        &["en-US".to_owned()],
+        &formatjs_intl_collator::Options::default(),
+    )
+    .unwrap();
+    let compare_ids = |left: &str, right: &str| {
+        let left_units: Vec<u16> = left.encode_utf16().collect();
+        let right_units: Vec<u16> = right.encode_utf16().collect();
+        match collator.compare(&left_units, &right_units) {
+            -1 => std::cmp::Ordering::Less,
+            1 => std::cmp::Ordering::Greater,
+            _ => std::cmp::Ordering::Equal,
+        }
+    };
+
+    for row in fixture["scoreCases"].as_array().unwrap() {
+        let name = row["name"].as_str().unwrap();
+        let input_value = &row["input"];
+        let input = ScoreContextCandidatesInput {
+            candidates: input_value["candidates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(context_candidate)
+                .collect(),
+            unresolved_criterion_ids: string_array(&input_value["unresolvedCriterionIds"]),
+            open_question_ids: string_array(&input_value["openQuestionIds"]),
+            token_budget: tagged_optional_f64(input_value.get("tokenBudget")),
+            limit: tagged_optional_f64(input_value.get("limit")),
+        };
+        let actual = score_context_candidates(&input, &compare_ids);
+        let expected: Vec<_> = row["expected"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(context_score)
+            .collect();
+        assert_same_scores(&actual, &expected, name);
+    }
+
+    for row in fixture["selectionCases"].as_array().unwrap() {
+        let name = row["name"].as_str().unwrap();
+        let scores: Vec<_> = row["scores"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(context_score)
+            .collect();
+        let candidate_tokens: HashMap<String, f64> = row["candidateTokens"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| (entry[0].as_str().unwrap().to_owned(), tagged_f64(&entry[1])))
+            .collect();
+        let actual = select_uncertainty_reducing_ids(
+            &scores,
+            tagged_f64(&row["tokenBudget"]),
+            &candidate_tokens,
+        );
+        let expected = string_array(&row["expected"]);
+        assert_eq!(actual, expected, "{name}");
     }
 }

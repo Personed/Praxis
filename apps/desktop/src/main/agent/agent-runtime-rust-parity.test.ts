@@ -6,6 +6,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
 import assistantOutputFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/assistant-output.json";
+import contextEngineFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/context-engine.json";
 import conversationSuggestionsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/conversation-suggestions.json";
 import deliveryCompletionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/delivery-completion.json";
 import intentTurnFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/intent-turn.json";
@@ -40,6 +41,7 @@ import turnContinuationFixture from "../../../../../crates/modus-agent-runtime/t
 import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-lane.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import turnTokenBudgetFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-token-budget.json";
+import type { ContextUncertaintyScore } from "../../shared/contracts";
 import { resolveActiveToolNames } from "./active-tool-resolution";
 import { assistantOutputFromEventPages } from "./assistant-output";
 import {
@@ -51,6 +53,11 @@ import {
   calculateCompactionMetrics,
   getCompactionPolicy,
 } from "./harness/compaction/compaction-policy";
+import {
+  type ScoreContextCandidatesInput,
+  scoreContextCandidates,
+  selectUncertaintyReducingIds,
+} from "./harness/context-engine";
 import { assessDeliveryAcceptance } from "./harness/delivery-acceptance";
 import {
   capOracleDigest,
@@ -202,7 +209,64 @@ function deps(row: Row): TurnModelDeps {
 const expectedOutcome = (row: Row): Row =>
   "error" in row ? { error: row.error } : { result: row.result };
 
+const SPECIAL_NUMBER_TAG = "$number";
+
+function encodeSpecialNumbers(value: unknown): unknown {
+  if (typeof value === "number") {
+    if (Number.isNaN(value)) return { [SPECIAL_NUMBER_TAG]: "NaN" };
+    if (value === Number.POSITIVE_INFINITY) return { [SPECIAL_NUMBER_TAG]: "Infinity" };
+    if (value === Number.NEGATIVE_INFINITY) return { [SPECIAL_NUMBER_TAG]: "-Infinity" };
+    if (Object.is(value, -0)) return { [SPECIAL_NUMBER_TAG]: "-0" };
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(encodeSpecialNumbers);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, encodeSpecialNumbers(item)]),
+    );
+  }
+  return value;
+}
+
+function decodeSpecialNumbers(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(decodeSpecialNumbers);
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const tag = record[SPECIAL_NUMBER_TAG];
+    if (typeof tag === "string" && Object.keys(record).length === 1) {
+      if (tag === "NaN") return Number.NaN;
+      if (tag === "Infinity") return Number.POSITIVE_INFINITY;
+      if (tag === "-Infinity") return Number.NEGATIVE_INFINITY;
+      if (tag === "-0") return -0;
+    }
+    return Object.fromEntries(
+      Object.entries(record).map(([key, item]) => [key, decodeSpecialNumbers(item)]),
+    );
+  }
+  return value;
+}
+
 describe("agent runtime Rust parity fixtures", () => {
+  it("scores and selects uncertainty-reducing context exactly like the fixtures", () => {
+    for (const row of contextEngineFixture.scoreCases as Row[]) {
+      const input = decodeSpecialNumbers(row.input) as ScoreContextCandidatesInput;
+      expect(encodeSpecialNumbers(scoreContextCandidates(input)), row.name).toEqual(row.expected);
+    }
+    for (const row of contextEngineFixture.selectionCases as Row[]) {
+      const scores = decodeSpecialNumbers(row.scores) as ContextUncertaintyScore[];
+      const candidateTokens = new Map(
+        decodeSpecialNumbers(row.candidateTokens) as [string, number][],
+      );
+      expect(
+        selectUncertaintyReducingIds(
+          scores,
+          decodeSpecialNumbers(row.tokenBudget) as number,
+          candidateTokens,
+        ),
+        row.name,
+      ).toEqual(row.expected);
+    }
+  });
   it("normalizes pi events exactly like the fixtures", () => {
     for (const testCase of normalizerFixture.cases as Row[]) {
       vi.spyOn(Date, "now").mockReturnValue(testCase.nowMs);

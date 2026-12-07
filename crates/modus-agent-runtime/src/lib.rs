@@ -10,6 +10,8 @@
 //!
 //! - [`compaction_policy`]: model-specific context windows, reserves and
 //!   compaction thresholds (`harness/compaction/compaction-policy.ts`).
+//! - [`context_engine`]: uncertainty-reducing context scoring and bounded
+//!   selection (`harness/context-engine.ts`).
 //! - [`turn_token_budget`]: aggregated per-turn token/category estimation and
 //!   bounded memory headroom (`turn-token-budget.ts`).
 //! - [`event_normalizer`]: pi `AgentSessionEvent` -> Modus `AgentEvent` mapping,
@@ -91,6 +93,7 @@
 pub mod active_tool_resolution;
 pub mod assistant_output;
 pub mod compaction_policy;
+pub mod context_engine;
 pub mod conversation_suggestions;
 pub mod delivery_completion;
 pub mod event_normalizer;

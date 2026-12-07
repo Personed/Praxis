@@ -3812,6 +3812,7 @@ dependencies = [
 name = "modus-agent-runtime"
 version = "0.1.0"
 dependencies = [
+ "formatjs_intl_collator",
  "regex",
  "serde",
  "serde_json",

@@ -1,0 +1,845 @@
+{
+  "scoreCases": [
+    {
+      "name": "uncertainty coverage outranks plain relevance",
+      "input": {
+        "unresolvedCriterionIds": [
+          "c1"
+        ],
+        "openQuestionIds": [],
+        "candidates": [
+          {
+            "id": "similar",
+            "sourceId": "mem",
+            "trust": "local-memory",
+            "estimatedTokens": 100,
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": 1,
+            "relevanceScore": 1
+          },
+          {
+            "id": "covers",
+            "sourceId": "plan",
+            "trust": "plan",
+            "estimatedTokens": 120,
+            "addressesCriterionIds": [
+              "c1"
+            ],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": 0.5,
+            "relevanceScore": 0.2
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "covers",
+          "sourceId": "plan",
+          "score": 28.869999999999997,
+          "expectedUncertaintyReduction": 22.869999999999997,
+          "reasons": [
+            "covers_unresolved_criteria",
+            "trusted_local_source"
+          ]
+        },
+        {
+          "id": "similar",
+          "sourceId": "mem",
+          "score": 4.633333333333333,
+          "expectedUncertaintyReduction": 8.633333333333333,
+          "reasons": [
+            "trusted_local_source",
+            "low_uncertainty_reduction"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "all reason branches and high token cost",
+      "input": {
+        "unresolvedCriterionIds": [
+          "c1",
+          "missing"
+        ],
+        "openQuestionIds": [
+          "q1"
+        ],
+        "tokenBudget": 200,
+        "candidates": [
+          {
+            "id": "mixed",
+            "sourceId": "mixed-source",
+            "trust": "plan",
+            "estimatedTokens": 100,
+            "addressesCriterionIds": [
+              "c1",
+              "c1",
+              "missing"
+            ],
+            "addressesOpenQuestionIds": [
+              "q1"
+            ],
+            "freshnessScore": 0.25,
+            "relevanceScore": 0.5
+          },
+          {
+            "id": "external",
+            "sourceId": "external-source",
+            "trust": "external-reference",
+            "estimatedTokens": 71,
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": 0.75,
+            "relevanceScore": 0.25
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "mixed",
+          "sourceId": "mixed-source",
+          "score": 73.325,
+          "expectedUncertaintyReduction": 67.325,
+          "reasons": [
+            "covers_unresolved_criteria",
+            "covers_open_questions",
+            "trusted_local_source",
+            "high_token_cost"
+          ]
+        },
+        {
+          "id": "external",
+          "sourceId": "external-source",
+          "score": -12,
+          "expectedUncertaintyReduction": 0,
+          "reasons": [
+            "external_untrusted",
+            "high_token_cost",
+            "low_uncertainty_reduction"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "clamped scores and nonpositive token penalty",
+      "input": {
+        "unresolvedCriterionIds": [],
+        "openQuestionIds": [],
+        "tokenBudget": 1,
+        "limit": 1.9,
+        "candidates": [
+          {
+            "id": "negative",
+            "sourceId": "source",
+            "trust": "git",
+            "estimatedTokens": -5,
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": -2,
+            "relevanceScore": -1
+          },
+          {
+            "id": "overflow",
+            "sourceId": "source",
+            "trust": "docs",
+            "estimatedTokens": 0,
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": 2,
+            "relevanceScore": 3
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "overflow",
+          "sourceId": "source",
+          "score": -3.450000000000001,
+          "expectedUncertaintyReduction": 0.5499999999999989,
+          "reasons": [
+            "low_uncertainty_reduction"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "NaN numeric inputs propagate through score and sort collation",
+      "input": {
+        "unresolvedCriterionIds": [],
+        "openQuestionIds": [],
+        "tokenBudget": {
+          "$number": "NaN"
+        },
+        "candidates": [
+          {
+            "id": "zulu",
+            "sourceId": "source",
+            "trust": "code-map",
+            "estimatedTokens": {
+              "$number": "NaN"
+            },
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": {
+              "$number": "NaN"
+            },
+            "relevanceScore": {
+              "$number": "NaN"
+            }
+          },
+          {
+            "id": "alpha",
+            "sourceId": "source",
+            "trust": "unknown-trust",
+            "estimatedTokens": 100,
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": 0.5,
+            "relevanceScore": 0.5
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "alpha",
+          "sourceId": "source",
+          "score": {
+            "$number": "NaN"
+          },
+          "expectedUncertaintyReduction": {
+            "$number": "NaN"
+          },
+          "reasons": [
+            "low_uncertainty_reduction"
+          ]
+        },
+        {
+          "id": "zulu",
+          "sourceId": "source",
+          "score": {
+            "$number": "NaN"
+          },
+          "expectedUncertaintyReduction": {
+            "$number": "NaN"
+          },
+          "reasons": [
+            "low_uncertainty_reduction"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "infinities and negative zero",
+      "input": {
+        "unresolvedCriterionIds": [
+          "c"
+        ],
+        "openQuestionIds": [
+          "q"
+        ],
+        "tokenBudget": {
+          "$number": "Infinity"
+        },
+        "candidates": [
+          {
+            "id": "negative-infinity-cost",
+            "sourceId": "source",
+            "trust": "local-memory",
+            "estimatedTokens": {
+              "$number": "-Infinity"
+            },
+            "addressesCriterionIds": [
+              "c"
+            ],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": {
+              "$number": "Infinity"
+            },
+            "relevanceScore": {
+              "$number": "-Infinity"
+            }
+          },
+          {
+            "id": "zero-cost",
+            "sourceId": "source",
+            "trust": "local-memory",
+            "estimatedTokens": {
+              "$number": "-0"
+            },
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [
+              "q"
+            ],
+            "freshnessScore": {
+              "$number": "-0"
+            },
+            "relevanceScore": {
+              "$number": "-0"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "negative-infinity-cost",
+          "sourceId": "source",
+          "score": 22.7,
+          "expectedUncertaintyReduction": 16.7,
+          "reasons": [
+            "covers_unresolved_criteria",
+            "trusted_local_source"
+          ]
+        },
+        {
+          "id": "zero-cost",
+          "sourceId": "source",
+          "score": 18.2,
+          "expectedUncertaintyReduction": 12.2,
+          "reasons": [
+            "covers_open_questions",
+            "trusted_local_source"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "stable sort for exact duplicate ids and collation tie breakers",
+      "input": {
+        "unresolvedCriterionIds": [],
+        "openQuestionIds": [],
+        "candidates": [
+          {
+            "id": "z",
+            "sourceId": "first-z",
+            "trust": "git",
+            "estimatedTokens": 100,
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": 1,
+            "relevanceScore": 1
+          },
+          {
+            "id": "alpha",
+            "sourceId": "alpha-source",
+            "trust": "git",
+            "estimatedTokens": 100,
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": 1,
+            "relevanceScore": 1
+          },
+          {
+            "id": "dup",
+            "sourceId": "first-dup",
+            "trust": "git",
+            "estimatedTokens": 100,
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": 1,
+            "relevanceScore": 1
+          },
+          {
+            "id": "beta",
+            "sourceId": "beta-source",
+            "trust": "git",
+            "estimatedTokens": 100,
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": 1,
+            "relevanceScore": 1
+          },
+          {
+            "id": "dup",
+            "sourceId": "second-dup",
+            "trust": "git",
+            "estimatedTokens": 100,
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": 1,
+            "relevanceScore": 1
+          },
+          {
+            "id": "gamma",
+            "sourceId": "gamma-source",
+            "trust": "git",
+            "estimatedTokens": 100,
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": 1,
+            "relevanceScore": 1
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "alpha",
+          "sourceId": "alpha-source",
+          "score": 3.583333333333334,
+          "expectedUncertaintyReduction": 7.583333333333334,
+          "reasons": [
+            "low_uncertainty_reduction"
+          ]
+        },
+        {
+          "id": "beta",
+          "sourceId": "beta-source",
+          "score": 3.583333333333334,
+          "expectedUncertaintyReduction": 7.583333333333334,
+          "reasons": [
+            "low_uncertainty_reduction"
+          ]
+        },
+        {
+          "id": "dup",
+          "sourceId": "first-dup",
+          "score": 3.583333333333334,
+          "expectedUncertaintyReduction": 7.583333333333334,
+          "reasons": [
+            "low_uncertainty_reduction"
+          ]
+        },
+        {
+          "id": "dup",
+          "sourceId": "second-dup",
+          "score": 3.583333333333334,
+          "expectedUncertaintyReduction": 7.583333333333334,
+          "reasons": [
+            "low_uncertainty_reduction"
+          ]
+        },
+        {
+          "id": "gamma",
+          "sourceId": "gamma-source",
+          "score": 3.583333333333334,
+          "expectedUncertaintyReduction": 7.583333333333334,
+          "reasons": [
+            "low_uncertainty_reduction"
+          ]
+        },
+        {
+          "id": "z",
+          "sourceId": "first-z",
+          "score": 3.583333333333334,
+          "expectedUncertaintyReduction": 7.583333333333334,
+          "reasons": [
+            "low_uncertainty_reduction"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "NaN limit slices empty and extreme limits clamp",
+      "input": {
+        "unresolvedCriterionIds": [
+          "c"
+        ],
+        "openQuestionIds": [],
+        "limit": {
+          "$number": "NaN"
+        },
+        "candidates": [
+          {
+            "id": "one",
+            "sourceId": "source",
+            "trust": "local-memory",
+            "estimatedTokens": 100,
+            "addressesCriterionIds": [
+              "c"
+            ],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": 1,
+            "relevanceScore": 1
+          },
+          {
+            "id": "two",
+            "sourceId": "source",
+            "trust": "local-memory",
+            "estimatedTokens": 100,
+            "addressesCriterionIds": [],
+            "addressesOpenQuestionIds": [],
+            "freshnessScore": 1,
+            "relevanceScore": 1
+          }
+        ]
+      },
+      "expected": []
+    }
+  ],
+  "selectionCases": [
+    {
+      "name": "bounded budget skips expensive later candidates",
+      "scores": [
+        {
+          "id": "one",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "two",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "three",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        }
+      ],
+      "tokenBudget": 700,
+      "candidateTokens": [
+        [
+          "one",
+          400
+        ],
+        [
+          "two",
+          400
+        ],
+        [
+          "three",
+          800
+        ]
+      ],
+      "expected": [
+        "one"
+      ]
+    },
+    {
+      "name": "first over-budget candidate is still admitted",
+      "scores": [
+        {
+          "id": "first",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        }
+      ],
+      "tokenBudget": 100,
+      "candidateTokens": [
+        [
+          "first",
+          500
+        ]
+      ],
+      "expected": [
+        "first"
+      ]
+    },
+    {
+      "name": "zero negative and NaN reduction gates plus missing token entries",
+      "scores": [
+        {
+          "id": "zero",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 0,
+          "reasons": []
+        },
+        {
+          "id": "negative",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": -1,
+          "reasons": []
+        },
+        {
+          "id": "nan",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": {
+            "$number": "NaN"
+          },
+          "reasons": []
+        },
+        {
+          "id": "missing",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        }
+      ],
+      "tokenBudget": 10,
+      "candidateTokens": [
+        [
+          "nan",
+          20
+        ]
+      ],
+      "expected": [
+        "nan"
+      ]
+    },
+    {
+      "name": "NaN tokens poison the accumulator",
+      "scores": [
+        {
+          "id": "nan-cost",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "after",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        }
+      ],
+      "tokenBudget": 1,
+      "candidateTokens": [
+        [
+          "nan-cost",
+          {
+            "$number": "NaN"
+          }
+        ],
+        [
+          "after",
+          999999
+        ]
+      ],
+      "expected": [
+        "nan-cost",
+        "after"
+      ]
+    },
+    {
+      "name": "NaN token budget admits all positive reductions up to twelve",
+      "scores": [
+        {
+          "id": "s0",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "s1",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "s2",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "s3",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "s4",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "s5",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "s6",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "s7",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "s8",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "s9",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "s10",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "s11",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "s12",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "s13",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        }
+      ],
+      "tokenBudget": {
+        "$number": "NaN"
+      },
+      "candidateTokens": [
+        [
+          "s0",
+          9999
+        ],
+        [
+          "s1",
+          9999
+        ],
+        [
+          "s2",
+          9999
+        ],
+        [
+          "s3",
+          9999
+        ],
+        [
+          "s4",
+          9999
+        ],
+        [
+          "s5",
+          9999
+        ],
+        [
+          "s6",
+          9999
+        ],
+        [
+          "s7",
+          9999
+        ],
+        [
+          "s8",
+          9999
+        ],
+        [
+          "s9",
+          9999
+        ],
+        [
+          "s10",
+          9999
+        ],
+        [
+          "s11",
+          9999
+        ],
+        [
+          "s12",
+          9999
+        ],
+        [
+          "s13",
+          9999
+        ]
+      ],
+      "expected": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "s7",
+        "s8",
+        "s9",
+        "s10",
+        "s11"
+      ]
+    },
+    {
+      "name": "fractional negative zero and infinite budget values",
+      "scores": [
+        {
+          "id": "fraction",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "negative-zero",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        },
+        {
+          "id": "infinite-cost",
+          "sourceId": "source",
+          "score": 1,
+          "expectedUncertaintyReduction": 1,
+          "reasons": []
+        }
+      ],
+      "tokenBudget": 10.5,
+      "candidateTokens": [
+        [
+          "fraction",
+          10.5
+        ],
+        [
+          "negative-zero",
+          {
+            "$number": "-0"
+          }
+        ],
+        [
+          "infinite-cost",
+          {
+            "$number": "Infinity"
+          }
+        ]
+      ],
+      "expected": [
+        "fraction",
+        "negative-zero"
+      ]
+    }
+  ]
+}
