@@ -46,6 +46,7 @@ modus-reverse-rpc = { path = "../../../crates/modus-reverse-rpc" }
 modus-kiri-runtime = { path = "../../../crates/modus-kiri-runtime" }
 modus-automations-core = { path = "../../../crates/modus-automations-core" }
 modus-browser-core = { path = "../../../crates/modus-browser-core" }
+modus-browser-policy-rpc = { path = "../../../crates/modus-browser-policy-rpc" }
 os_info = "3.15.0"
 window-vibrancy = "0.8.1"
 rusqlite = { version = "0.32", features = ["bundled"] }

@@ -1,112 +1,79 @@
 /**
  * Explicit controlled-browser proof for SEC-03. It is opt-in because it spawns
  * a real Chromium executable; run with MODUS_RUN_CONTROLLED_BROWSER_TESTS=1.
- * For full fidelity, point MODUS_CHROMIUM_PATH at the pinned chrome-headless-shell.
+ * CI points MODUS_CHROMIUM_PATH at the pinned chrome-headless-shell and
+ * MODUS_CDP_POLICY_REVERSE_BIN at the production Rust reverse-RPC harness.
  */
 
+import { type ChildProcess, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer, type Server, type Socket } from "node:net";
+import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { WebContents } from "electron";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-  CDP_METHOD_CATALOG,
-  CDP_METHOD_CATALOG_AUDITED_CHROMIUM,
-  cdpCatalogClassification,
-} from "./cdp-method-catalog";
-import { isCdpNavigationUrlAllowed } from "./cdp-policy";
 import { CdpSession } from "./session";
 
 const controlled =
   process.env.MODUS_RUN_CONTROLLED_BROWSER_TESTS === "1" ? describe : describe.skip;
 
-type RpcInput = {
-  method: string;
-  params: Record<string, unknown>;
-  target: { tabId?: string; targetId?: string; rootSessionId?: string };
-  caller: { surface?: string };
-  protocol: { chromiumVersion?: string };
-};
+function defaultHarnessBinary(): string {
+  return join(process.cwd(), "target", "debug", "cdp-policy-reverse-server");
+}
 
-function rustEquivalentDecision(input: RpcInput): {
-  allowed: boolean;
-  reason: string;
-  readOnly: boolean;
-} {
-  const readOnly = cdpCatalogClassification(input.method)?.mutability === "read";
-  const deny = (reason: string) => ({ allowed: false, reason, readOnly });
-  if (input.caller.surface !== "agent") return deny("internal-caller-channel-unimplemented");
-  if (!input.target.tabId || !input.target.targetId || !input.target.rootSessionId) {
-    return deny("missing-target-context");
+async function startRustPolicyHarness(child: ChildProcess): Promise<number> {
+  let stdout = "";
+  let stderr = "";
+  child.stdout?.on("data", (chunk) => {
+    stdout += chunk.toString("utf8");
+  });
+  child.stderr?.on("data", (chunk) => {
+    stderr += chunk.toString("utf8");
+  });
+  const started = Date.now();
+  while (!stdout.includes("\n")) {
+    if (Date.now() - started > 10_000) {
+      throw new Error(`Rust CDP policy harness did not report its port. stderr=${stderr}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
   }
-  if (!input.params || typeof input.params !== "object" || Array.isArray(input.params)) {
-    return deny("malformed-params");
+  const port = Number(stdout.split(/\r?\n/, 1)[0]);
+  if (!Number.isInteger(port) || port <= 0) {
+    throw new Error(`Rust CDP policy harness reported invalid port: ${stdout}`);
   }
-  if (input.protocol.chromiumVersion !== CDP_METHOD_CATALOG_AUDITED_CHROMIUM) {
-    return deny("protocol-version-mismatch");
-  }
-  if (!input.method.includes(".") || input.method.split(".")[1] === "") {
-    return deny("malformed-method");
-  }
-  if (!CDP_METHOD_CATALOG.has(input.method)) return deny("method-outside-exact-catalog");
-  if (input.method === "Page.navigate") {
-    const url = typeof input.params.url === "string" ? input.params.url : "";
-    if (!url) return deny("missing-navigation-url");
-    if (!isCdpNavigationUrlAllowed(url)) return deny("navigation-url-outside-browser-policy");
-  }
-  return { allowed: true, reason: "within-page-automation-contract", readOnly };
+  return port;
 }
 
 controlled("SEC-03 controlled-browser admission", () => {
   let configHome = "";
   let view: import("../../../sidecar/remote-view").RemoteWebContentsView;
   let chromium: typeof import("../../../sidecar/chromium").chromiumManager;
-  let rpcServer: Server;
-  const rpcInputs: RpcInput[] = [];
-
-  function acceptRpc(socket: Socket): void {
-    let buffer = "";
-    socket.on("data", (chunk) => {
-      buffer += chunk.toString("utf8");
-      for (;;) {
-        const newline = buffer.indexOf("\n");
-        if (newline < 0) return;
-        const line = buffer.slice(0, newline);
-        buffer = buffer.slice(newline + 1);
-        if (!line.trim()) continue;
-        const frame = JSON.parse(line) as {
-          type: string;
-          id: string;
-          token: string;
-          operation: string;
-          params: RpcInput;
-        };
-        if (frame.type !== "invoke") continue;
-        if (frame.token !== "controlled-secret" || frame.operation !== "cdp_policy.decide") {
-          socket.write(
-            `${JSON.stringify({ type: "error", id: frame.id, error: { message: "unauthorized", name: "Unauthorized" } })}\n`,
-          );
-          continue;
-        }
-        rpcInputs.push(frame.params);
-        socket.write(
-          `${JSON.stringify({ type: "result", id: frame.id, value: rustEquivalentDecision(frame.params) })}\n`,
-        );
-      }
-    });
-  }
+  let rustHarness: ChildProcess;
+  let localHttp: HttpServer;
+  let localUrl = "";
 
   beforeAll(async () => {
-    rpcServer = createServer(acceptRpc);
-    await new Promise<void>((resolve, reject) => {
-      rpcServer.once("error", reject);
-      rpcServer.listen(0, "127.0.0.1", () => resolve());
+    const token = randomUUID();
+    rustHarness = spawn(process.env.MODUS_CDP_POLICY_REVERSE_BIN ?? defaultHarnessBinary(), [], {
+      env: { MODUS_CDP_POLICY_HARNESS_TOKEN: token },
+      stdio: ["ignore", "pipe", "pipe"],
     });
-    const address = rpcServer.address();
-    if (!address || typeof address === "string") throw new Error("RPC test server did not bind");
-    process.env.MODUS_CDP_POLICY_REVERSE_PORT = String(address.port);
-    process.env.MODUS_CDP_POLICY_REVERSE_TOKEN = "controlled-secret";
+    const port = await startRustPolicyHarness(rustHarness);
+    process.env.MODUS_CDP_POLICY_REVERSE_PORT = String(port);
+    process.env.MODUS_CDP_POLICY_REVERSE_TOKEN = token;
+
+    localHttp = createHttpServer((_request, response) => {
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end("<title>sec03 local fixture</title><main>local navigation fixture</main>");
+    });
+    await new Promise<void>((resolve, reject) => {
+      localHttp.once("error", reject);
+      localHttp.listen(0, "127.0.0.1", () => resolve());
+    });
+    const address = localHttp.address();
+    if (!address || typeof address === "string") throw new Error("local fixture did not bind");
+    localUrl = `http://127.0.0.1:${address.port}/`;
 
     configHome = mkdtempSync(join(tmpdir(), "modus-sec03-browser-"));
     process.env.XDG_CONFIG_HOME = configHome;
@@ -127,16 +94,16 @@ controlled("SEC-03 controlled-browser admission", () => {
     closeCdpPolicyReverseClient();
     if (view?.targetId) await chromium.closeTarget(view.targetId);
     chromium?.dispose();
-    await new Promise<void>((resolve) => rpcServer.close(() => resolve()));
+    rustHarness?.kill();
+    await new Promise<void>((resolve) => localHttp.close(() => resolve()));
     if (configHome) rmSync(configHome, { recursive: true, force: true });
   });
 
-  it("uses the production reverse-RPC decision path and blocks critical methods before WebContents", async () => {
+  it("uses the Rust production decision path and blocks critical methods before WebContents", async () => {
     const session = new CdpSession(view.webContents as unknown as WebContents);
     await session.attach();
     const sendSpy = vi.spyOn(view.webContents.debugger, "sendCommand");
     sendSpy.mockClear();
-    rpcInputs.length = 0;
 
     for (const method of [
       "Target.createTarget",
@@ -153,19 +120,16 @@ controlled("SEC-03 controlled-browser admission", () => {
       ).rejects.toThrow(/method-outside-exact-catalog/);
     }
     expect(sendSpy).not.toHaveBeenCalled();
-    expect(rpcInputs).toHaveLength(5);
-    expect(rpcInputs[0]).toEqual(
-      expect.objectContaining({
-        method: "Target.createTarget",
-        target: expect.objectContaining({
+
+    for (const url of ["file:///etc/passwd", "javascript:alert(1)"]) {
+      await expect(
+        session.sendAgent("Page.navigate", { url }, undefined, {
           tabId: "controlled-tab",
-          targetId: view.targetId,
-          rootSessionId: view.sessionId,
+          toolName: "browser_cdp",
         }),
-        caller: expect.objectContaining({ surface: "agent", toolName: "browser_cdp" }),
-        protocol: { chromiumVersion: CDP_METHOD_CATALOG_AUDITED_CHROMIUM },
-      }),
-    );
+      ).rejects.toThrow(/navigation-url-outside-browser-policy/);
+    }
+    expect(sendSpy).not.toHaveBeenCalled();
 
     const result = await session.sendAgent<{ root?: unknown }>("DOM.getDocument", {}, undefined, {
       tabId: "controlled-tab",
@@ -174,5 +138,34 @@ controlled("SEC-03 controlled-browser admission", () => {
     expect(result.root).toBeDefined();
     expect(sendSpy).toHaveBeenCalledTimes(1);
     expect(sendSpy).toHaveBeenCalledWith("DOM.getDocument", {}, undefined);
+  }, 30_000);
+
+  it("preserves legitimate loopback navigation and emits only redacted event projections", async () => {
+    const session = new CdpSession(view.webContents as unknown as WebContents);
+    await session.attach();
+    session.drainEvents();
+
+    await session.sendAgent("Page.navigate", { url: localUrl }, undefined, {
+      tabId: "controlled-tab",
+      toolName: "browser_cdp",
+    });
+    await vi.waitFor(async () => {
+      const location = await session.sendAgent<{ result?: { value?: string } }>(
+        "Runtime.evaluate",
+        { expression: "location.href", returnByValue: true },
+        undefined,
+        { tabId: "controlled-tab", toolName: "browser_cdp" },
+      );
+      expect(location.result?.value).toBe(localUrl);
+    });
+
+    const events = session.drainEvents();
+    expect(events.some((event) => event.kind === "navigation")).toBe(true);
+    expect(events.some((event) => event.url === localUrl)).toBe(true);
+    const serialized = JSON.stringify(events);
+    expect(serialized).not.toMatch(/authorization|cookie|postData|sessionId|frameId/i);
+    expect(
+      events.every((event) => typeof event.method === "string" && typeof event.kind === "string"),
+    ).toBe(true);
   }, 30_000);
 });

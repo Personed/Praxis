@@ -43,6 +43,40 @@ jobs:
         run: >
           npm run test --workspace @modus/desktop -- --testNamePattern='^(?!.*(?:adversarial bypass hardening|enforces timeout for hanging or infinite-looping community plugins|throws WasmFuelExhaustedError and cleanly interrupts infinite/runaway loop|captures fuel exhaustion gracefully in executeWasm without crashing host))'
 
+  controlled-browser-sec03:
+    name: SEC-03 controlled browser admission
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build production Rust CDP policy harness
+        run: cargo build --locked -p modus-browser-policy-rpc --bin cdp-policy-reverse-server
+
+      - name: Stage pinned chrome-headless-shell
+        run: node apps/desktop/scripts/download-pinned-chromium.mjs out/pinned-chromium
+
+      - name: Run controlled Chromium admission proof
+        run: >
+          npx vitest run --root . --no-file-parallelism --maxWorkers=1 --testTimeout=45000
+          apps/desktop/src/main/browser/cdp/controlled-browser-admission.test.ts
+        env:
+          MODUS_RUN_CONTROLLED_BROWSER_TESTS: "1"
+          MODUS_CHROMIUM_PATH: ${{ github.workspace }}/out/pinned-chromium/chrome-headless-shell/chrome-headless-shell
+          MODUS_CDP_POLICY_REVERSE_BIN: ${{ github.workspace }}/target/debug/cdp-policy-reverse-server
+
   verifier-first-regressions:
     name: verifier-first runtime regressions
     runs-on: ubuntu-latest

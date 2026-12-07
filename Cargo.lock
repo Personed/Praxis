@@ -106,6 +106,7 @@ dependencies = [
  "log",
  "modus-automations-core",
  "modus-browser-core",
+ "modus-browser-policy-rpc",
  "modus-kiri-runtime",
  "modus-plugin-core",
  "modus-reverse-rpc",
@@ -3836,6 +3837,16 @@ dependencies = [
  "serde",
  "serde_json",
  "url",
+]
+
+[[package]]
+name = "modus-browser-policy-rpc"
+version = "0.1.0"
+dependencies = [
+ "modus-browser-core",
+ "modus-reverse-rpc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
