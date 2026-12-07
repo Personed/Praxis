@@ -9,6 +9,7 @@ import {
   startRemoteModelCatalog,
   stopRemoteModelCatalog,
 } from "../main/agent/model-service";
+import { ReviewDeliveryStore } from "../main/agent/review-delivery-store";
 import {
   reconcileOrphanedAgentRunsAtStartup,
   shutdownAgentRuntime,
@@ -109,6 +110,13 @@ async function main(): Promise<void> {
   startupTimeline.mark("sidecar.db-open");
 
   reconcileOrphanedAgentRunsAtStartup();
+  try {
+    new ReviewDeliveryStore().recoverPending((scope, error) => {
+      console.warn("[startup] Review result remains pending.", scope.runId, error);
+    });
+  } catch (error) {
+    console.warn("[startup] Could not scan the review delivery outbox.", error);
+  }
 
   registerAppIpc({
     toolFilter: getToolFilterController(app.getPath("userData")),

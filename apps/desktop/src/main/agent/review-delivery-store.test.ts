@@ -167,6 +167,32 @@ it("rolls back a cursor that failed to commit and retries the durable intent on 
   expect(deliveryEvents(origin.originSessionId)).toHaveLength(1);
 });
 
+it("rolls back the terminal lifecycle transition if sealing the result fails", () => {
+  admit();
+  advance({ type: "admitted" });
+  const ledger = new ReviewLedgerStore(db);
+  const afterSequence = ledger.getRun(origin).lifecycleSequence;
+  const transition = {
+    id: "snapshot-failed",
+    afterSequence,
+    change: { type: "snapshot_failed", reasonCode: "nothing_captured" },
+  } as const;
+  db.exec(`create temp trigger fail_review_seal before insert on review_result_outbox
+    begin select raise(abort, 'injected outbox failure'); end;`);
+  expect(() => store.finalizeRun(origin, transition, input)).toThrow(/injected outbox failure/);
+  expect(ledger.getRun(origin)).toMatchObject({
+    executionStatus: "snapshotting",
+    lifecycleSequence: afterSequence,
+  });
+  expect(store.getResult(origin)).toBeNull();
+
+  reopen();
+  const sealed = store.finalizeRun(origin, transition, input);
+  expect(sealed).toMatchObject({ resultId: input.resultId, executionStatus: "failed" });
+  expect(store.finalizeRun(origin, transition, input)).toEqual(sealed);
+  expect(store.listPending()).toEqual([origin]);
+});
+
 it("keeps archived delivery in history without a live notification", () => {
   failPreparation();
   store.sealResult(origin, input);
@@ -174,6 +200,34 @@ it("keeps archived delivery in history without a live notification", () => {
   expect(store.publish(origin).shouldNotify).toBe(false);
   expect(deliveryEvents(origin.originSessionId)).toHaveLength(1);
   expect(deliveryEvents(sibling.originSessionId)).toEqual([]);
+});
+
+it("replays pending intents on startup and leaves an inaccessible entry for a later retry", () => {
+  failPreparation();
+  failPreparation(sibling);
+  store.sealResult(origin, input);
+  store.sealResult(sibling, { ...input, resultId: "other-result" });
+  reopen();
+
+  db.exec(`create temp trigger refuse_one_replay before update on review_result_outbox
+    when old.review_id = 'review'
+    begin select raise(abort, 'injected recovery failure'); end;`);
+  const onFailure = vi.fn();
+  store.recoverPending(onFailure);
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith(origin, expect.any(Error));
+  expect(store.listPending()).toEqual([origin]);
+  expect(deliveryEvents(origin.originSessionId)).toEqual([]);
+  const otherEvents = deliveryEvents(sibling.originSessionId);
+  expect(otherEvents).toHaveLength(1);
+
+  reopen();
+  onFailure.mockClear();
+  store.recoverPending(onFailure);
+  store.recoverPending(onFailure);
+  expect(onFailure).not.toHaveBeenCalled();
+  expect(store.listPending()).toEqual([]);
+  expect(deliveryEvents(origin.originSessionId)).toHaveLength(1);
+  expect(deliveryEvents(sibling.originSessionId)).toEqual(otherEvents);
 });
 
 it.each([
@@ -231,11 +285,17 @@ it("scopes imported artifact metadata to the captured snapshot and preserves par
     { maxBytes: bytes.length },
   );
   advance({ type: "execution_settled" });
-  advance({ type: "collection_completed" });
-  expect(() => store.sealResult(origin, input)).toThrow(/settled execution attempt/);
+  const transition = {
+    id: "collection-completed",
+    afterSequence: new ReviewLedgerStore(db).getRun(origin).lifecycleSequence,
+    change: { type: "collection_completed" },
+  } as const;
+  expect(() => store.finalizeRun(origin, transition, input)).toThrow(/settled execution attempt/);
   execution.finishAttempt(scope, "attempt", "completed");
-  expect(() => store.sealResult(origin, { ...input, artifactIds: ["missing"] })).toThrow(/scope/);
-  const result = store.sealResult(origin, { ...input, artifactIds: [reference.artifactId] });
+  expect(() =>
+    store.finalizeRun(origin, transition, { ...input, artifactIds: ["missing"] }),
+  ).toThrow(/scope/);
+  const result = store.finalizeRun(origin, transition, input);
   expect(result).toMatchObject({ sourceSnapshotId: "snapshot", attemptId: "attempt" });
   expect(result.artifactRefs).toEqual([
     {

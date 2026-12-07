@@ -23,6 +23,9 @@ type OutboxRow = {
   eventCursor: number | null;
 };
 
+type PendingOutboxRow = ReviewLedgerScope & { rowId: number };
+const OUTBOX_PAGE_SIZE = 128;
+
 type ReviewResultEvent = Extract<AgentEvent, { type: "review.result" }>;
 
 type ResultInput = {
@@ -48,6 +51,27 @@ export class ReviewDeliveryStore {
   constructor(private readonly db: DatabaseSync = getDatabase()) {
     this.ledger = new ReviewLedgerStore(db);
     this.execution = new ReviewExecutionStore(db);
+  }
+
+  /** The terminal transition and outbox intent survive or roll back together. */
+  finalizeRun(
+    scope: ReviewLedgerScope,
+    transition: Parameters<ReviewLedgerStore["transition"]>[1],
+    input: ResultInput,
+  ): ReviewDeliveryResult {
+    return withReviewLedgerWrite(this.db, () => {
+      this.ledger.transition(scope, transition);
+      if (input.artifactIds !== undefined) return this.sealResult(scope, input);
+      const prior = this.getResult(scope);
+      const artifactIds = prior
+        ? prior.artifactRefs.map(({ artifactId }) => artifactId)
+        : (
+            this.db
+              .prepare("select id from review_artifacts where review_id = ?")
+              .all(scope.runId) as Array<{ id: string }>
+          ).map(({ id }) => id);
+      return this.sealResult(scope, { ...input, artifactIds });
+    });
   }
 
   sealResult(scope: ReviewLedgerScope, input: ResultInput): ReviewDeliveryResult {
@@ -86,15 +110,35 @@ export class ReviewDeliveryStore {
     return row ? (JSON.parse(row.resultJson) as ReviewDeliveryResult) : null;
   }
 
-  /** Scan persisted intents on startup, irrespective of the currently displayed session. */
-  listPending(limit = 128): ReviewLedgerScope[] {
+  listPending(limit = OUTBOX_PAGE_SIZE): ReviewLedgerScope[] {
     if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError("Invalid outbox page size");
-    return this.db
-      .prepare(`select r.id as runId, r.origin_session_id as originSessionId,
-          r.origin_agent_run_id as originAgentRunId
-        from review_result_outbox o join review_runs r on r.id = o.review_id
-        where o.event_cursor is null order by o.rowid limit ?`)
-      .all(Math.min(limit, MAX_AGENT_EVENT_PAGE_SIZE)) as ReviewLedgerScope[];
+    return this.pendingPage(
+      0,
+      Number.MAX_SAFE_INTEGER,
+      Math.min(limit, MAX_AGENT_EVENT_PAGE_SIZE),
+    ).map(({ rowId: _rowId, ...scope }) => scope);
+  }
+
+  /** Recover only preexisting publication intents. The renderer reads their committed events. */
+  recoverPending(onFailure: (scope: ReviewLedgerScope, error: unknown) => void): void {
+    const { through } = this.db
+      .prepare(
+        "select coalesce(max(rowid), 0) as through from review_result_outbox where event_cursor is null",
+      )
+      .get() as { through: number };
+    let after = 0;
+    while (after < through) {
+      const page = this.pendingPage(after, through, OUTBOX_PAGE_SIZE);
+      if (page.length === 0) break;
+      for (const { rowId, ...scope } of page) {
+        after = rowId;
+        try {
+          this.publish(scope);
+        } catch (error) {
+          onFailure(scope, error);
+        }
+      }
+    }
   }
 
   /** The event and its cursor are committed together before IPC can be attempted. */
@@ -134,6 +178,15 @@ export class ReviewDeliveryStore {
       .get(runId) as OutboxRow | undefined;
   }
 
+  private pendingPage(after: number, through: number, limit: number): PendingOutboxRow[] {
+    return this.db
+      .prepare(`select o.rowid as rowId, r.id as runId, r.origin_session_id as originSessionId,
+          r.origin_agent_run_id as originAgentRunId
+        from review_result_outbox o join review_runs r on r.id = o.review_id
+        where o.event_cursor is null and o.rowid > ? and o.rowid <= ? order by o.rowid limit ?`)
+      .all(after, through, limit) as PendingOutboxRow[];
+  }
+
   private buildResult(
     run: ReviewRun,
     input: ResultInput,
@@ -158,16 +211,7 @@ export class ReviewDeliveryStore {
     if (artifactIds.length && (sourceSnapshotId === null || childSessionId === null)) {
       throw new Error("Review artifacts require a captured snapshot and child session");
     }
-    const artifactRefs =
-      sourceSnapshotId !== null && childSessionId !== null
-        ? artifactIds.map((artifactId) => {
-            const { attemptId, kind, completeness } = this.execution.getArtifactReference(
-              { ...run, sourceSnapshotId, sessionScope: childSessionId },
-              artifactId,
-            );
-            return { artifactId, attemptId, kind, completeness };
-          })
-        : [];
+    const artifactRefs = this.artifactReferences(run, artifactIds);
 
     return {
       schemaVersion: 1,
@@ -187,5 +231,24 @@ export class ReviewDeliveryStore {
       artifactRefs,
       persistedAt: new Date().toISOString(),
     };
+  }
+
+  private artifactReferences(
+    run: ReviewRun,
+    ids: readonly string[],
+  ): ReviewDeliveryResult["artifactRefs"] {
+    if (run.sourceSnapshotId === null || run.childSessionId === null) return [];
+    const scope = {
+      ...run,
+      sourceSnapshotId: run.sourceSnapshotId,
+      sessionScope: run.childSessionId,
+    };
+    return ids.map((artifactId) => {
+      const { attemptId, kind, completeness } = this.execution.getArtifactReference(
+        scope,
+        artifactId,
+      );
+      return { artifactId, attemptId, kind, completeness };
+    });
   }
 }

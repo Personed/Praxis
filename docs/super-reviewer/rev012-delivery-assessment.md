@@ -8,7 +8,9 @@ Data: 2026-12-05. Fonte normativa: issue [#929](https://github.com/Personed/Prax
 
 Uma sessão arquivada mantém a entrega no histórico e suprime a notificação imediata. Excluir a sessão remove resultado, outbox e evento e conserva somente o ID da revisão removida e o horário da remoção. O ID fica reservado para impedir que uma nova execução seja confundida com a revisão anterior. O resultado inclui a completude registrada na importação de cada artefato. A disponibilidade para leitura depende da verificação dos bytes pelo host.
 
-Os testes reabrem uma base SQLite, injetam falha na gravação do cursor após o append, simulam perda da notificação após o commit e exercitam duas sessões, reentrega divergente, arquivamento, exclusão e artefato parcial. O teste do timeline confirma uma projeção por resultado quando histórico e evento ao vivo se sobrepõem. A chamada pelo produtor, integração com `wait`, recuperação automática pelo runtime e prova em pacote Tauri seguem na #929. Reabrir recupera estado persistido. A execução de modelo com o aplicativo fechado exigiria um serviço independente.
+O runner de browser encerra o ciclo e grava a intenção na mesma transação. Depois do commit, publica `review.result` e notifica a sessão de origem. Ao iniciar, o sidecar recupera intenções pendentes antes de registrar o IPC. Uma falha ao publicar uma entrada conserva a intenção para nova tentativa e permite recuperar as demais.
+
+Os testes reabrem uma base SQLite, injetam falha ao gravar a intenção e ao gravar o cursor, simulam perda da notificação após o commit e exercitam duas sessões, reentrega divergente, arquivamento, exclusão e artefato parcial. Os testes do runner e do timeline conferem a ordem entre gravação e notificação e a projeção de uma entrada quando histórico e evento ao vivo se sobrepõem. A integração de `wait`, a reconciliação de processos e recursos e a prova em pacote Tauri seguem na #929. Reabrir recupera estado persistido. A execução de modelo com o aplicativo fechado exigiria um serviço independente.
 
 ## Limite anti-fabricação
 
