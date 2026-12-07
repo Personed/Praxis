@@ -554,24 +554,38 @@ async fn modus_terminal_create(host: tauri::State<'_, PluginHost>, input: serde_
   execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_CREATE, input).await
 }
 
-#[tauri::command]
-async fn modus_terminal_write(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
-  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_WRITE, input).await
+/// SEC-05: binds the calling window's label — main-owned, never renderer input —
+/// into the capability context so terminal write/resize/kill/remove enforce the
+/// window's workspace selection inside the plugin regardless of owner mode.
+fn terminal_window_context(window: &tauri::Window, input: serde_json::Value) -> serde_json::Value {
+  let label = window.label().to_string();
+  match input {
+    serde_json::Value::Object(mut object) => {
+      object.insert("windowLabel".to_string(), serde_json::Value::String(label));
+      serde_json::Value::Object(object)
+    }
+    terminal_id => serde_json::json!({ "terminalId": terminal_id, "windowLabel": label }),
+  }
 }
 
 #[tauri::command]
-async fn modus_terminal_resize(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
-  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_RESIZE, input).await
+async fn modus_terminal_write(window: tauri::Window, host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_WRITE, terminal_window_context(&window, input)).await
 }
 
 #[tauri::command]
-async fn modus_terminal_kill(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
-  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_KILL, input).await
+async fn modus_terminal_resize(window: tauri::Window, host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_RESIZE, terminal_window_context(&window, input)).await
 }
 
 #[tauri::command]
-async fn modus_terminal_remove(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
-  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_REMOVE, input).await
+async fn modus_terminal_kill(window: tauri::Window, host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_KILL, terminal_window_context(&window, input)).await
+}
+
+#[tauri::command]
+async fn modus_terminal_remove(window: tauri::Window, host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_REMOVE, terminal_window_context(&window, input)).await
 }
 
 #[tauri::command]

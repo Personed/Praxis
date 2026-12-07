@@ -12,6 +12,8 @@ use std::thread;
 use std::time::Duration;
 use tungstenite::Message;
 
+use super::workspace_selection::workspace_selections;
+
 pub const TERMINAL_PLUGIN_ID: &str = "@modus/terminal";
 pub const CAPABILITY_CREATE: &str = "terminal.create";
 pub const CAPABILITY_WRITE: &str = "terminal.write";
@@ -262,6 +264,50 @@ fn create_input(context: &Value) -> modus_plugin_core::Result<TerminalCreateInpu
   })
 }
 
+/// SEC-05 closure of the Rust-owner path: when the capability context carries
+/// a `windowLabel` (injected by the Tauri command from `window.label()` —
+/// main-owned, never renderer input), the terminal's workspace must match the
+/// window's selected workspace. Contexts without a window label are internal
+/// callers (the sidecar reverse-RPC agent-tool path, already guarded upstream
+/// by session/workspace ownership), so they keep their prior behavior.
+/// Unknown terminal ids fall through to the service unchanged; windows without
+/// a workspace selection fail closed.
+fn enforce_window_workspace(
+  channel: &str,
+  owner: &modus_terminal_runtime::TerminalEffectOwner,
+  terminal_id: &str,
+  window_label: Option<&str>,
+) -> modus_plugin_core::Result<()> {
+  let Some(window_label) = window_label else {
+    return Ok(());
+  };
+  let terminals = owner.service().list();
+  let Some(terminal) = terminals.iter().find(|terminal| terminal.id == terminal_id) else {
+    return Ok(());
+  };
+  let selection = workspace_selections().get(window_label);
+  match selection {
+    Some(workspace_id) if workspace_id == terminal.workspace_id => Ok(()),
+    _ => Err(PluginError::execution(format!(
+      "Terminal {terminal_id} belongs to another workspace; {channel} from this window is not allowed."
+    ))),
+  }
+}
+
+/// Reads the terminal id from either the legacy plain-string context (internal
+/// callers) or the window-scoped object the Tauri commands build.
+fn terminal_id_of<'a>(context: &'a Value, channel: &str) -> modus_plugin_core::Result<(String, Option<&'a str>)> {
+  match context {
+    Value::String(_) => Ok((non_empty(Some(context), channel)?, None)),
+    Value::Object(object) => {
+      let terminal_id = non_empty(object.get("terminalId"), channel)?;
+      let window_label = object.get("windowLabel").and_then(Value::as_str);
+      Ok((terminal_id, window_label))
+    }
+    _ => Err(invalid_input(channel)),
+  }
+}
+
 fn execute_rust_terminal(
   channel: &'static str,
   owner: Arc<modus_terminal_runtime::TerminalEffectOwner>,
@@ -286,6 +332,8 @@ fn execute_rust_terminal(
       let Some(data) = object.get("data").and_then(Value::as_str) else {
         return Err(invalid_input(channel));
       };
+      let window_label = object.get("windowLabel").and_then(Value::as_str);
+      enforce_window_workspace(channel, &owner, &terminal_id, window_label)?;
       owner.service().write(&terminal_id, data).map_err(|error| {
         PluginError::execution(error.to_string())
       })?;
@@ -298,20 +346,24 @@ fn execute_rust_terminal(
       let terminal_id = non_empty(object.get("terminalId"), channel)?;
       let cols = optional_dimension(object, "cols", 20, 500, channel)?.ok_or_else(|| invalid_input(channel))?;
       let rows = optional_dimension(object, "rows", 5, 200, channel)?.ok_or_else(|| invalid_input(channel))?;
+      let window_label = object.get("windowLabel").and_then(Value::as_str);
+      enforce_window_workspace(channel, &owner, &terminal_id, window_label)?;
       owner.service().resize(&terminal_id, cols, rows).map_err(|error| {
         PluginError::execution(error.to_string())
       })?;
       Ok(Value::Null)
     }
     KILL_CHANNEL => {
-      let terminal_id = non_empty(Some(&context), channel)?;
+      let (terminal_id, window_label) = terminal_id_of(&context, channel)?;
+      enforce_window_workspace(channel, &owner, &terminal_id, window_label)?;
       owner.service().kill(&terminal_id).map_err(|error| {
         PluginError::execution(error.to_string())
       })?;
       Ok(Value::Null)
     }
     REMOVE_CHANNEL => {
-      let terminal_id = non_empty(Some(&context), channel)?;
+      let (terminal_id, window_label) = terminal_id_of(&context, channel)?;
+      enforce_window_workspace(channel, &owner, &terminal_id, window_label)?;
       owner.remove_terminal(&terminal_id).map_err(|error| {
         PluginError::execution(error.to_string())
       })?;
@@ -440,6 +492,131 @@ impl ModusPlugin for TerminalPlugin {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
+
+  static NEXT_SCRIPT: AtomicU64 = AtomicU64::new(0);
+
+  fn fake_command_host() -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+      "modus-terminal-plugin-test-host-{}-{}.sh",
+      std::process::id(),
+      NEXT_SCRIPT.fetch_add(1, AtomicOrdering::Relaxed)
+    ));
+    std::fs::write(
+      &path,
+      r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+    *'"type":"spawn"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+      printf '%s\n' "{\"type\":\"spawned\",\"id\":\"$id\",\"pid\":123}"
+      ;;
+    *'"type":"kill"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+      printf '%s\n' "{\"type\":\"exit\",\"id\":\"$id\",\"exit_code\":9}"
+      ;;
+    *'"type":"shutdown"'*) exit 0 ;;
+  esac
+done
+"#,
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+      use std::os::unix::fs::PermissionsExt;
+      std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    path
+  }
+
+  fn test_owner() -> Arc<modus_terminal_runtime::TerminalEffectOwner> {
+    let script = fake_command_host();
+    Arc::new(modus_terminal_runtime::TerminalEffectOwner::start_lazy(
+      move || modus_terminal_runtime::PtyHost::spawn(&script),
+      "/",
+      modus_terminal_core::host_protocol::OrderedEnv::default(),
+      modus_terminal_runtime::TerminalEffectCallbacks::new(
+        |_snapshot, _reason| {},
+        |_event| {},
+        |_terminal_id| {},
+        || {},
+      ),
+    ))
+  }
+
+  fn create_terminal_in(owner: &modus_terminal_runtime::TerminalEffectOwner, workspace_id: &str) -> String {
+    let outcome = owner
+      .service()
+      .create_terminal(&TerminalCreateInput {
+        workspace_id: workspace_id.to_string(),
+        cwd: None,
+        cols: None,
+        rows: None,
+        session_id: None,
+      })
+      .unwrap();
+    match outcome {
+      TerminalCreateOutcome::Reused(info) | TerminalCreateOutcome::Spawned(info, _) => info.id,
+    }
+  }
+
+  #[test]
+  fn rust_owner_write_resize_kill_remove_enforce_window_workspace() {
+    let owner = test_owner();
+    let terminal_id = create_terminal_in(&owner, "ws-a");
+
+    workspace_selections().set("window-test-a", Some("ws-a".to_string()));
+    workspace_selections().set("window-test-b", Some("ws-b".to_string()));
+
+    let foreign = serde_json::json!({ "terminalId": terminal_id, "data": "ls", "windowLabel": "window-test-b" });
+    let result = execute_rust_terminal(WRITE_CHANNEL, Arc::clone(&owner), foreign);
+    assert!(result.is_err(), "cross-workspace write must be denied");
+    assert!(result.unwrap_err().to_string().contains("belongs to another workspace"));
+
+    let local = serde_json::json!({ "terminalId": terminal_id, "data": "ls", "windowLabel": "window-test-a" });
+    assert!(
+      execute_rust_terminal(WRITE_CHANNEL, Arc::clone(&owner), local).is_ok(),
+      "same-workspace user-terminal write must be allowed",
+    );
+
+    let foreign_resize = serde_json::json!({ "terminalId": terminal_id, "cols": 100, "rows": 30, "windowLabel": "window-test-b" });
+    assert!(execute_rust_terminal(RESIZE_CHANNEL, Arc::clone(&owner), foreign_resize).is_err());
+    let local_resize = serde_json::json!({ "terminalId": terminal_id, "cols": 100, "rows": 30, "windowLabel": "window-test-a" });
+    assert!(execute_rust_terminal(RESIZE_CHANNEL, Arc::clone(&owner), local_resize).is_ok());
+
+    let foreign_kill = serde_json::json!({ "terminalId": terminal_id, "windowLabel": "window-test-b" });
+    assert!(execute_rust_terminal(KILL_CHANNEL, Arc::clone(&owner), foreign_kill).is_err());
+    let foreign_remove = serde_json::json!({ "terminalId": terminal_id, "windowLabel": "window-test-b" });
+    assert!(execute_rust_terminal(REMOVE_CHANNEL, Arc::clone(&owner), foreign_remove).is_err());
+
+    // Windows without any workspace selection fail closed.
+    let unbound = serde_json::json!({ "terminalId": terminal_id, "windowLabel": "window-test-unbound" });
+    assert!(execute_rust_terminal(KILL_CHANNEL, Arc::clone(&owner), unbound).is_err());
+
+    // Internal callers (no window label) keep their prior behavior: the plain
+    // string shape still parses and reaches the service.
+    let internal = serde_json::json!(terminal_id);
+    assert!(execute_rust_terminal(KILL_CHANNEL, Arc::clone(&owner), internal).is_ok());
+
+    workspace_selections().clear_window("window-test-a");
+    workspace_selections().clear_window("window-test-b");
+  }
+
+  #[test]
+  fn window_context_binding_overrides_renderer_supplied_label() {
+    // The Tauri command helper is in lib.rs; the contract it relies on is that
+    // a renderer-supplied windowLabel can never win. Here we prove the plugin
+    // acts on the context as given — the overwrite itself is structural
+    // (`object.insert` in `terminal_window_context`), so a mismatched label in
+    // context is what decides. Cross-check: a context whose label does not
+    // match the terminal workspace is denied even when other fields are valid.
+    let owner = test_owner();
+    let terminal_id = create_terminal_in(&owner, "ws-c");
+    workspace_selections().set("window-test-c", Some("ws-other".to_string()));
+    let spoofed = serde_json::json!({ "terminalId": terminal_id, "windowLabel": "window-test-c" });
+    assert!(execute_rust_terminal(REMOVE_CHANNEL, Arc::clone(&owner), spoofed).is_err());
+    workspace_selections().clear_window("window-test-c");
+  }
 
   #[test]
   fn manifest_exposes_terminal_ipc_capabilities() {

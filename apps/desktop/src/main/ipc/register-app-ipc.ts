@@ -533,12 +533,14 @@ export function registerAppIpc({
   ipcMain.handle(IPC_CHANNELS.terminalWrite, (event, input) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(terminalWriteSchema, input, IPC_CHANNELS.terminalWrite);
+    assertTerminalInSenderWorkspace(event.sender, parsed.terminalId, IPC_CHANNELS.terminalWrite);
     writeTerminal(parsed.terminalId, parsed.data);
   });
 
   ipcMain.handle(IPC_CHANNELS.terminalResize, (event, input) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(terminalResizeSchema, input, IPC_CHANNELS.terminalResize);
+    assertTerminalInSenderWorkspace(event.sender, parsed.terminalId, IPC_CHANNELS.terminalResize);
     resizeTerminal(parsed.terminalId, parsed.cols, parsed.rows);
   });
 

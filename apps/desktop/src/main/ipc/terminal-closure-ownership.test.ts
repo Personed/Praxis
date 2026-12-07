@@ -28,7 +28,28 @@ vi.mock("./workspace-selection", () => ({
   onWorkspaceSelection: vi.fn(),
 }));
 
-vi.mock("electron", () => ({ app: { getPath: () => "/tmp" }, ipcMain: { handle: vi.fn() } }));
+const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>());
+
+vi.mock("electron", () => ({
+  app: { getPath: () => "/tmp", isPackaged: false },
+  ipcMain: {
+    handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) =>
+      ipcHandlers.set(channel, handler),
+    ),
+    on: vi.fn(),
+  },
+  BrowserWindow: vi.fn(),
+  nativeTheme: { themeSource: "system", on: vi.fn() },
+  shell: { openExternal: vi.fn(), openPath: vi.fn() },
+  dialog: { showOpenDialog: vi.fn() },
+  Notification: vi.fn(),
+  clipboard: { writeText: vi.fn() },
+}));
+
+vi.mock("./trusted-sender", () => ({
+  assertTrustedSender: vi.fn(),
+  registerTrustedSender: vi.fn(),
+}));
 
 function terminal(id: string, workspaceId: string) {
   return {
@@ -99,6 +120,66 @@ describe("assertTerminalInSenderWorkspace — SEC-05 closure path", () => {
     const { assertTerminalInSenderWorkspace } = await import("./register-app-ipc");
     expect(() =>
       assertTerminalInSenderWorkspace(senderA, "term-gone", "terminal:remove"),
+    ).not.toThrow();
+  });
+});
+
+describe("registered terminal IPC handlers enforce workspace closure end-to-end", () => {
+  const senderA = { id: "window-a" };
+  const senderB = { id: "window-b" };
+
+  beforeEach(async () => {
+    selectionMock.selected.clear();
+    listTerminalsMock.mockReturnValue([
+      terminal("term-a", "workspace-a"),
+      terminal("term-b", "workspace-b"),
+    ]);
+    if (ipcHandlers.size === 0) {
+      const { registerAppIpc } = await import("./register-app-ipc");
+      registerAppIpc();
+    }
+  });
+
+  function invoke(channel: string, sender: object, input: unknown) {
+    const handler = ipcHandlers.get(channel);
+    if (!handler) throw new Error(`handler for ${channel} not registered`);
+    return handler({ sender }, input);
+  }
+
+  it("terminal:kill and terminal:remove deny cross-workspace ids through the registered handler", () => {
+    selectionMock.selected.set(senderA, "workspace-a");
+    expect(() => invoke("terminal:kill", senderA, "term-b")).toThrow(
+      "belongs to another workspace",
+    );
+    expect(() => invoke("terminal:remove", senderA, "term-b")).toThrow(
+      "belongs to another workspace",
+    );
+  });
+
+  it("terminal:kill and terminal:remove allow same-workspace ids through the registered handler", () => {
+    selectionMock.selected.set(senderA, "workspace-a");
+    expect(() => invoke("terminal:kill", senderA, "term-a")).not.toThrow();
+    expect(() => invoke("terminal:remove", senderA, "term-a")).not.toThrow();
+  });
+
+  it("terminal:write denies cross-workspace and allows same-workspace user terminals through the registered handler", () => {
+    selectionMock.selected.set(senderA, "workspace-a");
+    selectionMock.selected.set(senderB, "workspace-b");
+    expect(() => invoke("terminal:write", senderA, { terminalId: "term-b", data: "ls" })).toThrow(
+      "belongs to another workspace",
+    );
+    expect(() =>
+      invoke("terminal:write", senderA, { terminalId: "term-a", data: "ls" }),
+    ).not.toThrow();
+  });
+
+  it("terminal:resize denies cross-workspace and allows same-workspace user terminals through the registered handler", () => {
+    selectionMock.selected.set(senderA, "workspace-a");
+    expect(() =>
+      invoke("terminal:resize", senderA, { terminalId: "term-b", cols: 100, rows: 30 }),
+    ).toThrow("belongs to another workspace");
+    expect(() =>
+      invoke("terminal:resize", senderA, { terminalId: "term-a", cols: 100, rows: 30 }),
     ).not.toThrow();
   });
 });
