@@ -136,21 +136,15 @@ pub(crate) fn broker_fs_read_outcome(
 
 #[cfg(target_os = "linux")]
 mod linux {
-    use std::fs::File;
-    use std::io;
-    use std::os::fd::AsRawFd;
-    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{Duration, Instant};
 
+    use modus_plugin_execution_protocol::InvocationOutcome;
     use modus_plugin_execution_protocol::resource_policy::APPROVED_RESOURCE_POLICY;
     use modus_plugin_execution_protocol::worker_admission::{
-        AssessedWorker, PlatformAssessment, PluginHostcallRateLimiterRegistry, WorkerTransport,
+        AssessedWorker, PlatformAssessment, PluginHostcallRateLimiterRegistry,
     };
-    use modus_plugin_execution_protocol::{DeadlineReader, InvocationOutcome};
 
-    use super::super::linux_cgroup::{
-        self, LinuxCgroupV2, LinuxWorkerProcess, WorkerCgroupIdentity, WorkerCgroupLease,
-    };
+    use super::super::linux_session_transport::read_back_exact_controls;
     use super::super::{
         FsReadBroker, REQUIRED_LINUX_CONTROLS, REQUIRED_POLICY, SingleUseAdmissionToken,
         create_bootstrap_challenge, execute_assessed_worker,
@@ -159,480 +153,34 @@ mod linux {
         FixtureSessionError, broker_fs_read_outcome, fixture_gate_open, validate_fixture_execution,
     };
 
-    /// Process-wide generation counter so concurrent or repeated executions in
-    /// one host process never collide on cgroup identity: the cgroup path
-    /// embeds pid+generation+sequence, and `LinuxCgroupV2::discover` resets
-    /// its sequence per construction, so the generation must be unique.
-    /// Readiness bytes emitted by the worker after its post-exec lockdown,
-    /// before the session handshake. Must stay byte-identical to
-    /// `modus_plugin_execution_worker::CONTROLS_READY_MARKER` — the constant
-    /// lives here because the supervisor does not depend on the worker crate.
-    const CONTROLS_READY_MARKER: &[u8] = b"MODUS_WORKER_CONTROLS_READY\n";
+    // The process-backed transport machinery (transport type, sticky
+    // termination recording, bounded reap, deadline I/O, spawn machinery,
+    // exact-control readbacks) lives in the shared `linux_session_transport`
+    // module so the production catalog path reuses it without duplication.
+    // These re-exports keep the fixture tests and evidence paths unchanged.
+    #[allow(unused_imports)]
+    pub(crate) use super::super::linux_session_transport::{
+        CONTROLS_READY_MARKER, LinuxSessionTransport, combine_teardown_outcome, deadline_write_fd,
+        next_execution_generation, spawn_session_worker, spawned_worker_count,
+        terminate_tree_and_reap_bounded,
+    };
 
-    static NEXT_EXECUTION_GENERATION: AtomicU64 = AtomicU64::new(1);
-
-    /// Counts every worker process created by clone3 in this host process at
-    /// the exact point of creation. Tests use it to prove non-vacuously that
-    /// admission rejections happen before any spawn.
-    pub(crate) fn spawned_worker_count() -> u64 {
-        linux_cgroup::spawned_process_count()
-    }
-
-    fn next_execution_generation() -> u64 {
-        NEXT_EXECUTION_GENERATION.fetch_add(1, Ordering::Relaxed)
-    }
-
-    /// Poll one descriptor for `events` until ready or the absolute deadline.
-    fn poll_until(fd: i32, events: i16, deadline: Instant) -> io::Result<i16> {
-        let mut pollfd = libc::pollfd {
-            fd,
-            events,
-            revents: 0,
-        };
-        loop {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                return Err(io::Error::new(io::ErrorKind::TimedOut, "deadline elapsed"));
-            }
-            let millis = remaining.as_millis().min(i32::MAX as u128) as i32;
-            // SAFETY: `pollfd` is valid storage for one descriptor and the fd
-            // is owned by the caller for the duration of the call.
-            let result = unsafe { libc::poll(&mut pollfd, 1, millis) };
-            if result == 0 {
-                return Err(io::Error::new(io::ErrorKind::TimedOut, "poll deadline"));
-            }
-            if result > 0 {
-                return Ok(pollfd.revents);
-            }
-            let error = io::Error::last_os_error();
-            if error.kind() != io::ErrorKind::Interrupted {
-                return Err(error);
-            }
-        }
-    }
-
-    /// Read from a nonblocking descriptor, re-polling after `WouldBlock` so
-    /// readiness races can neither spin nor block past the absolute deadline.
-    fn deadline_read_fd(fd: i32, buffer: &mut [u8], deadline: Instant) -> io::Result<usize> {
-        loop {
-            let revents = poll_until(fd, libc::POLLIN, deadline)?;
-            if revents & (libc::POLLIN | libc::POLLHUP) != 0 {
-                // SAFETY: read on a valid owned fd into caller-owned memory.
-                let result = unsafe { libc::read(fd, buffer.as_mut_ptr().cast(), buffer.len()) };
-                if result >= 0 {
-                    return Ok(result as usize);
-                }
-                let error = io::Error::last_os_error();
-                match error.kind() {
-                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted => {
-                        if Instant::now() >= deadline {
-                            return Err(io::Error::new(io::ErrorKind::TimedOut, "read deadline"));
-                        }
-                    }
-                    _ => return Err(error),
-                }
-                continue;
-            }
-            if revents & libc::POLLERR != 0 {
-                return Err(io::Error::new(
-                    io::ErrorKind::BrokenPipe,
-                    "worker pipe error",
-                ));
-            }
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "no worker data"));
-        }
-    }
-
-    /// Write all bytes to a nonblocking descriptor, re-polling after partial
-    /// writes and `WouldBlock`. A stalled reader surfaces as `TimedOut` at the
-    /// deadline — the write never blocks past it.
-    pub(crate) fn deadline_write_fd(fd: i32, frame: &[u8], deadline: Instant) -> io::Result<()> {
-        let mut written = 0;
-        while written < frame.len() {
-            let revents = poll_until(fd, libc::POLLOUT, deadline)?;
-            if revents & libc::POLLOUT == 0 {
-                return Err(io::Error::new(
-                    io::ErrorKind::BrokenPipe,
-                    "worker stdin closed",
-                ));
-            }
-            // SAFETY: write to a valid owned fd from caller-owned memory.
-            let result =
-                unsafe { libc::write(fd, frame[written..].as_ptr().cast(), frame.len() - written) };
-            if result > 0 {
-                written += result as usize;
-            } else {
-                let error = io::Error::last_os_error();
-                match error.kind() {
-                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted => {}
-                    _ => return Err(error),
-                }
-            }
-            if Instant::now() >= deadline && written < frame.len() {
-                return Err(io::Error::new(io::ErrorKind::TimedOut, "write deadline"));
-            }
-        }
-        Ok(())
-    }
-
-    /// Mark one parent-owned pipe end nonblocking. The worker's ends are
-    /// independent descriptors created by the dup inside the child, so this
-    /// never affects child blocking semantics.
-    fn set_nonblocking(file: &File) -> io::Result<()> {
-        // SAFETY: fcntl with F_GETFL/F_SETFL has no memory-safety obligations.
-        let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) };
-        if flags < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: see above; only the O_NONBLOCK bit is added.
-        if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(())
-    }
-
-    /// Process-backed transport for exactly one worker child. Parent pipe ends
-    /// are nonblocking and all I/O is poll-driven, so neither reads nor writes
-    /// can block past their absolute deadline even when the peer stalls;
-    /// termination is a non-blocking cgroup kill plus direct SIGKILL fallback;
-    /// reap is bounded by the caller's deadline.
-    pub(crate) struct LinuxSessionTransport {
-        child: LinuxWorkerProcess,
-        cgroup: WorkerCgroupLease,
-        input: File,
-        output: File,
-        /// Kill-syscall failures recorded during termination requests. They
-        /// are sticky — never drained or discarded: `reap_until` surfaces
-        /// them on every call, even when the reap itself succeeds and even on
-        /// retries, because a failed termination syscall means enforcement
-        /// did not operate as required — the tree merely happened to die
-        /// anyway, and a later successful reap cannot undo that.
-        termination_failures: Vec<String>,
-        reaped: bool,
-    }
-
-    /// Issues both non-blocking kill signals (cgroup tree kill plus direct
-    /// SIGKILL) and records any failure rather than discarding it. ESRCH on
-    /// the direct child is already mapped to success by `LinuxWorkerProcess`.
-    fn record_tree_termination(
-        child: &mut LinuxWorkerProcess,
-        cgroup: &mut WorkerCgroupLease,
-        failures: &mut Vec<String>,
-    ) {
-        if let Err(error) = cgroup.kill_process_tree() {
-            failures.push(format!("cgroup tree kill failed: {error:?}"));
-        }
-        if let Err(error) = child.kill() {
-            failures.push(format!("direct kill failed: {error}"));
-        }
-    }
-
-    /// Combines a bounded reap outcome with recorded termination-syscall
-    /// failures. Success requires both an empty reaped tree AND clean kill
-    /// syscalls: a kill failure surfaces even when the tree was reaped,
-    /// because the enforcement mechanism did not operate as required — the
-    /// tree merely happened to die anyway.
-    fn combine_teardown_outcome(reap: io::Result<()>, failures: Vec<String>) -> io::Result<()> {
-        match (reap, failures.is_empty()) {
-            (Ok(()), true) => Ok(()),
-            (Ok(()), false) => Err(io::Error::new(
-                io::ErrorKind::Other,
-                format!(
-                    "termination syscalls failed although the tree was reaped: {}",
-                    failures.join("; ")
-                ),
-            )),
-            (Err(reap_error), true) => Err(reap_error),
-            (Err(reap_error), false) => Err(io::Error::new(
-                reap_error.kind(),
-                format!("{reap_error}; {}", failures.join("; ")),
-            )),
-        }
-    }
-
-    impl DeadlineReader for LinuxSessionTransport {
-        fn read_with_deadline(
-            &mut self,
-            buffer: &mut [u8],
-            deadline: Instant,
-        ) -> io::Result<usize> {
-            deadline_read_fd(self.output.as_raw_fd(), buffer, deadline)
-        }
-    }
-
-    // SAFETY: this transport owns the exact pipe pair and process tree of the
-    // single worker spawned into its cgroup lease. Both parent ends are
-    // nonblocking and every read/write is poll-driven against the absolute
-    // deadline, so I/O never blocks past it; `request_termination` issues only
-    // non-blocking kill syscalls covering the whole process tree (cgroup.kill
-    // plus direct SIGKILL) and records any syscall failure instead of
-    // discarding it; `reap_until` returns only after the child is reaped and
-    // the empty cgroup lease removed — and surfaces recorded termination
-    // failures even then — or errors by the deadline. Drop repeats the
-    // non-blocking termination as a best-effort backstop; it cannot guarantee
-    // removal (kill syscalls may fail or the process may already be
-    // unkillable), so it emits a diagnostic when a kill fails rather than
-    // claiming a worker can never be left running.
-    unsafe impl WorkerTransport for LinuxSessionTransport {
-        fn write_with_deadline(&mut self, frame: &[u8], deadline: Instant) -> io::Result<()> {
-            deadline_write_fd(self.input.as_raw_fd(), frame, deadline)
-        }
-
-        fn request_termination(&mut self) {
-            record_tree_termination(
-                &mut self.child,
-                &mut self.cgroup,
-                &mut self.termination_failures,
-            );
-        }
-
-        fn reap_until(&mut self, deadline: Instant) -> io::Result<()> {
-            let reap = reap_bounded(&mut self.child, &mut self.cgroup, deadline);
-            // Failures are sticky — never drained. A retry after a transient
-            // reap error must not launder a failed kill syscall into a clean
-            // success: once enforcement failed, this transport can never
-            // report an unqualified teardown again.
-            let outcome = combine_teardown_outcome(reap, self.termination_failures.clone());
-            if outcome.is_ok() {
-                self.reaped = true;
-            }
-            outcome
-        }
-    }
-
-    impl Drop for LinuxSessionTransport {
-        fn drop(&mut self) {
-            if self.reaped {
-                return;
-            }
-            let mut failures = Vec::new();
-            record_tree_termination(&mut self.child, &mut self.cgroup, &mut failures);
-            if !failures.is_empty() {
-                eprintln!(
-                    "session-adapter drop: termination backstop incomplete: {}",
-                    failures.join("; ")
-                );
-            }
-        }
-    }
-
-    /// Terminate the whole cgroup tree non-blocking, then reap the child and
-    /// remove the lease within the deadline. Any kill, reap, or cleanup
-    /// failure surfaces — nothing is silently discarded. A partial kill
-    /// failure is still a failure even when the reap completes: the
-    /// enforcement mechanism did not operate as required, and the tree
-    /// merely happened to die anyway.
-    fn terminate_tree_and_reap_bounded(
-        child: &mut LinuxWorkerProcess,
-        cgroup: &mut WorkerCgroupLease,
-        deadline: Instant,
-    ) -> io::Result<()> {
-        let mut failures = Vec::new();
-        record_tree_termination(child, cgroup, &mut failures);
-        let reap = reap_bounded(child, cgroup, deadline);
-        combine_teardown_outcome(reap, failures)
-    }
-
-    fn reap_bounded(
-        child: &mut LinuxWorkerProcess,
-        cgroup: &mut WorkerCgroupLease,
-        deadline: Instant,
-    ) -> io::Result<()> {
-        // Phase 1: reap the direct child within the deadline.
-        let mut child_reaped = false;
-        while !child_reaped {
-            if let Some(_status) = child.try_wait()? {
-                child_reaped = true;
-            } else {
-                if Instant::now() >= deadline {
-                    return Err(io::Error::new(io::ErrorKind::TimedOut, "reap deadline"));
-                }
-                std::thread::sleep(Duration::from_millis(2));
-            }
-        }
-        // Phase 2: descendants can still be exiting after the direct child is
-        // reaped. The lease is removed only when the whole cgroup is empty;
-        // retry the tree-empty readbacks until the deadline instead of
-        // accepting a single racy cleanup attempt. A tree that never empties
-        // surfaces as an error — never as silent residue.
-        loop {
-            match cgroup.cleanup() {
-                Ok(()) => return Ok(()),
-                Err(_) if Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(2));
-                }
-                Err(_) => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::TimedOut,
-                        "cgroup tree not empty within reap deadline",
-                    ));
-                }
-            }
-        }
-    }
-
-    /// Failure cleanup for post-spawn admission rejections: terminate the tree
-    /// and reap within the bounded lifecycle budget, then report the original
-    /// admission failure together with any cleanup failure. Artifact bytes are
-    /// never transferred on these paths because the session transport is only
-    /// constructed after every verification succeeds.
-    fn fail_spawn_cleanup(
-        mut child: LinuxWorkerProcess,
-        mut cgroup: WorkerCgroupLease,
-        failure: FixtureSessionError,
+    /// Terminate and reap the worker after a post-spawn failure, preserving
+    /// the original failure reason alongside any cleanup failure.
+    fn cleanup_failed_spawn(
+        transport: &mut LinuxSessionTransport,
+        reason: String,
     ) -> FixtureSessionError {
-        let deadline = Instant::now()
-            + Duration::from_millis(APPROVED_RESOURCE_POLICY.lifecycle_timeout_ms.max(5_000));
-        match terminate_tree_and_reap_bounded(&mut child, &mut cgroup, deadline) {
-            Ok(()) => failure,
+        use modus_plugin_execution_protocol::worker_admission::WorkerTransport;
+        transport.request_termination();
+        let reap_deadline = Instant::now() + Duration::from_secs(10);
+        let reap = transport.reap_until(reap_deadline);
+        match reap {
+            Ok(()) => FixtureSessionError::SpawnFailed(reason),
             Err(cleanup) => {
-                FixtureSessionError::SpawnFailed(format!("{failure:?} + cleanup failed: {cleanup}"))
+                FixtureSessionError::SpawnFailed(format!("{reason} + cleanup failed: {cleanup}"))
             }
         }
-    }
-
-    pub(crate) fn spawn_session_worker(
-        worker_path: &std::path::Path,
-        provenance: &modus_plugin_execution_protocol::HostProvenance,
-        challenge: &str,
-        fuel_limit: u64,
-        memory_limit_bytes: u64,
-    ) -> Result<LinuxSessionTransport, FixtureSessionError> {
-        let manager = LinuxCgroupV2::discover()
-            .map_err(|error| FixtureSessionError::SpawnFailed(format!("cgroup: {error:?}")))?;
-        let identity = WorkerCgroupIdentity::from_provenance(provenance);
-        let mut cgroup = manager
-            .prepare_worker(identity.clone(), REQUIRED_POLICY)
-            .map_err(|error| FixtureSessionError::SpawnFailed(format!("cgroup: {error:?}")))?;
-        let mut child = match linux_cgroup::launch_worker_in_cgroup_for_session(
-            &cgroup,
-            worker_path,
-            challenge,
-            fuel_limit,
-            memory_limit_bytes,
-        ) {
-            Ok(child) => child,
-            Err(error) => {
-                if cgroup.cleanup().is_err() {
-                    return Err(FixtureSessionError::SpawnFailed(
-                        "launch failed and cgroup cleanup failed".to_owned(),
-                    ));
-                }
-                return Err(FixtureSessionError::SpawnFailed(format!("launch: {error}")));
-            }
-        };
-        if let Err(error) = cgroup.verify_atomic_placement(&identity, child.id()) {
-            return Err(fail_spawn_cleanup(
-                child,
-                cgroup,
-                FixtureSessionError::SpawnFailed(format!("placement: {error:?}")),
-            ));
-        }
-        if linux_cgroup::verify_worker_isolation_at_birth(child.id()).is_err() {
-            return Err(fail_spawn_cleanup(
-                child,
-                cgroup,
-                FixtureSessionError::SpawnFailed("isolation verification failed".to_owned()),
-            ));
-        }
-        let (Some(input), Some(output)) = (child.stdin(), child.stdout()) else {
-            return Err(fail_spawn_cleanup(
-                child,
-                cgroup,
-                FixtureSessionError::SpawnFailed("worker pipes".to_owned()),
-            ));
-        };
-        if set_nonblocking(&input).is_err() || set_nonblocking(&output).is_err() {
-            return Err(fail_spawn_cleanup(
-                child,
-                cgroup,
-                FixtureSessionError::SpawnFailed("nonblocking pipe setup".to_owned()),
-            ));
-        }
-        // Same-PID readiness/readback barrier before any assessment: the
-        // worker emits fixed bytes only after its post-exec Landlock/seccomp
-        // lockdown is confirmed active in this exact process (a failed lockdown
-        // exits before writing). Kernel readbacks corroborate the exact PID:
-        // seccomp filter mode in /proc/pid/status and the declared fuel/memory
-        // limits in /proc/pid/environ — both verified before any assessment
-        // exists or any artifact byte is transferred.
-        let mut marker = vec![0u8; CONTROLS_READY_MARKER.len()];
-        let marker_deadline = Instant::now() + Duration::from_millis(10_000);
-        let mut read_offset = 0;
-        while read_offset < marker.len() {
-            match deadline_read_fd(
-                output.as_raw_fd(),
-                &mut marker[read_offset..],
-                marker_deadline,
-            ) {
-                Ok(0) => {
-                    return Err(fail_spawn_cleanup(
-                        child,
-                        cgroup,
-                        FixtureSessionError::SpawnFailed(
-                            "worker closed before readiness".to_owned(),
-                        ),
-                    ));
-                }
-                Ok(n) => read_offset += n,
-                Err(_) => {
-                    return Err(fail_spawn_cleanup(
-                        child,
-                        cgroup,
-                        FixtureSessionError::SpawnFailed("readiness barrier timed out".to_owned()),
-                    ));
-                }
-            }
-        }
-        if marker != CONTROLS_READY_MARKER {
-            return Err(fail_spawn_cleanup(
-                child,
-                cgroup,
-                FixtureSessionError::SpawnFailed("readiness marker mismatch".to_owned()),
-            ));
-        }
-        let pid = child.id();
-        let seccomp_mode = std::fs::read_to_string(format!("/proc/{pid}/status"))
-            .ok()
-            .and_then(|status| {
-                status
-                    .lines()
-                    .find(|line| line.starts_with("Seccomp:"))
-                    .and_then(|line| line.split_whitespace().nth(1)?.parse::<u32>().ok())
-            });
-        if seccomp_mode != Some(2) {
-            return Err(fail_spawn_cleanup(
-                child,
-                cgroup,
-                FixtureSessionError::SpawnFailed(
-                    "seccomp readback missing or not filter mode".to_owned(),
-                ),
-            ));
-        }
-        let environ = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
-        let environ_text = String::from_utf8_lossy(&environ).replace('\0', "\n");
-        let fuel_entry = format!("MODUS_WORKER_FUEL_LIMIT={fuel_limit}");
-        let memory_entry = format!("MODUS_WORKER_MEMORY_LIMIT_BYTES={memory_limit_bytes}");
-        if !environ_text.contains(&fuel_entry) || !environ_text.contains(&memory_entry) {
-            return Err(fail_spawn_cleanup(
-                child,
-                cgroup,
-                FixtureSessionError::SpawnFailed(
-                    "declared-limit environ readback mismatch".to_owned(),
-                ),
-            ));
-        }
-        eprintln!(
-            "telemetry: session-adapter-barrier pid={pid} readiness=exact seccomp=filter fuel={fuel_limit} memory={memory_limit_bytes} environ=verified"
-        );
-        Ok(LinuxSessionTransport {
-            child,
-            cgroup,
-            input,
-            output,
-            termination_failures: Vec::new(),
-            reaped: false,
-        })
     }
 
     /// Execute one fixture plugin through a real Linux process worker using
@@ -658,51 +206,20 @@ mod linux {
         )?;
         let challenge = create_bootstrap_challenge()
             .map_err(|error| FixtureSessionError::SpawnFailed(format!("challenge: {error:?}")))?;
-        let transport = spawn_session_worker(
+        let mut transport = spawn_session_worker(
             worker_path,
             &decision.provenance,
             &challenge,
             decision.admission.manifest.limits.fuel,
             decision.admission.manifest.limits.memory as u64,
-        )?;
-        let worker_pid = transport.child.id();
-        // Exact-process control readbacks for evidence: the cgroup of the
-        // spawned process must list exactly this pid, report populated, and
-        // enforce a nonzero pids count before any byte is transferred.
-        if let Ok(procs) = transport.cgroup.procs_pids() {
-            let pids_current = transport
-                .cgroup
-                .pids_current()
-                .ok()
-                .and_then(|raw| raw.trim().parse::<u64>().ok())
-                .unwrap_or(0);
-            let lease_path = transport.cgroup.path().to_path_buf();
-            // Quota readbacks are fail-closed evidence: whitespace is
-            // normalized to `_` (cpu.max carries two space-separated fields)
-            // and any unreadable file terminates the worker rather than
-            // emitting vacuous telemetry.
-            let readback = |name: &str| {
-                std::fs::read_to_string(lease_path.join(name))
-                    .map(|raw| raw.split_whitespace().collect::<Vec<_>>().join("_"))
-                    .ok()
-            };
-            let (Some(memory_max), Some(cpu_max), Some(pids_max)) = (
-                readback("memory.max"),
-                readback("cpu.max"),
-                readback("pids.max"),
-            ) else {
-                let mut transport = transport;
-                transport.request_termination();
-                let reap_deadline = Instant::now() + Duration::from_secs(10);
-                let _ = transport.reap_until(reap_deadline);
-                return Err(FixtureSessionError::SpawnFailed(
-                    "cgroup quota readbacks unreadable".to_owned(),
-                ));
-            };
-            eprintln!(
-                "telemetry: session-adapter-controls pid={worker_pid} procs={} pids_current={pids_current} memory_max={memory_max} cpu_max={cpu_max} pids_max={pids_max} placement=exact",
-                procs.len(),
-            );
+        )
+        .map_err(FixtureSessionError::SpawnFailed)?;
+        let worker_pid = transport.worker_pid();
+        // Exact-process control readbacks before any byte is transferred:
+        // fail-closed — any unreadable control terminates the worker rather
+        // than emitting vacuous evidence.
+        if let Err(reason) = read_back_exact_controls(&transport, "session-adapter") {
+            return Err(cleanup_failed_spawn(&mut transport, reason));
         }
 
         // SAFETY: every control in REQUIRED_LINUX_CONTROLS is active on the
@@ -1691,8 +1208,8 @@ mod linux_real_smoke {
             .err()
             .expect("NO-GO: non-worker binary must fail admission");
         assert!(
-            matches!(error, FixtureSessionError::SpawnFailed(_)),
-            "NO-GO: spawn failure must surface as SpawnFailed: {error:?}",
+            !error.is_empty(),
+            "NO-GO: spawn failure must surface a failure reason",
         );
         // No residual group: the unique cgroup path for generation 999 must be
         // gone from the delegated root.

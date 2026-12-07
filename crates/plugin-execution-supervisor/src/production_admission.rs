@@ -327,6 +327,7 @@ pub enum ProductionAdmissionRejection {
     Manifest(ManifestValidationError),
     ScopeUnavailable,
     ArtifactHashMismatch,
+    ArtifactExceedsSessionFrame,
     ClockUnavailable,
     SpawnFailed,
     ExecutionFailed,
@@ -342,6 +343,7 @@ impl ProductionAdmissionRejection {
             Self::Manifest(error) => format!("manifest-{error:?}"),
             Self::ScopeUnavailable => "scope-unavailable".into(),
             Self::ArtifactHashMismatch => "artifact-hash-mismatch".into(),
+            Self::ArtifactExceedsSessionFrame => "artifact-exceeds-session-frame".into(),
             Self::ClockUnavailable => "clock-unavailable".into(),
             Self::SpawnFailed => "spawn-failed".into(),
             Self::ExecutionFailed => "execution-failed".into(),
@@ -566,15 +568,36 @@ fn execute_valid_catalog_entry(
     entrypoint: &str,
     generation: u64,
 ) -> Result<Vec<i64>, ProductionAdmissionRejection> {
-    use modus_plugin_execution_protocol::WasmInvokeResult;
+    use modus_plugin_execution_protocol::resource_policy::APPROVED_RESOURCE_POLICY;
+    use modus_plugin_execution_protocol::worker_admission::{
+        AssessedWorker, PlatformAssessment, PluginHostcallRateLimiterRegistry, WorkerTransport,
+    };
+    use modus_plugin_execution_protocol::{
+        HostProvenance, HostTrustLevel, InvocationOutcome, MAX_IPC_FRAME_BYTES,
+    };
+    use std::time::{Duration, Instant};
 
-    let identity = super::WorkerCgroupIdentity::new(
-        admission.manifest.plugin_id.clone(),
+    // Pre-transfer ceiling: the session Execute frame carries the artifact
+    // inline, so the artifact is bounded by the IPC frame ceiling. Larger
+    // production transfer would require chunked transfer and stays out of
+    // scope. This check runs before the worker process exists, so a
+    // rejection here is proof that no artifact byte was transferred.
+    if entry.artifact_bytes.len() > MAX_IPC_FRAME_BYTES / 2 {
+        return Err(ProductionAdmissionRejection::ArtifactExceedsSessionFrame);
+    }
+    let provenance = HostProvenance::from_host_catalog(
+        &admission.manifest.plugin_id,
+        &admission.manifest.version,
+        &admission.artifact_sha256,
+        "production-catalog",
+        HostTrustLevel::Verified,
         "catalog-session",
         "catalog-workspace",
         "catalog-run",
         generation,
-    );
+    )
+    .map_err(|_| ProductionAdmissionRejection::SpawnFailed)?;
+    let identity = super::linux_cgroup::WorkerCgroupIdentity::from_provenance(&provenance);
     let cgroup = pool
         .prepare_worker(identity, super::REQUIRED_POLICY)
         .map_err(|_| ProductionAdmissionRejection::SpawnFailed)?;
@@ -584,40 +607,121 @@ fn execute_valid_catalog_entry(
         std::env::current_exe().map_err(|_| ProductionAdmissionRejection::SpawnFailed)?;
     let worker_path = super::resolve_bundled_worker_path(&supervisor_path)
         .map_err(|_| ProductionAdmissionRejection::SpawnFailed)?;
-    let mut worker = super::start_linux_worker_in_lease(cgroup, &worker_path, &challenge)
-        .map_err(|_| ProductionAdmissionRejection::SpawnFailed)?;
-    let loaded = worker.load_artifact_with_capabilities(
-        &entry.artifact_bytes,
+    // Process-backed spawn into the pool leaf with the shared session
+    // machinery: atomic placement verification, birth isolation, nonblocking
+    // pipes and the same-PID readiness/seccomp/environ barrier all complete
+    // before the transport exists. Failures terminate and reap the tree
+    // inside the bounded lifecycle budget; no artifact byte exists in the
+    // session channel because none has been sent yet.
+    let mut transport = super::linux_session_transport::spawn_session_worker_in_lease(
+        cgroup,
+        &worker_path,
+        &challenge,
         admission.manifest.limits.fuel,
-        admission.manifest.limits.memory,
-        admission.capability_mask(),
-    );
-    if loaded != Ok(true) {
-        let _ = worker.finish(false);
-        return Err(ProductionAdmissionRejection::ExecutionFailed);
+        admission.manifest.limits.memory as u64,
+    )
+    .map_err(|reason| {
+        eprintln!("catalog-session spawn failed: {reason}");
+        ProductionAdmissionRejection::SpawnFailed
+    })?;
+    // Exact-process control readbacks, fail-closed: any unreadable control
+    // terminates the worker rather than emitting vacuous evidence. This is
+    // the last verification before the assessment is constructed — artifact
+    // bytes transfer only after every control is proven active.
+    if let Err(reason) =
+        super::linux_session_transport::read_back_exact_controls(&transport, "catalog-session")
+    {
+        eprintln!("catalog-session controls readback failed: {reason}");
+        transport.request_termination();
+        let _ = transport.reap_until(Instant::now() + Duration::from_secs(10));
+        return Err(ProductionAdmissionRejection::SpawnFailed);
     }
+    let worker_pid = transport.worker_pid();
+
+    // SAFETY: every control in REQUIRED_LINUX_CONTROLS is active on the
+    // exact spawned process: cgroup placement was verified atomically and
+    // namespace/seccomp/Landlock isolation at birth; the worker enforces
+    // its own lockdown before the handshake; the exact-process control
+    // readbacks above passed; artifact bytes have not been transferred —
+    // the Execute frame is the first payload the worker can ever receive,
+    // and the session handshake precedes it.
+    let assessment = unsafe {
+        PlatformAssessment::from_adapter(
+            provenance.clone(),
+            super::REQUIRED_POLICY,
+            super::REQUIRED_LINUX_CONTROLS.iter().copied(),
+        )
+    };
+    // SAFETY: the transport addresses the same process the assessment
+    // describes, controls were verified active above, and no guest bytes
+    // were transferred before this pair was assessed.
+    let assessed = unsafe { AssessedWorker::from_adapter(assessment, transport) };
+
+    // Single-use admission token preserved from the opcode path: bound to
+    // the exact worker pid and consumed before the broker is constructed.
     let mut token = super::SingleUseAdmissionToken::new(admission.artifact_sha256.clone());
-    token.bind_worker(worker.process_id());
+    token.bind_worker(worker_pid);
     if token
-        .consume_for_worker(worker.process_id(), &admission.artifact_sha256)
+        .consume_for_worker(worker_pid, &admission.artifact_sha256)
         .is_err()
     {
-        let _ = worker.finish(false);
         return Err(ProductionAdmissionRejection::ExecutionFailed);
     }
     let mut broker = super::FsReadBroker::new(
         admission.canonical_fs_read_scope.clone(),
         Some(token),
-        worker.process_id(),
+        worker_pid,
         admission.artifact_sha256.clone(),
     );
-    let result = worker.invoke_with_broker(entrypoint, &mut broker);
-    let outcome = match result {
-        Ok(WasmInvokeResult::Success { results, .. }) => Ok(results),
-        _ => Err(ProductionAdmissionRejection::ExecutionFailed),
+    // Host-grant layer replaces the opcode load-time capability mask with an
+    // equivalent-or-stronger mechanism: the declared capabilities are granted
+    // to the WorkerSession, which rejects any Invoke frame for an undeclared
+    // capability at the frame boundary — before broker dispatch and before
+    // any file access — rather than relying on load-time masking alone.
+    let host_granted_capabilities: Vec<String> = if admission.canonical_fs_read_scope.is_some() {
+        vec![modus_plugin_execution_protocol::plugin_manifest::FS_READ_CAPABILITY.to_owned()]
+    } else {
+        Vec::new()
     };
-    match (outcome, worker.finish(true)) {
-        (Ok(results), Ok(_)) => Ok(results),
+    let limiters = PluginHostcallRateLimiterRegistry::default();
+    use base64::Engine;
+    let artifact_base64 = base64::engine::general_purpose::STANDARD.encode(&entry.artifact_bytes);
+    let payload = serde_json::json!({
+        "artifact_base64": artifact_base64,
+        "export": entrypoint,
+        "fuel_limit": admission.manifest.limits.fuel,
+        "memory_limit_bytes": admission.manifest.limits.memory as u64,
+    });
+    let deadline = Instant::now()
+        + Duration::from_millis(APPROVED_RESOURCE_POLICY.execution_timeout_ms.max(30_000));
+    let result = super::execute_assessed_worker(
+        assessed,
+        provenance,
+        host_granted_capabilities,
+        &limiters,
+        &challenge,
+        "plugin.wasm.invoke",
+        payload,
+        deadline,
+        |invocation| {
+            super::linux_session_adapter::broker_fs_read_outcome(
+                &mut broker,
+                invocation.capability(),
+                invocation.payload(),
+            )
+        },
+    );
+    broker.mark_worker_dead();
+    let outcome = result.map_err(|error| {
+        eprintln!("catalog-session execution failed: {error:?}");
+        ProductionAdmissionRejection::ExecutionFailed
+    })?;
+    match outcome {
+        InvocationOutcome::Success(result) => result
+            .get("results")
+            .and_then(serde_json::Value::as_array)
+            .map(|items| items.iter().filter_map(serde_json::Value::as_i64).collect())
+            .ok_or(ProductionAdmissionRejection::ExecutionFailed),
         _ => Err(ProductionAdmissionRejection::ExecutionFailed),
     }
 }

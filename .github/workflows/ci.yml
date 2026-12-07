@@ -426,6 +426,7 @@ jobs:
               "l5CatalogPositive": r"telemetry: l5-catalog-positive outcome=executed-mediated-result",
               "l5CatalogMixed": r"telemetry: l5-catalog-mixed valid=executed invalid-signature=denied unknown-capability=denied",
               "l5ProductionDefaultDeny": r"telemetry: l5-production-default-deny outcome=denied-before-spawn",
+              "catalogSessionControlsReadback": r"telemetry: catalog-session-controls pid=\d+ procs=1 pids_current=[1-9]\d* memory_max=\S+ cpu_max=\S+ pids_max=\S+ placement=exact",
               "sessionPositive": r"telemetry: session-adapter case=read-inside outcome=success results=10 protocol=shared-session",
               "sessionDotdotDenied": r"telemetry: session-adapter case=dotdot-escape outcome=denied sentinel=-2",
               "sessionSymlinkDenied": r"telemetry: session-adapter case=symlink-escape outcome=denied sentinel=-2",

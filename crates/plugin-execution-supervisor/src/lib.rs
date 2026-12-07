@@ -54,6 +54,8 @@ use sha2::{Digest, Sha256};
 #[cfg(target_os = "linux")]
 mod linux_cgroup;
 mod linux_session_adapter;
+#[cfg(target_os = "linux")]
+mod linux_session_transport;
 pub mod production_admission;
 
 pub const MAX_SUPERVISOR_REQUEST_BYTES: usize = MAX_IPC_FRAME_BYTES - 4;
