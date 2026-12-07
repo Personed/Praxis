@@ -704,13 +704,25 @@ async function createReviewContextFixture(): Promise<{
   artifactRoot: string;
   artifactPath: string;
   contextSnapshotId: string;
+  parentSessionId: string;
   sourceSnapshotId: string;
   sourceContentDirectory: string;
 }> {
   const artifactRoot = join(fixtureRoot, "review-artifacts");
   const snapshotParent = join(fixtureRoot, "review-staging");
   await mkdir(snapshotParent, { recursive: true });
-  const scope = { runId: "run", originSessionId: "session", originAgentRunId: "agent-run" };
+  const parentSessionId = `session-${crypto.randomUUID()}`;
+  insertSession(
+    parentSessionId,
+    `workspace-${crypto.randomUUID()}`,
+    join(userData, "missing.jsonl"),
+  );
+  const origin = createAgentRun({
+    sessionId: parentSessionId,
+    userMessageId: "message",
+    prompt: "Review frozen snapshot",
+  });
+  const scope = { runId: "run", originSessionId: parentSessionId, originAgentRunId: origin.id };
   const built = await buildReviewContextBundle({
     artifactRoot,
     workspaceRoot: cwd,
@@ -744,6 +756,7 @@ async function createReviewContextFixture(): Promise<{
     artifactRoot,
     artifactPath: built.artifactPath,
     contextSnapshotId: built.contextSnapshotId,
+    parentSessionId,
     sourceSnapshotId: sourceSnapshot.sourceSnapshotId,
     sourceContentDirectory: canonicalSourceSnapshotContentDirectory(
       artifactRoot,
@@ -8436,9 +8449,7 @@ describe("PiSdkRuntime", () => {
 
   it("transports an explicit review context bundle into a read-only child and revalidates it", async () => {
     const bundle = await createReviewContextFixture();
-    const parentSessionId = `session-${crypto.randomUUID()}`;
-    const workspaceId = `workspace-${crypto.randomUUID()}`;
-    insertSession(parentSessionId, workspaceId, join(userData, "missing.jsonl"), "Parent chat");
+    const { parentSessionId } = bundle;
     const prompt = vi.fn(async (_message: string) => {
       mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
       mocks.emitPiEvent({
@@ -8492,13 +8503,7 @@ describe("PiSdkRuntime", () => {
 
   it("marks a review-context child failed when canonical content is mutated during execution", async () => {
     const bundle = await createReviewContextFixture();
-    const parentSessionId = `session-${crypto.randomUUID()}`;
-    insertSession(
-      parentSessionId,
-      `workspace-${crypto.randomUUID()}`,
-      join(userData, "missing.jsonl"),
-      "Parent chat",
-    );
+    const { parentSessionId } = bundle;
     const prompt = vi.fn(async (_message: string) => {
       writeFileSync(join(bundle.sourceContentDirectory, "package.json"), "mutated\n");
       mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
@@ -8545,13 +8550,7 @@ describe("PiSdkRuntime", () => {
     ["worktree isolation", true, "worktree" as const, /incompatible with worktree isolation/],
   ])("rejects review-context dispatch with %s before child creation", async (_name, readOnly, isolation, matcher) => {
     const bundle = await createReviewContextFixture();
-    const parentSessionId = `session-${crypto.randomUUID()}`;
-    insertSession(
-      parentSessionId,
-      `workspace-${crypto.randomUUID()}`,
-      join(userData, "missing.jsonl"),
-      "Parent chat",
-    );
+    const { parentSessionId } = bundle;
     const runtime = new PiSdkRuntime();
     const window = createWindowStub();
     await expect(
@@ -8583,13 +8582,7 @@ describe("PiSdkRuntime", () => {
   it("rejects an inconsistent review bundle before child creation", async () => {
     const bundle = await createReviewContextFixture();
     writeFileSync(bundle.artifactPath, JSON.stringify({ schemaVersion: 1, kind: "wrong" }));
-    const parentSessionId = `session-${crypto.randomUUID()}`;
-    insertSession(
-      parentSessionId,
-      `workspace-${crypto.randomUUID()}`,
-      join(userData, "missing.jsonl"),
-      "Parent chat",
-    );
+    const { parentSessionId } = bundle;
     const runtime = new PiSdkRuntime();
     const window = createWindowStub();
     await expect(
@@ -8616,13 +8609,7 @@ describe("PiSdkRuntime", () => {
     const bundle = await createReviewContextFixture();
     const inside = join(cwd, "review-artifacts");
     mkdirSync(inside, { recursive: true });
-    const parentSessionId = `session-${crypto.randomUUID()}`;
-    insertSession(
-      parentSessionId,
-      `workspace-${crypto.randomUUID()}`,
-      join(userData, "missing.jsonl"),
-      "Parent chat",
-    );
+    const { parentSessionId } = bundle;
     const runtime = new PiSdkRuntime();
     await expect(
       runtime.runSubagent(createWindowStub(), {
@@ -8637,6 +8624,24 @@ describe("PiSdkRuntime", () => {
         },
       }),
     ).rejects.toThrow(/artifact root must be outside/);
+    expect(mocks.createAgentSession).not.toHaveBeenCalled();
+  });
+
+  it("rejects an otherwise valid review bundle from another turn before creating a child", async () => {
+    const { parentSessionId, artifactRoot, contextSnapshotId } = await createReviewContextFixture();
+    createAgentRun({ sessionId: parentSessionId, userMessageId: "message", prompt: "New turn" });
+    const runtime = new PiSdkRuntime();
+    const window = createWindowStub();
+    await expect(
+      runtime.runSubagent(window, {
+        parentSessionId,
+        task: "Review frozen snapshot",
+        prompt: "Review the frozen tree.",
+        subagentType: "reviewer",
+        subagent: { name: "reviewer", body: "", model: "inherit", readOnly: true },
+        reviewContextBundle: { artifactRoot, contextSnapshotId },
+      }),
+    ).rejects.toThrow(/different origin/);
     expect(mocks.createAgentSession).not.toHaveBeenCalled();
   });
 
