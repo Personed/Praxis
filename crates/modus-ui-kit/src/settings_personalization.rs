@@ -23,6 +23,8 @@ pub fn PersonalizationActionsFrame(
     on_open: Option<EventHandler<()>>,
     on_save: Option<EventHandler<()>>,
 ) -> Element {
+    let open_disabled = open_disabled || on_open.is_none();
+    let save_disabled = save_disabled || on_save.is_none();
     rsx! {
         button {
             class: "flex h-8 items-center gap-1.5 rounded-md bg-chip px-2.5 text-xs text-fg transition-colors hover:bg-chip-strong disabled:opacity-40",

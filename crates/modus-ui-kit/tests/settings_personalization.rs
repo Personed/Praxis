@@ -120,3 +120,24 @@ fn personalization_panel_without_rows_or_notices_stays_clean() {
         "saving state must render: {html}"
     );
 }
+
+#[test]
+fn personalization_actions_disable_buttons_without_handlers() {
+    let html = dioxus_ssr::render_element(rsx! {
+        PersonalizationActionsFrame {
+            open_file_label: "Open file".to_string(),
+            save_label: "Save".to_string(),
+            open_disabled: false,
+            save_disabled: false,
+            saving: false,
+        }
+    });
+    let buttons: Vec<&str> = html.split("<button").skip(1).collect();
+    assert_eq!(buttons.len(), 2, "both action buttons must render: {html}");
+    for button in buttons {
+        assert!(
+            button.contains("disabled"),
+            "a control without a working action must render disabled: {html}"
+        );
+    }
+}
