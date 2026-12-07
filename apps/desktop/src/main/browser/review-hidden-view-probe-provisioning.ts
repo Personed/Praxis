@@ -28,6 +28,7 @@ import {
   createBrowserTab,
   engageAgentBrowser,
   forceRemoveBrowserTabContainer,
+  waitForBrowserTabCdpReady,
 } from "./browser-service";
 import { reviewRunCaptureRegistry } from "./review-capture-owner";
 import { ReviewRunCaptureCoordinator } from "./review-capture-runtime";
@@ -77,6 +78,7 @@ type ProvisionDeps = {
   waitForWorkspaceSelected(workspaceId: string): Promise<void>;
   focusConversation(window: BrowserWindowType, conversationId: string): Promise<void>;
   engageAgentBrowser(target: { tabId: string }, sessionId: string): void;
+  waitForCdpReadiness(tabId: string): Promise<void>;
   executeNegativeControls?(input: {
     artifactRoot: string;
     captureRoot: string;
@@ -187,6 +189,7 @@ function productionDeps(): ProvisionDeps {
       }
     },
     engageAgentBrowser,
+    waitForCdpReadiness: (tabId) => waitForBrowserTabCdpReady(tabId),
     executeNegativeControls: (controlInput) =>
       executeHiddenViewNegativeControls({
         ...controlInput,
@@ -206,6 +209,7 @@ function productionDeps(): ProvisionDeps {
           focusConversation: deps.focusConversation,
           waitForWorkspaceSelected: deps.waitForWorkspaceSelected,
           engageAgentBrowser: deps.engageAgentBrowser,
+          waitForCdpReadiness: deps.waitForCdpReadiness,
           createTab: createBrowserTab,
           closeTab: closeBrowserTab,
           removeProject,

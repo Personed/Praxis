@@ -65,6 +65,7 @@ export type HiddenViewNegativeControlExecutorDeps = {
   focusConversation(window: BrowserWindowType, conversationId: string): Promise<void>;
   waitForWorkspaceSelected(workspaceId: string): Promise<void>;
   engageAgentBrowser(target: { tabId: string }, sessionId: string): void;
+  waitForCdpReadiness(tabId: string): Promise<void>;
   createTab: typeof createBrowserTab;
   closeTab: typeof closeBrowserTab;
   removeProject: typeof removeProject;
@@ -286,6 +287,13 @@ export async function executeHiddenViewNegativeControls(input: {
     let cleanupCapture = false;
     try {
       input.deps.engageAgentBrowser({ tabId: tab.id }, child.id);
+      try {
+        await input.deps.waitForCdpReadiness(tab.id);
+      } catch (error) {
+        throw infrastructureInconclusive(
+          `negative-control capture did not reach factual cdp readiness: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
       capture = await coordinator.begin({
         scope: {
           runId,

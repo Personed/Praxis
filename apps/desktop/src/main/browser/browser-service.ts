@@ -233,6 +233,28 @@ export async function openBrowserExternal(tabId: string): Promise<void> {
   await shell.openExternal(url);
 }
 
+/** Explicit CDP-readiness barrier: resolves when the tab's debugger attach and
+ * domain enablement are complete, or rejects with a classified timeout. Capture
+ * pipelines that fail permanently on the first frame error must await this
+ * barrier before starting instead of racing the fire-and-forget attach. */
+export async function waitForBrowserTabCdpReady(tabId: string, timeoutMs = 3_000): Promise<void> {
+  const tab = resolveTab({ tabId });
+  let timeout: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      tab.cdp.ensureAttached(),
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => {
+          reject(new Error(`cdp attach readiness timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+        timeout.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
 /**
  * Starts owner-separated continuous capture for a review execution. The
  * explicit reviewRunId/captureSessionId are the ownership identity; browser
