@@ -414,6 +414,18 @@ fn execute_session_capability<R: Read + Send + 'static, W: Write + Send + 'stati
                     error: "execute_payload_too_large".to_owned(),
                 };
             }
+            // Schema conformance, fail-closed: the reference must be exactly
+            // `{sha256, size, chunked: true}` — a missing, false, or
+            // non-boolean `chunked` flag is a conflicting field and rejects
+            // even when sha256/size happen to match the assembled stream.
+            let chunked_flag = reference
+                .get("chunked")
+                .and_then(serde_json::Value::as_bool);
+            if chunked_flag != Some(true) {
+                return WorkerExecutionOutcome::Failure {
+                    error: "invalid_artifact_reference".to_owned(),
+                };
+            }
             let (Some(ref_sha256), Some(ref_size)) = (
                 reference.get("sha256").and_then(serde_json::Value::as_str),
                 reference.get("size").and_then(serde_json::Value::as_u64),
@@ -1284,6 +1296,30 @@ mod tests {
             reject_outcome(payload, assembly),
             "artifact_reference_mismatch"
         );
+    }
+
+    #[test]
+    fn execute_rejects_reference_with_missing_false_or_nonboolean_chunked() {
+        // Schema conformance: `chunked` must be exactly `true` — missing,
+        // false, or non-boolean are conflicting fields and reject even when
+        // sha256/size match the assembled stream.
+        let raw = b"chunked-artifact";
+        for reference in [
+            serde_json::json!({ "sha256": hex_sha256(raw), "size": raw.len() as u64 }),
+            serde_json::json!({ "sha256": hex_sha256(raw), "size": raw.len() as u64, "chunked": false }),
+            serde_json::json!({ "sha256": hex_sha256(raw), "size": raw.len() as u64, "chunked": "yes" }),
+        ] {
+            let assembly = completed_assembly(raw);
+            let payload = serde_json::json!({
+                "artifact_ref": reference,
+                "export": "run",
+            });
+            assert_eq!(
+                reject_outcome(payload, assembly),
+                "invalid_artifact_reference",
+                "reference {reference} must reject"
+            );
+        }
     }
 
     #[test]
