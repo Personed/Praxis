@@ -764,8 +764,16 @@ mod linux {
                                 // is a child of this process.
                                 let result =
                                     unsafe { libc::waitpid(*pid, &mut status, libc::WNOHANG) };
-                                if result == *pid || result < 0 {
+                                if result == *pid {
                                     reaped[index] = true;
+                                } else if result < 0 {
+                                    // EINTR means interrupted, not reaped —
+                                    // retry. Only ECHILD (already reaped or
+                                    // never ours) counts as terminal.
+                                    let errno = std::io::Error::last_os_error().raw_os_error();
+                                    if errno == Some(libc::ECHILD) {
+                                        reaped[index] = true;
+                                    }
                                 }
                             }
                             if reaped.iter().any(|done| !done) {
