@@ -82,3 +82,7 @@ PRAXIS_REV009_VIDEO_FIXTURE="$fixture_dir/fixture.webm" npx vitest run \
 ```
 
 O ensaio exercita o armazenamento local e a leitura pelo host. A retomada automática pelo aplicativo, a prova com mídia grande do Kiri, a retenção e a integração com o viewer continuam na [REV-009](https://github.com/Personed/Praxis/issues/928).
+
+## Proveniência da captura
+
+A referência do ledger inclui a sessão que executou a revisão, o cenário e a política de captura. O finalizador de captura bruta registra o cenário solicitado e a política `rev003-hidden-view-raw-v1` e mede os arquivos exportados por stream. O importador vincula esses campos à identidade do artefato para conferir reentregas e retomadas. A migração conserva valores nulos quando os campos eram desconhecidos. Achados continuam associados aos IDs dos artefatos no ledger, usando os mesmos bytes.
