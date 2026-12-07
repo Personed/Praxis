@@ -133,10 +133,10 @@ test("composition with REV-007 uncertain results and REV-009 durable media is bi
   expectInvalid(noRev009, "must preserve durable-media discipline");
 });
 
-test("assessment states contract-only accounting and recovery boundaries", () => {
-  expect(assessment).toContain("não** implementa outbox");
+test("assessment scopes contract fixtures, SQLite implementation, and recovery boundaries", () => {
+  expect(assessment).toContain("`contract_only_not_implemented` se refere aos exemplos no JSON");
+  expect(assessment).toContain("A implementação SQLite acima tem testes próprios");
   expect(assessment).toContain("Contrato ≠ prova");
-  expect(assessment).toContain("zero itens são `verified` ou `homologated`");
   expect(assessment).toContain("nunca migram para a conversa ativa");
   expect(assessment).toContain("não cria turno oculto");
   expect(assessment).toContain("não significa continuar raciocínio");

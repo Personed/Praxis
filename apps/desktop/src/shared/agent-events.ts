@@ -75,6 +75,9 @@ function foldKey(event: AgentEvent): string | undefined {
   ) {
     return `${event.type}:${event.toolCallId}`;
   }
+  if (event.type === "review.result") {
+    return `${event.type}:${event.result.resultId}`;
+  }
   if ("runId" in event && typeof event.runId === "string") {
     return `${event.type}:${event.runId}`;
   }

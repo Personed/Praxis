@@ -1,0 +1,250 @@
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { migrateDatabase } from "../db/database";
+import { listAgentEventRawPage, recordAgentEvent } from "./agent-event-store";
+import { ReviewArtifactStore } from "./review-artifact-store";
+import { ReviewDeliveryStore } from "./review-delivery-store";
+import { ReviewExecutionStore } from "./review-execution-store";
+import { ReviewLedgerStore, type ReviewLifecycleChange } from "./review-ledger-store";
+
+vi.mock("electron", () => ({ app: {} }));
+vi.mock("../db/database", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../db/database")>()),
+  getDatabase: () => db,
+}));
+
+const origin = {
+  runId: "review",
+  originSessionId: "origin",
+  originAgentRunId: "origin-agent-run",
+};
+const sibling = {
+  runId: "other-review",
+  originSessionId: "other-session",
+  originAgentRunId: "other-agent-run",
+};
+const input = { resultId: "review-result", summary: "Review summary" };
+let db: DatabaseSync;
+let root: string;
+let store: ReviewDeliveryStore;
+
+function admit(scope = origin): void {
+  new ReviewLedgerStore(db).admit({
+    ...scope,
+    originMessageId: `${scope.originSessionId}-message`,
+    workspaceId: "workspace",
+    mode: "review",
+    modelSelection: {
+      providerId: "provider",
+      modelId: "model",
+      effortId: "high",
+      source: "origin-session-user-selection",
+    },
+    environmentProfileId: "profile",
+    policySnapshotId: "policy",
+  });
+}
+
+function advance(change: ReviewLifecycleChange, scope = origin): void {
+  const ledger = new ReviewLedgerStore(db);
+  const afterSequence = ledger.getRun(scope).lifecycleSequence;
+  ledger.transition(scope, { id: `event-${afterSequence}`, afterSequence, change });
+}
+
+function failPreparation(scope = origin): void {
+  admit(scope);
+  advance({ type: "admitted" }, scope);
+  advance({ type: "snapshot_failed", reasonCode: "nothing_captured" }, scope);
+}
+
+function reopen(): void {
+  db.close();
+  db = new DatabaseSync(join(root, "desktop.sqlite"));
+  store = new ReviewDeliveryStore(db);
+}
+
+function deliveryEvents(sessionId: string, afterCursor = 0) {
+  return listAgentEventRawPage(sessionId, { afterCursor }).events.filter(
+    ({ event }) => event.type === "review.result",
+  );
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "praxis-review-delivery-"));
+  db = new DatabaseSync(join(root, "desktop.sqlite"));
+  migrateDatabase(db);
+  db.exec(`
+    insert into workspaces (id, root_path, display_name, last_opened_at, created_at)
+    values ('workspace', '/workspace', 'Workspace', 'now', 'now');
+    insert into agent_sessions (id, workspace_id, title, cwd, status, parent_session_id, created_at, updated_at)
+    values ('origin', 'workspace', 'Origin', '/workspace', 'idle', null, 'now', 'now'),
+      ('other-session', 'workspace', 'Other', '/workspace', 'idle', null, 'now', 'now'),
+      ('child', 'workspace', 'Review', '/workspace', 'idle', 'origin', 'now', 'now');
+    insert into agent_runs (id, session_id, user_message_id, prompt, status, started_at)
+    values ('origin-agent-run', 'origin', 'origin-message', 'fixture', 'running', 'now'),
+      ('other-agent-run', 'other-session', 'other-session-message', 'fixture', 'running', 'now');
+  `);
+  store = new ReviewDeliveryStore(db);
+});
+
+afterEach(() => {
+  db.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+it("reads the result independently from publication and reconnects only the admitted origin", () => {
+  failPreparation();
+  failPreparation(sibling);
+  const afterCursor = recordAgentEvent({
+    type: "agent.started",
+    sessionId: origin.originSessionId,
+  });
+  const first = store.sealResult(origin, input);
+  const other = store.sealResult(sibling, { ...input, resultId: "other-result" });
+  expect(first).toMatchObject({
+    ...origin,
+    originMessageId: "origin-message",
+    executionStatus: "failed",
+    sourceSnapshotId: null,
+    attemptId: null,
+  });
+  expect(store.listPending()).toEqual([origin, sibling]);
+  expect(deliveryEvents(origin.originSessionId)).toEqual([]);
+
+  reopen();
+  expect(store.getResult(origin)).toEqual(first);
+  expect(store.sealResult(origin, input)).toEqual(first);
+  expect(() => store.getResult({ ...origin, originSessionId: sibling.originSessionId })).toThrow(
+    /scope/,
+  );
+  expect(() => store.sealResult(origin, { ...input, summary: "Changed" })).toThrow(/different/);
+  const differentRun = store.publish(sibling);
+  const published = store.publish(origin);
+  expect(published).toMatchObject({ shouldNotify: true, event: { result: first } });
+  expect(store.listPending()).toEqual([]);
+
+  // The process dies after the cursor commits, before its caller can notify the renderer.
+  reopen();
+  expect(store.publish(origin)).toEqual({ ...published, shouldNotify: false });
+  expect(deliveryEvents(origin.originSessionId, afterCursor).map(({ event }) => event)).toEqual([
+    published.event,
+  ]);
+  expect(deliveryEvents(origin.originSessionId, published.event.eventCursor)).toEqual([]);
+  expect(deliveryEvents(sibling.originSessionId).map(({ event }) => event)).toEqual([
+    { ...differentRun.event, result: other },
+  ]);
+  expect(db.prepare("select id, status from agent_runs order by id").all()).toEqual([
+    { id: origin.originAgentRunId, status: "running" },
+    { id: sibling.originAgentRunId, status: "running" },
+  ]);
+});
+
+it("rolls back a cursor that failed to commit and retries the durable intent on reopen", () => {
+  failPreparation();
+  store.sealResult(origin, input);
+  db.exec(`create temp trigger fail_review_publish before update on review_result_outbox
+    begin select raise(abort, 'injected failure after append'); end;`);
+  expect(() => store.publish(origin)).toThrow(/injected failure after append/);
+  expect(deliveryEvents(origin.originSessionId)).toEqual([]);
+  expect(store.listPending()).toEqual([origin]);
+
+  reopen();
+  const { event } = store.publish(origin);
+  expect(deliveryEvents(origin.originSessionId)).toHaveLength(1);
+  const { eventCursor, ...original } = event;
+  const idempotencyKey = `review-result:${JSON.stringify([origin.runId, input.resultId])}`;
+  expect(recordAgentEvent(original, { idempotencyKey })).toBe(eventCursor);
+  expect(() =>
+    recordAgentEvent(
+      { ...original, result: { ...original.result, summary: "Different output" } },
+      { idempotencyKey },
+    ),
+  ).toThrow(/different event/);
+  expect(deliveryEvents(origin.originSessionId)).toHaveLength(1);
+});
+
+it("keeps archived delivery in history without a live notification", () => {
+  failPreparation();
+  store.sealResult(origin, input);
+  db.exec("update agent_sessions set archived_at = 'now' where id = 'origin'");
+  expect(store.publish(origin).shouldNotify).toBe(false);
+  expect(deliveryEvents(origin.originSessionId)).toHaveLength(1);
+  expect(deliveryEvents(sibling.originSessionId)).toEqual([]);
+});
+
+it.each([
+  "pending",
+  "published",
+])("retains only a tombstone after %s delivery is deleted", (state) => {
+  failPreparation();
+  store.sealResult(origin, input);
+  if (state === "published") store.publish(origin);
+  db.exec("delete from agent_sessions where id = 'origin'");
+  reopen();
+  expect(db.prepare("select review_id from review_delivery_tombstones").all()).toEqual([
+    { review_id: origin.runId },
+  ]);
+  expect(store.listPending()).toEqual([]);
+  expect(() => store.publish(origin)).toThrow(/scope/);
+  expect(deliveryEvents(origin.originSessionId)).toEqual([]);
+  expect(deliveryEvents(sibling.originSessionId)).toEqual([]);
+  expect(db.prepare("select count(*) as count from review_result_outbox").get()).toEqual({
+    count: 0,
+  });
+  expect(() => admit({ ...sibling, runId: origin.runId })).toThrow(/cannot be reused/);
+});
+
+it("scopes imported artifact metadata to the captured snapshot and preserves partial evidence", async () => {
+  admit();
+  expect(() => store.sealResult(origin, input)).toThrow(/terminal/);
+  const scope = { ...origin, sourceSnapshotId: "snapshot", sessionScope: "child" };
+  advance({ type: "admitted" });
+  advance({
+    type: "snapshot_persisted",
+    sourceSnapshotId: "snapshot",
+    contextSnapshotId: "context",
+  });
+  advance({ type: "environment_ready", childSessionId: "child" });
+  const execution = new ReviewExecutionStore(db);
+  execution.startAttempt(scope, { attemptId: "attempt" });
+  const artifacts = new ReviewArtifactStore(root, db);
+  const bytes = Buffer.from("partial capture");
+  async function* chunks() {
+    yield bytes;
+  }
+  const reference = await artifacts.importArtifact(
+    scope,
+    {
+      artifactId: "partial-artifact",
+      attemptId: "attempt",
+      kind: "trace",
+      mediaType: "application/json",
+      completeness: "partial",
+      sizeBytes: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    },
+    chunks(),
+    { maxBytes: bytes.length },
+  );
+  advance({ type: "execution_settled" });
+  advance({ type: "collection_completed" });
+  expect(() => store.sealResult(origin, input)).toThrow(/settled execution attempt/);
+  execution.finishAttempt(scope, "attempt", "completed");
+  expect(() => store.sealResult(origin, { ...input, artifactIds: ["missing"] })).toThrow(/scope/);
+  const result = store.sealResult(origin, { ...input, artifactIds: [reference.artifactId] });
+  expect(result).toMatchObject({ sourceSnapshotId: "snapshot", attemptId: "attempt" });
+  expect(result.artifactRefs).toEqual([
+    {
+      artifactId: reference.artifactId,
+      attemptId: "attempt",
+      completeness: "partial",
+      kind: "trace",
+    },
+  ]);
+  expect(store.publish(origin).event.result).toEqual(result);
+  expect(JSON.stringify(store.getResult(origin))).not.toContain(reference.storageKey);
+});

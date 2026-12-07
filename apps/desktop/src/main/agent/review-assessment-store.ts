@@ -1,13 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
+import { type ReviewAssessment, reviewAssessmentValues } from "../../shared/review-delivery";
 import { getDatabase } from "../db/database";
 import { type ReviewExecutionScope, ReviewExecutionStore } from "./review-execution-store";
 import { ReviewFindingStore } from "./review-finding-store";
-import {
-  type ReviewAssessment,
-  requireReviewLedgerIdentity,
-  reviewAssessmentValues,
-  withReviewLedgerWrite,
-} from "./review-ledger-store";
+import { requireReviewLedgerIdentity, withReviewLedgerWrite } from "./review-ledger-store";
 import { ReviewPatchStore } from "./review-patch-store";
 
 type AssessmentRecord = {

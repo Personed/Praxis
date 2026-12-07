@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { ReviewAssessment } from "../../shared/review-delivery";
 import { getDatabase } from "../db/database";
 import { captureReviewHistory } from "./review-history-store";
 
@@ -78,23 +79,6 @@ export type ReviewAdmission = ReviewLedgerScope & {
   modelSelection: ReviewModelSelection;
   environmentProfileId: string;
   policySnapshotId: string;
-};
-
-export const reviewAssessmentValues = {
-  reviewVerdict: [
-    "pending",
-    "no_defects_confirmed",
-    "defects_confirmed",
-    "hypotheses_only",
-    "inconclusive",
-  ],
-  coverageStatus: ["planned", "partial", "complete", "blocked"],
-  testVerdict: ["not_run", "running", "passed", "failed", "infrastructure_failed", "incomplete"],
-  evidenceStatus: ["pending", "partial", "incomplete", "complete"],
-} as const;
-
-export type ReviewAssessment = {
-  [Key in keyof typeof reviewAssessmentValues]: (typeof reviewAssessmentValues)[Key][number];
 };
 
 export type ReviewRun = Omit<ReviewAdmission, "modelSelection"> &

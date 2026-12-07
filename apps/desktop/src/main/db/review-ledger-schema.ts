@@ -183,6 +183,32 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       settled_at text not null,
       check ((status = 'applied') = (observed_snapshot_id is not null))
     );
+
+    create table if not exists review_result_outbox (
+      review_id text primary key not null references review_runs(id) on delete cascade,
+      result_id text not null unique,
+      request_hash text not null check (length(request_hash) = 64),
+      result_json text not null check (json_valid(result_json)),
+      event_cursor integer unique check (event_cursor > 0)
+    );
+
+    create table if not exists review_delivery_tombstones (
+      review_id text primary key not null,
+      removed_at text not null
+    );
+
+    create trigger if not exists review_delivery_remember_removal after delete on review_runs
+    begin
+      insert into review_delivery_tombstones (review_id, removed_at)
+      values (old.id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      on conflict(review_id) do nothing;
+    end;
+
+    create trigger if not exists review_delivery_preserve_removed_identity before insert on review_runs
+    when exists (select 1 from review_delivery_tombstones where review_id = new.id)
+    begin
+      select raise(abort, 'Removed review identity cannot be reused');
+    end;
   `);
 
   if (!hasColumn(db, "review_runs", "model_selection_source")) {

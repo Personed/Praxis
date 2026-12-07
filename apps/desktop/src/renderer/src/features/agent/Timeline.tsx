@@ -862,6 +862,18 @@ export function buildBlocks(
       continue;
     }
 
+    if (event.type === "review.result") {
+      const { result } = event;
+      blocks.push({
+        body: result.summary,
+        id: `review-result:${result.resultId}`,
+        isError: result.executionStatus === "failed",
+        title: `review ${result.executionStatus}`,
+        type: "notice",
+      });
+      continue;
+    }
+
     if (event.type === "checkpoint.created") {
       // Auto checkpoints anchor a restore action on the user message they
       // precede; restore backups never surface in the timeline.

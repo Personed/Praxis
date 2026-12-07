@@ -1,3 +1,4 @@
+import type { ReviewDeliveryResult } from "../review-delivery";
 import type {
   AdaptiveDecision,
   AdaptiveFailureAttempt,
@@ -217,6 +218,7 @@ type AgentEventPayload =
   | { type: "review.started"; sessionId: string; reviewId: string }
   | { type: "review.completed"; sessionId: string; review: AgentReviewResult }
   | { type: "review.failed"; sessionId: string; reviewId: string; message: string }
+  | { type: "review.result"; sessionId: string; runId: string; result: ReviewDeliveryResult }
   | { type: "plan.updated"; sessionId: string; plan: PlanRef; toolCallId?: string }
   | { type: "checkpoint.created"; sessionId: string; checkpoint: CheckpointInfo }
   | { type: "checkpoint.restored"; sessionId: string; checkpointId: string }
