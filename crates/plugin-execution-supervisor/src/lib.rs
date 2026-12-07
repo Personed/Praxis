@@ -3307,6 +3307,7 @@ pub fn execute_assessed_worker<T: WorkerTransport>(
 ) -> Result<InvocationOutcome, WorkerExecutionError> {
     let admission = AdmissionAssessmentToken::validate(assessed_worker, provenance.clone())
         .map_err(WorkerExecutionError::Admission)?;
+    let assessed_artifact_sha256 = provenance.artifact_sha256().to_owned();
     // SAFETY: This entry point receives grants from the host permission broker
     // and a runtime-owned rate limiter registry; worker input cannot modify either.
     let authorization = unsafe {
@@ -3323,7 +3324,7 @@ pub fn execute_assessed_worker<T: WorkerTransport>(
     // reference. Small artifacts stay inline unchanged. This is the
     // capability-specific interpretation point — the session itself only
     // knows the generic blob transfer.
-    let (payload, blob_storage) = extract_execute_artifact(payload)?;
+    let (payload, blob_storage) = extract_execute_artifact(payload, &assessed_artifact_sha256)?;
     let blob = blob_storage
         .as_ref()
         .map(|(bytes, sha256)| modus_plugin_execution_protocol::BlobTransfer { bytes, sha256 });
@@ -3339,6 +3340,7 @@ pub fn execute_assessed_worker<T: WorkerTransport>(
 /// spawn — never from worker or payload metadata.
 fn extract_execute_artifact(
     mut payload: Value,
+    assessed_artifact_sha256: &str,
 ) -> Result<(Value, Option<(Vec<u8>, String)>), WorkerExecutionError> {
     let Some(inline) = payload
         .get("artifact_base64")
@@ -3346,6 +3348,16 @@ fn extract_execute_artifact(
     else {
         return Ok((payload, None));
     };
+    // Encoded-size ceiling before any decode allocation: base64 of the
+    // 16MiB artifact ceiling is exactly 4*ceil(16777216/3) chars; anything
+    // longer can never decode to an admissible artifact.
+    const MAX_ENCODED_ARTIFACT_CHARS: usize =
+        4 * modus_plugin_execution_protocol::MAX_WASM_ARTIFACT_BYTES.div_ceil(3);
+    if inline.len() > MAX_ENCODED_ARTIFACT_CHARS {
+        return Err(WorkerExecutionError::Protocol(
+            modus_plugin_execution_protocol::ProtocolError::FrameTooLarge,
+        ));
+    }
     use base64::Engine;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(inline)
@@ -3354,13 +3366,23 @@ fn extract_execute_artifact(
                 modus_plugin_execution_protocol::ProtocolError::InvalidJson,
             )
         })?;
-    if bytes.len() <= modus_plugin_execution_protocol::MAX_INLINE_ARTIFACT_BYTES {
-        return Ok((payload, None));
-    }
     if bytes.len() > modus_plugin_execution_protocol::MAX_WASM_ARTIFACT_BYTES {
         return Err(WorkerExecutionError::Protocol(
             modus_plugin_execution_protocol::ProtocolError::FrameTooLarge,
         ));
+    }
+    // Payload↔assessment binding, enforced host-side for every caller of
+    // this public API: the artifact bytes inside the Execute payload must
+    // hash to exactly the artifact that was assessed and admitted. Without
+    // this binding a caller could execute bytes other than the approved
+    // ones regardless of transfer mode.
+    if hex_sha256(&bytes) != assessed_artifact_sha256 {
+        return Err(WorkerExecutionError::Protocol(
+            modus_plugin_execution_protocol::ProtocolError::InvalidJson,
+        ));
+    }
+    if bytes.len() <= modus_plugin_execution_protocol::MAX_INLINE_ARTIFACT_BYTES {
+        return Ok((payload, None));
     }
     let sha256 = hex_sha256(&bytes);
     let size = bytes.len() as u64;
@@ -3570,6 +3592,98 @@ mod tests {
             decode_host_frame(&bytes[ready_length..]).unwrap(),
             HostFrame::Execute { capability, .. } if capability == "plugin.transform"
         ));
+    }
+
+    #[test]
+    fn execute_assessed_worker_rejects_payload_artifact_diverging_from_assessed() {
+        // Payload↔assessment binding: the artifact bytes inside the Execute
+        // payload must hash to exactly the artifact that was assessed and
+        // admitted — divergent bytes fail closed before any frame is
+        // written, regardless of transfer mode.
+        use base64::Engine;
+        let provenance = provenance();
+        let output = Arc::new(Mutex::new(Vec::new()));
+        let terminated = Arc::new(AtomicBool::new(false));
+        let reaped = Arc::new(AtomicBool::new(false));
+        let mut input = Vec::new();
+        append_frame(
+            &mut input,
+            WorkerFrame::Hello {
+                protocol_version: PROTOCOL_VERSION,
+                challenge: CHALLENGE.into(),
+            },
+        );
+        let transport = FixtureTransport {
+            input: input.into(),
+            output: Arc::clone(&output),
+            terminated: Arc::clone(&terminated),
+            reaped: Arc::clone(&reaped),
+        };
+        let assessment = unsafe {
+            PlatformAssessment::from_adapter(
+                provenance.clone(),
+                APPROVED_RESOURCE_POLICY,
+                REQUIRED_LINUX_CONTROLS.iter().copied(),
+            )
+        };
+        let assessed_worker = unsafe { AssessedWorker::from_adapter(assessment, transport) };
+        let supervisor = SupervisorService::default();
+        let foreign_artifact = b"bytes-that-were-never-assessed";
+        let result = supervisor.execute_assessed_worker(
+            assessed_worker,
+            provenance,
+            [],
+            CHALLENGE,
+            "plugin.transform",
+            json!({
+                "artifact_base64": base64::engine::general_purpose::STANDARD.encode(foreign_artifact),
+                "export": "run",
+            }),
+            Instant::now() + Duration::from_secs(30),
+            |_| panic!("no hostcall was sent by the synthetic worker"),
+        );
+        assert!(
+            result.is_err(),
+            "divergent payload artifact must fail closed"
+        );
+        let bytes = output.lock().unwrap();
+        let mut cursor = 0usize;
+        let mut wrote_execute = false;
+        while cursor + 4 <= bytes.len() {
+            let length = u32::from_be_bytes(bytes[cursor..cursor + 4].try_into().unwrap()) as usize;
+            let end = cursor + 4 + length;
+            if end > bytes.len() {
+                break;
+            }
+            if matches!(
+                decode_host_frame(&bytes[cursor..end]),
+                Ok(HostFrame::Execute { .. }) | Ok(HostFrame::ArtifactChunk { .. })
+            ) {
+                wrote_execute = true;
+            }
+            cursor = end;
+        }
+        assert!(
+            !wrote_execute,
+            "no Execute/ArtifactChunk frame may be written for divergent artifact bytes"
+        );
+    }
+
+    #[test]
+    fn extract_rejects_encoded_artifact_above_ceiling_before_decode() {
+        // The encoded-size ceiling applies before any decode allocation:
+        // 22.4M+ chars of base64 can never decode to an admissible artifact.
+        let oversized_encoded = "A"
+            .repeat(4 * modus_plugin_execution_protocol::MAX_WASM_ARTIFACT_BYTES.div_ceil(3) + 4);
+        let payload = json!({
+            "artifact_base64": oversized_encoded,
+            "export": "run",
+        });
+        let violation = extract_execute_artifact(payload, &"ab".repeat(32));
+        assert!(
+            violation.is_err(),
+            "oversized encoded artifact must be rejected pre-decode"
+        );
     }
 
     #[test]

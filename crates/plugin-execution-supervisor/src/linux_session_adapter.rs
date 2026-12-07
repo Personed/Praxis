@@ -709,9 +709,11 @@ mod linux {
         // SAFETY: every control in REQUIRED_LINUX_CONTROLS is active on the
         // exact spawned process: cgroup placement was verified atomically and
         // namespace/seccomp/Landlock isolation at birth; the worker enforces
-        // its own lockdown before the handshake; artifact bytes have not been
-        // transferred — the Execute frame is the first payload the worker can
-        // ever receive, and the session handshake precedes it.
+        // its own lockdown before the handshake; no artifact bytes have been
+        // transferred at this point — the session handshake precedes every
+        // payload frame, and any ArtifactChunk frames (for artifacts above
+        // the inline ceiling) precede the Execute frame inside the
+        // pre-Execute transfer window enforced worker-side.
         let assessment = unsafe {
             PlatformAssessment::from_adapter(
                 decision.provenance.clone(),
