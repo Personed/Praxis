@@ -9,6 +9,7 @@ pub enum SettingsNoticeTone {
     Muted,
     Warning,
     Danger,
+    Success,
 }
 
 impl SettingsNoticeTone {
@@ -17,6 +18,7 @@ impl SettingsNoticeTone {
             Self::Muted => "muted",
             Self::Warning => "warning",
             Self::Danger => "danger",
+            Self::Success => "success",
         }
     }
 
@@ -25,6 +27,7 @@ impl SettingsNoticeTone {
             Self::Muted => "text-fg-muted",
             Self::Warning => "text-(--color-dialog-warning)",
             Self::Danger => "text-danger",
+            Self::Success => "text-success",
         }
     }
 }

@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "contract": "personalization-settings-panel",
+  "cases": [
+    {
+      "name": "initial draft mirrors persisted content and is clean",
+      "operation": "initial-draft",
+      "input": { "content": "Always answer in Portuguese." },
+      "expected": { "draft": "Always answer in Portuguese.", "dirty": false }
+    },
+    {
+      "name": "empty persisted content yields empty clean draft",
+      "operation": "initial-draft",
+      "input": { "content": "" },
+      "expected": { "draft": "", "dirty": false }
+    },
+    {
+      "name": "edited draft differs from content and is dirty",
+      "operation": "dirty-check",
+      "input": { "stateContent": "base", "draft": "base edit" },
+      "expected": { "dirty": true }
+    },
+    {
+      "name": "identical draft is clean",
+      "operation": "dirty-check",
+      "input": { "stateContent": "same", "draft": "same" },
+      "expected": { "dirty": false }
+    },
+    {
+      "name": "whitespace-only difference still counts as dirty",
+      "operation": "dirty-check",
+      "input": { "stateContent": "line", "draft": "line " },
+      "expected": { "dirty": true }
+    },
+    {
+      "name": "editing clears a visible save message",
+      "operation": "edit-clears-message",
+      "input": { "message": "settings.appearance.saved" },
+      "expected": { "message": null }
+    },
+    {
+      "name": "editing with no message keeps no message",
+      "operation": "edit-clears-message",
+      "input": { "message": null },
+      "expected": { "message": null }
+    },
+    {
+      "name": "accepted save replaces draft with persisted content and shows saved",
+      "operation": "save-accepted",
+      "input": { "content": "server normalized\ncontent" },
+      "expected": { "draft": "server normalized\ncontent", "message": "settings.appearance.saved" }
+    },
+    {
+      "name": "save disabled when clean even while idle",
+      "operation": "save-disabled",
+      "input": { "dirty": false, "loading": false, "saving": false },
+      "expected": { "disabled": true }
+    },
+    {
+      "name": "save enabled only when dirty and idle",
+      "operation": "save-disabled",
+      "input": { "dirty": true, "loading": false, "saving": false },
+      "expected": { "disabled": false }
+    },
+    {
+      "name": "save disabled while loading",
+      "operation": "save-disabled",
+      "input": { "dirty": true, "loading": true, "saving": false },
+      "expected": { "disabled": true }
+    },
+    {
+      "name": "save disabled while saving",
+      "operation": "save-disabled",
+      "input": { "dirty": true, "loading": false, "saving": true },
+      "expected": { "disabled": true }
+    },
+    {
+      "name": "textarea renders empty while loading",
+      "operation": "textarea-value",
+      "input": { "loading": true, "draft": "stale draft" },
+      "expected": { "value": "" }
+    },
+    {
+      "name": "textarea renders the draft when loaded",
+      "operation": "textarea-value",
+      "input": { "loading": false, "draft": "current draft" },
+      "expected": { "value": "current draft" }
+    },
+    {
+      "name": "override active selects override file and active status keys",
+      "operation": "status-keys",
+      "input": { "overrideActive": true },
+      "expected": {
+        "fileKey": "settings.appearance.fileOverride",
+        "statusKey": "settings.appearance.statusActive"
+      }
+    },
+    {
+      "name": "override inactive selects base file and inactive status keys",
+      "operation": "status-keys",
+      "input": { "overrideActive": false },
+      "expected": {
+        "fileKey": "settings.appearance.fileBase",
+        "statusKey": "settings.appearance.statusInactive"
+      }
+    }
+  ]
+}

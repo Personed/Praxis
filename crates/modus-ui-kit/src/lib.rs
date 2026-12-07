@@ -29,6 +29,7 @@ mod morphing_dialog;
 mod run_card;
 mod select;
 mod settings_layout;
+mod settings_personalization;
 mod settings_simple;
 mod shell;
 mod tooltip;
@@ -123,6 +124,10 @@ pub use settings_layout::{
     ReadOnlyPill, SelectFieldFrame, SettingsFieldFrame, SettingsListFrame, SettingsNotice,
     SettingsNoticeTone, SettingsPageHeader, SettingsRowFrame, SettingsSectionFrame,
     SettingsSegmentedFrame, SettingsSegmentedOption, SwitchControlFrame, ToggleFieldFrame,
+};
+pub use settings_personalization::{
+    PersonalizationActionsFrame, PersonalizationEditorFrame, PersonalizationPanelFrame,
+    PersonalizationStatusRowFrame,
 };
 pub use settings_simple::{
     AskMissingTargetSettingFrame, DefaultModelSettingFrame, LanguageSettingFrame,

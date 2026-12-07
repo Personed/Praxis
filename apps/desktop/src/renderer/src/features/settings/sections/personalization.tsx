@@ -12,6 +12,15 @@ import {
   SettingsRow,
   SettingsSection,
 } from "../settings-layout";
+import {
+  personalizationDirty,
+  personalizationEditMessage,
+  personalizationInitialDraft,
+  personalizationSaveAccepted,
+  personalizationSaveDisabled,
+  personalizationStatusKeys,
+  personalizationTextareaValue,
+} from "./personalizationModel";
 
 export function PersonalizationSettingsPanel() {
   const t = useSettingsText();
@@ -28,7 +37,7 @@ export function PersonalizationSettingsPanel() {
     try {
       const next = await window.modus.personalization.get();
       setState(next);
-      setDraft(next.content);
+      setDraft(personalizationInitialDraft(next));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -48,8 +57,9 @@ export function PersonalizationSettingsPanel() {
     try {
       const next = await window.modus.personalization.save({ content: draft });
       setState(next);
-      setDraft(next.content);
-      setMessage("settings.appearance.saved");
+      const accepted = personalizationSaveAccepted(next);
+      setDraft(accepted.draft);
+      setMessage(accepted.message);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -67,7 +77,8 @@ export function PersonalizationSettingsPanel() {
     }
   }
 
-  const dirty = state ? draft !== state.content : false;
+  const dirty = state ? personalizationDirty(state.content, draft) : false;
+  const statusKeys = state ? personalizationStatusKeys(state.overrideActive) : undefined;
 
   return (
     <>
@@ -85,7 +96,7 @@ export function PersonalizationSettingsPanel() {
             </button>
             <button
               className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-2.5 text-on-accent text-xs transition-colors hover:bg-accent/90 disabled:opacity-40"
-              disabled={!dirty || loading || saving}
+              disabled={personalizationSaveDisabled({ dirty, loading, saving })}
               onClick={() => void save()}
               type="button"
             >
@@ -112,10 +123,10 @@ export function PersonalizationSettingsPanel() {
           disabled={loading}
           onChange={(event) => {
             setDraft(event.target.value);
-            setMessage(undefined);
+            setMessage(personalizationEditMessage(message));
           }}
           placeholder={t("settings.appearance.customInstructionsPlaceholder")}
-          value={loading ? "" : draft}
+          value={personalizationTextareaValue(loading, draft)}
         />
       </SettingsSection>
 
@@ -125,9 +136,7 @@ export function PersonalizationSettingsPanel() {
             <SettingsRow
               control={
                 <ReadOnlyPill>
-                  {state.overrideActive
-                    ? t("settings.appearance.fileOverride")
-                    : t("settings.appearance.fileBase")}
+                  {t(statusKeys?.fileKey ?? "settings.appearance.fileBase")}
                 </ReadOnlyPill>
               }
               notice={state.activePath}
@@ -136,9 +145,7 @@ export function PersonalizationSettingsPanel() {
             <SettingsRow
               control={
                 <ReadOnlyPill>
-                  {state.overrideActive
-                    ? t("settings.appearance.statusActive")
-                    : t("settings.appearance.statusInactive")}
+                  {t(statusKeys?.statusKey ?? "settings.appearance.statusInactive")}
                 </ReadOnlyPill>
               }
               notice={state.overridePath}

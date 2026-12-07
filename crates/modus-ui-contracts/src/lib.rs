@@ -53,6 +53,7 @@ mod model_picker;
 mod model_thinking;
 mod motion_contracts;
 mod permission_describe;
+mod personalization_settings;
 mod plan_status;
 mod provider_catalog;
 mod provider_form;
@@ -133,6 +134,11 @@ pub use message_queue::{
 pub use model_picker::{
     MODUS_MODEL_PREFIX, build_model_picker_groups, is_hidden_picker_model, is_modus_model,
     is_modus_model_id, selectable_models,
+};
+pub use personalization_settings::{
+    personalization_dirty, personalization_edit_clears_message, personalization_initial_draft,
+    personalization_save_accepted, personalization_save_disabled, personalization_status_keys,
+    personalization_textarea_value,
 };
 pub use terminal_output::{parse_terminal_output, terminal_command};
 pub use ui_misc::{class_names, file_ref_core, looks_like_file_ref, tool_target_path, width_tier};
