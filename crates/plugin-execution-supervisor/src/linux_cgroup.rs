@@ -2321,13 +2321,13 @@ fn parse_proc_stat_starttime(contents: &str) -> Option<u64> {
     after_comm.split_whitespace().nth(19)?.parse().ok()
 }
 
-/// Reads the owner start-time from `/proc/<pid>/stat`. `Ok(None)` is
-/// reserved for ENOENT — the process is genuinely gone. Content that exists
-/// but cannot be parsed is a fail-closed error, never a dead-owner verdict:
-/// treating malformed stat as death could remove the empty group of a lease
-/// whose owner is in fact alive.
-fn process_starttime(pid: u32) -> Result<Option<u64>, CgroupV2Error> {
-    match fs::read_to_string(Path::new("/proc").join(pid.to_string()).join("stat")) {
+/// Classifies one `/proc/<pid>/stat` read. `Ok(None)` is reserved for
+/// ENOENT — the process is genuinely gone. Content that exists but cannot
+/// be parsed is a fail-closed error, never a dead-owner verdict: treating
+/// malformed stat as death could remove the empty group of a lease whose
+/// owner is in fact alive.
+fn classify_stat_read(read: io::Result<String>) -> Result<Option<u64>, CgroupV2Error> {
+    match read {
         Ok(contents) => match parse_proc_stat_starttime(&contents) {
             Some(starttime) => Ok(Some(starttime)),
             None => Err(CgroupV2Error::DelegationUnavailable),
@@ -2335,6 +2335,12 @@ fn process_starttime(pid: u32) -> Result<Option<u64>, CgroupV2Error> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err(CgroupV2Error::DelegationUnavailable),
     }
+}
+
+fn process_starttime(pid: u32) -> Result<Option<u64>, CgroupV2Error> {
+    classify_stat_read(fs::read_to_string(
+        Path::new("/proc").join(pid.to_string()).join("stat"),
+    ))
 }
 
 fn host_process_starttime() -> Option<u64> {
@@ -3695,7 +3701,33 @@ mod tests {
         // lease whose owner is alive.
         let malformed = "1234 (comm) garbage tokens without numbers";
         assert_eq!(super::parse_proc_stat_starttime(malformed), None);
-        // ENOENT is the only input that maps to a dead-owner verdict.
+        // Injected classification coverage: present-but-malformed content is
+        // a fail-closed error; ENOENT is the only dead-owner verdict; other
+        // read failures are errors; valid content yields the start-time.
+        assert_eq!(
+            super::classify_stat_read(Ok(malformed.to_owned())),
+            Err(super::CgroupV2Error::DelegationUnavailable)
+        );
+        assert_eq!(
+            super::classify_stat_read(Err(io::Error::new(io::ErrorKind::NotFound, "gone"))),
+            Ok(None)
+        );
+        assert_eq!(
+            super::classify_stat_read(Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "denied"
+            ))),
+            Err(super::CgroupV2Error::DelegationUnavailable)
+        );
+        let fields = (3..=21)
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(
+            super::classify_stat_read(Ok(format!("1 (init) {fields} 777 0 0"))),
+            Ok(Some(777))
+        );
+        // ENOENT end-to-end through the real /proc read.
         assert_eq!(
             super::process_starttime(u32::MAX).expect("missing pid is not an error"),
             None
