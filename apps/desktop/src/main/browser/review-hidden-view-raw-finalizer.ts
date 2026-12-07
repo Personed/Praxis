@@ -1,16 +1,16 @@
 import { createHash } from "node:crypto";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
-function sha256File(path: string): string {
-  return createHash("sha256").update(readFileSync(path)).digest("hex");
+async function measureFile(path: string): Promise<{ sha256: string; sizeBytes: number }> {
+  const hash = createHash("sha256");
+  let sizeBytes = 0;
+  for await (const chunk of createReadStream(path)) {
+    hash.update(chunk);
+    sizeBytes += chunk.length;
+  }
+  return { sha256: hash.digest("hex"), sizeBytes };
 }
 
 function requireNonEmpty(value: string | undefined, label: string): string {
@@ -29,14 +29,13 @@ function readJsonLines(path: string): Array<Record<string, unknown>> {
   return text.length === 0 ? [] : text.split("\n").map((line) => JSON.parse(line));
 }
 
-function copyMeasured(source: string, outputDirectory: string, relativePath: string) {
+async function copyMeasured(source: string, outputDirectory: string, relativePath: string) {
   const target = join(outputDirectory, relativePath);
   mkdirSync(dirname(target), { recursive: true });
-  copyFileSync(source, target);
+  await copyFile(source, target);
   return {
     path: relativePath,
-    sha256: sha256File(target),
-    sizeBytes: statSync(target).size,
+    ...(await measureFile(target)),
     measuredAtExecution: true,
   };
 }
@@ -48,13 +47,16 @@ function copyMeasured(source: string, outputDirectory: string, relativePath: str
  * in the controlled proof environment.
  */
 export class ReviewRunHiddenViewRawFinalizer {
+  readonly capturePolicyId = "rev003-hidden-view-raw-v1";
+  readonly scenarioId: string;
+
   constructor(
     private readonly input: {
       hiddenState: string;
       tracePath: string;
     },
   ) {
-    requireNonEmpty(input.hiddenState, "hiddenState");
+    this.scenarioId = requireNonEmpty(input.hiddenState, "hiddenState");
     requireNonEmpty(input.tracePath, "tracePath");
   }
 
@@ -90,7 +92,7 @@ export class ReviewRunHiddenViewRawFinalizer {
     if (frames.length < 2) throw new Error("capture frame index must contain at least two frames");
 
     const artifacts: Array<Record<string, unknown>> = [];
-    const add = (
+    const add = async (
       source: string,
       relativePath: string,
       artifactRef: string,
@@ -101,32 +103,32 @@ export class ReviewRunHiddenViewRawFinalizer {
         artifactRef,
         kind,
         mediaType,
-        ...copyMeasured(source, outputDirectory, relativePath),
+        ...(await copyMeasured(source, outputDirectory, relativePath)),
       });
     };
 
-    add(
+    await add(
       frameIndexPath,
       "frames/index.jsonl",
       "raw-frame-index",
       "frame-index",
       "application/x-ndjson",
     );
-    add(
+    await add(
       join(captureDirectory, "events.jsonl"),
       "events.jsonl",
       "raw-event-log",
       "event-log",
       "application/x-ndjson",
     );
-    add(
+    await add(
       join(captureDirectory, "manifest.json"),
       "owner-manifest.json",
       "raw-owner-manifest",
       "owner-manifest",
       "application/json",
     );
-    add(
+    await add(
       resolve(this.input.tracePath),
       "trace.jsonl",
       "raw-cdp-trace",
@@ -156,7 +158,7 @@ export class ReviewRunHiddenViewRawFinalizer {
       const source = join(captureDirectory, "frames", frame.frame);
       if (!existsSync(source)) throw new Error(`capture frame ${frame.frame} missing`);
       const relativePath = `frames/${frame.frame}`;
-      add(
+      await add(
         source,
         relativePath,
         `raw-frame-${String(frame.sequence).padStart(6, "0")}`,
@@ -201,8 +203,7 @@ export class ReviewRunHiddenViewRawFinalizer {
       kind: "manifest",
       mediaType: "application/json",
       path: "production-manifest.json",
-      sha256: sha256File(productionManifestPath),
-      sizeBytes: statSync(productionManifestPath).size,
+      ...(await measureFile(productionManifestPath)),
       measuredAtExecution: true,
     });
 

@@ -288,6 +288,8 @@ describe("ReviewRunCaptureCoordinator", () => {
       artifactStore,
     });
     const finalizer = {
+      scenarioId: "window_minimized",
+      capturePolicyId: "review-capture-v1",
       finalize: vi.fn(async ({ outputDirectory }: { outputDirectory: string }) => {
         events.push("finalize-package");
         mkdirSync(outputDirectory, { recursive: true });
@@ -347,6 +349,8 @@ describe("ReviewRunCaptureCoordinator", () => {
         kind: "video",
         mediaType: "video/mp4",
         completeness: "complete",
+        scenarioId: "window_minimized",
+        capturePolicyId: "review-capture-v1",
       }),
       expect.anything(),
       expect.objectContaining({ maxBytes: expect.any(Number) }),
