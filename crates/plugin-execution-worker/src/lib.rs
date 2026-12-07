@@ -203,13 +203,22 @@ fn fold_artifact_chunk(
             }
             let mut buffer = Vec::with_capacity(artifact_size as usize);
             buffer.extend_from_slice(&data);
+            let complete = total_chunks == 1;
+            if complete {
+                // Single-chunk assemblies verify hash+size at completion
+                // exactly like multi-chunk ones — an unverified byte is never
+                // compiled regardless of chunk count.
+                if buffer.len() as u64 != artifact_size || hex_sha256(&buffer) != artifact_sha256 {
+                    return Err(ProtocolError::InvalidJson);
+                }
+            }
             *assembly = Some(ArtifactAssembly {
                 sha256: artifact_sha256.to_owned(),
                 size: artifact_size,
                 total_chunks,
                 next_index: 1,
                 buffer,
-                complete: total_chunks == 1,
+                complete,
             });
         }
         Some(existing) => {
@@ -1083,6 +1092,31 @@ mod tests {
             !assembly.expect("assembly exists").complete,
             "corrupted assembly never completes"
         );
+    }
+
+    #[test]
+    fn artifact_single_chunk_hash_mismatch_never_completes() {
+        // Regression: a one-chunk assembly must verify SHA-256 at completion
+        // exactly like multi-chunk — previously `complete` was set without
+        // any hash comparison for total_chunks == 1.
+        let raw = b"single-chunk-artifact-bytes";
+        let mut corrupted = raw.to_vec();
+        corrupted[0] ^= 0xff;
+        // Declared hash is for the corrupted bytes the host claims to send,
+        // but the chunk carries different bytes — mismatch must fail closed.
+        let declared_sha = hex_sha256(&corrupted);
+        let mut assembly = None;
+        let violation = make_chunk(&mut assembly, 0, 1, raw, &declared_sha, raw.len() as u64);
+        assert!(matches!(violation, Err(ProtocolError::InvalidJson)));
+        assert!(
+            assembly.is_none() || !assembly.as_ref().unwrap().complete,
+            "single-chunk hash mismatch never completes"
+        );
+        // And the honest positive: matching single chunk completes.
+        let mut assembly = None;
+        let honest_sha = hex_sha256(raw);
+        make_chunk(&mut assembly, 0, 1, raw, &honest_sha, raw.len() as u64).unwrap();
+        assert!(assembly.unwrap().complete);
     }
 
     #[test]

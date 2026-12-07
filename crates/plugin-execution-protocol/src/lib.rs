@@ -746,6 +746,25 @@ impl Drop for Dispatcher {
 /// transport. Production callers cannot supply frame bytes or swap readers
 /// between calls; all ingress and responses use the transport carried by the
 /// admission token.
+/// Pure host-side consistency validation of a blob before any I/O: size
+/// within the wasm artifact ceiling, sha256 well-formed, chunk count within
+/// the admitted maximum. The worker independently re-validates everything —
+/// this only avoids pointless handshake and transfer work for a blob that
+/// can never be accepted.
+fn validate_blob(blob: &BlobTransfer<'_>) -> Result<(), ProtocolError> {
+    if blob.bytes.is_empty() || blob.bytes.len() > MAX_WASM_ARTIFACT_BYTES {
+        return Err(ProtocolError::FrameTooLarge);
+    }
+    if !valid_sha256(blob.sha256) {
+        return Err(ProtocolError::InvalidJson);
+    }
+    let total_chunks = blob.bytes.len().div_ceil(ARTIFACT_CHUNK_RAW_BYTES) as u32;
+    if total_chunks > MAX_ARTIFACT_CHUNKS {
+        return Err(ProtocolError::FrameTooLarge);
+    }
+    Ok(())
+}
+
 /// One artifact blob to transfer as chunks before the Execute frame. The
 /// sha256 must be the hex-encoded SHA-256 of exactly `bytes`; the worker
 /// independently verifies it before compiling.
@@ -896,8 +915,13 @@ impl<T: WorkerTransport> WorkerSession<T> {
         deadline: Instant,
         mut broker: impl FnMut(AuthorizedInvocation) -> InvocationOutcome,
     ) -> Result<InvocationOutcome, ProtocolError> {
-        if let Some(blob) = blob {
-            if let Err(error) = self.write_blob_chunks_until(&blob, deadline) {
+        // Ordering, exactly: host-side blob consistency validation (pure, no
+        // I/O) → Ready/Hello handshake → every ArtifactChunk frame → Execute.
+        // The transfer window opens only after the worker is Ready, so chunk
+        // bytes never precede the handshake, and a session that never becomes
+        // Ready fails before any chunk byte hits the transport.
+        if let Some(blob) = &blob {
+            if let Err(error) = validate_blob(blob) {
                 return Err(self.finish_error(error));
             }
         }
@@ -906,6 +930,11 @@ impl<T: WorkerTransport> WorkerSession<T> {
                 Ok(Some(DispatchEvent::Ready)) => {}
                 Ok(_) => return Err(self.finish_error(ProtocolError::InvalidState)),
                 Err(error) => return Err(error),
+            }
+        }
+        if let Some(blob) = &blob {
+            if let Err(error) = self.write_blob_chunks_until(blob, deadline) {
+                return Err(self.finish_error(error));
             }
         }
 
@@ -985,16 +1014,7 @@ impl<T: WorkerTransport> WorkerSession<T> {
         deadline: Instant,
     ) -> Result<(), ProtocolError> {
         let bytes = blob.bytes;
-        if bytes.is_empty() || bytes.len() > MAX_WASM_ARTIFACT_BYTES {
-            return Err(ProtocolError::FrameTooLarge);
-        }
-        if !valid_sha256(blob.sha256) {
-            return Err(ProtocolError::InvalidJson);
-        }
         let total_chunks = bytes.len().div_ceil(ARTIFACT_CHUNK_RAW_BYTES) as u32;
-        if total_chunks > MAX_ARTIFACT_CHUNKS {
-            return Err(ProtocolError::FrameTooLarge);
-        }
         use base64::Engine;
         for index in 0..total_chunks {
             let start = index as usize * ARTIFACT_CHUNK_RAW_BYTES;
@@ -2016,6 +2036,37 @@ mod tests {
             }
             _ => unreachable!(),
         }
+    }
+
+    #[test]
+    fn execute_with_blob_before_ready_writes_nothing() {
+        // Regression: the pre-Execute transfer window opens only after the
+        // worker is Ready — a session that never said Ready must reject the
+        // blob path before any chunk byte hits the transport.
+        let sink = OutgoingSink::default();
+        let transport = FixtureTransport {
+            sink: Some(sink.clone()),
+            ..FixtureTransport::default()
+        };
+        let mut session = fixture_worker_session(transport);
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let blob_bytes = vec![7u8; 1024];
+        let sha = "ab".repeat(32);
+        let violation = session.execute_with_blob_until(
+            "fixture.execute",
+            json!({}),
+            Some(BlobTransfer {
+                bytes: &blob_bytes,
+                sha256: &sha,
+            }),
+            deadline,
+            |_invocation| InvocationOutcome::Failure("unexpected".to_owned()),
+        );
+        assert!(matches!(violation, Err(ProtocolError::InvalidState)));
+        assert!(
+            sink.0.lock().unwrap().is_empty(),
+            "no byte written before Ready"
+        );
     }
 
     #[test]
