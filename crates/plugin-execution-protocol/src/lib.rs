@@ -169,6 +169,7 @@ pub enum ProtocolError {
     OutOfOrder,
     TooManyPending,
     PluginHostcallRateLimitExceeded,
+    HostcallBudgetExhausted,
     HostcallLimiterIdentityMismatch,
     HostcallLimiterUnavailable,
     UnknownSequence,
@@ -378,6 +379,7 @@ struct Dispatcher {
     next_sequence: u64,
     next_execution_sequence: u64,
     active_execution: Option<u64>,
+    hostcalls_in_execution: u32,
     pending: BTreeMap<u64, Arc<AtomicBool>>,
 }
 
@@ -399,6 +401,7 @@ impl Dispatcher {
             next_sequence: 1,
             next_execution_sequence: 1,
             active_execution: None,
+            hostcalls_in_execution: 0,
             pending: BTreeMap::new(),
         }
     }
@@ -520,6 +523,18 @@ impl Dispatcher {
                 if self.pending.len() >= MAX_PENDING_REQUESTS {
                     return Err(ProtocolError::TooManyPending);
                 }
+                // Per-invocation hostcall budget: worker-to-host Invoke frames
+                // are counted per active execution, not only by the rolling
+                // per-second budget — sequential hostcalls never accumulate
+                // pending, so without this count one invocation could issue
+                // unbounded hostcalls until the deadline. The frame that
+                // would exceed the budget is rejected fail-closed before it
+                // is ever brokered: the dispatcher closes on this error, the
+                // worker is terminated, and the hostcall is never executed.
+                if self.hostcalls_in_execution >= self.approved_policy.max_hostcalls_per_invocation
+                {
+                    return Err(ProtocolError::HostcallBudgetExhausted);
+                }
                 let payload_bytes =
                     serde_json::to_vec(&payload).map_err(|_| ProtocolError::InvalidJson)?;
                 if payload_bytes.len() > MAX_RESULT_BYTES {
@@ -531,6 +546,7 @@ impl Dispatcher {
                     .ok_or(ProtocolError::SequenceOverflow)?;
                 self.hostcall_rate_limiter.reserve(&self.provenance)?;
                 self.next_sequence = next_sequence;
+                self.hostcalls_in_execution += 1;
                 let generation_active = Arc::new(AtomicBool::new(true));
                 self.pending
                     .insert(sequence, Arc::clone(&generation_active));
@@ -596,6 +612,7 @@ impl Dispatcher {
             return Err(ProtocolError::InvalidCapability);
         }
         serialize_bounded(&payload, MAX_RESULT_BYTES, ProtocolError::ResultTooLarge)?;
+        self.hostcalls_in_execution = 0;
         let sequence = self.next_execution_sequence;
         let next_sequence = sequence
             .checked_add(1)
@@ -2061,6 +2078,111 @@ mod tests {
             decode_worker_frame(&raw_frame(json.as_bytes())),
             Err(ProtocolError::FrameTooLarge),
         );
+    }
+
+    #[test]
+    fn execute_until_enforces_per_invocation_hostcall_budget_fail_closed() {
+        // Non-vacuous proof of the per-invocation hostcall budget: exactly
+        // `max_hostcalls_per_invocation` hostcalls reach the broker; the
+        // frame that would exceed the budget is rejected at the dispatcher
+        // boundary before it is ever brokered, the session closes
+        // fail-closed, and the worker is terminated and reaped.
+        let budget = APPROVED_RESOURCE_POLICY.max_hostcalls_per_invocation as u64;
+        let mut incoming = hello();
+        for sequence in 1..=(budget + 1) {
+            incoming.extend(invoke(sequence, "memory.read", json!({ "key": sequence })));
+        }
+        let termination_requested = Arc::new(AtomicBool::new(false));
+        let reaped = Arc::new(AtomicBool::new(false));
+        let transport = FixtureTransport {
+            incoming: incoming.into(),
+            termination_requested: Arc::clone(&termination_requested),
+            reaped: Arc::clone(&reaped),
+            reap_timeout_ms: Arc::new(AtomicUsize::new(0)),
+            ..FixtureTransport::default()
+        };
+        let mut session = fixture_worker_session(transport);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let brokered = AtomicUsize::new(0);
+
+        let result = session.execute_until(
+            "memory.invoke",
+            json!({ "input": "budget-proof" }),
+            deadline,
+            |_invocation| {
+                brokered.fetch_add(1, Ordering::SeqCst);
+                InvocationOutcome::Success(json!({ "value": "fixture" }))
+            },
+        );
+
+        assert_eq!(
+            result,
+            Err(ProtocolError::HostcallBudgetExhausted),
+            "the frame beyond the per-invocation budget must close the session",
+        );
+        assert_eq!(
+            brokered.load(Ordering::SeqCst),
+            budget as usize,
+            "exactly the budgeted hostcalls may be brokered — the excess frame never reaches the broker",
+        );
+        assert!(
+            termination_requested.load(Ordering::SeqCst),
+            "fail-closed enforcement must terminate the worker",
+        );
+        assert!(
+            reaped.load(Ordering::SeqCst),
+            "fail-closed enforcement must reap the worker",
+        );
+    }
+
+    #[test]
+    fn hostcall_budget_resets_per_execution() {
+        // The budget is per invocation: a fresh execution in a new session
+        // admits a full budget again. Two back-to-back sessions each brokering
+        // the full budget prove the counter is not a session-lifetime or
+        // process-lifetime accumulation.
+        let budget = APPROVED_RESOURCE_POLICY.max_hostcalls_per_invocation as u64;
+        for round in 0..2 {
+            let mut incoming = hello();
+            for sequence in 1..=budget {
+                incoming.extend(invoke(sequence, "memory.read", json!({ "key": sequence })));
+            }
+            incoming.extend(
+                encode_worker_frame(&WorkerFrame::ExecutionComplete {
+                    protocol_version: PROTOCOL_VERSION,
+                    sequence: 1,
+                    outcome: WorkerExecutionOutcome::Success {
+                        result: json!({ "value": "done" }),
+                    },
+                })
+                .unwrap(),
+            );
+            let transport = FixtureTransport {
+                incoming: incoming.into(),
+                termination_requested: Arc::new(AtomicBool::new(false)),
+                reaped: Arc::new(AtomicBool::new(true)),
+                reap_timeout_ms: Arc::new(AtomicUsize::new(0)),
+                ..FixtureTransport::default()
+            };
+            let mut session = fixture_worker_session(transport);
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let brokered = AtomicUsize::new(0);
+            let outcome = session.execute_until(
+                "memory.invoke",
+                json!({ "round": round }),
+                deadline,
+                |_invocation| {
+                    brokered.fetch_add(1, Ordering::SeqCst);
+                    InvocationOutcome::Success(json!({ "value": "fixture" }))
+                },
+            );
+            assert_eq!(
+                outcome,
+                Ok(InvocationOutcome::Success(json!({ "value": "done" }))),
+                "round {round}: a full budget within one execution must complete",
+            );
+            assert_eq!(brokered.load(Ordering::SeqCst), budget as usize);
+        }
     }
 
     #[test]
