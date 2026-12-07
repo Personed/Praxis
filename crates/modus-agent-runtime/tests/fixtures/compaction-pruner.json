@@ -1,0 +1,2087 @@
+{
+  "duplicateCases": [
+    {
+      "name": "exact duplicate prunes earlier envelope",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "first-call",
+          "content": [
+            {
+              "type": "text",
+              "text": "stable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\n"
+            }
+          ],
+          "details": {
+            "2": "integer-like",
+            "z": 1,
+            "source": "read"
+          },
+          "isError": false,
+          "timestamp": 100
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "later-call",
+          "content": [
+            {
+              "type": "text",
+              "text": "stable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\n"
+            }
+          ],
+          "details": {
+            "2": "integer-like",
+            "z": 1,
+            "source": "read"
+          },
+          "isError": false,
+          "timestamp": 200
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "first-call",
+            "content": [
+              {
+                "type": "text",
+                "text": "[An identical later result from this read-only tool remains in this request context.]"
+              }
+            ],
+            "details": {
+              "2": "integer-like",
+              "z": 1,
+              "source": "read"
+            },
+            "isError": false,
+            "timestamp": 100
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "later-call",
+            "content": [
+              {
+                "type": "text",
+                "text": "stable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\nstable interface Alpha { value: number }\n"
+              }
+            ],
+            "details": {
+              "2": "integer-like",
+              "z": 1,
+              "source": "read"
+            },
+            "isError": false,
+            "timestamp": 200
+          }
+        ],
+        "prunedCount": 1,
+        "measuredContextBytesRemoved": 671,
+        "estimatedTokensSaved": 167
+      }
+    },
+    {
+      "name": "three duplicates keep only the last copy",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "one",
+          "content": [
+            {
+              "type": "text",
+              "text": "repeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "two",
+          "content": [
+            {
+              "type": "text",
+              "text": "repeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "three",
+          "content": [
+            {
+              "type": "text",
+              "text": "repeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "one",
+            "content": [
+              {
+                "type": "text",
+                "text": "[An identical later result from this read-only tool remains in this request context.]"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "two",
+            "content": [
+              {
+                "type": "text",
+                "text": "[An identical later result from this read-only tool remains in this request context.]"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "three",
+            "content": [
+              {
+                "type": "text",
+                "text": "repeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\nrepeatable informational output\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 2,
+        "measuredContextBytesRemoved": 1018,
+        "estimatedTokensSaved": 254
+      }
+    },
+    {
+      "name": "same text from different tools is preserved",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "92fcca2d-c79d-45cc-a50e-24a41ea5691a",
+          "content": [
+            {
+              "type": "text",
+              "text": "same informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "grep",
+          "toolCallId": "da2d7aa3-b19c-481a-8625-bf3184d36de1",
+          "content": [
+            {
+              "type": "text",
+              "text": "same informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "92fcca2d-c79d-45cc-a50e-24a41ea5691a",
+            "content": [
+              {
+                "type": "text",
+                "text": "same informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "grep",
+            "toolCallId": "da2d7aa3-b19c-481a-8625-bf3184d36de1",
+            "content": [
+              {
+                "type": "text",
+                "text": "same informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\nsame informational output\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "mutating tool remains disallowed by default",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "write",
+          "toolCallId": "b4c25b39-ac70-4352-828f-8add362837b3",
+          "content": [
+            {
+              "type": "text",
+              "text": "write payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "write",
+          "toolCallId": "c0dcc3c2-8676-4fbf-b273-b77e016d3ba8",
+          "content": [
+            {
+              "type": "text",
+              "text": "write payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "write",
+            "toolCallId": "b4c25b39-ac70-4352-828f-8add362837b3",
+            "content": [
+              {
+                "type": "text",
+                "text": "write payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "write",
+            "toolCallId": "c0dcc3c2-8676-4fbf-b273-b77e016d3ba8",
+            "content": [
+              {
+                "type": "text",
+                "text": "write payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "custom allowlist admits a normally mutating tool name",
+      "allowedToolNames": ["write"],
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "write",
+          "toolCallId": "9eaf105b-9fb7-4904-9bc4-2873321e3095",
+          "content": [
+            {
+              "type": "text",
+              "text": "write payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "write",
+          "toolCallId": "1a90bc7e-2747-4840-9fa0-d6925e31e5a0",
+          "content": [
+            {
+              "type": "text",
+              "text": "write payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "write",
+            "toolCallId": "9eaf105b-9fb7-4904-9bc4-2873321e3095",
+            "content": [
+              {
+                "type": "text",
+                "text": "[An identical later result from this read-only tool remains in this request context.]"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "write",
+            "toolCallId": "1a90bc7e-2747-4840-9fa0-d6925e31e5a0",
+            "content": [
+              {
+                "type": "text",
+                "text": "write payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\nwrite payload alpha beta\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 1,
+        "measuredContextBytesRemoved": 383,
+        "estimatedTokensSaved": 95
+      }
+    },
+    {
+      "name": "verification evidence is never pruned",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "8d553e96-85e0-47aa-a2fe-67a7560c6857",
+          "content": [
+            {
+              "type": "text",
+              "text": "Vitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "36e844d0-f428-4e9b-867e-6ea15b87871b",
+          "content": [
+            {
+              "type": "text",
+              "text": "Vitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "8d553e96-85e0-47aa-a2fe-67a7560c6857",
+            "content": [
+              {
+                "type": "text",
+                "text": "Vitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "36e844d0-f428-4e9b-867e-6ea15b87871b",
+            "content": [
+              {
+                "type": "text",
+                "text": "Vitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\nVitest check passed: 14 tests\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "verificationStatus compound evidence is never pruned",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "231af847-57b4-4233-a7ec-8aa45119a265",
+          "content": [
+            {
+              "type": "text",
+              "text": "verificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "c3f26d9b-2859-4fce-8569-d7fa1e5f87de",
+          "content": [
+            {
+              "type": "text",
+              "text": "verificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "231af847-57b4-4233-a7ec-8aa45119a265",
+            "content": [
+              {
+                "type": "text",
+                "text": "verificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "c3f26d9b-2859-4fce-8569-d7fa1e5f87de",
+            "content": [
+              {
+                "type": "text",
+                "text": "verificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\nverificationStatus alpha beta\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "checksRun compound evidence is never pruned",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "96c390e5-9f4d-46ad-b80e-7ebb2978ff36",
+          "content": [
+            {
+              "type": "text",
+              "text": "checksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "7f310e91-8235-4a89-9504-2cc3b9c4b552",
+          "content": [
+            {
+              "type": "text",
+              "text": "checksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "96c390e5-9f4d-46ad-b80e-7ebb2978ff36",
+            "content": [
+              {
+                "type": "text",
+                "text": "checksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "7f310e91-8235-4a89-9504-2cc3b9c4b552",
+            "content": [
+              {
+                "type": "text",
+                "text": "checksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\nchecksRun 0\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "task_state compound evidence is never pruned",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "568e6c48-2817-4611-a5ec-cdc92a31a6aa",
+          "content": [
+            {
+              "type": "text",
+              "text": "task_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "a8cbf14a-692b-4608-bbf9-d765e3db2c6b",
+          "content": [
+            {
+              "type": "text",
+              "text": "task_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "568e6c48-2817-4611-a5ec-cdc92a31a6aa",
+            "content": [
+              {
+                "type": "text",
+                "text": "task_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "a8cbf14a-692b-4608-bbf9-d765e3db2c6b",
+            "content": [
+              {
+                "type": "text",
+                "text": "task_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\ntask_state alpha beta\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "failure_attempt compound evidence is never pruned",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "275869ae-5f7d-4503-89f6-d28d7213510c",
+          "content": [
+            {
+              "type": "text",
+              "text": "failure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "6a1cd957-b159-4caf-856d-7061893a8818",
+          "content": [
+            {
+              "type": "text",
+              "text": "failure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "275869ae-5f7d-4503-89f6-d28d7213510c",
+            "content": [
+              {
+                "type": "text",
+                "text": "failure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "6a1cd957-b159-4caf-856d-7061893a8818",
+            "content": [
+              {
+                "type": "text",
+                "text": "failure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\nfailure_attempt alpha beta\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "compound evidence embedded in ASCII word is not evidence",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "1dcc9143-06de-456c-ba1d-73904b3e3ee4",
+          "content": [
+            {
+              "type": "text",
+              "text": "xchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "462cbd8c-71b1-483d-bb1e-4ee3fc5a22c0",
+          "content": [
+            {
+              "type": "text",
+              "text": "xchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "1dcc9143-06de-456c-ba1d-73904b3e3ee4",
+            "content": [
+              {
+                "type": "text",
+                "text": "[An identical later result from this read-only tool remains in this request context.]"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "462cbd8c-71b1-483d-bb1e-4ee3fc5a22c0",
+            "content": [
+              {
+                "type": "text",
+                "text": "xchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\nxchecksRun informational output\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 1,
+        "measuredContextBytesRemoved": 509,
+        "estimatedTokensSaved": 127
+      }
+    },
+    {
+      "name": "verification word embedded in ASCII word is not evidence",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "3c4104f1-e733-4fd3-9e23-f28738405961",
+          "content": [
+            {
+              "type": "text",
+              "text": "contestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "217a5895-eb18-4cde-ac10-409fbc476403",
+          "content": [
+            {
+              "type": "text",
+              "text": "contestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "3c4104f1-e733-4fd3-9e23-f28738405961",
+            "content": [
+              {
+                "type": "text",
+                "text": "[An identical later result from this read-only tool remains in this request context.]"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "217a5895-eb18-4cde-ac10-409fbc476403",
+            "content": [
+              {
+                "type": "text",
+                "text": "contestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\ncontestalpha informational output\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 1,
+        "measuredContextBytesRemoved": 545,
+        "estimatedTokensSaved": 136
+      }
+    },
+    {
+      "name": "unicode preceding character still creates ASCII word boundary",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "0c3cbb25-f4e0-40db-891b-edfac8e7e3d2",
+          "content": [
+            {
+              "type": "text",
+              "text": "étest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "91e481ab-1b1e-4fb6-8b20-b71fcee5d4d9",
+          "content": [
+            {
+              "type": "text",
+              "text": "étest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "0c3cbb25-f4e0-40db-891b-edfac8e7e3d2",
+            "content": [
+              {
+                "type": "text",
+                "text": "étest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "91e481ab-1b1e-4fb6-8b20-b71fcee5d4d9",
+            "content": [
+              {
+                "type": "text",
+                "text": "étest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\nétest informational output\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "spill reference with unicode whitespace is never pruned",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "d2e34d6e-a75c-4add-8c5a-2c840ff05543",
+          "content": [
+            {
+              "type": "text",
+              "text": "prefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "f4cdcaae-d42c-417d-a13b-78bc6f90a2ed",
+          "content": [
+            {
+              "type": "text",
+              "text": "prefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "d2e34d6e-a75c-4add-8c5a-2c840ff05543",
+            "content": [
+              {
+                "type": "text",
+                "text": "prefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "f4cdcaae-d42c-417d-a13b-78bc6f90a2ed",
+            "content": [
+              {
+                "type": "text",
+                "text": "prefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\nprefix spill_id = spill-123 suffix\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "short duplicate is not enlarged by marker",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "bd957b7a-0d60-44a0-aed2-09166dfd6a32",
+          "content": [
+            {
+              "type": "text",
+              "text": "tiny"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "7ff43742-840e-4e1d-8a6c-ffbeadf8713b",
+          "content": [
+            {
+              "type": "text",
+              "text": "tiny"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "bd957b7a-0d60-44a0-aed2-09166dfd6a32",
+            "content": [
+              {
+                "type": "text",
+                "text": "tiny"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "7ff43742-840e-4e1d-8a6c-ffbeadf8713b",
+            "content": [
+              {
+                "type": "text",
+                "text": "tiny"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "multimodal content is preserved",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "3f1ce9c3-aa87-436e-ba48-a6d6e66f580f",
+          "content": [
+            {
+              "type": "text",
+              "text": "image result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\n"
+            },
+            {
+              "type": "image",
+              "data": "fixture"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "ec52056a-7cbe-4e43-9e03-9623eb7b9750",
+          "content": [
+            {
+              "type": "text",
+              "text": "image result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\n"
+            },
+            {
+              "type": "image",
+              "data": "fixture"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "3f1ce9c3-aa87-436e-ba48-a6d6e66f580f",
+            "content": [
+              {
+                "type": "text",
+                "text": "image result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\n"
+              },
+              {
+                "type": "image",
+                "data": "fixture"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "ec52056a-7cbe-4e43-9e03-9623eb7b9750",
+            "content": [
+              {
+                "type": "text",
+                "text": "image result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\nimage result\n"
+              },
+              {
+                "type": "image",
+                "data": "fixture"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "error result is preserved",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "9de5b653-397c-4111-8084-76aef479ccfc",
+          "content": [
+            {
+              "type": "text",
+              "text": "error free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\n"
+            }
+          ],
+          "isError": true,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "4bf81dce-0ca7-41c0-a7bd-62daec74fb0e",
+          "content": [
+            {
+              "type": "text",
+              "text": "error free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "9de5b653-397c-4111-8084-76aef479ccfc",
+            "content": [
+              {
+                "type": "text",
+                "text": "error free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\n"
+              }
+            ],
+            "isError": true,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "4bf81dce-0ca7-41c0-a7bd-62daec74fb0e",
+            "content": [
+              {
+                "type": "text",
+                "text": "error free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "missing isError is preserved",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "95a66ebf-4c7f-4bd8-a965-7d54ea11a24c",
+          "content": [
+            {
+              "type": "text",
+              "text": "error free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\n"
+            }
+          ],
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "a5252f8b-9dae-4c02-b561-67bd814a82cd",
+          "content": [
+            {
+              "type": "text",
+              "text": "error free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "95a66ebf-4c7f-4bd8-a965-7d54ea11a24c",
+            "content": [
+              {
+                "type": "text",
+                "text": "error free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\n"
+              }
+            ],
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "a5252f8b-9dae-4c02-b561-67bd814a82cd",
+            "content": [
+              {
+                "type": "text",
+                "text": "error free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\nerror free informational body\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "empty text is preserved",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "c9e977f0-f2cc-4feb-802b-d4bb116026a7",
+          "content": [
+            {
+              "type": "text",
+              "text": ""
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "7ba5ca8d-0ea5-49bc-a47e-d6f48ba51379",
+          "content": [
+            {
+              "type": "text",
+              "text": ""
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "c9e977f0-f2cc-4feb-802b-d4bb116026a7",
+            "content": [
+              {
+                "type": "text",
+                "text": ""
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "7ba5ca8d-0ea5-49bc-a47e-d6f48ba51379",
+            "content": [
+              {
+                "type": "text",
+                "text": ""
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 0,
+        "measuredContextBytesRemoved": 0,
+        "estimatedTokensSaved": 0
+      }
+    },
+    {
+      "name": "emoji and unicode text use exact JSON byte deltas",
+      "messages": [
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "unicode-first",
+          "content": [
+            {
+              "type": "text",
+              "text": "emoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        },
+        {
+          "role": "toolResult",
+          "toolName": "read",
+          "toolCallId": "unicode-later",
+          "content": [
+            {
+              "type": "text",
+              "text": "emoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\n"
+            }
+          ],
+          "isError": false,
+          "timestamp": 1000
+        }
+      ],
+      "expected": {
+        "messages": [
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "unicode-first",
+            "content": [
+              {
+                "type": "text",
+                "text": "[An identical later result from this read-only tool remains in this request context.]"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          },
+          {
+            "role": "toolResult",
+            "toolName": "read",
+            "toolCallId": "unicode-later",
+            "content": [
+              {
+                "type": "text",
+                "text": "emoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\nemoji 😀 café\n"
+              }
+            ],
+            "isError": false,
+            "timestamp": 1000
+          }
+        ],
+        "prunedCount": 1,
+        "measuredContextBytesRemoved": 239,
+        "estimatedTokensSaved": 59
+      }
+    }
+  ],
+  "estimateCases": [
+    {
+      "text": "",
+      "expected": 0
+    },
+    {
+      "text": "1234",
+      "expected": 1
+    },
+    {
+      "text": "hello world",
+      "expected": 3
+    },
+    {
+      "text": "😀",
+      "expected": 1
+    },
+    {
+      "text": "😀😀😀",
+      "expected": 2
+    },
+    {
+      "text": "é𝄞a",
+      "expected": 1
+    }
+  ],
+  "identifyCases": [
+    {
+      "name": "mixed tool outputs and supersession",
+      "nowMs": 7777,
+      "minCandidateBytes": 40,
+      "messages": [
+        {
+          "id": "user-large",
+          "role": "user",
+          "content": "user content that must never prune user content that must never prune user content that must never prune user content that must never prune user content that must never prune user content that must never prune user content that must never prune user content that must never prune ",
+          "timestamp": 1
+        },
+        {
+          "id": "read-old",
+          "role": "tool",
+          "toolName": "read_file",
+          "content": "path: src/auth.ts\nold contents 😀😀😀😀",
+          "timestamp": 2
+        },
+        {
+          "id": "search-old",
+          "role": "tool",
+          "toolName": "grep_search",
+          "content": "query: auth\nmatch line\nmatch line\nmatch line",
+          "timestamp": 3
+        },
+        {
+          "id": "read-new",
+          "role": "tool",
+          "toolName": "view_file",
+          "content": "path: src/auth.ts\nnew contents 😀😀😀😀",
+          "timestamp": 4
+        },
+        {
+          "id": "log-recent",
+          "role": "tool",
+          "toolName": "run_command",
+          "content": "command: npm run bench\nbenchmark output\nbenchmark output",
+          "timestamp": 5
+        },
+        {
+          "id": "tool-result-default",
+          "role": "toolResult",
+          "content": "generic tool output with enough bytes to qualify",
+          "timestamp": 6
+        }
+      ],
+      "expected": [
+        {
+          "id": "read-old",
+          "type": "read",
+          "toolName": "read_file",
+          "path": "src/auth.ts",
+          "summary": "read_file (47 bytes, ~10 tokens)",
+          "sizeBytes": 47,
+          "estimatedTokens": 10,
+          "timestamp": 2,
+          "superseded": true,
+          "canPrune": true,
+          "content": "path: src/auth.ts\nold contents 😀😀😀😀"
+        },
+        {
+          "id": "search-old",
+          "type": "search",
+          "toolName": "grep_search",
+          "summary": "grep_search (44 bytes, ~11 tokens)",
+          "sizeBytes": 44,
+          "estimatedTokens": 11,
+          "timestamp": 3,
+          "superseded": false,
+          "canPrune": true,
+          "content": "query: auth\nmatch line\nmatch line\nmatch line"
+        },
+        {
+          "id": "read-new",
+          "type": "read",
+          "toolName": "view_file",
+          "path": "src/auth.ts",
+          "summary": "view_file (47 bytes, ~10 tokens)",
+          "sizeBytes": 47,
+          "estimatedTokens": 10,
+          "timestamp": 4,
+          "superseded": false,
+          "canPrune": true,
+          "content": "path: src/auth.ts\nnew contents 😀😀😀😀"
+        },
+        {
+          "id": "log-recent",
+          "type": "log",
+          "toolName": "run_command",
+          "summary": "run_command (56 bytes, ~14 tokens)",
+          "sizeBytes": 56,
+          "estimatedTokens": 14,
+          "timestamp": 5,
+          "superseded": false,
+          "canPrune": true,
+          "content": "command: npm run bench\nbenchmark output\nbenchmark output"
+        },
+        {
+          "id": "tool-result-default",
+          "type": "tool_result",
+          "summary": "toolResult (48 bytes, ~12 tokens)",
+          "sizeBytes": 48,
+          "estimatedTokens": 12,
+          "timestamp": 6,
+          "superseded": false,
+          "canPrune": true,
+          "content": "generic tool output with enough bytes to qualify"
+        }
+      ]
+    },
+    {
+      "name": "assistant with truthy toolName is tool originated",
+      "nowMs": 8888,
+      "minCandidateBytes": 10,
+      "messages": [
+        {
+          "id": "assistant-tool",
+          "role": "assistant",
+          "toolName": "bash",
+          "content": [
+            {
+              "type": "text",
+              "text": "first part"
+            },
+            {
+              "type": "text",
+              "text": "second part"
+            }
+          ],
+          "timestamp": 10
+        },
+        {
+          "id": "assistant-plain",
+          "role": "assistant",
+          "content": "assistant narrative assistant narrative assistant narrative assistant narrative assistant narrative assistant narrative assistant narrative assistant narrative assistant narrative assistant narrative ",
+          "timestamp": 11
+        }
+      ],
+      "expected": [
+        {
+          "id": "assistant-tool",
+          "type": "log",
+          "toolName": "bash",
+          "summary": "bash (22 bytes, ~6 tokens)",
+          "sizeBytes": 22,
+          "estimatedTokens": 6,
+          "timestamp": 10,
+          "superseded": false,
+          "canPrune": true,
+          "content": "first part\nsecond part"
+        }
+      ]
+    },
+    {
+      "name": "never prune exact extracted path",
+      "nowMs": 9999,
+      "minCandidateBytes": 10,
+      "neverPrunePaths": ["src/protected.ts"],
+      "messages": [
+        {
+          "id": "read-protected",
+          "role": "tool",
+          "toolName": "read",
+          "content": "path: \"src/protected.ts\"\nprotected contents",
+          "timestamp": 20
+        },
+        {
+          "id": "read-other",
+          "role": "tool",
+          "toolName": "read",
+          "content": "target: \"src/other.ts\" trailing\nthe other file contents",
+          "timestamp": 21
+        }
+      ],
+      "expected": [
+        {
+          "id": "read-other",
+          "type": "read",
+          "toolName": "read",
+          "path": "src/other.ts",
+          "summary": "read (55 bytes, ~14 tokens)",
+          "sizeBytes": 55,
+          "estimatedTokens": 14,
+          "timestamp": 21,
+          "superseded": false,
+          "canPrune": true,
+          "content": "target: \"src/other.ts\" trailing\nthe other file contents"
+        }
+      ]
+    },
+    {
+      "name": "missing and null timestamps use injected now",
+      "nowMs": 123456,
+      "minCandidateBytes": 5,
+      "messages": [
+        {
+          "id": "missing-time",
+          "role": "tool",
+          "toolName": "grep",
+          "content": "query: x\nenough bytes"
+        },
+        {
+          "id": "null-time",
+          "role": "tool",
+          "toolName": "find",
+          "content": "pattern: x\nenough bytes",
+          "timestamp": null
+        }
+      ],
+      "expected": [
+        {
+          "id": "missing-time",
+          "type": "search",
+          "toolName": "grep",
+          "summary": "grep (21 bytes, ~6 tokens)",
+          "sizeBytes": 21,
+          "estimatedTokens": 6,
+          "timestamp": 123456,
+          "superseded": false,
+          "canPrune": true,
+          "content": "query: x\nenough bytes"
+        },
+        {
+          "id": "null-time",
+          "type": "search",
+          "toolName": "find",
+          "summary": "find (23 bytes, ~6 tokens)",
+          "sizeBytes": 23,
+          "estimatedTokens": 6,
+          "timestamp": 123456,
+          "superseded": false,
+          "canPrune": true,
+          "content": "pattern: x\nenough bytes"
+        }
+      ]
+    },
+    {
+      "name": "content arrays join text parts and stringify nonstrings",
+      "nowMs": 1111,
+      "minCandidateBytes": 5,
+      "messages": [
+        {
+          "id": "array-content",
+          "role": "tool",
+          "toolName": "terminal",
+          "content": [
+            {
+              "type": "text",
+              "text": "alpha"
+            },
+            {
+              "type": "text",
+              "text": 42
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text",
+              "text": null
+            },
+            {
+              "type": "text",
+              "text": ["x", "y"]
+            }
+          ],
+          "timestamp": 30
+        }
+      ],
+      "expected": [
+        {
+          "id": "array-content",
+          "type": "log",
+          "toolName": "terminal",
+          "summary": "terminal (14 bytes, ~4 tokens)",
+          "sizeBytes": 14,
+          "estimatedTokens": 4,
+          "timestamp": 30,
+          "superseded": false,
+          "canPrune": true,
+          "content": "alpha\n42\n\n\nx,y"
+        }
+      ]
+    },
+    {
+      "name": "minimum byte threshold is strict",
+      "nowMs": 2222,
+      "minCandidateBytes": 11.5,
+      "messages": [
+        {
+          "id": "eleven-bytes",
+          "role": "tool",
+          "toolName": "grep",
+          "content": "12345678901",
+          "timestamp": 40
+        },
+        {
+          "id": "twelve-bytes",
+          "role": "tool",
+          "toolName": "grep",
+          "content": "123456789012",
+          "timestamp": 41
+        },
+        {
+          "id": "unicode-bytes",
+          "role": "tool",
+          "toolName": "grep",
+          "content": "😀😀😀",
+          "timestamp": 42
+        }
+      ],
+      "expected": [
+        {
+          "id": "twelve-bytes",
+          "type": "search",
+          "toolName": "grep",
+          "summary": "grep (12 bytes, ~3 tokens)",
+          "sizeBytes": 12,
+          "estimatedTokens": 3,
+          "timestamp": 41,
+          "superseded": false,
+          "canPrune": true,
+          "content": "123456789012"
+        },
+        {
+          "id": "unicode-bytes",
+          "type": "search",
+          "toolName": "grep",
+          "summary": "grep (12 bytes, ~2 tokens)",
+          "sizeBytes": 12,
+          "estimatedTokens": 2,
+          "timestamp": 42,
+          "superseded": false,
+          "canPrune": true,
+          "content": "😀😀😀"
+        }
+      ]
+    },
+    {
+      "name": "case sensitive tool classification and unmatched path",
+      "nowMs": 3333,
+      "minCandidateBytes": 5,
+      "messages": [
+        {
+          "id": "capital-read",
+          "role": "tool",
+          "toolName": "Read",
+          "content": "path: src/a.ts\ncontent enough",
+          "timestamp": 50
+        },
+        {
+          "id": "read-no-path",
+          "role": "tool",
+          "toolName": "read",
+          "content": "no location metadata but enough content",
+          "timestamp": 51
+        }
+      ],
+      "expected": [
+        {
+          "id": "capital-read",
+          "type": "tool_result",
+          "toolName": "Read",
+          "summary": "Read (29 bytes, ~8 tokens)",
+          "sizeBytes": 29,
+          "estimatedTokens": 8,
+          "timestamp": 50,
+          "superseded": false,
+          "canPrune": true,
+          "content": "path: src/a.ts\ncontent enough"
+        },
+        {
+          "id": "read-no-path",
+          "type": "read",
+          "toolName": "read",
+          "summary": "read (39 bytes, ~10 tokens)",
+          "sizeBytes": 39,
+          "estimatedTokens": 10,
+          "timestamp": 51,
+          "superseded": false,
+          "canPrune": true,
+          "content": "no location metadata but enough content"
+        }
+      ]
+    }
+  ],
+  "pruneCases": [
+    {
+      "name": "priority orders superseded then type then size",
+      "candidates": [
+        {
+          "id": "plain-tool",
+          "type": "tool_result",
+          "summary": "plain-tool summary",
+          "sizeBytes": 2048,
+          "estimatedTokens": 100,
+          "timestamp": 1000,
+          "superseded": false,
+          "canPrune": true,
+          "content": "content plain-tool"
+        },
+        {
+          "id": "plain-read",
+          "type": "read",
+          "summary": "plain-read summary",
+          "sizeBytes": 2048,
+          "estimatedTokens": 100,
+          "timestamp": 1000,
+          "superseded": false,
+          "canPrune": true,
+          "content": "content plain-read"
+        },
+        {
+          "id": "plain-log",
+          "type": "log",
+          "summary": "plain-log summary",
+          "sizeBytes": 2048,
+          "estimatedTokens": 100,
+          "timestamp": 1000,
+          "superseded": false,
+          "canPrune": true,
+          "content": "content plain-log"
+        },
+        {
+          "id": "plain-search",
+          "type": "search",
+          "summary": "plain-search summary",
+          "sizeBytes": 2048,
+          "estimatedTokens": 100,
+          "timestamp": 1000,
+          "superseded": false,
+          "canPrune": true,
+          "content": "content plain-search"
+        },
+        {
+          "id": "super-tool",
+          "type": "tool_result",
+          "summary": "super-tool summary",
+          "sizeBytes": 2048,
+          "estimatedTokens": 100,
+          "timestamp": 1000,
+          "superseded": true,
+          "canPrune": true,
+          "content": "content super-tool"
+        }
+      ],
+      "targetTokensToSave": 0,
+      "expected": {
+        "prunedIds": ["super-tool", "plain-search", "plain-log", "plain-read", "plain-tool"],
+        "savedBytes": 9759,
+        "savedTokens": 378,
+        "replacementEntries": [
+          [
+            "super-tool",
+            "[Pruned superseded tool_result output: super-tool summary. Raw content retained in session storage.]"
+          ],
+          [
+            "plain-search",
+            "[Pruned superseded search output: plain-search summary. Raw content retained in session storage.]"
+          ],
+          [
+            "plain-log",
+            "[Pruned superseded log output: plain-log summary. Raw content retained in session storage.]"
+          ],
+          [
+            "plain-read",
+            "[Pruned superseded read output: plain-read summary. Raw content retained in session storage.]"
+          ],
+          [
+            "plain-tool",
+            "[Pruned superseded tool_result output: plain-tool summary. Raw content retained in session storage.]"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "stable sort preserves input order for equal scores",
+      "candidates": [
+        {
+          "id": "tie-first",
+          "type": "read",
+          "summary": "tie-first summary",
+          "sizeBytes": 2048,
+          "estimatedTokens": 300,
+          "timestamp": 1000,
+          "superseded": true,
+          "canPrune": true,
+          "content": "content tie-first"
+        },
+        {
+          "id": "tie-second",
+          "type": "read",
+          "summary": "tie-second summary",
+          "sizeBytes": 2048,
+          "estimatedTokens": 300,
+          "timestamp": 1000,
+          "superseded": true,
+          "canPrune": true,
+          "content": "content tie-second"
+        },
+        {
+          "id": "tie-third",
+          "type": "read",
+          "summary": "tie-third summary",
+          "sizeBytes": 2048,
+          "estimatedTokens": 300,
+          "timestamp": 1000,
+          "superseded": true,
+          "canPrune": true,
+          "content": "content tie-third"
+        }
+      ],
+      "targetTokensToSave": 0,
+      "expected": {
+        "prunedIds": ["tie-first", "tie-second", "tie-third"],
+        "savedBytes": 5867,
+        "savedTokens": 830,
+        "replacementEntries": [
+          [
+            "tie-first",
+            "[Pruned superseded read output: tie-first summary. Raw content retained in session storage.]"
+          ],
+          [
+            "tie-second",
+            "[Pruned superseded read output: tie-second summary. Raw content retained in session storage.]"
+          ],
+          [
+            "tie-third",
+            "[Pruned superseded read output: tie-third summary. Raw content retained in session storage.]"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "positive target stops only before the next candidate",
+      "candidates": [
+        {
+          "id": "large",
+          "type": "search",
+          "summary": "large summary",
+          "sizeBytes": 1600,
+          "estimatedTokens": 400,
+          "timestamp": 1000,
+          "superseded": true,
+          "canPrune": true,
+          "content": "content large"
+        },
+        {
+          "id": "small",
+          "type": "read",
+          "summary": "small summary",
+          "sizeBytes": 400,
+          "estimatedTokens": 100,
+          "timestamp": 1000,
+          "superseded": true,
+          "canPrune": true,
+          "content": "content small"
+        }
+      ],
+      "targetTokensToSave": 100,
+      "expected": {
+        "prunedIds": ["large"],
+        "savedBytes": 1510,
+        "savedTokens": 377,
+        "replacementEntries": [
+          [
+            "large",
+            "[Pruned superseded search output: large summary. Raw content retained in session storage.]"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "negative target disables early stop",
+      "candidates": [
+        {
+          "id": "negative-one",
+          "type": "read",
+          "summary": "negative-one summary",
+          "sizeBytes": 80,
+          "estimatedTokens": 20,
+          "timestamp": 1000,
+          "superseded": false,
+          "canPrune": true,
+          "content": "content negative-one"
+        },
+        {
+          "id": "negative-two",
+          "type": "log",
+          "summary": "negative-two summary",
+          "sizeBytes": 80,
+          "estimatedTokens": 20,
+          "timestamp": 1000,
+          "superseded": false,
+          "canPrune": true,
+          "content": "content negative-two"
+        }
+      ],
+      "targetTokensToSave": -1,
+      "expected": {
+        "prunedIds": ["negative-two", "negative-one"],
+        "savedBytes": 0,
+        "savedTokens": 0,
+        "replacementEntries": [
+          [
+            "negative-two",
+            "[Pruned superseded log output: negative-two summary. Raw content retained in session storage.]"
+          ],
+          [
+            "negative-one",
+            "[Pruned superseded read output: negative-one summary. Raw content retained in session storage.]"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "fractional target participates in the same comparison",
+      "candidates": [
+        {
+          "id": "fractional",
+          "type": "search",
+          "summary": "fractional summary",
+          "sizeBytes": 480,
+          "estimatedTokens": 120,
+          "timestamp": 1000,
+          "superseded": true,
+          "canPrune": true,
+          "content": "content fractional"
+        }
+      ],
+      "targetTokensToSave": 0.5,
+      "expected": {
+        "prunedIds": ["fractional"],
+        "savedBytes": 385,
+        "savedTokens": 96,
+        "replacementEntries": [
+          [
+            "fractional",
+            "[Pruned superseded search output: fractional summary. Raw content retained in session storage.]"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "tombstone can eliminate all token savings but remains a replacement",
+      "candidates": [
+        {
+          "id": "tiny-candidate",
+          "type": "tool_result",
+          "summary": "tiny summary 😀",
+          "sizeBytes": 2,
+          "estimatedTokens": 1,
+          "timestamp": 1000,
+          "superseded": false,
+          "canPrune": true,
+          "content": "😀"
+        }
+      ],
+      "targetTokensToSave": 0,
+      "expected": {
+        "prunedIds": ["tiny-candidate"],
+        "savedBytes": 0,
+        "savedTokens": 0,
+        "replacementEntries": [
+          [
+            "tiny-candidate",
+            "[Pruned superseded tool_result output: tiny summary 😀. Raw content retained in session storage.]"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "large token count hits priority size cap",
+      "candidates": [
+        {
+          "id": "huge",
+          "type": "tool_result",
+          "summary": "huge summary",
+          "sizeBytes": 120000,
+          "estimatedTokens": 30000,
+          "timestamp": 1000,
+          "superseded": false,
+          "canPrune": true,
+          "content": "content huge"
+        },
+        {
+          "id": "medium",
+          "type": "tool_result",
+          "summary": "medium summary",
+          "sizeBytes": 4000,
+          "estimatedTokens": 1000,
+          "timestamp": 1000,
+          "superseded": false,
+          "canPrune": true,
+          "content": "content medium"
+        }
+      ],
+      "targetTokensToSave": 0,
+      "expected": {
+        "prunedIds": ["huge", "medium"],
+        "savedBytes": 123810,
+        "savedTokens": 30952,
+        "replacementEntries": [
+          [
+            "huge",
+            "[Pruned superseded tool_result output: huge summary. Raw content retained in session storage.]"
+          ],
+          [
+            "medium",
+            "[Pruned superseded tool_result output: medium summary. Raw content retained in session storage.]"
+          ]
+        ]
+      }
+    }
+  ]
+}

@@ -12,6 +12,10 @@ use modus_agent_runtime::compaction_policy::{
     CompactionPolicy, calculate_compaction_metrics, compaction_metrics_value,
     compaction_policy_value, get_compaction_policy,
 };
+use modus_agent_runtime::compaction_pruner::{
+    PruneCandidate, estimate_tokens, identify_prune_candidates, prune_candidate_value,
+    prune_candidates, prune_duplicate_tool_results,
+};
 use modus_agent_runtime::event_normalizer::PiEventNormalizer;
 use modus_agent_runtime::intent_turn::previous_intent_turn;
 use modus_agent_runtime::orphan_reconciliation::{
@@ -2087,5 +2091,133 @@ fn turn_token_budget_matches_typescript() {
     for row in fixture["estimateTurnTokenBudget"].as_array().unwrap() {
         let actual = estimate_turn_token_budget(&row["input"]);
         assert_json_string(&actual, &row["expected"], row["name"].as_str().unwrap());
+    }
+}
+
+#[test]
+fn compaction_pruner_matches_typescript() {
+    let fixture = fixture("compaction-pruner.json");
+
+    for row in fixture["duplicateCases"].as_array().unwrap() {
+        let allowed_tool_names = row.get("allowedToolNames").map(|names| {
+            names
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|name| name.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        });
+        let actual = prune_duplicate_tool_results(
+            row["messages"].as_array().unwrap(),
+            allowed_tool_names.as_deref(),
+        );
+        assert_eq!(
+            serde_json::to_string(&actual.messages).unwrap(),
+            serde_json::to_string(&row["expected"]["messages"]).unwrap(),
+            "{} messages",
+            row["name"]
+        );
+        assert_eq!(
+            actual.pruned_count as u64,
+            row["expected"]["prunedCount"].as_u64().unwrap(),
+            "{} prunedCount",
+            row["name"]
+        );
+        assert_eq!(
+            actual.measured_context_bytes_removed as u64,
+            row["expected"]["measuredContextBytesRemoved"]
+                .as_u64()
+                .unwrap(),
+            "{} measuredContextBytesRemoved",
+            row["name"]
+        );
+        assert_eq!(
+            actual.estimated_tokens_saved as u64,
+            row["expected"]["estimatedTokensSaved"].as_u64().unwrap(),
+            "{} estimatedTokensSaved",
+            row["name"]
+        );
+    }
+
+    for row in fixture["estimateCases"].as_array().unwrap() {
+        assert_eq!(
+            estimate_tokens(row["text"].as_str().unwrap()) as u64,
+            row["expected"].as_u64().unwrap(),
+            "{:?}",
+            row["text"]
+        );
+    }
+
+    for row in fixture["identifyCases"].as_array().unwrap() {
+        let empty_paths = Vec::new();
+        let never_prune_paths = row
+            .get("neverPrunePaths")
+            .and_then(Value::as_array)
+            .unwrap_or(&empty_paths)
+            .iter()
+            .map(|path| path.as_str().unwrap().to_owned())
+            .collect::<Vec<_>>();
+        let actual = identify_prune_candidates(
+            row["messages"].as_array().unwrap(),
+            row.get("minCandidateBytes").and_then(Value::as_f64),
+            &never_prune_paths,
+            row["nowMs"].as_f64().unwrap(),
+        );
+        let actual_json = Value::Array(actual.iter().map(prune_candidate_value).collect());
+        assert_eq!(
+            serde_json::to_string(&actual_json).unwrap(),
+            serde_json::to_string(&row["expected"]).unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+
+    for row in fixture["pruneCases"].as_array().unwrap() {
+        let candidates = row["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(PruneCandidate::from_json)
+            .collect::<Vec<_>>();
+        let actual = prune_candidates(&candidates, row["targetTokensToSave"].as_f64().unwrap());
+        assert_eq!(
+            actual.pruned_ids,
+            row["expected"]["prunedIds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|id| id.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>(),
+            "{} prunedIds",
+            row["name"]
+        );
+        assert_eq!(
+            actual.saved_bytes as u64,
+            row["expected"]["savedBytes"].as_u64().unwrap(),
+            "{} savedBytes",
+            row["name"]
+        );
+        assert_eq!(
+            actual.saved_tokens as u64,
+            row["expected"]["savedTokens"].as_u64().unwrap(),
+            "{} savedTokens",
+            row["name"]
+        );
+        assert_eq!(
+            actual.replacements,
+            row["expected"]["replacementEntries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| {
+                    (
+                        entry[0].as_str().unwrap().to_owned(),
+                        entry[1].as_str().unwrap().to_owned(),
+                    )
+                })
+                .collect::<Vec<_>>(),
+            "{} replacementEntries",
+            row["name"]
+        );
     }
 }

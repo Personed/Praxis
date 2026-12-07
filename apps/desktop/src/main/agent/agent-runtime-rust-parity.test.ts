@@ -6,6 +6,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
 import assistantOutputFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/assistant-output.json";
+import compactionPrunerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/compaction-pruner.json";
 import conversationSuggestionsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/conversation-suggestions.json";
 import deliveryCompletionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/delivery-completion.json";
 import intentTurnFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/intent-turn.json";
@@ -51,6 +52,12 @@ import {
   calculateCompactionMetrics,
   getCompactionPolicy,
 } from "./harness/compaction/compaction-policy";
+import {
+  estimateTokens as estimatePruneTokens,
+  identifyPruneCandidates,
+  pruneCandidates,
+  pruneDuplicateToolResults,
+} from "./harness/compaction/compaction-pruner";
 import { assessDeliveryAcceptance } from "./harness/delivery-acceptance";
 import {
   capOracleDigest,
@@ -1199,6 +1206,49 @@ describe("agent runtime Rust parity fixtures", () => {
       expect(JSON.stringify(estimateTurnTokenBudget(row.input)), row.name).toBe(
         JSON.stringify(row.expected),
       );
+    }
+  });
+
+  it("prunes duplicate tool results exactly like the fixtures", () => {
+    for (const row of compactionPrunerFixture.duplicateCases as Row[]) {
+      const actual =
+        "allowedToolNames" in row
+          ? pruneDuplicateToolResults(row.messages, new Set(row.allowedToolNames))
+          : pruneDuplicateToolResults(row.messages);
+      expect(JSON.stringify(actual.messages), row.name).toBe(JSON.stringify(row.expected.messages));
+      expect(actual.prunedCount, row.name).toBe(row.expected.prunedCount);
+      expect(actual.measuredContextBytesRemoved, row.name).toBe(
+        row.expected.measuredContextBytesRemoved,
+      );
+      expect(actual.estimatedTokensSaved, row.name).toBe(row.expected.estimatedTokensSaved);
+    }
+  });
+
+  it("estimates prune tokens exactly like the fixtures", () => {
+    for (const row of compactionPrunerFixture.estimateCases as Row[]) {
+      expect(estimatePruneTokens(row.text), row.text).toBe(row.expected);
+    }
+  });
+
+  it("identifies structural prune candidates exactly like the fixtures", () => {
+    for (const row of compactionPrunerFixture.identifyCases as Row[]) {
+      vi.spyOn(Date, "now").mockReturnValue(row.nowMs);
+      const options: { minCandidateBytes?: number; neverPrunePaths?: string[] } = {};
+      if ("minCandidateBytes" in row) options.minCandidateBytes = row.minCandidateBytes;
+      if ("neverPrunePaths" in row) options.neverPrunePaths = row.neverPrunePaths;
+      expect(JSON.stringify(identifyPruneCandidates(row.messages, options)), row.name).toBe(
+        JSON.stringify(row.expected),
+      );
+    }
+  });
+
+  it("selects structural prune candidates exactly like the fixtures", () => {
+    for (const row of compactionPrunerFixture.pruneCases as Row[]) {
+      const actual = pruneCandidates(row.candidates, row.targetTokensToSave);
+      expect(actual.prunedIds, row.name).toEqual(row.expected.prunedIds);
+      expect(actual.savedBytes, row.name).toBe(row.expected.savedBytes);
+      expect(actual.savedTokens, row.name).toBe(row.expected.savedTokens);
+      expect([...actual.replacements.entries()], row.name).toEqual(row.expected.replacementEntries);
     }
   });
 });
