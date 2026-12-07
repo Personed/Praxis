@@ -167,6 +167,7 @@ export function createModusApi(t: ModusTransport): ModusApi {
       listArchived: (workspaceId) => t.invoke("agent:list-archived", workspaceId),
       listEventPage: (sessionId, options) =>
         t.invoke("agent:list-event-page", { sessionId, options }),
+      reviewResultDetails: (input) => t.invoke("agent:review-result-details", input),
       listRuns: (sessionId) => t.invoke("agent:list-runs", sessionId),
       runWorkspaceRevision: (input) => t.invoke("agent:run-workspace-revision", input),
       ensure: (sessionId) => t.invoke("agent:ensure", sessionId),

@@ -110,6 +110,7 @@ import type {
   WorkspaceAgentsState,
   WorkspaceInfo,
 } from "../shared/contracts";
+import type { ReviewDetailPage, ReviewDetailRequest } from "../shared/review-delivery";
 import type { StartupMetricInput } from "../shared/startup";
 import type { ToolFilterApi } from "../shared/tool-filter";
 import type { UiLanguagePreference, UiLanguageState } from "../shared/ui-language";
@@ -283,6 +284,7 @@ export type ModusApi = {
     list(input?: { includeSessionId?: string }): Promise<AgentSessionInfo[]>;
     listArchived(workspaceId: string): Promise<AgentSessionInfo[]>;
     listEventPage(sessionId: string, options: AgentEventPageOptions): Promise<AgentEventPage>;
+    reviewResultDetails(input: ReviewDetailRequest): Promise<ReviewDetailPage>;
     listRuns(sessionId: string): Promise<AgentRunInfo[]>;
     /** Current source-content revision for one exact run and its owning session. */
     runWorkspaceRevision(input: { sessionId: string; runId: string }): Promise<string | undefined>;

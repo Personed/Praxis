@@ -10,6 +10,7 @@ import { ReviewArtifactStore } from "./review-artifact-store";
 import { ReviewDeliveryStore } from "./review-delivery-store";
 import { ReviewExecutionStore } from "./review-execution-store";
 import { ReviewLedgerStore, type ReviewLifecycleChange } from "./review-ledger-store";
+import { readReviewResultDetails } from "./review-result-details";
 
 vi.mock("electron", () => ({ app: {} }));
 vi.mock("../db/database", async (importOriginal) => ({
@@ -250,6 +251,59 @@ it.each([
     count: 0,
   });
   expect(() => admit({ ...sibling, runId: origin.runId })).toThrow(/cannot be reused/);
+});
+
+it("pages settled review attempts through the sealed result's origin", () => {
+  admit();
+  advance({ type: "admitted" });
+  advance({
+    type: "snapshot_persisted",
+    sourceSnapshotId: "snapshot",
+    contextSnapshotId: "context",
+  });
+  advance({ type: "environment_ready", childSessionId: "child" });
+  const scope = { ...origin, sourceSnapshotId: "snapshot", sessionScope: "child" };
+  const execution = new ReviewExecutionStore(db);
+  for (let number = 1; number <= 21; number++) {
+    const attemptId = `attempt-${number}`;
+    const retry = number > 1 ? { retryOfAttemptId: `attempt-${number - 1}` } : {};
+    execution.startAttempt(scope, { attemptId, ...retry });
+    execution.finishAttempt(scope, attemptId, number === 21 ? "completed" : "failed");
+  }
+  const request = { ...origin, resultId: input.resultId, section: "attempts" } as const;
+  expect(() => readReviewResultDetails(request, db)).toThrow(/unavailable/);
+  advance({ type: "execution_settled" });
+  advance({ type: "collection_completed" });
+  store.sealResult(origin, input);
+  reopen();
+
+  const first = readReviewResultDetails(request, db);
+  expect(first.items).toHaveLength(20);
+  const cursor = first.nextCursor;
+  if (!cursor) throw new Error("Expected a second page of review attempts");
+  expect(readReviewResultDetails({ ...request, cursor }, db)).toEqual({
+    items: [
+      {
+        kind: "attempt",
+        id: "attempt-21",
+        sequence: 21,
+        status: "completed",
+        retryOfAttemptId: "attempt-20",
+      },
+    ],
+    nextCursor: null,
+  });
+  expect(() => readReviewResultDetails({ ...request, section: "tests", cursor }, db)).toThrow(
+    /cursor/,
+  );
+  expect(() => readReviewResultDetails({ ...request, resultId: "other" }, db)).toThrow(
+    /unavailable/,
+  );
+  expect(() =>
+    readReviewResultDetails({ ...request, originSessionId: sibling.originSessionId }, db),
+  ).toThrow(/scope/);
+  expect(store.listPending()).toEqual([origin]);
+  expect(deliveryEvents(origin.originSessionId)).toHaveLength(0);
 });
 
 it("scopes imported artifact metadata to the captured snapshot and preserves partial evidence", async () => {

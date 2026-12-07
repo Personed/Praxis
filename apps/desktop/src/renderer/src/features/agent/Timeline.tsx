@@ -16,6 +16,7 @@ import type {
   SubagentStatus,
   TodoItem,
 } from "../../../../shared/contracts";
+import type { ReviewDeliveryResult } from "../../../../shared/review-delivery";
 import { getToolUiMeta, toolRenderKind } from "../../../../shared/tools";
 import { CopyButton } from "../../components/ui/CopyButton";
 import { RevealOnMount } from "../../components/ui/RevealOnMount";
@@ -31,6 +32,7 @@ import {
 } from "../sources/runSources";
 import { WorkActivityRow, WorkFold } from "./ActivityGroup";
 import { MessageBlock } from "./MessageBlock";
+import { ReviewResultCard } from "./ReviewResultCard";
 import {
   formatRunDuration,
   hasPositiveTokenUsage,
@@ -241,6 +243,7 @@ export type TimelineBlock =
   | ThoughtBlockItem
   | RunBlockItem
   | NoticeBlockItem
+  | { id: string; type: "review-result"; result: ReviewDeliveryResult }
   | CompactionBlockItem
   | WorkFoldBlockItem
   | TodosBlockItem
@@ -865,11 +868,9 @@ export function buildBlocks(
     if (event.type === "review.result") {
       const { result } = event;
       blocks.push({
-        body: result.summary,
         id: `review-result:${result.resultId}`,
-        isError: result.executionStatus === "failed",
-        title: `review ${result.executionStatus}`,
-        type: "notice",
+        result,
+        type: "review-result",
       });
       continue;
     }
@@ -1553,6 +1554,9 @@ export function Timeline({
                       />
                     ) : null}
                     {block.type === "notice" ? <Notice {...block} /> : null}
+                    {block.type === "review-result" ? (
+                      <ReviewResultCard result={block.result} />
+                    ) : null}
                     {isWorkActivity(block) ? (
                       <WorkActivityRow
                         item={block}

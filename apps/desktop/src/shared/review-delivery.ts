@@ -35,3 +35,50 @@ export type ReviewDeliveryResult = ReviewAssessment & {
   }>;
   persistedAt: string;
 };
+
+export const reviewDetailSections = ["findings", "tests", "attempts"] as const;
+export type ReviewDetailSection = (typeof reviewDetailSections)[number];
+
+export type ReviewDetailCursor = {
+  resultId: string;
+  section: ReviewDetailSection;
+  after: number;
+  through: number;
+};
+
+export type ReviewDetailRequest = Pick<
+  ReviewDeliveryResult,
+  "runId" | "resultId" | "originSessionId" | "originAgentRunId"
+> & { section: ReviewDetailSection; cursor?: ReviewDetailCursor };
+
+export type ReviewDetail =
+  | {
+      kind: "finding";
+      id: string;
+      title: string;
+      status: string;
+      severity: string;
+      locations: readonly { path: string; startLine: number; endLine: number }[];
+      expected: string;
+      observed: string;
+      impact: string;
+    }
+  | {
+      kind: "test";
+      id: string;
+      title: string;
+      status: string;
+      attemptId: string;
+      testedSnapshotId: string;
+      phase: "before" | "after";
+      assertion: string | null;
+    }
+  | {
+      kind: "attempt";
+      id: string;
+      status: string;
+      sequence: number;
+      retryOfAttemptId: string | null;
+    };
+
+export type ReviewDetailPage = { items: ReviewDetail[]; nextCursor: ReviewDetailCursor | null };

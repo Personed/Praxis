@@ -45,6 +45,7 @@ import {
   refreshProviderLimits,
   setCodexLimitsEnabled,
 } from "../agent/provider-limits-service";
+import { readReviewResultDetails } from "../agent/review-result-details";
 import { startAgentReview } from "../agent/review-service";
 import { rollbackToUserMessage } from "../agent/rollback-service";
 import { getAgentRuntime } from "../agent/runtime-registry";
@@ -128,6 +129,7 @@ import {
   agentCycleModelSchema,
   agentPromptSchema,
   agentQueueRemoveSchema,
+  agentReviewResultDetailsSchema,
   agentRollbackSchema,
   agentSetBranchSchema,
   agentSetModelSchema,
@@ -269,6 +271,16 @@ export function registerAppIpc({
       ...(parsed.model !== undefined ? { model: parsed.model } : {}),
       ...(parsed.thinkingVariant !== undefined ? { thinkingVariant: parsed.thinkingVariant } : {}),
     });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.agentReviewResultDetails, (event, input) => {
+    assertTrustedSender(event);
+    const { cursor, ...scope } = parseIpcInput(
+      agentReviewResultDetailsSchema,
+      input,
+      IPC_CHANNELS.agentReviewResultDetails,
+    );
+    return readReviewResultDetails({ ...scope, ...(cursor ? { cursor } : {}) });
   });
 
   ipcMain.handle(IPC_CHANNELS.agentEnsure, async (event, sessionId: string) => {

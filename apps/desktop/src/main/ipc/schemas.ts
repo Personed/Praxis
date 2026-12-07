@@ -6,6 +6,7 @@ import {
   AGENT_AVATAR_SHAPES,
   type ContextItem,
 } from "../../shared/contracts";
+import { reviewDetailSections } from "../../shared/review-delivery";
 import {
   MAX_RESTORE_DRAFT_CHARS,
   MAX_RESTORE_DRAFTS,
@@ -180,6 +181,25 @@ export const agentSuggestFollowupsSchema = z
     sessionId: nonEmptyString,
     runId: nonEmptyString.max(128),
     snapshotCursor: safeEventCursorSchema,
+  })
+  .strict();
+const reviewDetailSection = z.enum(reviewDetailSections);
+export const agentReviewResultDetailsSchema = z
+  .object({
+    runId: nonEmptyString,
+    resultId: nonEmptyString,
+    originSessionId: nonEmptyString,
+    originAgentRunId: nonEmptyString,
+    section: reviewDetailSection,
+    cursor: z
+      .object({
+        resultId: nonEmptyString,
+        section: reviewDetailSection,
+        after: safeEventCursorSchema.positive(),
+        through: safeEventCursorSchema.positive(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 const eventPageLimitSchema = z.number().int().min(1).max(MAX_AGENT_EVENT_PAGE_SIZE).optional();

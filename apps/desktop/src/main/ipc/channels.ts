@@ -30,6 +30,7 @@ export const IPC_CHANNELS = {
   agentList: "agent:list",
   agentListArchived: "agent:list-archived",
   agentListEventPage: "agent:list-event-page",
+  agentReviewResultDetails: "agent:review-result-details",
   agentListRuns: "agent:list-runs",
   agentRunWorkspaceRevision: "agent:run-workspace-revision",
   agentEnsure: "agent:ensure",

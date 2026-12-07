@@ -31,7 +31,7 @@ function tool(id: string, name: string, complete = true, isError = false) {
 }
 
 describe("buildBlocks", () => {
-  it("keeps one notice per delivered review when live events overlap persisted history", () => {
+  it("keeps one card per delivered review when live events overlap persisted history", () => {
     const event: AgentEvent = {
       type: "review.result",
       runId: "turn",
@@ -74,14 +74,14 @@ describe("buildBlocks", () => {
     );
     expect(buildVisibleTimelineBlocks(events)).toEqual([
       expect.objectContaining({
-        type: "notice",
+        type: "review-result",
         id: "review-result:result-1",
-        body: "First review",
+        result: expect.objectContaining({ summary: "First review" }),
       }),
       expect.objectContaining({
-        type: "notice",
+        type: "review-result",
         id: "review-result:result-2",
-        body: "Second review",
+        result: expect.objectContaining({ summary: "Second review" }),
       }),
     ]);
   });

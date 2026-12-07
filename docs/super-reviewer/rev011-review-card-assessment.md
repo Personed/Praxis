@@ -2,9 +2,15 @@
 
 Data: 2026-12-05. Fonte normativa: issue [#935](https://github.com/Personed/Praxis/issues/935), épico [#921](https://github.com/Personed/Praxis/issues/921) e contratos REV-007/009/010/012/014.
 
-## Escopo desta fatia
+## Cartão na sessão de origem
 
-Esta fatia entrega somente inventário, reconciliação contratual e validador estrutural executável para o cartão React de revisão. Ela **não** implementa renderer, componentes, tokens, player, galeria, CSP, paginação, integração de eventos/artefatos nem testes visuais. O status permanece `contract_only_not_implemented`; zero itens são `verified` ou `homologated`.
+O timeline apresenta o evento `review.result` em um cartão com execução, parecer, cobertura, testes, estado das evidências e identificação do snapshot. A expansão de cada seção lê uma página de achados, testes ou tentativas do ledger. O host valida a sessão e o turno admitidos, a identidade do resultado e o cursor antes de ler os detalhes. Consultar essas páginas não publica eventos nem abre um turno no modelo.
+
+Os estados de mídia parcial aparecem como metadados de importação. A abertura dos bytes, o player, a galeria, o trace isolado e a comprovação no pacote Tauri seguem na [REV-011](https://github.com/Personed/Praxis/issues/935). Os testes locais exercitam reabertura do SQLite, paginação, recusa de outro escopo e projeção de uma única entrada quando a entrega ao vivo encontra o histórico.
+
+## Escopo do contrato inicial
+
+O contrato inicial documentou o inventário e as invariantes do cartão React e incluiu um validador estrutural executável. O status `contract_only_not_implemented` descreve os exemplos desse contrato.
 
 Contrato ≠ prova. O validador rejeita violações estruturais, mas não renderiza UI, não reproduz vídeo/seek/download, não testa teclado/leitor de tela/movimento reduzido e não confirma persistência real ao trocar de aba. Homologação futura exige componentes/contrato, interação real no Tauri e resultado produzido em Kiri.
 
