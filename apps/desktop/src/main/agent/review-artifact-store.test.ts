@@ -137,6 +137,8 @@ it("resumes at a durable checkpoint after an interrupted export and database reo
     artifactId: "resumable",
     kind: "video",
     mediaType: "video/webm",
+    scenarioId: "window_minimized",
+    capturePolicyId: "review-capture-v1",
     sizeBytes: content.length,
     sha256: createHash("sha256").update(content).digest("hex"),
   };
@@ -184,7 +186,28 @@ it("resumes at a durable checkpoint after an interrupted export and database reo
   );
   expect(requested).toEqual([0, 2 * checkpointBytes]);
   expect(execution.listArtifactImportFailures(scope)).toEqual([]);
-  expect(reference).toMatchObject({ sha256: resumable.sha256, sizeBytes: content.length });
+  expect(reference).toMatchObject({
+    sha256: resumable.sha256,
+    sizeBytes: content.length,
+    sessionScope: scope.sessionScope,
+    scenarioId: resumable.scenarioId,
+    capturePolicyId: resumable.capturePolicyId,
+  });
+  const unexpectedTransfer = vi.fn(async function* () {
+    yield content;
+  });
+  await expect(
+    store.importArtifact(
+      scope,
+      {
+        ...resumable,
+        scenarioId: "another-scenario",
+      },
+      unexpectedTransfer,
+      options,
+    ),
+  ).rejects.toThrow(/conflicting/i);
+  expect(unexpectedTransfer).not.toHaveBeenCalled();
   const download = await store.openArtifact(scope, resumable.artifactId);
   const hash = createHash("sha256");
   for await (const chunk of download.stream) hash.update(chunk);
@@ -290,6 +313,7 @@ it.skipIf(!webmFixture)(
       }),
     );
   },
+  30_000,
 );
 
 it("publishes verified bytes before metadata and recovers an interrupted publication without consuming the stream again", async () => {

@@ -114,7 +114,7 @@ export type ReviewTest = TestObservation &
     recordedAt: string;
   };
 
-type ArtifactInput = {
+export type ReviewArtifactImport = {
   artifactId: string;
   attemptId: string;
   kind: string;
@@ -122,13 +122,19 @@ type ArtifactInput = {
   sizeBytes: number;
   sha256: string;
   completeness: "complete" | "partial";
-  storageKey: string;
+  scenarioId?: string | null;
+  capturePolicyId?: string | null;
 };
 
-export type ReviewArtifactReference = ArtifactInput & {
+type ArtifactInput = ReviewArtifactImport & { storageKey: string };
+
+export type ReviewArtifactReference = Omit<ArtifactInput, "scenarioId" | "capturePolicyId"> & {
   schemaVersion: 1;
   runId: string;
   sourceSnapshotId: string;
+  sessionScope: string;
+  scenarioId: string | null;
+  capturePolicyId: string | null;
   sequence: number;
   importedAt: string;
 };
@@ -180,9 +186,11 @@ const selectCommands = `
 
 const selectArtifacts = `
   select 1 as schemaVersion, r.id as runId, r.source_snapshot_id as sourceSnapshotId,
+    r.child_session_id as sessionScope,
     a.id as artifactId, a.attempt_id as attemptId, a.sequence,
     a.kind, a.media_type as mediaType, a.size_bytes as sizeBytes, a.sha256,
-    a.completeness, a.storage_key as storageKey, a.imported_at as importedAt
+    a.completeness, a.scenario_id as scenarioId, a.capture_policy_id as capturePolicyId,
+    a.storage_key as storageKey, a.imported_at as importedAt
   from review_artifacts a join review_runs r on r.id = a.review_id
   where ${executionScope}`;
 
@@ -274,6 +282,9 @@ function validateArtifact(input: ArtifactInput): void {
     input.storageKey,
   ]) {
     requireReviewLedgerIdentity(value);
+  }
+  for (const value of [input.scenarioId, input.capturePolicyId]) {
+    if (value !== undefined && value !== null) requireReviewLedgerIdentity(value);
   }
   if (
     !Number.isSafeInteger(input.sizeBytes) ||
@@ -537,6 +548,8 @@ export class ReviewExecutionStore {
     input: ArtifactInput,
   ): ReviewArtifactReference {
     validateArtifact(input);
+    const scenarioId = input.scenarioId ?? null;
+    const capturePolicyId = input.capturePolicyId ?? null;
     return withReviewLedgerWrite(this.db, () => {
       this.getRun(scope);
       const previous = this.findArtifact(scope, input.artifactId);
@@ -548,6 +561,8 @@ export class ReviewExecutionStore {
           previous.sizeBytes !== input.sizeBytes ||
           previous.sha256 !== input.sha256 ||
           previous.completeness !== input.completeness ||
+          previous.scenarioId !== scenarioId ||
+          previous.capturePolicyId !== capturePolicyId ||
           previous.storageKey !== input.storageKey
         ) {
           throw new Error("Conflicting review artifact ID");
@@ -559,9 +574,9 @@ export class ReviewExecutionStore {
       const inserted = this.db
         .prepare(`
         insert into review_artifacts (id, review_id, attempt_id, sequence, kind, media_type,
-          size_bytes, sha256, completeness, storage_key, imported_at)
+          size_bytes, sha256, completeness, scenario_id, capture_policy_id, storage_key, imported_at)
         values (?, ?, ?, (select coalesce(max(sequence), 0) + 1 from review_artifacts where review_id = ?),
-          ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing
+          ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing
       `)
         .run(
           input.artifactId,
@@ -573,6 +588,8 @@ export class ReviewExecutionStore {
           input.sizeBytes,
           input.sha256,
           input.completeness,
+          scenarioId,
+          capturePolicyId,
           input.storageKey,
           new Date().toISOString(),
         );

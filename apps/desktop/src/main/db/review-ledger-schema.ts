@@ -123,6 +123,8 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       size_bytes integer not null check (size_bytes >= 0),
       sha256 text not null check (length(sha256) = 64 and sha256 not glob '*[^0-9a-f]*'),
       completeness text not null check (completeness in ('complete', 'partial')),
+      scenario_id text,
+      capture_policy_id text,
       storage_key text not null,
       imported_at text not null,
       unique (review_id, sequence),
@@ -228,5 +230,11 @@ export function migrateReviewLedger(db: DatabaseSync): void {
         default 'origin-session-legacy-unclassified'
         check (model_selection_source in ('origin-session-user-selection', 'origin-session-probe-controlled', 'origin-session-legacy-unclassified'))
     `);
+  }
+  if (!hasColumn(db, "review_artifacts", "scenario_id")) {
+    db.exec("alter table review_artifacts add column scenario_id text");
+  }
+  if (!hasColumn(db, "review_artifacts", "capture_policy_id")) {
+    db.exec("alter table review_artifacts add column capture_policy_id text");
   }
 }

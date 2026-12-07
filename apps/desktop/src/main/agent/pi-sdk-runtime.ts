@@ -37,6 +37,7 @@ import type {
 } from "../../shared/contracts";
 import { CHATS_WORKSPACE_ID } from "../../shared/contracts";
 import { buildPlanMessage } from "../../shared/plan-message";
+import type { ReviewDeliveryResult } from "../../shared/review-delivery";
 import { estimateTextTokens } from "../../shared/token-estimator";
 import { isGoalToolName, TOOLS_EXPAND_TOOL_NAME, type ToolProfileName } from "../../shared/tools";
 import { agentChatPersonaPrompt, getAgent, requireSessionWritable } from "../agents/agents-store";
@@ -285,6 +286,12 @@ import {
   type ReviewContextBundleReference,
   resolveReviewContextDispatch,
 } from "./review-context-dispatch";
+import {
+  type ReviewContextExecution,
+  settleReviewContextExecution,
+  startReviewContextExecution,
+} from "./review-context-execution";
+import { ReviewDeliveryStore } from "./review-delivery-store";
 import { PI_ROOT_LEAF } from "./rollback-service";
 import {
   isRunCancellationRequested,
@@ -392,7 +399,7 @@ import {
 } from "./tools/tool-context";
 import { registerToolsExpandTool } from "./tools/tools-expand-tool";
 import { registerVisualTools, VISUAL_AUTHORING_GUIDELINES } from "./tools/visual-tools";
-import { formatWaitedDuration, registerWaitTools } from "./tools/wait-tools";
+import { excerptForWaitTool, formatWaitedDuration, registerWaitTools } from "./tools/wait-tools";
 import { registerWebTools } from "./tools/web-tools";
 import {
   compactionPostResumeBlocked,
@@ -808,6 +815,7 @@ export class PiSdkRuntime implements AgentRuntime {
       task: string;
       status: "running" | "completed" | "error";
       output?: string;
+      reviewResult?: ReviewDeliveryResult;
     }
   >();
 
@@ -6085,8 +6093,8 @@ export class PiSdkRuntime implements AgentRuntime {
         : (inheritedModel ?? undefined);
     if (childModel !== undefined) requireUsableSelectedModel(childModel);
     let reviewContext: ResolvedReviewContextDispatch | undefined;
+    const originRun = input.reviewContextBundle ? getActiveAgentRun(parent.id) : undefined;
     if (input.reviewContextBundle) {
-      const originRun = getActiveAgentRun(parent.id);
       if (!originRun?.userMessageId)
         throw new Error("Review context requires an active origin turn");
       reviewContext = await resolveReviewContextDispatch({
@@ -6113,7 +6121,8 @@ export class PiSdkRuntime implements AgentRuntime {
       status: "running",
     });
     let worktree: Awaited<ReturnType<typeof createSubagentWorktree>> | undefined;
-    let session: AgentSessionInfo;
+    let session: AgentSessionInfo | undefined;
+    let reviewExecution: ReviewContextExecution | undefined;
     try {
       worktree =
         input.subagent && !input.subagent.readOnly && input.subagent.isolation === "worktree"
@@ -6134,8 +6143,32 @@ export class PiSdkRuntime implements AgentRuntime {
         ...(input.subagent?.readOnly ? { subagentReadOnly: true } : {}),
         ...(worktree ? { subagentWorktree: worktree } : {}),
       });
+      const reviewRunId = input.reviewContextBundle?.reviewRunId;
+      if (reviewContext && reviewRunId !== undefined) {
+        if (!originRun?.userMessageId || getActiveAgentRun(parent.id)?.id !== originRun.id) {
+          throw new Error("Review context origin turn changed before child execution");
+        }
+        reviewExecution = startReviewContextExecution(
+          {
+            runId: reviewRunId,
+            originSessionId: parent.id,
+            originAgentRunId: originRun.id,
+            sourceSnapshotId: reviewContext.sourceSnapshotId,
+            sessionScope: session.id,
+          },
+          {
+            contextSnapshotId: reviewContext.contextSnapshotId,
+            originMessageId: originRun.userMessageId,
+          },
+        );
+      }
     } catch (error) {
       this.backgroundChildTasks.delete(childSessionId);
+      if (session) {
+        await this.dispose(session.id).catch((cleanupError) => {
+          console.warn("[modus] could not dispose the rejected reviewer child", cleanupError);
+        });
+      }
       if (worktree) {
         try {
           await cleanupSubagentWorktree(parent.cwd, worktree);
@@ -6161,6 +6194,7 @@ export class PiSdkRuntime implements AgentRuntime {
           ...input,
           prompt: `${reviewContext.promptContext}\n\n${input.prompt}`,
           reviewContext,
+          ...(reviewExecution ? { reviewExecution } : {}),
         }
       : input;
     void this.finishBackgroundSubagent(window, session, childInput).catch((error) => {
@@ -6181,6 +6215,7 @@ export class PiSdkRuntime implements AgentRuntime {
       prompt: string;
       subagent?: { name: string; body: string; model: string };
       reviewContext?: ResolvedReviewContextDispatch;
+      reviewExecution?: ReviewContextExecution;
     },
   ): Promise<void> {
     const childModel =
@@ -6235,6 +6270,7 @@ export class PiSdkRuntime implements AgentRuntime {
     const failed =
       Boolean(promptError) ||
       Boolean(reviewContextError) ||
+      (input.reviewExecution !== undefined && childRun === undefined) ||
       (childRun !== undefined && childRun.status !== "completed");
     const output = reviewContextError
       ? `Review context snapshot was adulterated during child execution: ${
@@ -6249,11 +6285,32 @@ export class PiSdkRuntime implements AgentRuntime {
             ? String(promptError)
             : (childRun?.error ?? "Subagent finished without assistant output.")));
 
+    let reviewResult: ReviewDeliveryResult | undefined;
+    if (input.reviewExecution) {
+      try {
+        reviewResult = settleReviewContextExecution(input.reviewExecution, {
+          status:
+            childRun?.status === "cancelled" && !reviewContextError
+              ? "cancelled"
+              : failed
+                ? "failed"
+                : "completed",
+          summary: excerptForWaitTool(output),
+        });
+        const published = new ReviewDeliveryStore().publish(input.reviewExecution.scope);
+        if (published.shouldNotify)
+          window.webContents.send(IPC_CHANNELS.agentEvent, published.event);
+      } catch (error) {
+        console.warn("[modus] reviewer result delivery could not finish", session.id, error);
+      }
+    }
+
     this.backgroundChildTasks.set(session.id, {
       parentSessionId: meta.parentSessionId,
       task: meta.task,
       status: failed ? "error" : "completed",
       output,
+      ...(reviewResult ? { reviewResult } : {}),
     });
     await this.cleanupSessionProcesses(session.id);
     // Keep the stashed result; releaseRuntime / disposeSessionOnly must not clear it.
@@ -6441,12 +6498,26 @@ export class PiSdkRuntime implements AgentRuntime {
         task: meta.task,
         status: meta.status,
         ...(meta.output ? { output: meta.output } : {}),
+        ...(meta.reviewResult ? { reviewResult: meta.reviewResult } : {}),
       };
     }
 
     const session = getAgentSession(id);
     if (session?.parentSessionId !== parentSessionId) {
       return { id, task: meta?.task ?? id, status: "missing" };
+    }
+    const reviewResult = new ReviewDeliveryStore().getResultForChild(parentSessionId, id);
+    if (reviewResult) {
+      const completed = reviewResult.executionStatus === "completed";
+      return {
+        id,
+        task: session.subagentTask ?? session.title,
+        status: completed ? "completed" : "error",
+        output: completed
+          ? (lastAssistantOutput(id) ?? reviewResult.summary)
+          : reviewResult.summary,
+        reviewResult,
+      };
     }
     if (isSubagentBusy(session.status)) {
       return {

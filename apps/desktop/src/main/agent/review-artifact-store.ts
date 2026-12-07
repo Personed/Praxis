@@ -23,21 +23,12 @@ import {
   readCheckpointedReviewArtifact,
 } from "./review-artifact-checkpoints";
 import {
+  type ReviewArtifactImport,
   type ReviewArtifactReference,
   type ReviewExecutionScope,
   ReviewExecutionStore,
 } from "./review-execution-store";
 import { requireReviewLedgerIdentity } from "./review-ledger-store";
-
-type ArtifactImport = {
-  artifactId: string;
-  attemptId: string;
-  kind: string;
-  mediaType: string;
-  sizeBytes: number;
-  sha256: string;
-  completeness: "complete" | "partial";
-};
 
 type ArtifactRange = { start: number; endInclusive?: number };
 
@@ -69,9 +60,12 @@ function hasCode(error: unknown, code: string): boolean {
   return (error as NodeJS.ErrnoException)?.code === code;
 }
 
-function validateImport(input: ArtifactImport, maxBytes: number): void {
+function validateImport(input: ReviewArtifactImport, maxBytes: number): void {
   for (const value of [input.artifactId, input.attemptId, input.kind, input.mediaType]) {
     requireReviewLedgerIdentity(value);
+  }
+  for (const value of [input.scenarioId, input.capturePolicyId]) {
+    if (value !== undefined && value !== null) requireReviewLedgerIdentity(value);
   }
   if (!/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(input.mediaType)) {
     throw new Error("Invalid review artifact media type");
@@ -131,7 +125,7 @@ export class ReviewArtifactStore {
 
   async importArtifact(
     scope: ReviewExecutionScope,
-    input: ArtifactImport,
+    input: ReviewArtifactImport,
     source: AsyncIterable<Uint8Array> | ReviewArtifactSource,
     options: { maxBytes: number; signal?: AbortSignal },
   ): Promise<ReviewArtifactReference> {
@@ -152,6 +146,10 @@ export class ReviewArtifactStore {
     const storageKey = `reviews/${scopeDir}/${name}`;
     const parent = await this.scopedParent(scopeDir, true);
     const published = join(parent, name);
+    const scenarioId = input.scenarioId ?? null;
+    const capturePolicyId = input.capturePolicyId ?? null;
+    const provenance =
+      scenarioId === null && capturePolicyId === null ? [] : [scenarioId, capturePolicyId];
     const checkpointName = `resume-${digest(
       JSON.stringify([
         input.artifactId,
@@ -161,6 +159,7 @@ export class ReviewArtifactStore {
         input.sizeBytes,
         input.sha256,
         input.completeness,
+        ...provenance,
       ]),
     )}`;
     const existing = await this.recordPublished(
@@ -264,7 +263,7 @@ export class ReviewArtifactStore {
 
   private failImport(
     scope: ReviewExecutionScope,
-    input: ArtifactImport,
+    input: ReviewArtifactImport,
     reason: ReviewArtifactFailureReason,
     error: unknown,
   ): never {
@@ -316,7 +315,7 @@ export class ReviewArtifactStore {
 
   private async recordPublished(
     scope: ReviewExecutionScope,
-    input: ArtifactImport,
+    input: ReviewArtifactImport,
     path: string,
     storageKey: string,
     signal?: AbortSignal,

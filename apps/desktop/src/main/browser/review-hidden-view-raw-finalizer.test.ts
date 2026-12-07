@@ -65,7 +65,14 @@ describe("ReviewRunHiddenViewRawFinalizer", () => {
     const captureDirectory = writeCapture(root);
     const outputDirectory = join(root, "packaged");
 
-    const result = (await finalizer(root).finalize({
+    const capture = finalizer(root);
+    const trace = '{"type":"cdp"}\n'.repeat(100_000);
+    writeFileSync(join(root, "trace.jsonl"), trace);
+    expect(capture).toMatchObject({
+      scenarioId: "window_minimized",
+      capturePolicyId: "rev003-hidden-view-raw-v1",
+    });
+    const result = (await capture.finalize({
       captureDirectory,
       outputDirectory,
       runId: "review-run-1",
@@ -92,6 +99,10 @@ describe("ReviewRunHiddenViewRawFinalizer", () => {
     ]);
     expect(artifacts.every((artifact) => artifact.sizeBytes > 0)).toBe(true);
     expect(artifacts.every((artifact) => /^[a-f0-9]{64}$/.test(artifact.sha256))).toBe(true);
+    expect(artifacts.find((artifact) => artifact.kind === "trace")).toMatchObject({
+      sha256: createHash("sha256").update(trace).digest("hex"),
+      sizeBytes: Buffer.byteLength(trace),
+    });
     const productionManifest = JSON.parse(
       readFileSync(join(outputDirectory, "production-manifest.json"), "utf8"),
     );

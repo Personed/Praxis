@@ -3,7 +3,7 @@ import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import type { ReviewArtifactSource } from "../agent/review-artifact-checkpoints";
-import type { ReviewExecutionScope } from "../agent/review-execution-store";
+import type { ReviewArtifactImport, ReviewExecutionScope } from "../agent/review-execution-store";
 import {
   cancelKiriRuntimeConsumer,
   type KiriEnsureReadyInput,
@@ -24,6 +24,8 @@ export type ReviewCaptureExecution = {
 };
 
 export type HiddenViewArtifactFinalizer = {
+  readonly scenarioId?: string;
+  readonly capturePolicyId?: string;
   finalize(input: {
     captureDirectory: string;
     outputDirectory: string;
@@ -36,15 +38,7 @@ export type HiddenViewArtifactFinalizer = {
 export type ReviewArtifactImporter = {
   importArtifact(
     scope: ReviewExecutionScope,
-    input: {
-      artifactId: string;
-      attemptId: string;
-      kind: string;
-      mediaType: string;
-      sizeBytes: number;
-      sha256: string;
-      completeness: "complete" | "partial";
-    },
+    input: ReviewArtifactImport,
     source: ReviewArtifactSource,
     options: { maxBytes: number },
   ): Promise<unknown>;
@@ -295,6 +289,7 @@ export class ReviewRunCaptureCoordinator {
           capture.attemptId,
           outputDirectory,
           packageResult,
+          capture.finalizer,
         );
       }
       this.finishAttempt(capture.scope, capture.attemptId, "completed");
@@ -329,6 +324,7 @@ export class ReviewRunCaptureCoordinator {
     attemptId: string,
     outputDirectory: string,
     packageResult: unknown,
+    provenance: Pick<HiddenViewArtifactFinalizer, "scenarioId" | "capturePolicyId">,
   ): Promise<unknown[]> {
     if (!this.deps.artifactStore) {
       throw new Error("hidden-view artifact import requires a ReviewArtifactStore");
@@ -413,6 +409,8 @@ export class ReviewRunCaptureCoordinator {
             sizeBytes: artifact.sizeBytes,
             sha256: artifact.sha256,
             completeness: "complete",
+            scenarioId: provenance.scenarioId ?? null,
+            capturePolicyId: provenance.capturePolicyId ?? null,
           },
           (offset, signal) => readPackageFile(path, offset, signal),
           { maxBytes: artifact.sizeBytes },
