@@ -560,6 +560,20 @@ fn reject_catalog_entry(
     }
 }
 
+/// Process-wide runtime-owned hostcall rate limiter registry for the
+/// production catalog path. Reused across all catalog worker sessions so the
+/// rolling per-plugin budget cannot be reset by repeated invocations.
+#[cfg(target_os = "linux")]
+fn catalog_hostcall_rate_limiters()
+-> &'static modus_plugin_execution_protocol::worker_admission::PluginHostcallRateLimiterRegistry {
+    static REGISTRY: std::sync::OnceLock<
+        modus_plugin_execution_protocol::worker_admission::PluginHostcallRateLimiterRegistry,
+    > = std::sync::OnceLock::new();
+    REGISTRY.get_or_init(
+        modus_plugin_execution_protocol::worker_admission::PluginHostcallRateLimiterRegistry::default,
+    )
+}
+
 #[cfg(target_os = "linux")]
 fn execute_valid_catalog_entry(
     entry: &PluginCatalogEntry,
@@ -683,7 +697,11 @@ fn execute_valid_catalog_entry(
     } else {
         Vec::new()
     };
-    let limiters = PluginHostcallRateLimiterRegistry::default();
+    // Runtime-owned rate limiter registry: one process-wide instance reused
+    // across every catalog execution, as required by the safety contract of
+    // `HostAuthorization::from_permission_broker` — a per-session registry
+    // would reset the rolling 256/plugin/second budget on every invocation.
+    let limiters = catalog_hostcall_rate_limiters();
     use base64::Engine;
     let artifact_base64 = base64::engine::general_purpose::STANDARD.encode(&entry.artifact_bytes);
     let payload = serde_json::json!({
@@ -692,8 +710,11 @@ fn execute_valid_catalog_entry(
         "fuel_limit": admission.manifest.limits.fuel,
         "memory_limit_bytes": admission.manifest.limits.memory as u64,
     });
-    let deadline = Instant::now()
-        + Duration::from_millis(APPROVED_RESOURCE_POLICY.execution_timeout_ms.max(30_000));
+    // The caller deadline is the approved total execution budget exactly:
+    // `WorkerSession::execute_until` applies it across the whole invoke
+    // loop, so the overall execution can never exceed the approved policy.
+    let deadline =
+        Instant::now() + Duration::from_millis(APPROVED_RESOURCE_POLICY.execution_timeout_ms);
     let result = super::execute_assessed_worker(
         assessed,
         provenance,
