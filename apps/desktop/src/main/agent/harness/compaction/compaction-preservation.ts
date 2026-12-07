@@ -1,0 +1,128 @@
+import type { HarnessTaskState } from "../../../../shared/contracts";
+
+/**
+ * X1/HAR-01 structured preservation for real Pi compaction. Everything here is
+ * pure data-in/string-out so the extension handler stays thin wiring: extract
+ * session state from durable Modus stores, render a deterministic markdown
+ * block, and append it to the native LLM summary. The block is what keeps
+ * objective, criteria, decisions, active errors, evidence, and recoverable
+ * spill references alive inside the compacted context.
+ */
+
+export type CompactionPreservationInput = {
+  /** Durable task state (criteria, phase, verification), when tracked. */
+  taskState?: HarnessTaskState | undefined;
+  /** Free-text objective/goal when the runtime can resolve it. */
+  objective?: string | undefined;
+  /** Recent harness decisions, newest last, already summarized to one line each. */
+  decisions?: readonly string[] | undefined;
+  /** Active or recent failures/errors the agent must not lose. */
+  activeErrors?: readonly string[] | undefined;
+  /** Evidence summaries (QA checks, confirmations) worth keeping. */
+  evidence?: readonly string[] | undefined;
+  /** Recoverable spill ids (tool results spilled to storage, retrievable by id). */
+  spillIds?: readonly string[] | undefined;
+};
+
+const MAX_LINE = 240;
+const MAX_ITEMS_PER_SECTION = 12;
+
+function clip(text: string): string {
+  const collapsed = text.replace(/\s+/g, " ").trim();
+  return collapsed.length > MAX_LINE ? `${collapsed.slice(0, MAX_LINE - 1)}…` : collapsed;
+}
+
+function section(title: string, items: readonly string[] | undefined): string[] {
+  if (!items || items.length === 0) return [];
+  const lines = [`### ${title}`];
+  for (const item of items.slice(-MAX_ITEMS_PER_SECTION)) {
+    lines.push(`- ${clip(item)}`);
+  }
+  if (items.length > MAX_ITEMS_PER_SECTION) {
+    lines.push(`- … (${items.length - MAX_ITEMS_PER_SECTION} earlier items omitted)`);
+  }
+  lines.push("");
+  return lines;
+}
+
+const CRITERION_STATUS_LABEL: Record<string, string> = {
+  pending: "pendente",
+  verified: "verificado",
+  failed: "falhou",
+  unknown: "desconhecido",
+  blocked: "bloqueado",
+  user_confirmed: "confirmado pelo usuário",
+};
+
+/**
+ * Render the deterministic preservation block. Empty input renders nothing, so
+ * callers can append unconditionally.
+ */
+export function buildPreservationMarkdown(input: CompactionPreservationInput): string {
+  const lines: string[] = [];
+  const state = input.taskState;
+
+  if (state || input.objective) {
+    lines.push("### Objetivo e estado da tarefa");
+    if (input.objective) {
+      lines.push(`- Objetivo: ${clip(input.objective)}`);
+    }
+    if (state) {
+      lines.push(
+        `- Fase: ${state.phase}; verificação: ${state.verificationStatus}; classificação: ${state.classification.taskType}`,
+      );
+    }
+    lines.push("");
+  }
+
+  if (state && state.criteria.length > 0) {
+    lines.push("### Critérios de aceitação");
+    for (const criterion of state.criteria.slice(0, MAX_ITEMS_PER_SECTION)) {
+      const label = CRITERION_STATUS_LABEL[criterion.status] ?? criterion.status;
+      lines.push(`- [${label}] ${criterion.criterionId} (${criterion.source})`);
+    }
+    if (state.criteria.length > MAX_ITEMS_PER_SECTION) {
+      lines.push(
+        `- … (${state.criteria.length - MAX_ITEMS_PER_SECTION} critérios anteriores omitidos)`,
+      );
+    }
+    lines.push("");
+  }
+
+  lines.push(...section("Decisões tomadas", input.decisions));
+  lines.push(...section("Erros ativos", input.activeErrors));
+  lines.push(...section("Evidências", input.evidence));
+
+  if (input.spillIds && input.spillIds.length > 0) {
+    lines.push("### Referências spill recuperáveis");
+    lines.push(
+      "- Outputs grandes foram vertidos para armazenamento e continuam recuperáveis com retrieve_spill usando estes IDs:",
+    );
+    for (const spillId of input.spillIds.slice(0, MAX_ITEMS_PER_SECTION)) {
+      lines.push(`- ${spillId}`);
+    }
+    lines.push("");
+  }
+
+  if (lines.length === 0) return "";
+  return [
+    "",
+    "---",
+    "",
+    "## Estado estruturado preservado (Modus harness — não descartar)",
+    "",
+    ...lines,
+    "Estas informações são o estado autoritativo da tarefa em andamento e devem orientar a continuação do trabalho após a compactação.",
+    "",
+  ].join("\n");
+}
+
+/** Append the preservation block to a native compaction summary. */
+export function appendPreservationToSummary(
+  nativeSummary: string,
+  input: CompactionPreservationInput,
+): string {
+  const block = buildPreservationMarkdown(input);
+  if (!block) return nativeSummary;
+  return `${nativeSummary}${block}`;
+}

@@ -451,7 +451,7 @@ describe("Phase 4: Compaction com Pruning Inteligente", () => {
       const { handlers, on } = captureHandlers();
       createModusCompactionExtension(() => undefined)({ on } as never);
 
-      expect([...handlers.keys()]).toEqual(["context"]);
+      expect(handlers.has("context")).toBe(true);
       expect(
         handlers.get("context")?.(
           { type: "context", messages: [] } as never,
@@ -464,7 +464,7 @@ describe("Phase 4: Compaction com Pruning Inteligente", () => {
       ).toBeUndefined();
     });
 
-    it("leaves manual, threshold, and overflow compaction to the Pi SDK", () => {
+    it("leaves manual, threshold, and overflow compaction to the Pi SDK", async () => {
       setFeatureFlagOverrides({
         MODUS_USE_KERNEL: true,
         MODUS_COMPACTION_PRUNING: true,
@@ -474,12 +474,27 @@ describe("Phase 4: Compaction com Pruning Inteligente", () => {
       createModusCompactionExtension(() => undefined)({ on } as never);
 
       // Pi sends manual, threshold, automatic, and overflow compaction through
-      // session_before_compact. Leaving that hook unregistered delegates every
-      // reason to the SDK without intercepting or cancelling it.
-      expect([...handlers.keys()]).toEqual(["context"]);
+      // session_before_compact. The hook is registered for X1 preservation, but
+      // without a preservation scope it must delegate every reason back to the
+      // SDK unchanged — never cancelling, never replacing the native summary.
+      expect(handlers.has("session_before_compact")).toBe(true);
+      for (const reason of ["manual", "threshold", "overflow"] as const) {
+        const result = await handlers.get("session_before_compact")?.(
+          {
+            type: "session_before_compact",
+            preparation: { firstKeptEntryId: "e1", tokensBefore: 1000, messagesToSummarize: [] },
+            branchEntries: [],
+            reason,
+            willRetry: false,
+            signal: new AbortController().signal,
+          } as never,
+          { model: undefined, modelRegistry: {} } as never,
+        );
+        expect(result).toBeUndefined();
+      }
     });
 
-    it("does not register compaction cancellation when the context exceeds the model window", () => {
+    it("never cancels compaction when the context exceeds the model window", async () => {
       setFeatureFlagOverrides({
         MODUS_USE_KERNEL: true,
         MODUS_COMPACTION_PRUNING: true,
@@ -487,11 +502,23 @@ describe("Phase 4: Compaction com Pruning Inteligente", () => {
 
       const { handlers, on } = captureHandlers();
       createModusCompactionExtension(() => undefined)({ on } as never);
-      expect(handlers.has("session_before_compact")).toBe(false);
-      expect([...handlers.keys()]).toEqual(["context"]);
+      // The preservation hook exists but must never return { cancel: true } —
+      // verified by driving it with an over-window preparation.
+      const result = await handlers.get("session_before_compact")?.(
+        {
+          type: "session_before_compact",
+          preparation: { firstKeptEntryId: "e1", tokensBefore: 999_000, messagesToSummarize: [] },
+          branchEntries: [],
+          reason: "overflow",
+          willRetry: true,
+          signal: new AbortController().signal,
+        } as never,
+        { model: undefined, modelRegistry: {} } as never,
+      );
+      expect(result).toBeUndefined();
     });
 
-    it("keeps Pi's native summary generation available when compaction is required", async () => {
+    it("keeps Pi's native summary generation authoritative when preservation is unavailable", async () => {
       setFeatureFlagOverrides({
         MODUS_USE_KERNEL: true,
         MODUS_COMPACTION_PRUNING: true,
@@ -499,8 +526,20 @@ describe("Phase 4: Compaction com Pruning Inteligente", () => {
 
       const { handlers, on } = captureHandlers();
       createModusCompactionExtension(() => undefined)({ on } as never);
-      expect(handlers.has("session_before_compact")).toBe(false);
-      expect([...handlers.keys()]).toEqual(["context"]);
+      // Without a preservation snapshot the handler returns undefined, so the
+      // SDK runs its own summarization path exactly as before.
+      const result = await handlers.get("session_before_compact")?.(
+        {
+          type: "session_before_compact",
+          preparation: { firstKeptEntryId: "e1", tokensBefore: 1000, messagesToSummarize: [] },
+          branchEntries: [],
+          reason: "threshold",
+          willRetry: false,
+          signal: new AbortController().signal,
+        } as never,
+        { model: undefined, modelRegistry: {} } as never,
+      );
+      expect(result).toBeUndefined();
     });
 
     it("applies context hook pruning non-destructively for LLM requests", async () => {

@@ -139,6 +139,7 @@ import {
   updateAgentSessionWorktree,
 } from "./agent-store";
 import { createCheckpoint } from "./checkpoint-service";
+import { extractCompactionPreservation } from "./compaction-preservation-extraction";
 import {
   activateGoalTools,
   goalToolsActive,
@@ -3112,6 +3113,12 @@ export class PiSdkRuntime implements AgentRuntime {
                   runId: activeRun.id,
                   observerSessionToken: runtimeSession.observerSessionToken,
                   toolNames,
+                  preservation: () =>
+                    extractCompactionPreservation({
+                      sessionId,
+                      runId: activeRun.id,
+                      workspaceId: runtimeSession.info.workspaceId,
+                    }),
                 };
               }),
             ]

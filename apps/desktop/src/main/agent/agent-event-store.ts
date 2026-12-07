@@ -3095,3 +3095,47 @@ function backfillUserPromptEvents(
 
   return result;
 }
+
+/** One summarized harness decision/failure row for compaction preservation. */
+export type HarnessCompactionSignalRow = {
+  type: "harness.decision" | "harness.failure";
+  createdAt: string;
+  payload: Record<string, unknown>;
+};
+
+/**
+ * Recent harness decisions and failures for a session, oldest first, for the
+ * X1 structured compaction preservation block. Payloads are small by contract
+ * (decision/attempt objects); rows with invalid JSON are skipped.
+ */
+export function getSessionHarnessCompactionSignals(
+  sessionId: string,
+  limit = 20,
+): HarnessCompactionSignalRow[] {
+  if (!SAFE_TASK_STATE_ID.test(sessionId)) return [];
+  const db = getDatabase();
+  const rows = db
+    .prepare(
+      `select e.type as type, e.created_at as created_at, e.payload_json as payload_json
+       from agent_events e
+       where e.session_id = ? and e.type in ('harness.decision', 'harness.failure')
+         and json_valid(e.payload_json)
+       order by e.rowid desc
+       limit ?`,
+    )
+    .all(sessionId, Math.max(1, Math.min(100, limit))) as Array<Record<string, unknown>>;
+  const signals: HarnessCompactionSignalRow[] = [];
+  for (const row of rows.reverse()) {
+    if (row.type !== "harness.decision" && row.type !== "harness.failure") continue;
+    if (typeof row.created_at !== "string") continue;
+    try {
+      const payload = JSON.parse(String(row.payload_json)) as Record<string, unknown>;
+      if (payload && typeof payload === "object") {
+        signals.push({ type: row.type, createdAt: row.created_at, payload });
+      }
+    } catch {
+      // skip malformed payloads
+    }
+  }
+  return signals;
+}
