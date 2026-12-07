@@ -397,24 +397,37 @@ export class ReviewRunCaptureCoordinator {
     }
 
     const refs: unknown[] = [];
+    const failures: unknown[] = [];
     for (const { artifact, path, kind, mediaType } of prepared) {
-      refs.push(
-        await this.deps.artifactStore.importArtifact(
-          scope,
-          {
-            artifactId: artifact.artifactRef,
-            attemptId,
-            kind,
-            mediaType,
-            sizeBytes: artifact.sizeBytes,
-            sha256: artifact.sha256,
-            completeness: "complete",
-            scenarioId: provenance.scenarioId ?? null,
-            capturePolicyId: provenance.capturePolicyId ?? null,
-          },
-          (offset, signal) => readPackageFile(path, offset, signal),
-          { maxBytes: artifact.sizeBytes },
-        ),
+      try {
+        refs.push(
+          await this.deps.artifactStore.importArtifact(
+            scope,
+            {
+              artifactId: artifact.artifactRef,
+              attemptId,
+              kind,
+              mediaType,
+              sizeBytes: artifact.sizeBytes,
+              sha256: artifact.sha256,
+              completeness: "complete",
+              scenarioId: provenance.scenarioId ?? null,
+              capturePolicyId: provenance.capturePolicyId ?? null,
+            },
+            (offset, signal) => readPackageFile(path, offset, signal),
+            { maxBytes: artifact.sizeBytes },
+          ),
+        );
+      } catch (error) {
+        // Finish collecting independent evidence before reporting incomplete capture.
+        failures.push(error);
+      }
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) {
+      throw new AggregateError(
+        failures,
+        `${failures.length} review artifacts could not be imported`,
       );
     }
     return refs;

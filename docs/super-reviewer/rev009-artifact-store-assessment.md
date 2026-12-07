@@ -90,3 +90,5 @@ A referência do ledger inclui a sessão que executou a revisão, o cenário e a
 ## Falhas de importação
 
 O ledger registra falhas de quota, integridade e interrupção de transferência com o ID do artefato e a tentativa. A publicação inclui esses estados separadamente das referências importadas. A retomada conserva os checkpoints válidos. Quando os bytes completos são verificados e publicados, a mesma transação remove o estado de falha pendente. Os testes conferem a leitura do estado após reabrir o SQLite, a resolução após retomada e a presença de um artefato parcial junto da causa de quota de outro arquivo.
+
+Depois de validar o manifesto e o confinamento de todos os caminhos, o coordenador de captura continua importando os arquivos independentes quando uma transferência falha. O resultado mantém a tentativa falha e inclui as referências que o host conseguiu verificar. No ensaio do coordenador, uma interrupção no vídeo permite gravar o trace, a captura de tela, o log e o manifesto antes de liberar a lease.

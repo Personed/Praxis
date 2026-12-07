@@ -431,14 +431,14 @@ describe("ReviewRunCaptureCoordinator", () => {
     expect(artifactStore.importArtifact).not.toHaveBeenCalled();
   });
 
-  it("fails the attempt honestly when a mid-import failure leaves partial imports", async () => {
+  it.each(["video", "trace"])("imports the remaining evidence when the %s fails", async (kind) => {
     const root = mkdtempSync(join(tmpdir(), "review-capture-partial-"));
     const events: string[] = [];
     const executionStore = execution(events);
     const artifactStore = {
       importArtifact: vi.fn(async (_scope, input) => {
         events.push(`import:${input.kind}`);
-        if (input.kind === "trace") throw new Error("artifact write failed");
+        if (input.kind === kind) throw new Error("artifact write failed");
         return input;
       }),
     };
@@ -457,9 +457,16 @@ describe("ReviewRunCaptureCoordinator", () => {
     events.length = 0;
 
     await expect(coordinator.complete(scope.runId)).rejects.toThrow("artifact write failed");
-    expect(events).toEqual(["import:video", "import:trace", "finish-attempt", "cancel-runtime"]);
+    expect(events).toEqual([
+      "import:video",
+      "import:trace",
+      "import:screenshot",
+      "import:event-log",
+      "import:manifest",
+      "finish-attempt",
+      "cancel-runtime",
+    ]);
     expect(executionStore.finishAttempt).toHaveBeenCalledWith(scope, "attempt-1", "failed");
-    expect(artifactStore.importArtifact).toHaveBeenCalledTimes(2);
   });
 
   it("imports raw measured hidden-view artifacts without requiring production video encoding", async () => {
