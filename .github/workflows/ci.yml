@@ -362,14 +362,26 @@ jobs:
         run: |
           set -euo pipefail
           test -f /sys/fs/cgroup/cgroup.controllers
-          echo "apparmor userns: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo unavailable)"
-          echo "apparmor unconfined: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_unconfined 2>/dev/null || echo unavailable)"
+          mkdir -p s2-linux-enforcement-evidence
+          {
+            printf 'os='; . /etc/os-release; printf '%s\n' "$PRETTY_NAME"
+            printf 'kernel='; uname -r
+            printf 'architecture='; uname -m
+            printf 'supervisor_sha256='; sha256sum target/release/modus-plugin-execution-supervisor
+            printf 'worker_sha256='; sha256sum target/release/modus-plugin-worker
+          } > s2-linux-enforcement-evidence/host-evidence.txt
+          echo "apparmor userns: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo unavailable)" | tee -a s2-linux-enforcement-evidence/host-evidence.txt
+          echo "apparmor unconfined: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_unconfined 2>/dev/null || echo unavailable)" | tee -a s2-linux-enforcement-evidence/host-evidence.txt
           sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
           echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null
           sudo mkdir -p /sys/fs/cgroup/modus-plugin-execution/seed
           # Directory ownership allows worker creation; cgroup.procs ownership is the kernel-required delegation boundary.
           sudo chown "$USER:$USER" /sys/fs/cgroup/modus-plugin-execution /sys/fs/cgroup/modus-plugin-execution/cgroup.procs /sys/fs/cgroup/modus-plugin-execution/cgroup.threads /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control
           echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control >/dev/null
+          {
+            printf 'root_controllers='; cat /sys/fs/cgroup/modus-plugin-execution/cgroup.controllers
+            printf 'root_subtree_control='; cat /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control
+          } >> s2-linux-enforcement-evidence/host-evidence.txt
           echo "root controllers: $(cat /sys/fs/cgroup/modus-plugin-execution/cgroup.controllers)"
           echo "root subtree_control: $(cat /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control)"
           echo "shell cgroup after seed placement: $(cat /proc/self/cgroup)"
@@ -378,13 +390,71 @@ jobs:
       - name: Run real Linux namespace Landlock seccomp smoke
         run: |
           set -euo pipefail
-          mkdir -p target/release/deps
+          mkdir -p target/release/deps s2-linux-enforcement-evidence
           cp target/release/modus-plugin-worker target/release/deps/modus-plugin-worker
           # The delegater performs first placement for this shell; cargo test inherits the seed cgroup.
           echo $$ | sudo tee /sys/fs/cgroup/modus-plugin-execution/seed/cgroup.procs >/dev/null
-          echo "smoke shell cgroup after seed placement: $(cat /proc/self/cgroup)"
+          echo "smoke shell cgroup after seed placement: $(cat /proc/self/cgroup)" | tee s2-linux-enforcement-evidence/placement.txt
           export MODUS_PLUGIN_LINUX_SMOKE=1 MODUS_WORKER_ENFORCEMENT_PROBE=1 MODUS_PLUGIN_WORKER_SOURCE="$PWD/target/release/modus-plugin-worker" MODUS_PLUGIN_TEST_CGROUP_ROOT=/sys/fs/cgroup/modus-plugin-execution
-          cargo test --locked --release -p modus-plugin-execution-supervisor             linux_l2_real_smoke_enforces_namespaces_landlock_seccomp_and_handshake -- --nocapture
+          CARGO_TERM_COLOR=never cargo test --locked --release -p modus-plugin-execution-supervisor linux_l2_real_smoke_enforces_namespaces_landlock_seccomp_and_handshake -- --nocapture 2>&1 | tee s2-linux-enforcement-evidence/linux-real-smoke.log
+
+      - name: Gate retained Linux S2 enforcement evidence
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, re, sys
+          from pathlib import Path
+          artifact = Path("s2-linux-enforcement-evidence")
+          log_path = artifact / "linux-real-smoke.log"
+          text = log_path.read_text(errors="replace") if log_path.exists() else ""
+          patterns = {
+              "rlimitNofileEmfile": r"lockdown evidence: RLIMIT_NOFILE=64 probe reached EMFILE and cleaned descriptors",
+              "memoryControlHealthy": r"telemetry: quota-memory-control worker=healthy invoke=correct memory-current-bytes=([1-9][0-9]*)",
+              "memoryPressureOomKilled": r"telemetry: quota-memory-pressure per-worker-cgroup exit-signal=Some\(9\) oom-kills=([1-9][0-9]*)",
+              "memoryVerified": r"telemetry: quota-memory per-worker memory\.max enforcement=verified control=healthy pressure=oom-killed scope=single-worker-cgroup-not-pool",
+              "cpuThrottled": r"telemetry: quota-cpu invokes=([1-9][0-9]*) nr-throttled 0->([1-9][0-9]*) throttled-usec 0->([1-9][0-9]*) quota=25000/100000",
+              "cpuVerified": r"telemetry: quota-cpu cpu\.max enforcement=verified attribution=nr_throttled-only-increments-under-quota",
+              "pidsDenied": r"telemetry: quota-pids occupied-probe-errno=Some\(11\) pids-events-max=([1-9][0-9]*)",
+              "pidsVacatedControl": r"telemetry: quota-pids vacated-probe-result=success control=denial-was-task-count-binding",
+              "pidsVerified": r"telemetry: quota-pids pids\.max enforcement=verified attribution=cgroup-fork-time-charging-not-seccomp",
+              "lifecycleTimeout": r"telemetry: lifecycle-timeout enforcement=verified cause=supervisor-deadline",
+              "lifecycleHardKill": r"telemetry: lifecycle-hard-kill enforcement=verified sigkill=factual reap=complete",
+              "lifecycleReapDeadline": r"telemetry: lifecycle-reap-deadline enforcement=verified escalation=direct-sigkill-bounded-reap rounds=3",
+              "lifecycleChildTree": r"telemetry: lifecycle-child-tree enforcement=verified descendants=2 reaped-per-pid=true",
+              "lifecycleConcurrent": r"telemetry: lifecycle-concurrent enforcement=verified iterations=3 workers-per-iteration=3 residuals=0",
+          }
+          results = {}
+          missing = []
+          for key, pattern in patterns.items():
+              match = re.search(pattern, text)
+              results[key] = {
+                  "present": match is not None,
+                  "excerpt": match.group(0) if match else None,
+              }
+              if match is None:
+                  missing.append(key)
+          report = {
+              "schemaVersion": 1,
+              "outcome": "pass" if not missing else "failed",
+              "requiredEvidence": results,
+              "missing": missing,
+          }
+          artifact.mkdir(exist_ok=True)
+          (artifact / "evidence-gate.json").write_text(json.dumps(report, indent=2) + "\n")
+          if missing:
+              print("S2 Linux enforcement evidence gate failed; missing: " + ", ".join(missing), file=sys.stderr)
+              sys.exit(1)
+          print("S2 Linux enforcement evidence gate passed: quotas, RLIMIT_NOFILE, lifecycle and concurrent teardown evidence retained")
+          PY
+
+      - name: Upload Linux S2 enforcement evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s2-linux-enforcement-evidence
+          path: s2-linux-enforcement-evidence/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Clean up cgroup v2 smoke root
         if: always()
