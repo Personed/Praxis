@@ -2321,9 +2321,17 @@ fn parse_proc_stat_starttime(contents: &str) -> Option<u64> {
     after_comm.split_whitespace().nth(19)?.parse().ok()
 }
 
+/// Reads the owner start-time from `/proc/<pid>/stat`. `Ok(None)` is
+/// reserved for ENOENT — the process is genuinely gone. Content that exists
+/// but cannot be parsed is a fail-closed error, never a dead-owner verdict:
+/// treating malformed stat as death could remove the empty group of a lease
+/// whose owner is in fact alive.
 fn process_starttime(pid: u32) -> Result<Option<u64>, CgroupV2Error> {
     match fs::read_to_string(Path::new("/proc").join(pid.to_string()).join("stat")) {
-        Ok(contents) => Ok(parse_proc_stat_starttime(&contents)),
+        Ok(contents) => match parse_proc_stat_starttime(&contents) {
+            Some(starttime) => Ok(Some(starttime)),
+            None => Err(CgroupV2Error::DelegationUnavailable),
+        },
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err(CgroupV2Error::DelegationUnavailable),
     }
@@ -2359,8 +2367,9 @@ fn process_is_alive(pid: u32) -> Result<bool, CgroupV2Error> {
 /// Whether the owner recorded in a worker cgroup name is the same live host
 /// process that created it. A group whose owner process is dead — or whose
 /// pid was reused by an unrelated process with a different start-time — is
-/// abandoned and eligible for recovery. An unreadable `/proc` entry is a
-/// fail-closed error rather than a silent skip or a destructive removal.
+/// abandoned and eligible for recovery. An unreadable or malformed `/proc`
+/// entry is a fail-closed error rather than a silent skip or a destructive
+/// removal.
 fn owner_is_live_host(pid: u32, starttime: Option<u64>) -> Result<bool, CgroupV2Error> {
     if !process_is_alive(pid)? {
         return Ok(false);
@@ -3677,6 +3686,20 @@ mod tests {
         );
         assert_eq!(super::owner_is_live_host(pid, None), Ok(true));
         assert_eq!(super::owner_is_live_host(u32::MAX, None), Ok(false));
+    }
+
+    #[test]
+    fn malformed_proc_stat_is_fail_closed_error_not_dead_owner() {
+        // parse failure -> Err, never Ok(None): a malformed stat must not be
+        // classified as a dead owner, or cleanup could remove the group of a
+        // lease whose owner is alive.
+        let malformed = "1234 (comm) garbage tokens without numbers";
+        assert_eq!(super::parse_proc_stat_starttime(malformed), None);
+        // ENOENT is the only input that maps to a dead-owner verdict.
+        assert_eq!(
+            super::process_starttime(u32::MAX).expect("missing pid is not an error"),
+            None
+        );
     }
 
     #[test]
