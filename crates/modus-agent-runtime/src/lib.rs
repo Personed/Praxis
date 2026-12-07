@@ -8,6 +8,10 @@
 //! Rust-owned runtime plugin can consume them once the pi agent loop runs behind
 //! a worker protocol:
 //!
+//! - [`compaction_policy`]: model-specific context windows, reserves and
+//!   compaction thresholds (`harness/compaction/compaction-policy.ts`).
+//! - [`turn_token_budget`]: aggregated per-turn token/category estimation and
+//!   bounded memory headroom (`turn-token-budget.ts`).
 //! - [`event_normalizer`]: pi `AgentSessionEvent` -> Modus `AgentEvent` mapping,
 //!   including synthesized message ids (`pi-event-normalizer.ts`).
 //! - [`turn_model`]: which model a user turn runs on and the `agent:prompt`
@@ -86,6 +90,7 @@
 
 pub mod active_tool_resolution;
 pub mod assistant_output;
+pub mod compaction_policy;
 pub mod conversation_suggestions;
 pub mod delivery_completion;
 pub mod event_normalizer;
@@ -122,4 +127,5 @@ pub mod turn_boundary;
 pub mod turn_continuation;
 pub mod turn_lane;
 pub mod turn_model;
+pub mod turn_token_budget;
 pub mod web_fetch_policy;

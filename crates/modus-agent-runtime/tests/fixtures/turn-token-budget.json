@@ -1,0 +1,875 @@
+{
+  "compactionPolicy": [
+    {
+      "name": "missing model uses fallback",
+      "expected": {
+        "modelId": "default-fallback",
+        "contextWindow": 128000,
+        "outputReserve": 8000,
+        "headroom": 12000,
+        "thresholdRatio": 0.8,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": [
+          "qa_check",
+          "harness_decision",
+          "plan_acceptance",
+          "checkpoint",
+          "user_confirmation"
+        ]
+      }
+    },
+    {
+      "name": "empty model uses fallback",
+      "modelId": "",
+      "expected": {
+        "modelId": "default-fallback",
+        "contextWindow": 128000,
+        "outputReserve": 8000,
+        "headroom": 12000,
+        "thresholdRatio": 0.8,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": [
+          "qa_check",
+          "harness_decision",
+          "plan_acceptance",
+          "checkpoint",
+          "user_confirmation"
+        ]
+      }
+    },
+    {
+      "name": "exact match preserves spelling and whitespace",
+      "modelId": "  CLAUDE-OPUS-5  ",
+      "expected": {
+        "modelId": "  CLAUDE-OPUS-5  ",
+        "contextWindow": 200000,
+        "outputReserve": 16000,
+        "headroom": 20000,
+        "thresholdRatio": 0.85,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": [
+          "qa_check",
+          "harness_decision",
+          "plan_acceptance",
+          "checkpoint",
+          "failure_attempt",
+          "user_confirmation"
+        ]
+      }
+    },
+    {
+      "name": "model contains policy key",
+      "modelId": "openai gpt-4o-mini",
+      "expected": {
+        "modelId": "openai gpt-4o-mini",
+        "contextWindow": 128000,
+        "outputReserve": 8000,
+        "headroom": 12000,
+        "thresholdRatio": 0.8,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": [
+          "qa_check",
+          "harness_decision",
+          "plan_acceptance",
+          "checkpoint",
+          "user_confirmation"
+        ]
+      }
+    },
+    {
+      "name": "policy key contains short normalized model",
+      "modelId": "claude",
+      "expected": {
+        "modelId": "claude",
+        "contextWindow": 200000,
+        "outputReserve": 16000,
+        "headroom": 20000,
+        "thresholdRatio": 0.85,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": [
+          "qa_check",
+          "harness_decision",
+          "plan_acceptance",
+          "checkpoint",
+          "failure_attempt",
+          "user_confirmation"
+        ]
+      }
+    },
+    {
+      "name": "whitespace-only model hits first prefix entry",
+      "modelId": "   ",
+      "expected": {
+        "modelId": "   ",
+        "contextWindow": 200000,
+        "outputReserve": 16000,
+        "headroom": 20000,
+        "thresholdRatio": 0.85,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": [
+          "qa_check",
+          "harness_decision",
+          "plan_acceptance",
+          "checkpoint",
+          "failure_attempt",
+          "user_confirmation"
+        ]
+      }
+    },
+    {
+      "name": "unknown model uses fallback ratios with declared window",
+      "modelId": "custom-large",
+      "contextWindow": 1000000,
+      "expected": {
+        "modelId": "custom-large",
+        "contextWindow": 1000000,
+        "outputReserve": 8000,
+        "headroom": 12000,
+        "thresholdRatio": 0.8,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": [
+          "qa_check",
+          "harness_decision",
+          "plan_acceptance",
+          "checkpoint",
+          "user_confirmation"
+        ]
+      }
+    },
+    {
+      "name": "fractional declared window is floored",
+      "modelId": "custom-large",
+      "contextWindow": 32000.9,
+      "expected": {
+        "modelId": "custom-large",
+        "contextWindow": 32000,
+        "outputReserve": 8000,
+        "headroom": 12000,
+        "thresholdRatio": 0.8,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": [
+          "qa_check",
+          "harness_decision",
+          "plan_acceptance",
+          "checkpoint",
+          "user_confirmation"
+        ]
+      }
+    },
+    {
+      "name": "zero declared window is ignored",
+      "modelId": "custom-large",
+      "contextWindow": 0,
+      "expected": {
+        "modelId": "custom-large",
+        "contextWindow": 128000,
+        "outputReserve": 8000,
+        "headroom": 12000,
+        "thresholdRatio": 0.8,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": [
+          "qa_check",
+          "harness_decision",
+          "plan_acceptance",
+          "checkpoint",
+          "user_confirmation"
+        ]
+      }
+    },
+    {
+      "name": "declared window overrides exact policy window",
+      "modelId": "claude-sonnet-4-5",
+      "contextWindow": 32000,
+      "expected": {
+        "modelId": "claude-sonnet-4-5",
+        "contextWindow": 32000,
+        "outputReserve": 8000,
+        "headroom": 15000,
+        "thresholdRatio": 0.8,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": [
+          "qa_check",
+          "harness_decision",
+          "plan_acceptance",
+          "checkpoint",
+          "failure_attempt",
+          "user_confirmation"
+        ]
+      }
+    },
+    {
+      "name": "unknown prefix keeps fallback window without declared override",
+      "modelId": "unknown-experimental-model-v9",
+      "expected": {
+        "modelId": "unknown-experimental-model-v9",
+        "contextWindow": 128000,
+        "outputReserve": 8000,
+        "headroom": 12000,
+        "thresholdRatio": 0.8,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": [
+          "qa_check",
+          "harness_decision",
+          "plan_acceptance",
+          "checkpoint",
+          "user_confirmation"
+        ]
+      }
+    }
+  ],
+  "compactionMetrics": [
+    {
+      "name": "opus under threshold",
+      "policy": {
+        "modelId": "claude-opus-5",
+        "contextWindow": 200000,
+        "outputReserve": 16000,
+        "headroom": 20000,
+        "thresholdRatio": 0.85,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": [
+          "qa_check",
+          "harness_decision",
+          "plan_acceptance",
+          "checkpoint",
+          "failure_attempt",
+          "user_confirmation"
+        ]
+      },
+      "currentTokens": 100000,
+      "expected": {
+        "effectiveCapacity": 184000,
+        "triggerThresholdTokens": 156400,
+        "targetTokensAfterPrune": 119600,
+        "tokensToPrune": 0,
+        "isOverThreshold": false,
+        "remainingHeadroom": 84000
+      }
+    },
+    {
+      "name": "sonnet over threshold",
+      "policy": {
+        "modelId": "claude-sonnet-4-5",
+        "contextWindow": 200000,
+        "outputReserve": 8000,
+        "headroom": 15000,
+        "thresholdRatio": 0.8,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": [
+          "qa_check",
+          "harness_decision",
+          "plan_acceptance",
+          "checkpoint",
+          "failure_attempt",
+          "user_confirmation"
+        ]
+      },
+      "currentTokens": 160000,
+      "expected": {
+        "effectiveCapacity": 192000,
+        "triggerThresholdTokens": 153600,
+        "targetTokensAfterPrune": 124800,
+        "tokensToPrune": 35200,
+        "isOverThreshold": true,
+        "remainingHeadroom": 32000
+      }
+    },
+    {
+      "name": "deepseek exact threshold is over",
+      "policy": {
+        "modelId": "deepseek-chat",
+        "contextWindow": 64000,
+        "outputReserve": 8000,
+        "headroom": 8000,
+        "thresholdRatio": 0.75,
+        "targetRatioAfterPrune": 0.6,
+        "preserveCategories": ["qa_check", "harness_decision", "plan_acceptance", "checkpoint"]
+      },
+      "currentTokens": 42000,
+      "expected": {
+        "effectiveCapacity": 56000,
+        "triggerThresholdTokens": 42000,
+        "targetTokensAfterPrune": 33600,
+        "tokensToPrune": 8400,
+        "isOverThreshold": true,
+        "remainingHeadroom": 14000
+      }
+    },
+    {
+      "name": "fractional current tokens preserve arithmetic",
+      "policy": {
+        "modelId": "custom",
+        "contextWindow": 1000,
+        "outputReserve": 100,
+        "headroom": 50,
+        "thresholdRatio": 0.5,
+        "targetRatioAfterPrune": 0.25,
+        "preserveCategories": ["qa_check"]
+      },
+      "currentTokens": 451.5,
+      "expected": {
+        "effectiveCapacity": 900,
+        "triggerThresholdTokens": 450,
+        "targetTokensAfterPrune": 225,
+        "tokensToPrune": 226.5,
+        "isOverThreshold": true,
+        "remainingHeadroom": 448.5
+      }
+    },
+    {
+      "name": "reserve larger than window clamps capacity",
+      "policy": {
+        "modelId": "tiny",
+        "contextWindow": 50,
+        "outputReserve": 100,
+        "headroom": 10,
+        "thresholdRatio": 0.8,
+        "targetRatioAfterPrune": 0.65,
+        "preserveCategories": []
+      },
+      "currentTokens": 10,
+      "expected": {
+        "effectiveCapacity": 0,
+        "triggerThresholdTokens": 0,
+        "targetTokensAfterPrune": 0,
+        "tokensToPrune": 10,
+        "isOverThreshold": true,
+        "remainingHeadroom": 0
+      }
+    }
+  ],
+  "rulesBlocks": [
+    {
+      "name": "all rule envelopes with attributes and mixed case closings",
+      "systemPrompt": "base\n\n<global_guidance>global rules</global_guidance>\n\n<PROJECT_RULES data-x=\"1\">workspace rules</project_rules>\n\n<project_instructions path=\"AGENTS.md\">agents rules</PROJECT_INSTRUCTIONS>\n\ntail",
+      "expected": [
+        "<global_guidance>global rules</global_guidance>",
+        "<PROJECT_RULES data-x=\"1\">workspace rules</project_rules>",
+        "<project_instructions path=\"AGENTS.md\">agents rules</PROJECT_INSTRUCTIONS>"
+      ]
+    },
+    {
+      "name": "attribute whitespace can be newline",
+      "systemPrompt": "<project_rules\npath=\"x\">rules 😀</project_rules>",
+      "expected": ["<project_rules\npath=\"x\">rules 😀</project_rules>"]
+    },
+    {
+      "name": "unclosed outer envelope swallows nested opening through first close",
+      "systemPrompt": "before <project_rules>unclosed <project_rules>valid</project_rules> after",
+      "expected": ["<project_rules>unclosed <project_rules>valid</project_rules>"]
+    },
+    {
+      "name": "invalid tag shapes are ignored",
+      "systemPrompt": "<project_rulesx>no</project_rulesx> <project_rules/> <project_rules >ok</project_rules>",
+      "expected": ["<project_rules >ok</project_rules>"]
+    },
+    {
+      "name": "multiple adjacent envelopes preserve order",
+      "systemPrompt": "<global_guidance>a</global_guidance><project_rules>b</project_rules><project_instructions>c</project_instructions>",
+      "expected": [
+        "<global_guidance>a</global_guidance>",
+        "<project_rules>b</project_rules>",
+        "<project_instructions>c</project_instructions>"
+      ]
+    }
+  ],
+  "projectMemoryBlocks": [
+    {
+      "name": "user text part memory blocks",
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "before <project_memory_context>memory one</project_memory_context> middle <PROJECT_MEMORY_CONTEXT>memory two</project_memory_context> after"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        "<project_memory_context>memory one</project_memory_context>",
+        "<PROJECT_MEMORY_CONTEXT>memory two</project_memory_context>"
+      ]
+    },
+    {
+      "name": "assistant memory-looking text is ignored",
+      "messages": [
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "<project_memory_context>assistant</project_memory_context>"
+            }
+          ]
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "nested user strings are scanned independently",
+      "messages": [
+        {
+          "role": "user",
+          "command": "cmd <project_memory_context>from command</project_memory_context>",
+          "output": "out <project_memory_context>from output</project_memory_context>",
+          "content": [
+            {
+              "type": "text",
+              "text": "text <project_memory_context>from content</project_memory_context>"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        "<project_memory_context>from command</project_memory_context>",
+        "<project_memory_context>from output</project_memory_context>",
+        "<project_memory_context>from content</project_memory_context>"
+      ]
+    },
+    {
+      "name": "empty memory envelope matches",
+      "messages": [
+        {
+          "role": "user",
+          "content": "x <project_memory_context></project_memory_context> y"
+        }
+      ],
+      "expected": ["<project_memory_context></project_memory_context>"]
+    },
+    {
+      "name": "unclosed memory envelope is ignored",
+      "messages": [
+        {
+          "role": "user",
+          "content": "<project_memory_context>unclosed"
+        }
+      ],
+      "expected": []
+    }
+  ],
+  "piMessageTokens": [
+    {
+      "name": "user string unicode uses utf16 units",
+      "message": {
+        "role": "user",
+        "content": "abcd😀"
+      },
+      "expected": 2
+    },
+    {
+      "name": "user text and image blocks",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "mimeType": "image/png",
+            "data": "aaaa"
+          }
+        ]
+      },
+      "expected": 1202
+    },
+    {
+      "name": "assistant text thinking and ordered tool arguments",
+      "message": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "answer"
+          },
+          {
+            "type": "thinking",
+            "thinking": "think 😀"
+          },
+          {
+            "type": "toolCall",
+            "name": "read",
+            "arguments": {
+              "2": 3,
+              "10": 2,
+              "b": 1,
+              "nested": {
+                "z": "😀"
+              }
+            }
+          }
+        ]
+      },
+      "expected": 15
+    },
+    {
+      "name": "tool result text and image",
+      "message": {
+        "role": "toolResult",
+        "content": [
+          {
+            "type": "text",
+            "text": "output"
+          },
+          {
+            "type": "image",
+            "mimeType": "image/png",
+            "data": "aaaa"
+          }
+        ]
+      },
+      "expected": 1202
+    },
+    {
+      "name": "custom string content",
+      "message": {
+        "role": "custom",
+        "content": "custom text"
+      },
+      "expected": 3
+    },
+    {
+      "name": "bash execution command plus output",
+      "message": {
+        "role": "bashExecution",
+        "command": "echo 😀",
+        "output": "done\n"
+      },
+      "expected": 3
+    },
+    {
+      "name": "branch summary",
+      "message": {
+        "role": "branchSummary",
+        "summary": "summary text"
+      },
+      "expected": 3
+    },
+    {
+      "name": "compaction summary unicode",
+      "message": {
+        "role": "compactionSummary",
+        "summary": "summary 😀"
+      },
+      "expected": 3
+    },
+    {
+      "name": "unknown role is zero",
+      "message": {
+        "role": "other",
+        "content": "ignored"
+      },
+      "expected": 0
+    }
+  ],
+  "remainingMemoryBudget": [
+    {
+      "name": "large headroom capped by request",
+      "estimate": {
+        "compactionThresholdTokens": 153600,
+        "totalTokens": 1000
+      },
+      "requestedMemoryBudgetTokens": 1200,
+      "expected": 1200
+    },
+    {
+      "name": "tight headroom reserves one token",
+      "estimate": {
+        "compactionThresholdTokens": 153600,
+        "totalTokens": 153100
+      },
+      "requestedMemoryBudgetTokens": 1200,
+      "expected": 499
+    },
+    {
+      "name": "saturated budget is zero",
+      "estimate": {
+        "compactionThresholdTokens": 153600,
+        "totalTokens": 154000
+      },
+      "requestedMemoryBudgetTokens": 1200,
+      "expected": 0
+    },
+    {
+      "name": "fractional request is floored",
+      "estimate": {
+        "compactionThresholdTokens": 1000,
+        "totalTokens": 0
+      },
+      "requestedMemoryBudgetTokens": 120.9,
+      "expected": 120
+    },
+    {
+      "name": "negative request clamps zero",
+      "estimate": {
+        "compactionThresholdTokens": 1000,
+        "totalTokens": 0
+      },
+      "requestedMemoryBudgetTokens": -3,
+      "expected": 0
+    }
+  ],
+  "estimateTurnTokenBudget": [
+    {
+      "name": "empty fallback estimate",
+      "input": {
+        "systemPrompt": "",
+        "tools": [],
+        "messages": []
+      },
+      "expected": {
+        "systemTokens": 0,
+        "rulesTokens": 0,
+        "toolTokens": 0,
+        "memoryTokens": 0,
+        "historyTokens": 0,
+        "totalTokens": 0,
+        "contextWindow": 128000,
+        "outputReserveTokens": 8000,
+        "effectiveInputBudgetTokens": 120000,
+        "compactionThresholdTokens": 96000,
+        "remainingHeadroomTokens": 120000,
+        "overCompactionThreshold": false
+      }
+    },
+    {
+      "name": "aggregate categories without double counting",
+      "input": {
+        "systemPrompt": "base instructions 😀\n\n<global_guidance>global rules</global_guidance>\n\n<project_rules path=\"x\">workspace rules</project_rules>",
+        "tools": [
+          {
+            "name": "read",
+            "description": "Read a file",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "name": "write",
+            "description": "Write 😀"
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "first turn"
+              },
+              {
+                "type": "image",
+                "mimeType": "image/png",
+                "data": "aaaa"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "answer"
+              },
+              {
+                "type": "thinking",
+                "thinking": "think"
+              },
+              {
+                "type": "toolCall",
+                "name": "read",
+                "arguments": {
+                  "2": 3,
+                  "10": 2,
+                  "path": "a😀.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": "next <project_memory_context>memory 😀</project_memory_context> turn"
+          },
+          {
+            "role": "bashExecution",
+            "command": "echo hi",
+            "output": "hi\n"
+          },
+          {
+            "role": "compactionSummary",
+            "summary": "old summary"
+          }
+        ],
+        "modelId": "custom-large",
+        "contextWindow": 200000
+      },
+      "expected": {
+        "systemTokens": 6,
+        "rulesTokens": 26,
+        "toolTokens": 23,
+        "memoryTokens": 15,
+        "historyTokens": 1223,
+        "totalTokens": 1293,
+        "contextWindow": 200000,
+        "outputReserveTokens": 8000,
+        "effectiveInputBudgetTokens": 192000,
+        "compactionThresholdTokens": 153600,
+        "remainingHeadroomTokens": 190707,
+        "overCompactionThreshold": false
+      }
+    },
+    {
+      "name": "rules-only prompt leaves zero system tokens",
+      "input": {
+        "systemPrompt": "<project_rules>rules only</project_rules>",
+        "tools": [],
+        "messages": [],
+        "contextWindow": 200000
+      },
+      "expected": {
+        "systemTokens": 0,
+        "rulesTokens": 11,
+        "toolTokens": 0,
+        "memoryTokens": 0,
+        "historyTokens": 0,
+        "totalTokens": 11,
+        "contextWindow": 200000,
+        "outputReserveTokens": 8000,
+        "effectiveInputBudgetTokens": 192000,
+        "compactionThresholdTokens": 153600,
+        "remainingHeadroomTokens": 191989,
+        "overCompactionThreshold": false
+      }
+    },
+    {
+      "name": "memory is subtracted from history once",
+      "input": {
+        "systemPrompt": "",
+        "tools": [],
+        "messages": [
+          {
+            "role": "user",
+            "content": "<project_memory_context>mmmmmmmmmmmmmmmm</project_memory_context>"
+          }
+        ],
+        "contextWindow": 200000
+      },
+      "expected": {
+        "systemTokens": 0,
+        "rulesTokens": 0,
+        "toolTokens": 0,
+        "memoryTokens": 17,
+        "historyTokens": 0,
+        "totalTokens": 17,
+        "contextWindow": 200000,
+        "outputReserveTokens": 8000,
+        "effectiveInputBudgetTokens": 192000,
+        "compactionThresholdTokens": 153600,
+        "remainingHeadroomTokens": 191983,
+        "overCompactionThreshold": false
+      }
+    },
+    {
+      "name": "small declared window crosses compaction threshold",
+      "input": {
+        "systemPrompt": "system system system",
+        "tools": [
+          {
+            "name": "tool",
+            "description": "description",
+            "parameters": {
+              "long": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": "user user user user user user"
+          }
+        ],
+        "contextWindow": 1000
+      },
+      "expected": {
+        "systemTokens": 5,
+        "rulesTokens": 0,
+        "toolTokens": 15,
+        "memoryTokens": 0,
+        "historyTokens": 8,
+        "totalTokens": 28,
+        "contextWindow": 1000,
+        "outputReserveTokens": 8000,
+        "effectiveInputBudgetTokens": 0,
+        "compactionThresholdTokens": 0,
+        "remainingHeadroomTokens": 0,
+        "overCompactionThreshold": true
+      }
+    },
+    {
+      "name": "whitespace-only model preserves production prefix fallback",
+      "input": {
+        "systemPrompt": "",
+        "tools": [],
+        "messages": [],
+        "modelId": "   ",
+        "contextWindow": 200000
+      },
+      "expected": {
+        "systemTokens": 0,
+        "rulesTokens": 0,
+        "toolTokens": 0,
+        "memoryTokens": 0,
+        "historyTokens": 0,
+        "totalTokens": 0,
+        "contextWindow": 200000,
+        "outputReserveTokens": 16000,
+        "effectiveInputBudgetTokens": 184000,
+        "compactionThresholdTokens": 156400,
+        "remainingHeadroomTokens": 184000,
+        "overCompactionThreshold": false
+      }
+    },
+    {
+      "name": "integer-like parameter keys use JavaScript stringify order",
+      "input": {
+        "systemPrompt": "",
+        "tools": [
+          {
+            "name": "read",
+            "description": "Read",
+            "parameters": {
+              "2": 3,
+              "10": 2,
+              "b": 1,
+              "01": 4
+            }
+          }
+        ],
+        "messages": [],
+        "contextWindow": 200000
+      },
+      "expected": {
+        "systemTokens": 0,
+        "rulesTokens": 0,
+        "toolTokens": 10,
+        "memoryTokens": 0,
+        "historyTokens": 0,
+        "totalTokens": 10,
+        "contextWindow": 200000,
+        "outputReserveTokens": 8000,
+        "effectiveInputBudgetTokens": 192000,
+        "compactionThresholdTokens": 153600,
+        "remainingHeadroomTokens": 191990,
+        "overCompactionThreshold": false
+      }
+    }
+  ]
+}

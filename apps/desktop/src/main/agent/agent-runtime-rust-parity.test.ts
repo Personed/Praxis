@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
-import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import {
+  type AgentSessionEvent,
+  estimateTokens as estimatePiMessageTokens,
+} from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
 import assistantOutputFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/assistant-output.json";
@@ -36,6 +39,7 @@ import turnBoundaryFixture from "../../../../../crates/modus-agent-runtime/tests
 import turnContinuationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-continuation.json";
 import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-lane.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
+import turnTokenBudgetFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-token-budget.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
 import { assistantOutputFromEventPages } from "./assistant-output";
 import {
@@ -43,6 +47,10 @@ import {
   conversationTranscriptFromEvents,
   parseConversationSuggestions,
 } from "./conversation-suggestions";
+import {
+  calculateCompactionMetrics,
+  getCompactionPolicy,
+} from "./harness/compaction/compaction-policy";
 import { assessDeliveryAcceptance } from "./harness/delivery-acceptance";
 import {
   capOracleDigest,
@@ -145,6 +153,12 @@ import {
   turnLaneFinish,
   turnLaneWaitingFinished,
 } from "./turn-lane";
+import {
+  estimateTurnTokenBudget,
+  projectMemoryBlocksFromMessages,
+  remainingMemoryTokenBudget,
+  rulesBlocksFromSystemPrompt,
+} from "./turn-token-budget";
 import {
   disallowedToolReason,
   filteredTurnToolNames,
@@ -1142,6 +1156,49 @@ describe("agent runtime Rust parity fixtures", () => {
         }),
         row.name,
       ).toBe(row.expected);
+    }
+  });
+
+  it("resolves compaction policies and metrics exactly like the fixtures", () => {
+    for (const row of turnTokenBudgetFixture.compactionPolicy as Row[]) {
+      expect(JSON.stringify(getCompactionPolicy(row.modelId, row.contextWindow)), row.name).toBe(
+        JSON.stringify(row.expected),
+      );
+    }
+    for (const row of turnTokenBudgetFixture.compactionMetrics as Row[]) {
+      expect(
+        JSON.stringify(calculateCompactionMetrics(row.policy, row.currentTokens)),
+        row.name,
+      ).toBe(JSON.stringify(row.expected));
+    }
+  });
+
+  it("extracts rule and memory envelopes exactly like the fixtures", () => {
+    for (const row of turnTokenBudgetFixture.rulesBlocks as Row[]) {
+      expect(rulesBlocksFromSystemPrompt(row.systemPrompt), row.name).toEqual(row.expected);
+    }
+    for (const row of turnTokenBudgetFixture.projectMemoryBlocks as Row[]) {
+      expect(projectMemoryBlocksFromMessages(row.messages), row.name).toEqual(row.expected);
+    }
+  });
+
+  it("estimates pi messages and memory budget exactly like the fixtures", () => {
+    for (const row of turnTokenBudgetFixture.piMessageTokens as Row[]) {
+      expect(estimatePiMessageTokens(row.message), row.name).toBe(row.expected);
+    }
+    for (const row of turnTokenBudgetFixture.remainingMemoryBudget as Row[]) {
+      expect(
+        remainingMemoryTokenBudget(row.estimate, row.requestedMemoryBudgetTokens),
+        row.name,
+      ).toBe(row.expected);
+    }
+  });
+
+  it("estimates aggregate turn token budgets exactly like the fixtures", () => {
+    for (const row of turnTokenBudgetFixture.estimateTurnTokenBudget as Row[]) {
+      expect(JSON.stringify(estimateTurnTokenBudget(row.input)), row.name).toBe(
+        JSON.stringify(row.expected),
+      );
     }
   });
 });

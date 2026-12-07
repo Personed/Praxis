@@ -8,6 +8,10 @@ use std::rc::Rc;
 use modus_agent_runtime::active_tool_resolution::{
     ActiveToolResolutionFacts, resolve_active_tool_names,
 };
+use modus_agent_runtime::compaction_policy::{
+    CompactionPolicy, calculate_compaction_metrics, compaction_metrics_value,
+    compaction_policy_value, get_compaction_policy,
+};
 use modus_agent_runtime::event_normalizer::PiEventNormalizer;
 use modus_agent_runtime::intent_turn::previous_intent_turn;
 use modus_agent_runtime::orphan_reconciliation::{
@@ -78,6 +82,10 @@ use modus_agent_runtime::turn_lane::{
 use modus_agent_runtime::turn_model::{
     TurnModelChoice, TurnModelDeps, TurnModelError, resolve_agent_turn_model,
     resolve_explicit_turn_model, resolve_turn_model, user_turn_prompt_input,
+};
+use modus_agent_runtime::turn_token_budget::{
+    estimate_pi_message_tokens, estimate_turn_token_budget, project_memory_blocks_from_messages,
+    remaining_memory_token_budget, rules_blocks_from_system_prompt,
 };
 use serde_json::Value;
 
@@ -1983,5 +1991,101 @@ fn reverse_runtime_contract_matches_shared_fixtures() {
             "{}",
             row["name"]
         );
+    }
+}
+
+fn policy_from_fixture(value: &Value) -> CompactionPolicy {
+    CompactionPolicy {
+        model_id: value["modelId"].as_str().unwrap().to_owned(),
+        context_window: value["contextWindow"].as_f64().unwrap(),
+        output_reserve: value["outputReserve"].as_f64().unwrap(),
+        headroom: value["headroom"].as_f64().unwrap(),
+        threshold_ratio: value["thresholdRatio"].as_f64().unwrap(),
+        target_ratio_after_prune: value["targetRatioAfterPrune"].as_f64().unwrap(),
+        preserve_categories: value["preserveCategories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|category| category.as_str().unwrap().to_owned())
+            .collect(),
+    }
+}
+
+fn assert_json_string(actual: &Value, expected: &Value, label: &str) {
+    assert_eq!(
+        serde_json::to_string(actual).unwrap(),
+        serde_json::to_string(expected).unwrap(),
+        "{label}"
+    );
+}
+
+#[test]
+fn turn_token_budget_matches_typescript() {
+    let fixture = fixture("turn-token-budget.json");
+
+    for row in fixture["compactionPolicy"].as_array().unwrap() {
+        let actual = compaction_policy_value(&get_compaction_policy(
+            row.get("modelId").and_then(Value::as_str),
+            row.get("contextWindow").and_then(Value::as_f64),
+        ));
+        assert_json_string(&actual, &row["expected"], row["name"].as_str().unwrap());
+    }
+
+    for row in fixture["compactionMetrics"].as_array().unwrap() {
+        let policy = policy_from_fixture(&row["policy"]);
+        let actual = compaction_metrics_value(&calculate_compaction_metrics(
+            &policy,
+            row["currentTokens"].as_f64().unwrap(),
+        ));
+        assert_json_string(&actual, &row["expected"], row["name"].as_str().unwrap());
+    }
+
+    for row in fixture["rulesBlocks"].as_array().unwrap() {
+        let actual = Value::Array(
+            rules_blocks_from_system_prompt(row["systemPrompt"].as_str().unwrap())
+                .into_iter()
+                .map(Value::String)
+                .collect(),
+        );
+        assert_eq!(actual, row["expected"], "{}", row["name"]);
+    }
+
+    for row in fixture["projectMemoryBlocks"].as_array().unwrap() {
+        let actual = Value::Array(
+            project_memory_blocks_from_messages(row["messages"].as_array().unwrap())
+                .into_iter()
+                .map(Value::String)
+                .collect(),
+        );
+        assert_eq!(actual, row["expected"], "{}", row["name"]);
+    }
+
+    for row in fixture["piMessageTokens"].as_array().unwrap() {
+        assert_eq!(
+            estimate_pi_message_tokens(&row["message"]) as f64,
+            row["expected"].as_f64().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+
+    for row in fixture["remainingMemoryBudget"].as_array().unwrap() {
+        assert_eq!(
+            remaining_memory_token_budget(
+                row["estimate"]["compactionThresholdTokens"]
+                    .as_f64()
+                    .unwrap(),
+                row["estimate"]["totalTokens"].as_f64().unwrap(),
+                row["requestedMemoryBudgetTokens"].as_f64().unwrap(),
+            ),
+            row["expected"].as_f64().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+
+    for row in fixture["estimateTurnTokenBudget"].as_array().unwrap() {
+        let actual = estimate_turn_token_budget(&row["input"]);
+        assert_json_string(&actual, &row["expected"], row["name"].as_str().unwrap());
     }
 }
