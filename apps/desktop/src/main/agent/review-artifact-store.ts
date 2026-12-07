@@ -17,6 +17,10 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { getDatabase } from "../db/database";
 import {
+  type ReviewArtifactSource,
+  readCheckpointedReviewArtifact,
+} from "./review-artifact-checkpoints";
+import {
   type ReviewArtifactReference,
   type ReviewExecutionScope,
   ReviewExecutionStore,
@@ -101,6 +105,16 @@ async function directoryUnder(parent: string, name: string, create: boolean): Pr
   return path;
 }
 
+async function removeImportDirectory(directory: string): Promise<void> {
+  try {
+    if (relative(directory, await realpath(directory)) === "") {
+      await rm(directory, { force: true, recursive: true });
+    }
+  } catch {
+    // Cleanup can be retried without losing the import result or error.
+  }
+}
+
 /** Stores immutable blobs beneath a host-owned root. Callers supply a trusted export stream, never a path. */
 export class ReviewArtifactStore {
   private readonly execution: ReviewExecutionStore;
@@ -116,7 +130,7 @@ export class ReviewArtifactStore {
   async importArtifact(
     scope: ReviewExecutionScope,
     input: ArtifactImport,
-    source: AsyncIterable<Uint8Array>,
+    source: AsyncIterable<Uint8Array> | ReviewArtifactSource,
     options: { maxBytes: number; signal?: AbortSignal },
   ): Promise<ReviewArtifactReference> {
     validateImport(input, options.maxBytes);
@@ -128,20 +142,45 @@ export class ReviewArtifactStore {
     const storageKey = `reviews/${scopeDir}/${name}`;
     const parent = await this.scopedParent(scopeDir, true);
     const published = join(parent, name);
-    let existing: FileHandle | undefined;
-    try {
-      existing = await this.openVerified(published, input, options.signal);
-    } catch (error) {
-      if (!hasCode(error, "ENOENT")) throw error;
-    }
+    const checkpointName = `resume-${digest(
+      JSON.stringify([
+        input.artifactId,
+        input.attemptId,
+        input.kind,
+        input.mediaType,
+        input.sizeBytes,
+        input.sha256,
+        input.completeness,
+      ]),
+    )}`;
+    const existing = await this.recordPublished(
+      scope,
+      input,
+      published,
+      storageKey,
+      options.signal,
+    );
     if (existing) {
-      await existing.close();
-      options.signal?.throwIfAborted();
-      return this.execution.recordArtifactReference(scope, { ...input, storageKey });
+      await removeImportDirectory(join(parent, checkpointName));
+      return existing;
     }
 
     const staging = await mkdtemp(join(parent, "import-"));
+    let checkpoints: string | undefined;
+    let discardCheckpoints = false;
     try {
+      let stream: AsyncIterable<Uint8Array>;
+      if (typeof source === "function") {
+        checkpoints = await directoryUnder(parent, checkpointName, true);
+        stream = readCheckpointedReviewArtifact(
+          checkpoints,
+          input.sizeBytes,
+          source,
+          options.signal,
+        );
+      } else {
+        stream = source;
+      }
       const stagedFile = join(staging, "content");
       const hash = createHash("sha256");
       let sizeBytes = 0;
@@ -157,13 +196,14 @@ export class ReviewArtifactStore {
         },
       });
       await pipeline(
-        Readable.from(source),
+        Readable.from(stream),
         measure,
         createWriteStream(stagedFile, { flags: "wx", mode: 0o600, flush: true }),
         { signal: options.signal },
       );
       const sha256 = hash.digest("hex");
       if (sizeBytes !== input.sizeBytes || sha256 !== input.sha256) {
+        discardCheckpoints = true;
         throw new Error("Review artifact stream size or SHA-256 did not match the export manifest");
       }
       await chmod(stagedFile, 0o400);
@@ -179,15 +219,25 @@ export class ReviewArtifactStore {
       const file = await this.openVerified(published, input, options.signal);
       await file.close();
       options.signal?.throwIfAborted();
-      return this.execution.recordArtifactReference(scope, { ...input, storageKey });
-    } finally {
-      try {
-        if (relative(staging, await realpath(staging)) === "") {
-          await rm(staging, { force: true, recursive: true });
-        }
-      } catch {
-        // Cleanup can be retried without losing the import result or error.
+      const reference = this.execution.recordArtifactReference(scope, { ...input, storageKey });
+      discardCheckpoints = true;
+      return reference;
+    } catch (error) {
+      if (typeof source === "function" && hasCode(error, "ENOENT")) {
+        // A concurrent import may already have published and removed the checkpoints.
+        const reference = await this.recordPublished(
+          scope,
+          input,
+          published,
+          storageKey,
+          options.signal,
+        );
+        if (reference) return reference;
       }
+      throw error;
+    } finally {
+      await removeImportDirectory(staging);
+      if (discardCheckpoints && checkpoints) await removeImportDirectory(checkpoints);
     }
   }
 
@@ -224,6 +274,23 @@ export class ReviewArtifactStore {
       await file.close();
       throw error;
     }
+  }
+
+  private async recordPublished(
+    scope: ReviewExecutionScope,
+    input: ArtifactImport,
+    path: string,
+    storageKey: string,
+    signal?: AbortSignal,
+  ): Promise<ReviewArtifactReference | null> {
+    const file = await this.openVerified(path, input, signal).catch((error: unknown) => {
+      if (hasCode(error, "ENOENT")) return null;
+      throw error;
+    });
+    if (!file) return null;
+    await file.close();
+    signal?.throwIfAborted();
+    return this.execution.recordArtifactReference(scope, { ...input, storageKey });
   }
 
   private async scopedParent(scopeDir: string, create: boolean): Promise<string> {

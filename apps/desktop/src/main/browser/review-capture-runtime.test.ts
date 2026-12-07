@@ -15,7 +15,7 @@ vi.mock("./browser-service", () => browserService);
 
 import type { ReviewExecutionScope } from "../agent/review-execution-store";
 import { reviewRunCaptureRegistry } from "./review-capture-owner";
-import { ReviewRunCaptureCoordinator } from "./review-capture-runtime";
+import { type ReviewArtifactImporter, ReviewRunCaptureCoordinator } from "./review-capture-runtime";
 
 const scope: ReviewExecutionScope = {
   runId: "review-run-1",
@@ -267,10 +267,17 @@ describe("ReviewRunCaptureCoordinator", () => {
     const events: string[] = [];
     const root = mkdtempSync(join(tmpdir(), "review-capture-package-"));
     const artifactStore = {
-      importArtifact: vi.fn(async (_scope, input) => {
-        events.push(`import:${input.kind}`);
-        return input;
-      }),
+      importArtifact: vi.fn<ReviewArtifactImporter["importArtifact"]>(
+        async (_scope, input, source) => {
+          events.push(`import:${input.kind}`);
+          if (input.kind === "video") {
+            const chunks: Uint8Array[] = [];
+            for await (const chunk of source(2)) chunks.push(chunk);
+            expect(Buffer.concat(chunks).toString()).toBe("deo");
+          }
+          return input;
+        },
+      ),
     };
     const coordinator = new ReviewRunCaptureCoordinator({
       execution: execution(events),
@@ -392,7 +399,10 @@ describe("ReviewRunCaptureCoordinator", () => {
     expect(artifactStore.importArtifact).not.toHaveBeenCalled();
   });
 
-  it("rejects a symlinked artifact escape before the first import", async () => {
+  it.each([
+    "inside",
+    "outside",
+  ])("rejects a symlink targeting %s the export before import", async (target) => {
     const root = mkdtempSync(join(tmpdir(), "review-capture-symlink-"));
     const outside = join(root, "outside.bin");
     writeFileSync(outside, "outside");
@@ -406,13 +416,14 @@ describe("ReviewRunCaptureCoordinator", () => {
       finalize: vi.fn(async ({ outputDirectory }: { outputDirectory: string }) => {
         const evidencePackage = writeEvidencePackage(outputDirectory);
         rmSync(join(outputDirectory, "video.mp4"));
-        symlinkSync(outside, join(outputDirectory, "video.mp4"));
+        const linkTarget = target === "inside" ? join(outputDirectory, "trace.jsonl") : outside;
+        symlinkSync(linkTarget, join(outputDirectory, "video.mp4"));
         return { evidencePackage };
       }),
     };
     await beginWithFinalizer(coordinator, root, finalizer);
 
-    await expect(coordinator.complete(scope.runId)).rejects.toThrow("escapes");
+    await expect(coordinator.complete(scope.runId)).rejects.toThrow(/indirect or escapes/);
     expect(artifactStore.importArtifact).not.toHaveBeenCalled();
   });
 

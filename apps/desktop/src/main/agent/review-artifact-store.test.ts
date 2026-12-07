@@ -129,9 +129,87 @@ it("imports more than 10 MiB in chunks and returns an authorized range and ident
   ).rejects.toThrow(/range/);
 });
 
+it("resumes at a durable checkpoint after an interrupted export and database reopen", async () => {
+  const checkpointBytes = 1024 * 1024;
+  const content = Buffer.alloc(3 * checkpointBytes + 17, 0x5a);
+  const resumable = {
+    ...input,
+    artifactId: "resumable",
+    kind: "video",
+    mediaType: "video/webm",
+    sizeBytes: content.length,
+    sha256: createHash("sha256").update(content).digest("hex"),
+  };
+  const options = { maxBytes: content.length };
+  const requested: number[] = [];
+  await expect(
+    store.importArtifact(
+      scope,
+      resumable,
+      async function* (offset) {
+        requested.push(offset);
+        yield content.subarray(offset, 2 * checkpointBytes + 99);
+        throw new Error("export interrupted");
+      },
+      options,
+    ),
+  ).rejects.toThrow(/interrupted/);
+  expect(new ReviewExecutionStore(db).listArtifactReferences(scope).artifacts).toEqual([]);
+
+  db.close();
+  db = new DatabaseSync(join(root, "desktop.sqlite"));
+  store = new ReviewArtifactStore(root, db);
+  await expect(store.openArtifact(scope, resumable.artifactId)).rejects.toThrow(/scope/);
+  const reference = await store.importArtifact(
+    scope,
+    resumable,
+    async function* (offset) {
+      requested.push(offset);
+      yield content.subarray(offset, offset + 13);
+      yield content.subarray(offset + 13);
+    },
+    options,
+  );
+  expect(requested).toEqual([0, 2 * checkpointBytes]);
+  expect(reference).toMatchObject({ sha256: resumable.sha256, sizeBytes: content.length });
+  const download = await store.openArtifact(scope, resumable.artifactId);
+  const hash = createHash("sha256");
+  for await (const chunk of download.stream) hash.update(chunk);
+  expect(hash.digest("hex")).toBe(resumable.sha256);
+});
+
+it("does not checkpoint an export's final chunk if the source sends additional bytes", async () => {
+  const prefixBytes = 1024 * 1024;
+  const content = Buffer.alloc(prefixBytes + 29, 0x4a);
+  const resumable = {
+    ...input,
+    sizeBytes: content.length,
+    sha256: createHash("sha256").update(content).digest("hex"),
+  };
+  const options = { maxBytes: content.length };
+  await expect(
+    store.importArtifact(
+      scope,
+      resumable,
+      async function* () {
+        yield content;
+        yield Buffer.from("extra");
+      },
+      options,
+    ),
+  ).rejects.toThrow(/expected size/);
+  await expect(store.openArtifact(scope, resumable.artifactId)).rejects.toThrow(/scope/);
+  const source = vi.fn(async function* (offset: number) {
+    yield content.subarray(offset);
+  });
+  const reference = await store.importArtifact(scope, resumable, source, options);
+  expect(source).toHaveBeenCalledExactlyOnceWith(prefixBytes, undefined);
+  expect(reference.sha256).toBe(resumable.sha256);
+});
+
 const webmFixture = process.env.PRAXIS_REV009_VIDEO_FIXTURE;
 it.skipIf(!webmFixture)(
-  "imports a real local WebM above 10 MiB and reopens it by range",
+  "resumes a real local WebM above 10 MiB and reopens it by range",
   async () => {
     if (!webmFixture) throw new Error("A local WebM fixture is required");
     const { size } = await stat(webmFixture);
@@ -140,23 +218,33 @@ it.skipIf(!webmFixture)(
     const originalHash = createHash("sha256");
     for await (const part of createReadStream(webmFixture)) originalHash.update(part);
     const sha256 = originalHash.digest("hex");
-    await store.importArtifact(
-      scope,
-      {
-        ...input,
-        artifactId: "local-webm",
-        kind: "video",
-        mediaType: "video/webm",
-        sizeBytes: size,
-        sha256,
-      },
-      createReadStream(webmFixture),
-      { maxBytes: size },
-    );
+    const video = {
+      ...input,
+      artifactId: "local-webm",
+      kind: "video",
+      mediaType: "video/webm",
+      sizeBytes: size,
+      sha256,
+    };
+    const checkpointBytes = 3 * 1024 * 1024;
+    await expect(
+      store.importArtifact(
+        scope,
+        video,
+        async function* (offset) {
+          yield* createReadStream(webmFixture, { start: offset, end: checkpointBytes + 44 });
+          throw new Error("injected video export interruption");
+        },
+        { maxBytes: size },
+      ),
+    ).rejects.toThrow(/export interruption/);
 
     db.close();
     db = new DatabaseSync(join(root, "desktop.sqlite"));
     const reopened = new ReviewArtifactStore(root, db);
+    const resume = vi.fn((offset: number) => createReadStream(webmFixture, { start: offset }));
+    await reopened.importArtifact(scope, video, resume, { maxBytes: size });
+    expect(resume).toHaveBeenCalledExactlyOnceWith(checkpointBytes, undefined);
     const start = Math.floor(size / 2);
     const length = 64 * 1024;
     const range = await reopened.openArtifact(scope, "local-webm", {
@@ -182,6 +270,7 @@ it.skipIf(!webmFixture)(
       JSON.stringify({
         sizeBytes: size,
         sha256,
+        resumedAtBytes: checkpointBytes,
         rangeBytes: length,
         initialRssBytes,
         peakRssBytes,

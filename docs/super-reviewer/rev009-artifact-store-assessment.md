@@ -53,7 +53,7 @@ A implementação posterior de `ReviewArtifactStore` passou a existir em main. E
 
 - implementado: importação por stream/chunks em staging privado, medição incremental de tamanho/SHA-256, publicação por hard link somente após os bytes, recuperação idempotente quando o blob verificado já existe, rejeição de quota máxima por import, leitura integral ou por intervalo por stream, confinamento do storage key host-controlled, reabertura com verificação de arquivo regular/digest e recusa de substituição por link/conteúdo alterado;
 - executado localmente: ensaio real com WebM VP8 de 58.853.719 bytes, leitura de intervalo após reabrir SQLite e download integral com SHA-256 conferido;
-- não implementado/não provado: integração com exportação Kiri, servidor/viewer Range, ACL produtiva, retenção completa, retomada por offset, prova de persistência após remoção de container/reinício, retenção/limpeza operacional, quota agregada e homologação REV-009.
+- seguem na issue a prova com um vídeo grande exportado do Kiri, o servidor/viewer Range, a ACL produtiva, a retenção e limpeza operacional, a quota agregada e a prova após remoção do container e reinício do aplicativo.
 
 Portanto o status machine-readable passa a ser `partial_host_store_implemented_not_homologated`. O contrato original continua normativo; a implementação parcial não reduz nenhuma invariante e não é evidência de ponta a ponta.
 
@@ -67,7 +67,9 @@ Portanto o status machine-readable passa a ser `partial_host_store_implemented_n
 
 O `ReviewArtifactStore` escreve o stream em um diretório temporário privado, mede tamanho e SHA-256 e compara os valores com o manifesto antes de publicar no ledger. A chave do arquivo é derivada da revisão, do artefato e do digest. Uma interrupção após a gravação dos bytes permite concluir a publicação com o mesmo arquivo. A leitura resolve os metadados no escopo do run, snapshot e tentativa, verifica o arquivo regular e devolve um stream integral ou um intervalo de bytes. Uma substituição por link ou uma alteração de conteúdo é recusada.
 
-Um ensaio local em Linux com Node 24.22.3 e FFmpeg 7.1.5 importou um WebM VP8 de 7 segundos, 1024 × 576 e 58.853.719 bytes. Após reabrir o SQLite, leu 65.536 bytes no meio do arquivo e conferiu o SHA-256 do download integral `b0d5c92db56c26e218f44be8875218c2d76b6ac8a2d85b7c03a4c256cfee65c7`. A leitura de verificação usa buffers de 64 KiB. O processo de teste registrou 58.888.192 bytes de RSS máximo antes da importação e 156.622.848 bytes de pico ao final do ensaio.
+Fontes que aceitam offset gravam blocos de até 1 MiB em uma área privada por revisão, tentativa e identidade do manifesto. Após uma interrupção, o host reusa os blocos já gravados e pede ao exportador os bytes a partir do primeiro bloco ausente. O bloco final é gravado após a confirmação de EOF no tamanho esperado. A publicação continua exigindo o SHA-256 integral. O coordenador do browser usa o offset ao reabrir o arquivo exportado. Os checkpoints ficam no host até a publicação, quando são limpos junto com o staging. A retomada depende de o arquivo de origem ou exportação equivalente seguir disponível.
+
+Um ensaio local em Linux com Node 24.22.3 e FFmpeg 7.1.5 interrompeu a leitura de um WebM VP8 de 7 segundos, 1024 × 576 e 58.853.719 bytes. Após reabrir o SQLite, pediu a origem a partir de 3.145.728 bytes, leu 65.536 bytes no meio do arquivo publicado e conferiu o SHA-256 do download integral `b0d5c92db56c26e218f44be8875218c2d76b6ac8a2d85b7c03a4c256cfee65c7`. O processo de teste registrou 59.297.792 bytes de RSS máximo antes da importação e 164.601.856 bytes de pico ao final do ensaio.
 
 ```sh
 fixture_dir=$(mktemp -d)
@@ -76,7 +78,7 @@ ffmpeg -hide_banner -v error -f lavfi -i testsrc2=size=1024x576:rate=24 \
   -g 1 -b:v 32M -threads 4 -t 7 "$fixture_dir/fixture.webm"
 PRAXIS_REV009_VIDEO_FIXTURE="$fixture_dir/fixture.webm" npx vitest run \
   apps/desktop/src/main/agent/review-artifact-store.test.ts --silent=false \
-  -t 'imports a real local WebM'
+  -t 'resumes a real local WebM'
 ```
 
-O ensaio exercita o armazenamento local e a leitura pelo host. A importação de vídeo grande exportado do Kiri, a retomada por offset, a retenção e a integração com o viewer continuam na [REV-009](https://github.com/Personed/Praxis/issues/928).
+O ensaio exercita o armazenamento local e a leitura pelo host. A retomada automática pelo aplicativo, a prova com mídia grande do Kiri, a retenção e a integração com o viewer continuam na [REV-009](https://github.com/Personed/Praxis/issues/928).
