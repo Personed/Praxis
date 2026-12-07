@@ -258,7 +258,14 @@ impl LinuxCgroupV2 {
         }) {
             let owner_pid = worker_owner_pid(path).ok_or(CgroupV2Error::CleanupFailed)?;
             if process_is_alive(owner_pid)? {
-                return Err(CgroupV2Error::CleanupFailed);
+                // A group whose owner host process is alive is that host's own
+                // responsibility: it is either an active concurrent execution —
+                // which must be legitimate, since one host runs several workers
+                // simultaneously — or leased in-process where the owner reaps
+                // it. Abandoned-group recovery only applies across process
+                // death; erroring here would make concurrent executions in one
+                // host structurally impossible.
+                continue;
             }
             remove_empty_group(self.fs.as_ref(), path)?;
         }
@@ -676,6 +683,18 @@ impl LinuxWorkerProcess {
             if error.kind() != io::ErrorKind::Interrupted {
                 return Err(error);
             }
+        }
+    }
+
+    /// Test-only handle over a child planted by `spawn_cgroup_paused_child`:
+    /// same direct-child waitpid ownership, without pipes.
+    #[cfg(test)]
+    pub(super) fn from_planted_child_pid_for_test(pid: libc::pid_t) -> Self {
+        Self {
+            pid,
+            stdin: None,
+            stdout: None,
+            reaped: false,
         }
     }
 
@@ -1851,6 +1870,40 @@ pub(super) fn launch_worker_in_cgroup_with_quota_probe(
     )
 }
 
+/// Launch a worker that speaks the shared session protocol after bootstrap.
+/// The marker is always added by this host-side launch path; the worker
+/// environment remains otherwise minimal.
+#[cfg(target_os = "linux")]
+/// Counts every worker process created by clone3 in this host process, at the
+/// exact point of creation — including processes whose later synchronization
+/// or verification fails. Fixture evidence uses it to prove zero-spawn.
+static SPAWNED_PROCESS_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(super) fn spawned_process_count() -> u64 {
+    SPAWNED_PROCESS_COUNT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub(super) fn launch_worker_in_cgroup_for_session(
+    group: &WorkerCgroupLease,
+    executable: &Path,
+    challenge: &str,
+    fuel_limit: u64,
+    memory_limit_bytes: u64,
+) -> io::Result<LinuxWorkerProcess> {
+    let identity = current_host_worker_identity()?;
+    launch_worker_in_cgroup_impl(
+        group,
+        executable,
+        challenge,
+        identity,
+        &mut SystemClone3Invoker,
+        &mut SystemParentIdentitySynchronizer,
+        None,
+        true,
+        Some((fuel_limit, memory_limit_bytes)),
+    )
+}
+
 fn launch_worker_in_cgroup_with(
     group: &WorkerCgroupLease,
     executable: &Path,
@@ -1859,6 +1912,31 @@ fn launch_worker_in_cgroup_with(
     invoker: &mut impl Clone3Invoker,
     synchronizer: &mut impl ParentIdentitySynchronizer,
     quota_probe_scenario: Option<&str>,
+) -> io::Result<LinuxWorkerProcess> {
+    launch_worker_in_cgroup_impl(
+        group,
+        executable,
+        challenge,
+        identity,
+        invoker,
+        synchronizer,
+        quota_probe_scenario,
+        false,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn launch_worker_in_cgroup_impl(
+    group: &WorkerCgroupLease,
+    executable: &Path,
+    challenge: &str,
+    identity: HostWorkerIdentity,
+    invoker: &mut impl Clone3Invoker,
+    synchronizer: &mut impl ParentIdentitySynchronizer,
+    quota_probe_scenario: Option<&str>,
+    session_protocol: bool,
+    session_limits: Option<(u64, u64)>,
 ) -> io::Result<LinuxWorkerProcess> {
     let executable = std::ffi::CString::new(executable.as_os_str().as_bytes())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid worker path"))?;
@@ -1888,6 +1966,18 @@ fn launch_worker_in_cgroup_with(
     let quota_probe = quota_probe_scenario.map(|scenario| {
         std::ffi::CString::new(format!("MODUS_WORKER_QUOTA_PROBE={scenario}")).unwrap()
     });
+    let session_marker = session_protocol
+        .then(|| std::ffi::CString::new("MODUS_WORKER_SESSION_PROTOCOL=1").unwrap());
+    // Declared Wasm fuel/memory limits ride in the launch environment so the
+    // enforcement configuration exists from process birth — before any byte
+    // is transferred. The worker fail-closed cross-checks them against the
+    // signed manifest values carried in the Execute payload.
+    let session_limit_envs = session_limits.map(|(fuel, memory)| {
+        [
+            std::ffi::CString::new(format!("MODUS_WORKER_FUEL_LIMIT={fuel}")).unwrap(),
+            std::ffi::CString::new(format!("MODUS_WORKER_MEMORY_LIMIT_BYTES={memory}")).unwrap(),
+        ]
+    });
     let argv = [executable.as_ptr(), std::ptr::null()];
     let mut envp_storage = vec![challenge.as_ptr()];
     if let Some(probe) = &probe {
@@ -1901,6 +1991,14 @@ fn launch_worker_in_cgroup_with(
     }
     if let Some(quota_probe) = &quota_probe {
         envp_storage.push(quota_probe.as_ptr());
+    }
+    if let Some(session_marker) = &session_marker {
+        envp_storage.push(session_marker.as_ptr());
+    }
+    if let Some(envs) = &session_limit_envs {
+        for env in envs {
+            envp_storage.push(env.as_ptr());
+        }
     }
     envp_storage.push(std::ptr::null());
     let envp = envp_storage.as_ptr();
@@ -1947,6 +2045,11 @@ fn launch_worker_in_cgroup_with(
             return Err(error);
         }
     };
+    if pid != 0 {
+        // Parent branch: the process now exists even if a later synchronization
+        // step fails, so zero-spawn evidence must count it at creation.
+        SPAWNED_PROCESS_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
     if pid == 0 {
         // This branch runs in the child after clone3. Avoid allocation, locks,
         // and destructors; the pre-exec path uses only descriptor operations
@@ -3484,16 +3587,19 @@ mod tests {
     }
 
     #[test]
-    fn never_removes_a_worker_group_owned_by_a_live_supervisor() {
+    fn skips_but_never_removes_a_worker_group_owned_by_a_live_supervisor() {
+        // A live owner's group is skipped — never removed and never an error:
+        // one host runs several workers concurrently, so an active group
+        // belonging to a live host is legitimate, and the owner reaps its own
+        // leases. Cross-process recovery applies only to dead owners.
         let fs = FakeCgroupFs::delegated();
         let abandoned = Path::new(ROOT).join(format!("modus-worker-{}-4-0", std::process::id()));
         fs.create_dir(&abandoned).unwrap();
         fs.set_worker_empty(&abandoned);
-        assert_eq!(
+        assert!(
             adapter(&fs)
                 .prepare_worker(identity(5), REQUIRED_POLICY)
-                .err(),
-            Some(CgroupV2Error::CleanupFailed)
+                .is_ok()
         );
         assert!(fs.directories.lock().unwrap().contains(&abandoned));
     }

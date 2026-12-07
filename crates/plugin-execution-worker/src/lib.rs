@@ -1,8 +1,13 @@
-//! Bundled, inert worker bootstrap endpoint.
+//! Bundled worker endpoint.
 //!
-//! This binary only proves that the expected packaged process can complete the
-//! bounded protocol handshake. It accepts no artifact data and exits after the
-//! host's `ready` frame. It does not execute plugins or claim OS isolation.
+//! The binary completes the bounded protocol handshake under platform lockdown
+//! and then executes host-dispatched wasm artifacts. In the shared session
+//! protocol mode (`MODUS_WORKER_SESSION_PROTOCOL`, injected only by the
+//! host-side launch) it runs `plugin.wasm.invoke` executions whose artifact
+//! bytes, limits, and hostcalls are constrained by the host session; in the
+//! legacy opcode mode it serves the bounded load/invoke loop. It does not
+//! claim OS isolation by itself: enforcement comes from the supervisor's
+//! cgroup/namespace placement plus its own pre-handshake lockdown.
 
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -11,11 +16,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 mod linux_lockdown;
 pub mod wasm_runtime;
 
+use base64::Engine;
 use modus_plugin_execution_protocol::{
-    MAX_IPC_FRAME_BYTES, MAX_WASM_ARTIFACT_BYTES, MAX_WASM_FRAME_BYTES, PROTOCOL_VERSION,
-    ProtocolError, WASM_CAPABILITY_FS_READ, WASM_HOST_INVOKE_OPCODE, WASM_HOST_LOAD_OPCODE,
-    WasmHostcallRequest, WasmHostcallResponse, WasmInvokeRequest, WasmInvokeResult, WasmLoadResult,
-    WasmOperationTelemetry, WorkerFrame, decode_binary_frame, decode_wasm_hostcall_request,
+    HostFrame, MAX_IPC_FRAME_BYTES, MAX_WASM_ARTIFACT_BYTES, MAX_WASM_FRAME_BYTES,
+    PROTOCOL_VERSION, ProtocolError, WASM_CAPABILITY_FS_READ, WASM_HOST_INVOKE_OPCODE,
+    WASM_HOST_LOAD_OPCODE, WasmHostcallRequest, WasmHostcallResponse, WasmInvokeRequest,
+    WasmInvokeResult, WasmLoadResult, WasmOperationTelemetry, WorkerExecutionOutcome, WorkerFrame,
+    decode_binary_frame, decode_host_frame, decode_wasm_hostcall_request,
     decode_wasm_hostcall_response, decode_wasm_load_payload, decode_worker_bootstrap_ready,
     encode_wasm_hostcall_request, encode_wasm_hostcall_response, encode_wasm_invoke_result,
     encode_wasm_load_result, encode_worker_frame,
@@ -97,7 +104,264 @@ pub fn run_bootstrap<R: Read + Send + 'static, W: Write + Send + 'static>(
 
     let frame = read_bounded_frame(&mut input)?;
     decode_worker_bootstrap_ready(&frame)?;
+    if std::env::var_os(SESSION_PROTOCOL_ENV).is_some() {
+        return run_session_loop(input, output);
+    }
     run_compute_loop(input, output)
+}
+
+/// Launch-environment marker selecting the shared session protocol. The
+/// supervisor's process adapter sets it explicitly; it is never part of a
+/// production worker environment because no production adapter exists yet.
+pub const SESSION_PROTOCOL_ENV: &str = "MODUS_WORKER_SESSION_PROTOCOL";
+
+/// Fixed readiness bytes emitted once after the post-exec lockdown, before
+/// the session handshake. The length is part of the contract: the supervisor
+/// consumes exactly this many bytes before framed I/O begins.
+pub const CONTROLS_READY_MARKER: &[u8] = b"MODUS_WORKER_CONTROLS_READY\n";
+
+/// Capability the host uses to execute a wasm export through the session
+/// protocol. It is host-owned routing, not a plugin-declared hostcall.
+pub const SESSION_EXECUTE_CAPABILITY: &str = "plugin.wasm.invoke";
+
+const MAX_SESSION_EXPORT_CHARS: usize = 256;
+// base64 inflates by 4/3; reject before decoding so artifact bytes are never
+// allocated beyond the artifact ceiling (ArtifactLimitBeforeParsing).
+const MAX_SESSION_ARTIFACT_BASE64_CHARS: usize = (MAX_WASM_ARTIFACT_BYTES + 2) / 3 * 4 + 4;
+
+fn run_session_loop<R: Read + Send + 'static, W: Write + Send + 'static>(
+    mut input: SharedIo<R>,
+    mut output: SharedIo<W>,
+) -> Result<(), ProtocolError> {
+    // Ordering, precisely: the signed fuel/memory values are configured in
+    // the launch environment from process birth and read back by the
+    // supervisor before assessment — that is the pre-transfer evidence. This
+    // runtime is constructed after the Hello/Ready exchange (the host may
+    // already have written Execute bytes to the pipe), but strictly before
+    // any worker-side Execute processing: no artifact byte is decoded or
+    // executed without enforcement active, and construction failure exits
+    // before the frame is ever read. Payload values are cross-checked
+    // fail-closed at execution time.
+    let env_fuel = std::env::var("MODUS_WORKER_FUEL_LIMIT")
+        .ok()
+        .and_then(|raw| raw.parse::<u64>().ok());
+    let env_memory = std::env::var("MODUS_WORKER_MEMORY_LIMIT_BYTES")
+        .ok()
+        .and_then(|raw| raw.parse::<u64>().ok());
+    // Fail closed before reading any Execute frame: without valid birth-time
+    // limits and a constructed enforcement runtime, the worker never reads,
+    // decodes, processes, or executes the frame. The pre-transfer evidence
+    // remains the launch environment plus the supervisor's exact-PID readback
+    // before assessment.
+    let (Some(fuel), Some(memory)) = (env_fuel, env_memory) else {
+        return Err(ProtocolError::InvalidState);
+    };
+    let runtime = ComputeRuntime::new(fuel.min(DEFAULT_FUEL_LIMIT), memory as usize)
+        .map_err(|_| ProtocolError::InvalidState)?;
+    loop {
+        let frame = match read_bounded_frame(&mut input) {
+            Ok(frame) => frame,
+            Err(ProtocolError::IoFailure(io::ErrorKind::UnexpectedEof)) => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        let host_frame = decode_host_frame(&frame)?;
+        match host_frame {
+            HostFrame::Execute {
+                sequence,
+                capability,
+                payload,
+                ..
+            } => {
+                let outcome = execute_session_capability(
+                    input.clone(),
+                    output.clone(),
+                    &capability,
+                    &payload,
+                    runtime,
+                );
+                let complete = encode_worker_frame(&WorkerFrame::ExecutionComplete {
+                    protocol_version: PROTOCOL_VERSION,
+                    sequence,
+                    outcome,
+                })?;
+                write_frame(&mut output, complete)?;
+                // One execution per session generation: the host terminates
+                // and reaps the worker after the first completion.
+                return Ok(());
+            }
+            _ => return Err(ProtocolError::InvalidState),
+        }
+    }
+}
+
+fn execute_session_capability<R: Read + Send + 'static, W: Write + Send + 'static>(
+    input: SharedIo<R>,
+    output: SharedIo<W>,
+    capability: &str,
+    payload: &serde_json::Value,
+    prebuilt_runtime: ComputeRuntime,
+) -> WorkerExecutionOutcome {
+    if capability != SESSION_EXECUTE_CAPABILITY {
+        return WorkerExecutionOutcome::Failure {
+            error: "unsupported_capability".to_owned(),
+        };
+    }
+    let artifact_base64 = payload
+        .get("artifact_base64")
+        .and_then(serde_json::Value::as_str);
+    let export = payload.get("export").and_then(serde_json::Value::as_str);
+    let (artifact_base64, export) = match (artifact_base64, export) {
+        (Some(artifact), Some(export)) => (artifact, export),
+        _ => {
+            return WorkerExecutionOutcome::Failure {
+                error: "invalid_execute_payload".to_owned(),
+            };
+        }
+    };
+    if artifact_base64.len() > MAX_SESSION_ARTIFACT_BASE64_CHARS
+        || export.len() > MAX_SESSION_EXPORT_CHARS
+        || export.is_empty()
+    {
+        return WorkerExecutionOutcome::Failure {
+            error: "execute_payload_too_large".to_owned(),
+        };
+    }
+    let artifact = match base64::engine::general_purpose::STANDARD.decode(artifact_base64) {
+        Ok(bytes) if bytes.len() <= MAX_WASM_ARTIFACT_BYTES => bytes,
+        _ => {
+            return WorkerExecutionOutcome::Failure {
+                error: "invalid_artifact_encoding".to_owned(),
+            };
+        }
+    };
+    // Declared manifest limits are honored but can never exceed the worker's
+    // hard ceilings: an absent or malformed value falls back to the default,
+    // never to something larger. When the supervisor injects the limits into
+    // the launch environment (active from process birth, before any byte
+    // transfer), the environment is authoritative and the payload values must
+    // match it exactly — a mismatch means the frame does not carry the signed
+    // manifest's limits and execution fails closed.
+    let parse_bounded = |payload: &serde_json::Value, key: &str, default: u64| -> u64 {
+        match payload.get(key).and_then(serde_json::Value::as_u64) {
+            Some(value) if value > 0 => value.min(default),
+            _ => default,
+        }
+    };
+    let env_limit = |key: &str| -> Option<u64> {
+        std::env::var(key)
+            .ok()
+            .and_then(|raw| raw.parse::<u64>().ok())
+    };
+    let payload_fuel = parse_bounded(payload, "fuel_limit", DEFAULT_FUEL_LIMIT);
+    let payload_memory = parse_bounded(
+        payload,
+        "memory_limit_bytes",
+        DEFAULT_MEMORY_LIMIT_BYTES as u64,
+    );
+    let (fuel_limit, memory_limit) = match (
+        env_limit("MODUS_WORKER_FUEL_LIMIT"),
+        env_limit("MODUS_WORKER_MEMORY_LIMIT_BYTES"),
+    ) {
+        (Some(env_fuel), Some(env_memory)) => {
+            if env_fuel != payload_fuel || env_memory != payload_memory {
+                return WorkerExecutionOutcome::Failure {
+                    error: "limit_mismatch_fail_closed".to_owned(),
+                };
+            }
+            (env_fuel.min(DEFAULT_FUEL_LIMIT), env_memory)
+        }
+        _ => (payload_fuel, payload_memory),
+    };
+    // The enforcement runtime was built before any Execute frame was read;
+    // the declared limits only cross-check here, never reconfigure it.
+    let _ = (fuel_limit, memory_limit);
+    let mut runtime = prebuilt_runtime;
+    if let Err(error) = runtime.load(&artifact) {
+        return WorkerExecutionOutcome::Failure {
+            error: format!("compile_failed: {error}"),
+        };
+    }
+    let hostcall = Arc::new(Mutex::new(SessionHostcallChannel {
+        input,
+        output,
+        next_sequence: 0,
+    }));
+    match runtime.invoke_with_hostcall(export, &[], hostcall) {
+        Ok(results) => WorkerExecutionOutcome::Success {
+            result: serde_json::json!({ "results": results }),
+        },
+        Err(failure) => WorkerExecutionOutcome::Failure {
+            error: failure.error,
+        },
+    }
+}
+
+/// Hostcall channel speaking the shared session protocol: every fs-read is a
+/// sequenced `WorkerFrame::Invoke` answered by exactly one host completion.
+struct SessionHostcallChannel<R, W> {
+    input: SharedIo<R>,
+    output: SharedIo<W>,
+    next_sequence: u64,
+}
+
+impl<R: Read + Send, W: Write + Send> WasmHostcallChannel for SessionHostcallChannel<R, W> {
+    fn fs_read(&mut self, path: &str) -> Result<Vec<u8>, String> {
+        self.next_sequence += 1;
+        let sequence = self.next_sequence;
+        let invoke = encode_worker_frame(&WorkerFrame::Invoke {
+            protocol_version: PROTOCOL_VERSION,
+            sequence,
+            capability: "fs-read".to_owned(),
+            payload: serde_json::json!({ "path": path }),
+        })
+        .map_err(|error| format!("hostcall invoke encode failed: {error:?}"))?;
+        {
+            let mut output = self.output.lock();
+            output
+                .write_all(&invoke)
+                .and_then(|()| output.flush())
+                .map_err(|error| format!("hostcall invoke write failed: {error}"))?;
+        }
+        loop {
+            let frame = read_bounded_frame(&mut self.input.clone())
+                .map_err(|error| format!("hostcall completion read failed: {error:?}"))?;
+            match decode_host_frame(&frame)
+                .map_err(|error| format!("hostcall completion decode failed: {error:?}"))?
+            {
+                HostFrame::InvocationSucceeded {
+                    sequence: answered,
+                    result,
+                    ..
+                } if answered == sequence => {
+                    let encoded = result
+                        .get("bytes_base64")
+                        .and_then(serde_json::Value::as_str)
+                        .ok_or_else(|| "hostcall result missing bytes".to_owned())?;
+                    if encoded.len() > (FsReadBrokerless::MAX_HOSTCALL_BYTES + 2) / 3 * 4 + 4 {
+                        return Err("hostcall result too large".to_owned());
+                    }
+                    return base64::engine::general_purpose::STANDARD
+                        .decode(encoded)
+                        .map_err(|_| "hostcall result encoding invalid".to_owned());
+                }
+                HostFrame::InvocationFailed {
+                    sequence: answered,
+                    error,
+                    ..
+                } if answered == sequence => {
+                    return Err(format!("hostcall denied: {error}"));
+                }
+                _ => return Err("hostcall protocol violation".to_owned()),
+            }
+        }
+    }
+}
+
+// Mirror of the host broker's per-read ceiling, duplicated here so the worker
+// never allocates beyond what the host could legitimately return.
+struct FsReadBrokerless;
+impl FsReadBrokerless {
+    const MAX_HOSTCALL_BYTES: usize = 1024 * 1024;
 }
 
 #[cfg(target_os = "linux")]
