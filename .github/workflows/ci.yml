@@ -432,6 +432,12 @@ jobs:
               "sessionHashMismatch": r"telemetry: session-adapter case=hash-mismatch blocked=pre-transfer spawn=never",
               "sessionFailureReap": r"telemetry: session-adapter case=failure outcome=execution-failure reap=complete",
               "sessionForeignKeyDeny": r"telemetry: session-adapter case=foreign-key outcome=default-deny",
+              "sessionControlsReadback": r"telemetry: session-adapter-controls pid=\d+ procs=1 pids_current=[1-9]\d* placement=exact",
+              "sessionUndeclaredFsRead": r"telemetry: session-adapter case=undeclared-fs-read outcome=denied sentinel=-2 process-backed=true",
+              "sessionFuelLimit": r"telemetry: session-adapter case=fuel-limit outcome=exhausted propagated=true",
+              "sessionSpawnFailure": r"telemetry: session-adapter case=spawn-failure outcome=bounded-cleanup residual=none transfer=never",
+              "sessionTreeReap": r"telemetry: session-adapter case=tree-reap outcome=empty residual=none descendants=2",
+              "sessionStalledReader": r"telemetry: session-adapter case=stalled-reader outcome=timed-out bounded=true",
           }
           results = {}
           missing = []

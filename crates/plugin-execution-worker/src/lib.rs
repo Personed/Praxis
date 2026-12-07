@@ -1,8 +1,13 @@
-//! Bundled, inert worker bootstrap endpoint.
+//! Bundled worker endpoint.
 //!
-//! This binary only proves that the expected packaged process can complete the
-//! bounded protocol handshake. It accepts no artifact data and exits after the
-//! host's `ready` frame. It does not execute plugins or claim OS isolation.
+//! The binary completes the bounded protocol handshake under platform lockdown
+//! and then executes host-dispatched wasm artifacts. In the shared session
+//! protocol mode (`MODUS_WORKER_SESSION_PROTOCOL`, injected only by the
+//! host-side launch) it runs `plugin.wasm.invoke` executions whose artifact
+//! bytes, limits, and hostcalls are constrained by the host session; in the
+//! legacy opcode mode it serves the bounded load/invoke loop. It does not
+//! claim OS isolation by itself: enforcement comes from the supervisor's
+//! cgroup/namespace placement plus its own pre-handshake lockdown.
 
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -197,7 +202,22 @@ fn execute_session_capability<R: Read + Send + 'static, W: Write + Send + 'stati
             };
         }
     };
-    let mut runtime = match ComputeRuntime::new(DEFAULT_FUEL_LIMIT, DEFAULT_MEMORY_LIMIT_BYTES) {
+    // Declared manifest limits are honored but can never exceed the worker's
+    // hard ceilings: an absent or malformed value falls back to the default,
+    // never to something larger.
+    let parse_bounded = |payload: &serde_json::Value, key: &str, default: u64| -> u64 {
+        match payload.get(key).and_then(serde_json::Value::as_u64) {
+            Some(value) if value > 0 => value.min(default),
+            _ => default,
+        }
+    };
+    let fuel_limit = parse_bounded(payload, "fuel_limit", DEFAULT_FUEL_LIMIT);
+    let memory_limit = parse_bounded(
+        payload,
+        "memory_limit_bytes",
+        DEFAULT_MEMORY_LIMIT_BYTES as u64,
+    ) as usize;
+    let mut runtime = match ComputeRuntime::new(fuel_limit, memory_limit) {
         Ok(runtime) => runtime,
         Err(error) => {
             return WorkerExecutionOutcome::Failure {

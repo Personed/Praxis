@@ -679,6 +679,18 @@ impl LinuxWorkerProcess {
         }
     }
 
+    /// Test-only handle over a child planted by `spawn_cgroup_paused_child`:
+    /// same direct-child waitpid ownership, without pipes.
+    #[cfg(test)]
+    pub(super) fn from_planted_child_pid_for_test(pid: libc::pid_t) -> Self {
+        Self {
+            pid,
+            stdin: None,
+            stdout: None,
+            reaped: false,
+        }
+    }
+
     pub(super) fn kill(&mut self) -> io::Result<()> {
         if self.reaped {
             return Ok(());
