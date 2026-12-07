@@ -18,7 +18,7 @@ const fixture = JSON.parse(
 ) as Fixture;
 
 describe("approval model shared contract", () => {
-  it("uses fixture cases", () => expect(fixture.cases.length).toBe(21));
+  it("uses fixture cases", () => expect(fixture.cases.length).toBe(24));
   for (const testCase of fixture.cases) {
     it(testCase.name, () => {
       const input = testCase.input as {
