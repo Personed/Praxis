@@ -111,4 +111,50 @@ describe("packaged keychain/CSP release evidence", () => {
     expect(workflow).toContain("disagreement-packaged-security-probe-report.json");
     expect(workflow).toContain("migrationEvidence?.plaintextRemnantRemoved");
   });
+
+  it("keeps runtime CSP/Doom evidence probe-only, variant-controlled and fail-closed", () => {
+    const shell = source("../../src-tauri/src/lib.rs");
+    const probeHook = source("../../src-tauri/src/security_runtime_probe.js");
+    const probeRuntime = source("../../src-tauri/src/security_runtime_probe.rs");
+    const validator = source("../../scripts/verify-packaged-security-probe.mjs");
+    const artifactGate = source("../../scripts/verify-security-runtime-artifacts.mjs");
+    const linuxWorkflow = source("../../../../.github/workflows/packaged-security-probe-linux.yml");
+    const runtime = source("../renderer/src/features/doom/runtime.ts");
+    const startupReport = source("../renderer/src/app/startup-report.ts");
+    const wsTransport = source("../renderer/src/tauri/ws-transport.ts");
+
+    expect(shell).toContain("security_runtime_probe::initialization_script()");
+    expect(shell).toContain("security_runtime_probe::is_event_request");
+    expect(probeRuntime).toContain('MODUS_SECURITY_RUNTIME_PROBE").ok().as_deref() == Some("1")');
+    expect(probeRuntime).toContain("no-unsafe-eval");
+    expect(probeRuntime).toContain("no-localhost-wildcard");
+    expect(probeHook).toContain("window.top !== window");
+    expect(probeHook).toContain("securitypolicyviolation");
+    expect(probeHook).toContain("csp-effective");
+    expect(probeHook).toContain("doom-csp-effective");
+    expect(probeHook).toContain("sidecar-websocket-open");
+    expect(probeHook).toContain("new Proxy(NativeWebSocket");
+    expect(probeHook).toContain("doom-game-ready");
+    expect(runtime).toContain('emitDoomSecurityProbeEvent("doom-game-ready"');
+    expect(startupReport).toContain('probe?.emit?.("renderer-boot"');
+    expect(startupReport).toContain('"renderer.first-commit"');
+    expect(wsTransport).toContain("window.__MODUS_SECURITY_RUNTIME_PROBE__");
+    expect(wsTransport).toContain("void connect(port, token).catch");
+    for (const variant of ["baseline", "no-unsafe-eval", "no-localhost-wildcard"]) {
+      expect(validator).toContain(`"${variant}"`);
+    }
+    expect(validator).toContain("validateRuntimeReport");
+    expect(validator).toContain("measurementComplete: true");
+    expect(validator).toContain("requiredSignalsMissing");
+    expect(validator).toContain("security-runtime-events.jsonl");
+    expect(artifactGate).toContain("effective CSP does not prove requested variant");
+    expect(artifactGate).toContain("missing sidecar websocket outcome");
+    expect(artifactGate).toContain("missing Doom terminal outcome");
+    expect(artifactGate).toContain("token=");
+    expect(artifactGate).toContain("sourceSha");
+    expect(artifactGate).toContain("expected exact GITHUB_SHA");
+    expect(linuxWorkflow).toContain(
+      "verify-security-runtime-artifacts.mjs packaged-security-probe/diagnostics",
+    );
+  });
 });

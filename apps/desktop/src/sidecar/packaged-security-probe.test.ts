@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { evaluatePackagedCsp } from "./packaged-security-probe";
+import { evaluatePackagedCsp, summarizeSecurityRuntimeEvents } from "./packaged-security-probe";
 
 const policy =
   "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*; worker-src 'self' blob:; frame-src modus-game://home 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -52,5 +52,100 @@ describe("packaged security probe CSP evaluation", () => {
     const result = evaluatePackagedCsp(html(duplicated));
     expect(result.valid).toBe(false);
     expect(result.duplicateDirectives).toContain("script-src");
+  });
+});
+
+describe("packaged security runtime evidence", () => {
+  const mainCsp =
+    "script-src 'self' 'unsafe-eval'; connect-src 'self' http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*";
+  const doomCsp = "script-src 'self' 'unsafe-eval'; connect-src 'self' ws://localhost:*";
+  const cspEvents = (variant = "baseline") => {
+    const withoutEval = (value: string) => value.replace(" 'unsafe-eval'", "");
+    const withoutLocalhost = (value: string) =>
+      value.replace(" http://localhost:*", "").replace(" ws://localhost:*", "");
+    const rewrite = (value: string) => {
+      if (variant === "no-unsafe-eval") return withoutEval(value);
+      if (variant === "no-localhost-wildcard") return withoutLocalhost(value);
+      return value;
+    };
+    return [
+      { type: "csp-effective", details: { present: true, policy: rewrite(mainCsp) } },
+      { type: "doom-csp-effective", details: { present: true, policy: rewrite(doomCsp) } },
+    ];
+  };
+  it("summarizes a complete non-vacuous renderer/websocket/Doom measurement", () => {
+    const summary = summarizeSecurityRuntimeEvents(
+      [
+        { type: "probe-init" },
+        ...cspEvents(),
+        { type: "renderer-boot" },
+        { type: "sidecar-websocket-open" },
+        { type: "doom-support", details: { offscreenCanvas: true, jspi: true } },
+        { type: "doom-game-ready", details: { source: "worker" } },
+        { type: "probe-complete", details: { reason: "doom-game-ready" } },
+      ],
+      { enabled: true, variant: "baseline", eventsPathPresent: true },
+    );
+    expect(summary).toMatchObject({
+      rendererBoot: true,
+      sidecarWebSocketOpen: true,
+      doomGameReady: true,
+      doomTerminalState: "doom-game-ready",
+      probeComplete: true,
+      measurementComplete: true,
+      requiredSignalsMissing: [],
+    });
+  });
+
+  it("treats controlled negative renderer/websocket/Doom outcomes as complete measurements", () => {
+    const summary = summarizeSecurityRuntimeEvents(
+      [
+        { type: "probe-init" },
+        ...cspEvents("no-unsafe-eval"),
+        { type: "renderer-boot-timeout" },
+        { type: "sidecar-websocket-error" },
+        { type: "doom-error" },
+        { type: "probe-complete" },
+      ],
+      { enabled: true, variant: "no-unsafe-eval", eventsPathPresent: true },
+    );
+    expect(summary).toMatchObject({
+      rendererBoot: false,
+      rendererMeasured: true,
+      sidecarWebSocketOpen: false,
+      sidecarWebSocketMeasured: true,
+      doomTerminalState: "doom-error",
+      measurementComplete: true,
+      requiredSignalsMissing: [],
+    });
+  });
+
+  it("fails closed when any required runtime signal is absent", () => {
+    const summary = summarizeSecurityRuntimeEvents(
+      [
+        { type: "probe-init" },
+        ...cspEvents("no-unsafe-eval"),
+        { type: "renderer-boot" },
+        { type: "probe-complete" },
+      ],
+      { enabled: true, variant: "no-unsafe-eval", eventsPathPresent: true },
+    );
+    expect(summary.measurementComplete).toBe(false);
+    expect(summary.requiredSignalsMissing).toEqual(["sidecar-websocket-outcome", "doom-terminal"]);
+  });
+  it("fails closed when the effective CSP does not prove the requested variant", () => {
+    const summary = summarizeSecurityRuntimeEvents(
+      [
+        { type: "probe-init" },
+        ...cspEvents(),
+        { type: "renderer-boot" },
+        { type: "sidecar-websocket-open" },
+        { type: "doom-error" },
+        { type: "probe-complete" },
+      ],
+      { enabled: true, variant: "no-unsafe-eval", eventsPathPresent: true },
+    );
+    expect(summary.variantApplied).toBe(false);
+    expect(summary.requiredSignalsMissing).toContain("csp-variant-application");
   });
 });

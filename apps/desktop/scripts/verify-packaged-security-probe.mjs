@@ -230,6 +230,58 @@ function validateDisagreementReport(report, plaintextPath, expectedHex) {
   }
 }
 
+function validateRuntimeReport(report, variant) {
+  const evidence = report.runtimeEvidence ?? {};
+  const required = {
+    enabled: true,
+    variant,
+    eventsPathPresent: true,
+    rendererMeasured: true,
+    sidecarWebSocketMeasured: true,
+    variantApplied: true,
+    doomMeasured: true,
+    probeComplete: true,
+    measurementComplete: true,
+  };
+  for (const [key, value] of Object.entries(required)) {
+    if (evidence[key] !== value) {
+      fail(
+        `runtime evidence ${key}=${String(evidence[key])}, expected ${String(value)} missing=${JSON.stringify(evidence.requiredSignalsMissing ?? [])}`,
+      );
+    }
+  }
+  if (
+    !Array.isArray(evidence.requiredSignalsMissing) ||
+    evidence.requiredSignalsMissing.length !== 0
+  ) {
+    fail(
+      `runtime evidence is incomplete: ${JSON.stringify(evidence.requiredSignalsMissing ?? [])}`,
+    );
+  }
+  validateCommonPassReport(report);
+  if (variant === "baseline" && evidence.rendererBoot !== true) {
+    fail("baseline renderer did not boot under the production CSP");
+  }
+  if (variant === "baseline" && evidence.sidecarWebSocketOpen !== true) {
+    fail("baseline sidecar websocket did not open under the production CSP");
+  }
+  if (
+    variant === "baseline" &&
+    evidence.doomSupport?.offscreenCanvas === true &&
+    evidence.doomSupport?.jspi === true &&
+    evidence.doomGameReady !== true
+  ) {
+    fail(
+      `baseline runtime supports JSPI/OffscreenCanvas but Doom did not reach game-ready: ${String(evidence.doomTerminalState)}`,
+    );
+  }
+}
+
+function runtimeTelemetry(report) {
+  const evidence = report.runtimeEvidence ?? {};
+  return `rendererBoot=${String(evidence.rendererBoot)} wsOpen=${String(evidence.sidecarWebSocketOpen)} doom=${String(evidence.doomTerminalState)} gameReady=${String(evidence.doomGameReady)} jspi=${String(evidence.doomSupport?.jspi)} offscreen=${String(evidence.doomSupport?.offscreenCanvas)} cspViolations=${Array.isArray(evidence.cspViolations) ? evidence.cspViolations.length : 0}`;
+}
+
 function artifactPathFor(label) {
   const base = process.env.MODUS_SECURITY_PROBE_REPORT_OUT;
   if (!base) return undefined;
@@ -243,6 +295,41 @@ function copyReportArtifact(reportPath, label) {
   mkdirSync(dirname(destination), { recursive: true });
   copyFileSync(reportPath, destination);
   console.log(`packaged security probe ${label} report copied to ${destination}`);
+}
+
+function copyRuntimeEventsArtifact(eventsPath, label) {
+  const base = process.env.MODUS_SECURITY_PROBE_REPORT_OUT;
+  if (!base || !existsSync(eventsPath)) return;
+  const destination = join(dirname(base), `${label}-security-runtime-events.jsonl`);
+  mkdirSync(dirname(destination), { recursive: true });
+  copyFileSync(eventsPath, destination);
+  console.log(`packaged security probe ${label} runtime events copied to ${destination}`);
+}
+
+function writeProvenanceArtifact() {
+  const base = process.env.MODUS_SECURITY_PROBE_REPORT_OUT;
+  if (!base) return;
+  const git = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" });
+  const sourceSha = (process.env.GITHUB_SHA || git.stdout.trim() || "unknown").trim();
+  const destination = join(dirname(base), "security-probe-provenance.json");
+  mkdirSync(dirname(destination), { recursive: true });
+  writeFileSync(
+    destination,
+    JSON.stringify(
+      {
+        schemaVersion: 1,
+        sourceSha,
+        githubRunId: process.env.GITHUB_RUN_ID,
+        githubRunAttempt: process.env.GITHUB_RUN_ATTEMPT,
+        platform,
+        arch: process.arch,
+        probeStartedAt: new Date().toISOString(),
+      },
+      null,
+      2,
+    ),
+  );
+  console.log(`packaged security probe provenance sourceSha=${sourceSha}`);
 }
 
 function deriveStorageKey(hex) {
@@ -283,7 +370,7 @@ function terminateChild(child) {
   }
 }
 
-async function runProbeBoot(exe, label, extraEnv = {}) {
+async function runProbeBoot(exe, label, extraEnv = {}, runtimeVariant = undefined) {
   const configHome = mkdtempSync(join(tmpdir(), `modus-security-probe-${label}-`));
   const userData = join(configHome, "modus");
   const reportPath = join(userData, REPORT_NAME);
@@ -292,12 +379,18 @@ async function runProbeBoot(exe, label, extraEnv = {}) {
     userData,
     reportPath,
     async execute() {
+      const runtimeEventsPath = join(configHome, "security-runtime-events.jsonl");
       const env = {
         ...process.env,
         MODUS_PACKAGED_SECURITY_PROBE: "1",
         XDG_CONFIG_HOME: configHome,
         ...extraEnv,
       };
+      if (runtimeVariant) {
+        env.MODUS_SECURITY_RUNTIME_PROBE = "1";
+        env.MODUS_SECURITY_RUNTIME_EVENTS_OUT = runtimeEventsPath;
+        env.MODUS_SECURITY_PROBE_CSP_VARIANT = runtimeVariant;
+      }
       if (platform === "linux") {
         // Isolate the whole home directory, not only XDG_CONFIG_HOME: the secret
         // service itself lives in the D-Bus session, but every storage path of the
@@ -333,6 +426,7 @@ async function runProbeBoot(exe, label, extraEnv = {}) {
         if (!existsSync(reportPath))
           fail(`${label}: timed out waiting for packaged security probe report`, output);
         copyReportArtifact(reportPath, label);
+        if (runtimeVariant) copyRuntimeEventsArtifact(runtimeEventsPath, label);
         return {
           report: JSON.parse(readFileSync(reportPath, "utf8")),
           output,
@@ -347,6 +441,7 @@ async function runProbeBoot(exe, label, extraEnv = {}) {
   };
 }
 
+writeProvenanceArtifact();
 const { exe, installCleanup } = packagedExecutable();
 const boots = [];
 try {
@@ -388,8 +483,23 @@ try {
   validateDisagreementReport(disagreementRun.report, disagreementPath, disagreementKeyHex);
   console.log("packaged-security-disagreement=pass failure=classified plaintext-remnant=preserved");
 
+  const runtimeReports = {};
+  for (const variant of ["baseline", "no-unsafe-eval", "no-localhost-wildcard"]) {
+    const label = `runtime-${variant}`;
+    const boot = await runProbeBoot(exe, label, {}, variant);
+    boots.push(boot);
+    const run = await boot.execute();
+    validateRuntimeReport(run.report, variant);
+    runtimeReports[variant] = run.report;
+    console.log(`packaged-security-runtime-${variant}=pass ${runtimeTelemetry(run.report)}`);
+  }
+
   console.log(
-    `packaged-security-probe=pass platform=${platform} arch=${process.arch} keychain=reverse-rpc migration=exact-bytes keychain-only=proven disagreement=fail-closed csp=explicit-valid`,
+    `packaged-security-runtime-comparison=pass baseline-doom=${String(runtimeReports.baseline.runtimeEvidence?.doomTerminalState)} no-eval-doom=${String(runtimeReports["no-unsafe-eval"].runtimeEvidence?.doomTerminalState)} no-localhost-ws=${String(runtimeReports["no-localhost-wildcard"].runtimeEvidence?.sidecarWebSocketOpen)}`,
+  );
+
+  console.log(
+    `packaged-security-probe=pass platform=${platform} arch=${process.arch} keychain=reverse-rpc migration=exact-bytes keychain-only=proven disagreement=fail-closed csp=explicit-valid runtime=measured`,
   );
 } finally {
   installCleanup?.();

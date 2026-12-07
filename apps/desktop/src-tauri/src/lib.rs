@@ -1,4 +1,5 @@
 mod plugins;
+mod security_runtime_probe;
 
 use modus_plugin_core::PluginHost;
 use modus_terminal_core::rollout_policy::{TerminalOwnerMode, terminal_owner_rollout_decision};
@@ -1298,9 +1299,15 @@ fn serve_frontend(app: &tauri::App) -> Result<u16, Box<dyn std::error::Error>> {
     .ok_or_else(|| std::io::Error::other("no listen addr"))?
     .port();
 
+  let probe_csp_variant = security_runtime_probe::csp_variant();
   std::thread::spawn(move || {
     for request in server.incoming_requests() {
+      if security_runtime_probe::is_event_request(&request) {
+        security_runtime_probe::respond_to_event_request(request);
+        continue;
+      }
       let root = dist.clone();
+      let probe_csp_variant = probe_csp_variant.clone();
       std::thread::spawn(move || {
         let url = request.url().split('?').next().unwrap_or("/").to_string();
         let rel = if url == "/" { "/index.html".to_string() } else { url };
@@ -1333,6 +1340,18 @@ fn serve_frontend(app: &tauri::App) -> Result<u16, Box<dyn std::error::Error>> {
           Some("map") => "application/json",
           _ => "application/octet-stream",
         };
+        if probe_csp_variant.is_some() && path.extension().and_then(|e| e.to_str()) == Some("html") {
+          if let Ok(html) = std::fs::read_to_string(&path) {
+            let rewritten = security_runtime_probe::rewrite_html_for_variant(
+              &html,
+              probe_csp_variant.as_deref().unwrap_or_default(),
+            );
+            let response = tiny_http::Response::from_data(rewritten.into_bytes())
+              .with_header(tiny_http::Header::from_bytes("Content-Type", mime).unwrap());
+            let _ = request.respond(response);
+            return;
+          }
+        }
         match std::fs::File::open(&path) {
           Ok(file) => {
             let response = tiny_http::Response::from_file(file)
@@ -1569,7 +1588,10 @@ pub fn run() {
           ui_language_runtime.renderer_argument(),
         ],
       });
-      let init_script = format!("window.__MODUS_RPC__={rpc_json};window.__MODUS_ENV__={env_json};");
+      let init_script = format!(
+        "window.__MODUS_RPC__={rpc_json};window.__MODUS_ENV__={env_json};{}",
+        security_runtime_probe::initialization_script()
+      );
       let frontend_port = serve_frontend(app)
         .map_err(|e| std::io::Error::other(e.to_string()))?;
       let webview_url = tauri::WebviewUrl::External(

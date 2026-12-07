@@ -34,6 +34,171 @@ const EXPECTED_CSP_DIRECTIVES: Record<string, string[]> = {
   "frame-ancestors": ["'none'"],
 };
 
+type RuntimeProbeEvent = {
+  type?: unknown;
+  details?: unknown;
+};
+
+export type SecurityRuntimeEvidence = {
+  enabled: boolean;
+  variant: string;
+  eventsPathPresent: boolean;
+  eventsCount: number;
+  rendererBoot: boolean;
+  rendererBootTimeout: boolean;
+  rendererMeasured: boolean;
+  sidecarWebSocketOpen: boolean;
+  sidecarWebSocketErrorCount: number;
+  sidecarWebSocketCloseCount: number;
+  sidecarWebSocketMeasured: boolean;
+  cspViolations: Record<string, unknown>[];
+  effectiveCsp: Record<string, unknown>;
+  doomEffectiveCsp: Record<string, unknown>;
+  variantApplied: boolean;
+  doomSupport: Record<string, unknown>;
+  doomGameReady: boolean;
+  doomTerminalState: string;
+  doomMeasured: boolean;
+  probeComplete: boolean;
+  measurementComplete: boolean;
+  requiredSignalsMissing: string[];
+};
+
+function detailObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function readRuntimeEvents(eventsPath: string): RuntimeProbeEvent[] {
+  if (!existsSync(eventsPath)) return [];
+  return readFileSync(eventsPath, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      try {
+        return JSON.parse(line) as RuntimeProbeEvent;
+      } catch {
+        return { type: "malformed" };
+      }
+    });
+}
+
+export function summarizeSecurityRuntimeEvents(
+  events: RuntimeProbeEvent[],
+  options: { enabled?: boolean; variant?: string; eventsPathPresent?: boolean } = {},
+): SecurityRuntimeEvidence {
+  const types = new Set(events.map((event) => String(event.type ?? "")));
+  const detailsByType = (type: string) =>
+    detailObject(events.find((event) => event.type === type)?.details);
+  const violations = events
+    .filter((event) => event.type === "csp-violation")
+    .slice(0, 10)
+    .map((event) => detailObject(event.details));
+  const terminalTypes = [
+    "doom-game-ready",
+    "doom-ready-indirect",
+    "doom-error",
+    "doom-timeout",
+    "doom-activation-error",
+  ];
+  const doomTerminalState = terminalTypes.find((type) => types.has(type)) ?? "missing";
+  const sidecarWebSocketErrorCount = events.filter(
+    (event) => event.type === "sidecar-websocket-error",
+  ).length;
+  const sidecarWebSocketCloseCount = events.filter(
+    (event) => event.type === "sidecar-websocket-close",
+  ).length;
+  const connectSrcViolation = events.some(
+    (event) =>
+      event.type === "csp-violation" &&
+      String(detailObject(event.details).effectiveDirective ?? "").includes("connect-src"),
+  );
+  const effectiveCsp = detailsByType("csp-effective");
+  const doomEffectiveCsp = detailsByType("doom-csp-effective");
+  const variant = options.variant ?? "baseline";
+  const cspVariantApplied = (policyValue: unknown, doom: boolean) => {
+    const policy = String(policyValue ?? "");
+    if (!policy) return false;
+    const hasUnsafeEval = policy.includes("'unsafe-eval'");
+    const hasWsLocalhost = policy.includes("ws://localhost:*");
+    const hasHttpLocalhost = policy.includes("http://localhost:*");
+    const loopbackPresent = doom ? hasWsLocalhost : hasWsLocalhost && hasHttpLocalhost;
+    const loopbackRemoved = doom ? !hasWsLocalhost : !hasWsLocalhost && !hasHttpLocalhost;
+    if (variant === "no-unsafe-eval") return !hasUnsafeEval && loopbackPresent;
+    if (variant === "no-localhost-wildcard") return hasUnsafeEval && loopbackRemoved;
+    return hasUnsafeEval && loopbackPresent;
+  };
+  const variantApplied =
+    effectiveCsp.present === true &&
+    doomEffectiveCsp.present === true &&
+    cspVariantApplied(effectiveCsp.policy, false) &&
+    cspVariantApplied(doomEffectiveCsp.policy, true);
+  const rendererMeasured = types.has("renderer-boot") || types.has("renderer-boot-timeout");
+  const sidecarWebSocketMeasured =
+    types.has("sidecar-websocket-open") ||
+    sidecarWebSocketErrorCount > 0 ||
+    sidecarWebSocketCloseCount > 0 ||
+    connectSrcViolation;
+  const requiredSignalsMissing = [
+    types.has("probe-init") ? undefined : "probe-init",
+    types.has("csp-effective") ? undefined : "csp-effective",
+    types.has("doom-csp-effective") ? undefined : "doom-csp-effective",
+    variantApplied ? undefined : "csp-variant-application",
+    rendererMeasured ? undefined : "renderer-boot-outcome",
+    sidecarWebSocketMeasured ? undefined : "sidecar-websocket-outcome",
+    doomTerminalState === "missing" ? "doom-terminal" : undefined,
+    types.has("probe-complete") ? undefined : "probe-complete",
+  ].filter((value): value is string => Boolean(value));
+  return {
+    enabled: options.enabled === true,
+    variant: options.variant ?? "baseline",
+    eventsPathPresent: options.eventsPathPresent === true,
+    eventsCount: events.length,
+    rendererBoot: types.has("renderer-boot"),
+    rendererBootTimeout: types.has("renderer-boot-timeout"),
+    rendererMeasured,
+    sidecarWebSocketOpen: types.has("sidecar-websocket-open"),
+    sidecarWebSocketErrorCount,
+    sidecarWebSocketCloseCount,
+    sidecarWebSocketMeasured,
+    cspViolations: violations,
+    effectiveCsp,
+    doomEffectiveCsp,
+    variantApplied,
+    doomSupport: detailsByType("doom-support"),
+    doomGameReady: types.has("doom-game-ready"),
+    doomTerminalState,
+    doomMeasured: doomTerminalState !== "missing",
+    probeComplete: types.has("probe-complete"),
+    measurementComplete: requiredSignalsMissing.length === 0,
+    requiredSignalsMissing,
+  };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForSecurityRuntimeEvidence(eventsPath: string, variant: string) {
+  const deadline = Date.now() + 52_000;
+  let summary = summarizeSecurityRuntimeEvents([], {
+    enabled: true,
+    variant,
+    eventsPathPresent: existsSync(eventsPath),
+  });
+  while (Date.now() < deadline) {
+    summary = summarizeSecurityRuntimeEvents(readRuntimeEvents(eventsPath), {
+      enabled: true,
+      variant,
+      eventsPathPresent: existsSync(eventsPath),
+    });
+    if (summary.probeComplete) return summary;
+    await sleep(250);
+  }
+  return summary;
+}
+
 type CspEvaluation = {
   present: boolean;
   valid: boolean;
@@ -152,7 +317,20 @@ export async function runPackagedSecurityProbe(log: (line: string) => void = con
     migrationEvidence.keychainOnlyDecryption =
       migrationEvidence.plaintextRemnantPresentAtStart === false &&
       migrationEvidence.preseededCiphertextDecrypts === true;
-    const pass = encryptionAvailable && roundTrip && plaintextKeyAbsent && csp.valid;
+    const runtimeProbeEnabled = process.env.MODUS_SECURITY_RUNTIME_PROBE === "1";
+    const runtimeVariant = ["no-unsafe-eval", "no-localhost-wildcard"].includes(
+      process.env.MODUS_SECURITY_PROBE_CSP_VARIANT ?? "",
+    )
+      ? String(process.env.MODUS_SECURITY_PROBE_CSP_VARIANT)
+      : "baseline";
+    const runtimeEventsPath = process.env.MODUS_SECURITY_RUNTIME_EVENTS_OUT;
+    const runtimeEvidence =
+      runtimeProbeEnabled && runtimeEventsPath
+        ? await waitForSecurityRuntimeEvidence(runtimeEventsPath, runtimeVariant)
+        : undefined;
+    const runtimeMeasured = runtimeEvidence === undefined || runtimeEvidence.measurementComplete;
+    const pass =
+      encryptionAvailable && roundTrip && plaintextKeyAbsent && csp.valid && runtimeMeasured;
     report = {
       schemaVersion: 1,
       outcome: pass ? "pass" : "failed",
@@ -167,16 +345,17 @@ export async function runPackagedSecurityProbe(log: (line: string) => void = con
       csp,
       cspAudit: {
         scriptSrcUnsafeEval: {
-          decision: "retained-pending-dynamic-proof",
+          decision: "measured-by-runtime-probe",
           evidence:
-            "packaged renderer ships Emscripten/WebAssembly doom runtime; no exact-SHA packaged negative proof shows removal is safe",
+            "runtimeEvidence records baseline and no-unsafe-eval renderer/CSP/Doom outcomes without changing production CSP",
         },
         connectSrcLoopback: {
-          decision: "127.0.0.1-required-localhost-wildcard-pending",
+          decision: "measured-by-runtime-probe",
           evidence:
-            "renderer/src/tauri/ws-transport.ts opens the sidecar websocket at ws://127.0.0.1:<port>; broader localhost wildcard necessity remains indeterminate",
+            "runtimeEvidence records baseline and no-localhost-wildcard sidecar WebSocket outcomes without changing production CSP",
         },
       },
+      runtimeEvidence,
       migrationEvidence,
       probeEpoch: Math.floor(Date.now() / 1000),
     };

@@ -1,3 +1,4 @@
+import { emitDoomSecurityProbeEvent } from "./security-probe.ts";
 import type { DoomRuntime } from "./types.ts";
 import { keyboardInput, renderSize, startupArguments } from "./wide-protocol.ts";
 
@@ -291,6 +292,7 @@ export async function loadDoomRuntime(
           return;
         }
         if (data.type === "game-ready") {
+          emitDoomSecurityProbeEvent("doom-game-ready", { source: "worker" });
           clearTimeout(timer);
           booted = true;
           rejectBoot = undefined;
