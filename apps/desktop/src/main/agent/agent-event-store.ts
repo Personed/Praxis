@@ -3167,3 +3167,29 @@ export function getAgentRunPrompt(runId: string): string | undefined {
     ? row.prompt.trim()
     : undefined;
 }
+
+/**
+ * Latest `plan.updated` payload for one session (plans are session-scoped).
+ * Used by X1 compaction extraction to resolve durable acceptance-criteria
+ * descriptions for opaque plan-criterion ids.
+ */
+export function getLatestSessionPlan(sessionId: string): Record<string, unknown> | undefined {
+  if (!SAFE_TASK_STATE_ID.test(sessionId)) return undefined;
+  const db = getDatabase();
+  const row = db
+    .prepare(
+      `select payload_json from agent_events
+       where session_id = ? and type = 'plan.updated' and json_valid(payload_json)
+       order by rowid desc limit 1`,
+    )
+    .get(sessionId) as { payload_json?: unknown } | undefined;
+  if (!row || typeof row.payload_json !== "string") return undefined;
+  try {
+    const parsed = JSON.parse(row.payload_json) as { plan?: unknown };
+    return parsed.plan && typeof parsed.plan === "object"
+      ? (parsed.plan as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}

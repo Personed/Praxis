@@ -20,16 +20,15 @@ export type CompactionPreservationInput = {
   activeErrors?: readonly string[] | undefined;
   /** Evidence summaries (QA checks, confirmations) worth keeping. */
   evidence?: readonly string[] | undefined;
+  /**
+   * Durable acceptance-criterion descriptions resolved from the session plan
+   * (fingerprint-validated), keyed by criterionId. Opaque positional ids carry
+   * no semantics on their own; the description is the criterion.
+   */
+  criterionDescriptions?: Record<string, string> | undefined;
   /** Recoverable spill ids (tool results spilled to storage, retrievable by id). */
   spillIds?: readonly string[] | undefined;
 };
-
-const MAX_LINE = 240;
-
-function clip(text: string): string {
-  const collapsed = text.replace(/\s+/g, " ").trim();
-  return collapsed.length > MAX_LINE ? `${collapsed.slice(0, MAX_LINE - 1)}…` : collapsed;
-}
 
 function section(title: string, items: readonly string[] | undefined): string[] {
   if (!items || items.length === 0) return [];
@@ -37,7 +36,7 @@ function section(title: string, items: readonly string[] | undefined): string[] 
   // recent signals of the current run) and every dropped line would be state
   // the compacted session can no longer see. The durable event store remains
   // the complete record for anything summarized here.
-  return [`### ${title}`, ...items.map((item) => `- ${clip(item)}`), ""];
+  return [`### ${title}`, ...items.map((item) => `- ${item}`), ""];
 }
 
 const CRITERION_STATUS_LABEL: Record<string, string> = {
@@ -60,7 +59,7 @@ export function buildPreservationMarkdown(input: CompactionPreservationInput): s
   if (state || input.objective) {
     lines.push("### Objetivo e estado da tarefa");
     if (input.objective) {
-      lines.push(`- Objetivo: ${clip(input.objective)}`);
+      lines.push(`- Objetivo: ${input.objective}`);
     }
     if (state) {
       lines.push(
@@ -88,7 +87,10 @@ export function buildPreservationMarkdown(input: CompactionPreservationInput): s
     // criteria loses the acceptance contract itself.
     for (const criterion of state.criteria) {
       const label = CRITERION_STATUS_LABEL[criterion.status] ?? criterion.status;
-      lines.push(`- [${label}] ${criterion.criterionId} (${criterion.source})`);
+      const description = input.criterionDescriptions?.[criterion.criterionId];
+      lines.push(
+        `- [${label}] ${criterion.criterionId} (${criterion.source})${description ? ` — ${description}` : ""}`,
+      );
     }
     lines.push("");
   }

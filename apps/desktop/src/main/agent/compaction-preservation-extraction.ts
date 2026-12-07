@@ -1,10 +1,12 @@
 import {
   getAgentRunPrompt,
   getLatestHarnessTaskState,
+  getLatestSessionPlan,
   getSessionHarnessCompactionSignals,
 } from "./agent-event-store";
 import type { CompactionPreservationInput } from "./harness/compaction/compaction-preservation";
 import { isFeatureFlagEnabled } from "./harness/feature-flags";
+import { taskPlanFingerprint } from "./harness/task-state";
 import { ToolResultStorage } from "./harness/tools/tool-result-storage";
 
 /**
@@ -78,6 +80,41 @@ export function extractCompactionPreservation(input: {
     const taskState = getLatestHarnessTaskState(input.sessionId, input.runId);
     if (taskState) {
       preservation.taskState = taskState;
+      // Resolve durable acceptance-criteria descriptions for opaque positional
+      // plan-criterion ids. The plan is only trusted when its recomputed
+      // fingerprint matches the one captured in the task state.
+      const hasOpaque = taskState.criteria.some((criterion) =>
+        criterion.criterionId.startsWith("opaque:plan-criterion:"),
+      );
+      if (hasOpaque && taskState.planId) {
+        try {
+          const plan = getLatestSessionPlan(input.sessionId);
+          if (plan && typeof plan.id === "string" && plan.id === taskState.planId) {
+            const fingerprint = taskPlanFingerprint(plan as never);
+            if (!taskState.planFingerprint || fingerprint === taskState.planFingerprint) {
+              const spec = plan.spec as
+                | { acceptanceCriteria?: Array<{ description?: unknown }> }
+                | undefined;
+              const acceptance = spec?.acceptanceCriteria ?? [];
+              const descriptions: Record<string, string> = {};
+              for (const criterion of taskState.criteria) {
+                const match = /^opaque:plan-criterion:(\d+)$/.exec(criterion.criterionId);
+                if (!match) continue;
+                const index = Number.parseInt(match[1] ?? "", 10);
+                const description = acceptance[index]?.description;
+                if (typeof description === "string" && description.length > 0) {
+                  descriptions[criterion.criterionId] = description;
+                }
+              }
+              if (Object.keys(descriptions).length > 0) {
+                preservation.criterionDescriptions = descriptions;
+              }
+            }
+          }
+        } catch {
+          // description resolution is best-effort; ids alone are still rendered
+        }
+      }
     }
   } catch {
     // task state extraction is best-effort

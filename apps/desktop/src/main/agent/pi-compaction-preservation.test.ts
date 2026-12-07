@@ -195,6 +195,30 @@ describe("buildPreservationMarkdown", () => {
     }
   });
 
+  it("renders criterion descriptions and never clips long content", () => {
+    const longSuffix = "x".repeat(400);
+    const block = buildPreservationMarkdown({
+      objective: `objetivo com sufixo longo ${longSuffix}`,
+      taskState: makeTaskState({
+        criteria: [
+          {
+            criterionId: "opaque:plan-criterion:0",
+            source: "plan" as const,
+            status: "pending" as const,
+            evidenceEventIds: [],
+          },
+        ],
+      }) as never,
+      criterionDescriptions: {
+        "opaque:plan-criterion:0": `descrição durável do critério ${longSuffix}`,
+      },
+      decisions: [`decisão longa ${longSuffix}`],
+    });
+    expect(block).toContain("descrição durável do critério");
+    expect(block).toContain(longSuffix);
+    expect(block).not.toContain("…");
+  });
+
   it("renders nothing when input is empty", () => {
     expect(buildPreservationMarkdown({})).toBe("");
     expect(appendPreservationToSummary("native", {})).toBe("native");
@@ -484,6 +508,87 @@ describe("extraction durability and scoping", () => {
     expect(extracted?.evidence?.join(" ") ?? "").toContain("evt-b");
   });
 
+  it("resolves plan criterion descriptions with fingerprint validation through durable extraction", async () => {
+    const { taskPlanFingerprint } = await import("./harness/task-state");
+    const sessionId = `xs-${crypto.randomUUID()}`;
+    const workspaceId = `xw-${sessionId}`;
+    insertSession(sessionId, workspaceId);
+    const longText = `critério de aceitação com texto extenso ${"y".repeat(400)}`;
+    const plan = {
+      id: `plan${crypto.randomUUID().replace(/-/g, "")}`,
+      hash: "hash-1",
+      spec: {
+        requirements: [],
+        acceptanceCriteria: [
+          {
+            id: "ac0",
+            requirementId: "r0",
+            description: longText,
+            todoIds: [],
+            requiredCheckKinds: [],
+          },
+        ],
+        assumptions: [],
+        openQuestions: [],
+      },
+      todos: [],
+    };
+    const runId = insertRun(sessionId, "ignored", "prompt");
+    recordAgentEvent({ type: "plan.updated", sessionId, plan } as never);
+
+    const fingerprint = taskPlanFingerprint(plan as never);
+    const now = new Date().toISOString();
+    const state = {
+      version: 1,
+      sessionId,
+      runId,
+      workspaceId,
+      goalMessageId: "g1",
+      planId: plan.id,
+      planFingerprint: fingerprint,
+      classification: {
+        taskType: "implementation",
+        complexity: "simple",
+        risk: "low",
+        confidence: "high",
+        reasons: [],
+      },
+      phase: "executing",
+      verificationStatus: "not_required",
+      criteria: [
+        {
+          criterionId: "opaque:plan-criterion:0",
+          source: "plan",
+          status: "pending",
+          evidenceEventIds: [],
+        },
+      ],
+      constraintRefs: [],
+      openQuestionRefs: [],
+      todoIds: [],
+      hypothesisRefs: [],
+      evidenceRefs: [],
+      updatedAt: now,
+    };
+    recordAgentEvent({ type: "harness.task_state", sessionId, runId, state } as never);
+
+    const extracted = extractCompactionPreservation({ sessionId, runId, workspaceId });
+    expect(extracted?.criterionDescriptions?.["opaque:plan-criterion:0"]).toBe(longText);
+
+    const rendered = buildPreservationMarkdown(extracted ?? {});
+    expect(rendered).toContain(longText);
+
+    // A fingerprint mismatch must NOT resolve descriptions.
+    recordAgentEvent({
+      type: "harness.task_state",
+      sessionId,
+      runId,
+      state: { ...state, planFingerprint: "0".repeat(64), updatedAt: new Date().toISOString() },
+    } as never);
+    const mismatched = extractCompactionPreservation({ sessionId, runId, workspaceId });
+    expect(mismatched?.criterionDescriptions?.["opaque:plan-criterion:0"]).toBeUndefined();
+  });
+
   it("omits spill references when the retrieval flag is off and includes them when on", async () => {
     const { ToolResultStorage } = await import("./harness/tools/tool-result-storage");
     const sessionId = `xs-${crypto.randomUUID()}`;
@@ -542,13 +647,50 @@ describe("SDK-path integration: real AgentSession compaction orchestration and f
     const workspaceId = `ws-${sessionId}`;
     insertSession(sessionId, workspaceId);
     const sdkRunId = insertRun(sessionId, runId, "OBJETIVO SDK REAL");
+    const longCriterion = `critério durável extenso ${"z".repeat(400)}`;
+    const plan = {
+      id: `plan${crypto.randomUUID().replace(/-/g, "")}`,
+      hash: "hash-sdk",
+      spec: {
+        requirements: [],
+        acceptanceCriteria: [
+          {
+            id: "ac0",
+            requirementId: "r0",
+            description: longCriterion,
+            todoIds: [],
+            requiredCheckKinds: [],
+          },
+        ],
+        assumptions: [],
+        openQuestions: [],
+      },
+      todos: [],
+    };
+    recordAgentEvent({ type: "plan.updated", sessionId, plan } as never);
+    const { taskPlanFingerprint } = await import("./harness/task-state");
     const taskState = makeTaskState({
       sessionId,
       runId: sdkRunId,
       workspaceId,
       revision: "rev-sdk-1",
+      planId: plan.id,
+      planFingerprint: taskPlanFingerprint(plan as never),
+      criteria: [
+        {
+          criterionId: "opaque:plan-criterion:0",
+          source: "plan",
+          status: "pending",
+          evidenceEventIds: [],
+        },
+      ],
       evidenceRefs: [
-        { eventId: "evt-sdk-1", kind: "check", status: "passed", criterionId: "crit-tests" },
+        {
+          eventId: "evt-sdk-1",
+          kind: "check",
+          status: "passed",
+          criterionId: "opaque:plan-criterion:0",
+        },
       ],
     });
     recordAgentEvent({
@@ -659,7 +801,8 @@ describe("SDK-path integration: real AgentSession compaction orchestration and f
       expect(compactionResult?.summary).toContain("NATIVE-REAL-SUMMARY");
       expect(compactionResult?.summary).toContain("OBJETIVO SDK REAL");
       expect(compactionResult?.summary).toContain("### Critérios de aceitação");
-      expect(compactionResult?.summary).toContain("crit-tests");
+      expect(compactionResult?.summary).toContain("critério durável extenso");
+      expect(compactionResult?.summary).toContain("z".repeat(400));
       expect(compactionResult?.summary).toContain("decisão sdk");
       expect(compactionResult?.summary).toContain("rev-sdk-1");
       expect(compactionResult?.summary).toContain("evt-sdk-1");
@@ -675,7 +818,8 @@ describe("SDK-path integration: real AgentSession compaction orchestration and f
       expect(compactionEntries.length).toBeGreaterThan(0);
       const persistedSummary = compactionEntries.at(-1)?.summary ?? "";
       expect(persistedSummary).toContain("OBJETIVO SDK REAL");
-      expect(persistedSummary).toContain("crit-tests");
+      expect(persistedSummary).toContain("critério durável extenso");
+      expect(persistedSummary).toContain("z".repeat(400));
       expect(persistedSummary).toContain("decisão sdk");
 
       // Durable extraction still resolves after restart (same stores).
