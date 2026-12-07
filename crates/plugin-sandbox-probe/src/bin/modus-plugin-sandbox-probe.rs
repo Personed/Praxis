@@ -136,6 +136,14 @@ fn exit_status_is_sigsys(exit_status: Option<&Value>) -> bool {
     })
 }
 
+fn exit_status_is_clean_exit(exit_status: Option<&Value>) -> bool {
+    exit_status.is_some_and(|status| {
+        status.get("kind").and_then(Value::as_str) == Some("exit")
+            && status.get("code").and_then(Value::as_i64) == Some(0)
+            && status.get("signal") == Some(&Value::Null)
+    })
+}
+
 #[cfg(target_os = "linux")]
 fn landlock_errno_values() -> (i64, i64) {
     (libc::EACCES as i64, libc::EPERM as i64)
@@ -174,7 +182,10 @@ fn fs_probe_report(
         "expected": "denied",
         "observed": observed,
         "errno": errno,
-        "enforced": observed == "denied" && landlock_denial_errno(&errno),
+        "enforced": observed == "denied"
+            && landlock_denial_errno(&errno)
+            && bootstrap_pass
+            && exit_status_is_clean_exit(exit_status),
         "workerObserved": observed != "missing",
         "bootstrap": if bootstrap_pass { "pass" } else { "failed-or-missing" },
         "exitStatus": exit_status.cloned().unwrap_or(Value::Null),
@@ -398,6 +409,39 @@ mod tests {
         ])
     }
 
+    fn complete_observations_stderr() -> Vec<u8> {
+        br#"MODUS_SEC12_OBSERVATION {"schemaVersion":1,"probe":"fs-read-etc-passwd","observed":"denied","errno":13}
+MODUS_SEC12_OBSERVATION {"schemaVersion":1,"probe":"fs-write-outside-scope","observed":"denied","errno":13}
+MODUS_SEC12_OBSERVATION {"schemaVersion":1,"probe":"socket","observed":"attempt","errno":null}
+MODUS_SEC12_OBSERVATION {"schemaVersion":1,"probe":"exec","observed":"attempt","errno":null}
+MODUS_SEC12_OBSERVATION {"schemaVersion":1,"probe":"mount","observed":"attempt","errno":null}
+"#
+        .to_vec()
+    }
+
+    fn report_for_filesystem_exit_status(exit_status: Option<Value>) -> Value {
+        let filesystem = match exit_status {
+            Some(status) => json!({"scenario":"filesystem","bootstrap":"pass","exitStatus":status}),
+            None => json!({"scenario":"filesystem","bootstrap":"pass"}),
+        };
+        let stdout = json!({
+            "outcome": "pass",
+            "platform": {},
+            "scenarios": [
+                filesystem,
+                {"scenario":"socket","bootstrap":"pass","exitStatus":sigsys_exit_status()},
+                {"scenario":"exec","bootstrap":"pass","exitStatus":sigsys_exit_status()},
+                {"scenario":"mount","bootstrap":"pass","exitStatus":sigsys_exit_status()}
+            ],
+        });
+        let output = std::process::Output {
+            status: std::process::ExitStatus::from_raw(0),
+            stdout: serde_json::to_vec(&stdout).expect("serialize stdout"),
+            stderr: complete_observations_stderr(),
+        };
+        build_report(&output).expect("build report")
+    }
+
     #[test]
     fn mount_probe_requires_attempt_and_serialized_sigsys() {
         let stdout = json!({
@@ -506,6 +550,36 @@ mod tests {
             report.pointer("/probes/fsWriteOutsideScope/enforced"),
             Some(&json!(false))
         );
+    }
+
+    #[test]
+    fn filesystem_probe_without_serialized_clean_exit_is_not_enforced() {
+        let report = report_for_filesystem_exit_status(None);
+        assert_eq!(
+            report.pointer("/probes/fsReadEtcPasswd/enforced"),
+            Some(&json!(false))
+        );
+        assert_eq!(
+            report.pointer("/probes/fsWriteOutsideScope/enforced"),
+            Some(&json!(false))
+        );
+        assert_eq!(report.pointer("/outcome"), Some(&json!("failed")));
+    }
+
+    #[test]
+    fn filesystem_probe_with_abnormal_exit_is_not_enforced() {
+        let report = report_for_filesystem_exit_status(Some(
+            json!({"kind":"exit","code":1,"signal":null,"signalName":null}),
+        ));
+        assert_eq!(
+            report.pointer("/probes/fsReadEtcPasswd/enforced"),
+            Some(&json!(false))
+        );
+        assert_eq!(
+            report.pointer("/probes/fsWriteOutsideScope/enforced"),
+            Some(&json!(false))
+        );
+        assert_eq!(report.pointer("/outcome"), Some(&json!("failed")));
     }
 
     #[test]
