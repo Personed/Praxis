@@ -1,5 +1,9 @@
 # REV-003 hidden-view — roteiro de triagem do primeiro run real
 
+## Seleção da conversa antes da medição
+
+A execução `47843583080` em `735b7619` criou a aba de medição no pacote Tauri Linux x64. O diagnóstico registrou 3.032 ms de espera sem bounds. O painel do browser depende de uma conversa ativa. A preparação do probe solicita o foco da conversa principal pelo canal usado pelo aplicativo e aguarda o relatório dessa sessão pelo renderer antes de criar a aba de medição. Se a preparação falhar, o resultado terminal registra a causa e mantém `infrastructure_inconclusive`. [Execução em pacote Tauri](https://github.com/Personed/Praxis/actions/runs/47843583080)
+
 Data: 2026-12-06. Este roteiro operacional não altera contratos, não executa probe e não cria evidência. Ele define como ler o primeiro `workflow_dispatch` real sem transformar infraestrutura em prova nem prova em READY/homologação.
 
 ## Entrada obrigatória

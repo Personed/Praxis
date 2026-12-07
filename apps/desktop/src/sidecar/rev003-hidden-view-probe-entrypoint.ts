@@ -102,6 +102,7 @@ export function rev003HiddenViewProbeActivated(env: ProbeEnv): boolean {
  * started from partial inputs. */
 export type Rev003HiddenViewProbeEntrypointOptions = {
   virtualWindow?: unknown;
+  provision?: () => Promise<void>;
 };
 
 export async function runRev003HiddenViewProbeEntrypoint(
@@ -174,6 +175,13 @@ export async function runRev003HiddenViewProbeEntrypoint(
   };
 
   try {
+    try {
+      await options.provision?.();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      writeTerminal("infrastructure_inconclusive", `probe provisioning failed: ${message}`, {});
+      return;
+    }
     let fixtureUrl: string | undefined;
     try {
       const fixture = await serveProbeFixture(env);

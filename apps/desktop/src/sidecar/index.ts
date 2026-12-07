@@ -48,7 +48,10 @@ import { shutdownTerminals } from "../main/terminal/terminal-service";
 import { app, BrowserWindow, mainWebContents, powerMonitor } from "./electron-shim";
 import { runPackagedSecurityProbe } from "./packaged-security-probe";
 import { runRev003ConsumerProbeEntrypoint } from "./rev003-consumer-probe-entrypoint";
-import { runRev003HiddenViewProbeEntrypoint } from "./rev003-hidden-view-probe-entrypoint";
+import {
+  rev003HiddenViewProbeActivated,
+  runRev003HiddenViewProbeEntrypoint,
+} from "./rev003-hidden-view-probe-entrypoint";
 import "./rev003-hidden-view-orchestration";
 import { startRpcServer } from "./rpc";
 import {
@@ -149,16 +152,23 @@ async function main(): Promise<void> {
   // then provisioning, then entrypoint validation/execution.
   startLocalModels(app.getPath("userData"));
   const probeProvisioning = hiddenViewProbeProvisioningActivated(process.env);
-  if (probeProvisioning || process.env.MODUS_REV003_HIDDEN_VIEW_PROBE === "1") {
+  const probeActivated = rev003HiddenViewProbeActivated(process.env);
+  if (probeProvisioning || probeActivated) {
     await initializeComposioService().catch(() => undefined);
-    if (probeProvisioning) {
-      await runRev003HiddenViewProbeProvisioning(process.env, { virtualWindow });
+    const provision = async () => {
+      if (probeProvisioning) {
+        await runRev003HiddenViewProbeProvisioning(process.env, { virtualWindow });
+      }
+    };
+    if (probeActivated) {
+      void runRev003HiddenViewProbeEntrypoint(process.env, { virtualWindow, provision }).catch(
+        (error: unknown) => {
+          console.error("[rev003-hidden-view-probe] unhandled failure", error);
+        },
+      );
+    } else {
+      await provision();
     }
-    void runRev003HiddenViewProbeEntrypoint(process.env, { virtualWindow }).catch(
-      (error: unknown) => {
-        console.error("[rev003-hidden-view-probe] unhandled failure", error);
-      },
-    );
   } else {
     void initializeComposioService().catch(() => undefined);
   }

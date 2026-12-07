@@ -126,6 +126,24 @@ describe("rev003 hidden-view probe entrypoint", () => {
     expect(composer.compose).not.toHaveBeenCalled();
   });
 
+  it("records a provisioning error as the terminal result before executing any scenarios", async () => {
+    const dir = root();
+    const env = envFor(dir);
+    await runRev003HiddenViewProbeEntrypoint(env, {
+      provision: async () => {
+        throw new Error("probe conversation was not confirmed");
+      },
+    });
+    const document = JSON.parse(readFileSync(env.MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT, "utf8"));
+    expect(document).toMatchObject({
+      proofOutcome: "infrastructure_inconclusive",
+      inconclusiveOrFailureReason:
+        "probe provisioning failed: probe conversation was not confirmed",
+      supportingArtifacts: {},
+    });
+    expect(composer.compose).not.toHaveBeenCalled();
+  });
+
   it("composes only after serving the fixture on loopback with provenance and virtual window present", async () => {
     const dir = root();
     const artifacts = join(dir, "artifacts");

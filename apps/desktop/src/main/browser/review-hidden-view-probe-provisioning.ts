@@ -19,6 +19,7 @@ import { materializeReviewSource } from "../agent/review-source-snapshot";
 import { getDatabase } from "../db/database";
 import { runGit } from "../git/git-runner";
 import { isGitRepository } from "../git/git-service";
+import { IPC_CHANNELS } from "../ipc/channels";
 import { isWorkspaceSelected, onWorkspaceSelection } from "../ipc/workspace-selection";
 import { removeProject } from "../workspace/workspace-service";
 import { upsertWorkspace } from "../workspace/workspace-store";
@@ -28,6 +29,7 @@ import {
   engageAgentBrowser,
   forceRemoveBrowserTabContainer,
 } from "./browser-service";
+import { reviewRunCaptureRegistry } from "./review-capture-owner";
 import { ReviewRunCaptureCoordinator } from "./review-capture-runtime";
 import { infrastructureInconclusive } from "./review-hidden-control-error";
 import { measureHiddenViewBrowserSurfaceBounds } from "./review-hidden-view-bounds-measurement";
@@ -73,6 +75,7 @@ type ProvisionDeps = {
     onMeasurementTabCreated?(tabId: string): void | Promise<void>;
   }): Promise<BrowserBounds>;
   waitForWorkspaceSelected(workspaceId: string): Promise<void>;
+  focusConversation(window: BrowserWindowType, conversationId: string): Promise<void>;
   engageAgentBrowser(target: { tabId: string }, sessionId: string): void;
   executeNegativeControls?(input: {
     artifactRoot: string;
@@ -173,6 +176,16 @@ function productionDeps(): ProvisionDeps {
         ...(onMeasurementTabCreated ? { onMeasurementTabCreated } : {}),
       }),
     waitForWorkspaceSelected: waitForProductiveWorkspaceSelection,
+    focusConversation: async (window, conversationId) => {
+      try {
+        await reviewRunCaptureRegistry.waitForActiveConversationReport(conversationId, () => {
+          window.webContents.send(IPC_CHANNELS.agentFocusSession, conversationId);
+        });
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw infrastructureInconclusive(`probe conversation could not be activated: ${detail}`);
+      }
+    },
     engageAgentBrowser,
     executeNegativeControls: (controlInput) =>
       executeHiddenViewNegativeControls({
@@ -313,6 +326,7 @@ export async function provisionHiddenViewProbeProvenance(input: {
   const materializedSource = await deps.materializeReviewSource(workspace.rootPath, snapshotParent);
   const source = await deps.canonicalizeSourceSnapshot(materializedSource, artifactRoot);
   await deps.waitForWorkspaceSelected(workspace.id);
+  await deps.focusConversation(input.virtualWindow, primary.id);
   const initialBounds = await deps.measureInitialBounds({
     window: input.virtualWindow,
     workspaceId: workspace.id,

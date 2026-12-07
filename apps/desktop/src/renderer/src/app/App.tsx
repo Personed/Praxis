@@ -7,7 +7,16 @@ import {
   IconGitBranch,
 } from "@tabler/icons-react";
 import { AnimatePresence, domMax, LazyMotion, m, useReducedMotion } from "motion/react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { SecurityState } from "../../../preload/types";
 import type {
   AgentEvent,
@@ -551,6 +560,9 @@ export function App() {
   ]);
 
   /* ── Global event intake: one IPC listener feeds the active chat + sidebar ── */
+  const openFocusedSession = useEffectEvent((sessionId: string) => {
+    void openSessionById(sessionId);
+  });
   useEffect(() => {
     if (!window.modus) {
       return;
@@ -606,15 +618,14 @@ export function App() {
 
     // System notification click → surface that session in the chat view.
     const unsubscribeFocus = window.modus.agent.onFocusSession((sessionId: string) => {
-      setActiveSessionId(sessionId);
-      navigateToPrimary("direct-messages");
+      openFocusedSession(sessionId);
     });
 
     return () => {
       unsubscribe();
       unsubscribeFocus();
     };
-  }, [navigateToPrimary, refreshSessions]);
+  }, [refreshSessions]);
 
   // Opening a session unmounts the hero composer: its text is dropped, as it was
   // before the draft was lifted into App.
