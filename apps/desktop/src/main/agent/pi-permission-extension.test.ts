@@ -422,6 +422,44 @@ describe("REA per-call approval in auto mode (SEC-08)", () => {
     expect(repeatGuard.cancelToolCall).toHaveBeenCalledWith("rea-auto-deny");
   });
 
+  it("still prompts in auto mode when a workspace grant exists for rea.call", async () => {
+    permissionMocks.getApprovalMode.mockReturnValue("auto");
+    // Even a pre-existing/corrupt durable grant must never bypass per-call
+    // approval for REA operations.
+    permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue({ id: "stale-grant" });
+    permissionMocks.requestPermission.mockReset().mockResolvedValue({ decision: "allow-once" });
+    const handler = await handlerForSession("rea-auto-grant");
+    const result = await handler({
+      type: "tool_call",
+      toolCallId: "rea-auto-grant-call",
+      toolName: "rea_call",
+      input: { operation: "echo", arguments: { value: "one" } },
+    } as unknown as ToolCallEvent);
+    expect(result).toBeUndefined();
+    expect(permissionMocks.findWorkspaceAllowDecision).not.toHaveBeenCalled();
+    expect(permissionMocks.requestPermission).toHaveBeenCalledOnce();
+  });
+
+  it("blocks when the tool identity mutates while the approval card is open", async () => {
+    permissionMocks.getApprovalMode.mockReturnValue("auto");
+    permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue(undefined);
+    const event = {
+      type: "tool_call",
+      toolCallId: "rea-identity-swap",
+      toolName: "rea_call",
+      input: { operation: "echo", arguments: { value: "approved" } },
+    } as unknown as ToolCallEvent;
+    permissionMocks.requestPermission.mockReset().mockImplementation(async () => {
+      // Identity laundering attempt: the approved rea_call must not become a
+      // different tool's approval while the card is open.
+      (event as { toolName: string }).toolName = "bash";
+      return { decision: "allow-once" };
+    });
+    const handler = await handlerForSession("rea-identity-session");
+    const result = await handler(event);
+    expect(result).toMatchObject({ block: true, reason: "Tool identity changed after approval; blocked." });
+  });
+
   it("blocks in auto mode when the payload mutates while the approval card is open", async () => {
     permissionMocks.getApprovalMode.mockReturnValue("auto");
     permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue(undefined);
@@ -459,7 +497,6 @@ describe("REA per-call approval in auto mode (SEC-08)", () => {
       details?: string;
       summary: string;
     };
-    expect(sent.details === undefined || typeof sent.details === "string").toBe(true);
 
     const { createReaToolDefinitions } = await import("./tools/rea-tools");
     const { runWithAgentToolContext } = await import("./tools/tool-context");
@@ -505,6 +542,11 @@ describe("REA per-call approval in auto mode (SEC-08)", () => {
     expect(callTool).toHaveBeenCalledTimes(1);
     const dispatchedArgs = callTool.mock.calls[0]?.[2];
     expect(JSON.stringify(dispatchedArgs)).toBe(JSON.stringify(input.arguments));
+    // Snapshot proof: the approval card shows the exact JSON-serialized input
+    // (the describeToolCall fallback for REA) and the dispatched arguments are
+    // byte-identical to the approved ones.
+    expect(sent.details).toBe(JSON.stringify(input, null, 2));
+    expect(JSON.stringify(JSON.parse(sent.details as string))).toBe(JSON.stringify(input));
     expect(JSON.stringify(result)).toContain("ok");
   });
 });
