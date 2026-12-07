@@ -203,7 +203,10 @@ export async function validateCanonicalContextSnapshot(
   return { snapshot: artifact.snapshot };
 }
 
-type SourceArtifactSnapshot = Omit<ReviewSourceSnapshot, "directory" | "sourceSnapshotId">;
+type SourceArtifactSnapshot = Omit<
+  ReviewSourceSnapshot,
+  "directory" | "sourceSnapshotId" | "materialization"
+>;
 
 function safeSnapshotPath(path: string): boolean {
   return (
@@ -316,7 +319,7 @@ async function hashFile(path: string): Promise<string> {
 export async function validateCanonicalSourceSnapshot(
   sourceSnapshotId: string,
   artifactRoot: string,
-): Promise<{ directory: string; artifactPath: string }> {
+): Promise<{ directory: string; artifactPath: string; snapshot: SourceArtifactSnapshot }> {
   const { artifact, artifactPath, artifactDirectory } = await readCanonicalArtifact(
     artifactRoot,
     "source",
@@ -374,5 +377,5 @@ export async function validateCanonicalSourceSnapshot(
       throw new Error("canonical source snapshot file bytes do not match the manifest");
     }
   }
-  return { directory: contentDirectory, artifactPath };
+  return { directory: contentDirectory, artifactPath, snapshot };
 }
