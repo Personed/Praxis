@@ -18,14 +18,15 @@ pub mod wasm_runtime;
 
 use base64::Engine;
 use modus_plugin_execution_protocol::{
-    HostFrame, MAX_IPC_FRAME_BYTES, MAX_WASM_ARTIFACT_BYTES, MAX_WASM_FRAME_BYTES,
-    PROTOCOL_VERSION, ProtocolError, WASM_CAPABILITY_FS_READ, WASM_HOST_INVOKE_OPCODE,
-    WASM_HOST_LOAD_OPCODE, WasmHostcallRequest, WasmHostcallResponse, WasmInvokeRequest,
-    WasmInvokeResult, WasmLoadResult, WasmOperationTelemetry, WorkerExecutionOutcome, WorkerFrame,
-    decode_binary_frame, decode_host_frame, decode_wasm_hostcall_request,
-    decode_wasm_hostcall_response, decode_wasm_load_payload, decode_worker_bootstrap_ready,
-    encode_wasm_hostcall_request, encode_wasm_hostcall_response, encode_wasm_invoke_result,
-    encode_wasm_load_result, encode_worker_frame,
+    ARTIFACT_CHUNK_MAX_BASE64_CHARS, ARTIFACT_CHUNK_RAW_BYTES, HostFrame, MAX_ARTIFACT_CHUNKS,
+    MAX_IPC_FRAME_BYTES, MAX_WASM_ARTIFACT_BYTES, MAX_WASM_FRAME_BYTES, PROTOCOL_VERSION,
+    ProtocolError, WASM_CAPABILITY_FS_READ, WASM_HOST_INVOKE_OPCODE, WASM_HOST_LOAD_OPCODE,
+    WasmHostcallRequest, WasmHostcallResponse, WasmInvokeRequest, WasmInvokeResult, WasmLoadResult,
+    WasmOperationTelemetry, WorkerExecutionOutcome, WorkerFrame, decode_binary_frame,
+    decode_host_frame, decode_wasm_hostcall_request, decode_wasm_hostcall_response,
+    decode_wasm_load_payload, decode_worker_bootstrap_ready, encode_wasm_hostcall_request,
+    encode_wasm_hostcall_response, encode_wasm_invoke_result, encode_wasm_load_result,
+    encode_worker_frame,
 };
 use wasm_runtime::{
     ComputeRuntime, DEFAULT_FUEL_LIMIT, DEFAULT_MEMORY_LIMIT_BYTES, WasmHostcallChannel,
@@ -129,6 +130,135 @@ const MAX_SESSION_EXPORT_CHARS: usize = 256;
 // allocated beyond the artifact ceiling (ArtifactLimitBeforeParsing).
 const MAX_SESSION_ARTIFACT_BASE64_CHARS: usize = (MAX_WASM_ARTIFACT_BYTES + 2) / 3 * 4 + 4;
 
+/// Pre-execution artifact blob assembly. Chunks are validated per-frame
+/// before the buffer is ever extended; the buffer capacity is bounded by the
+/// declared (ceiling-checked) artifact size, and the final hash+size
+/// verification completes before any compile.
+struct ArtifactAssembly {
+    sha256: String,
+    size: u64,
+    total_chunks: u32,
+    next_index: u32,
+    buffer: Vec<u8>,
+    complete: bool,
+}
+
+fn hex_sha256(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn valid_sha256_hex(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Validate and fold one chunk into the assembly, fail-closed. Any violation
+/// is a protocol error that terminates the worker before the chunk is ever
+/// compiled — reordering, duplication, metadata drift, oversize declarations,
+/// wrong chunk sizes, and final hash mismatches are all rejected here.
+fn fold_artifact_chunk(
+    assembly: &mut Option<ArtifactAssembly>,
+    chunk_index: u32,
+    total_chunks: u32,
+    artifact_sha256: &str,
+    artifact_size: u64,
+    data_base64: &str,
+) -> Result<(), ProtocolError> {
+    if data_base64.len() > ARTIFACT_CHUNK_MAX_BASE64_CHARS {
+        return Err(ProtocolError::FrameTooLarge);
+    }
+    if !valid_sha256_hex(artifact_sha256) {
+        return Err(ProtocolError::InvalidJson);
+    }
+    if artifact_size == 0 || artifact_size > MAX_WASM_ARTIFACT_BYTES as u64 {
+        return Err(ProtocolError::FrameTooLarge);
+    }
+    if total_chunks == 0 || total_chunks > MAX_ARTIFACT_CHUNKS {
+        return Err(ProtocolError::FrameTooLarge);
+    }
+    // Size/chunk-count consistency: the declared size must fill exactly the
+    // declared chunks — (total-1) full chunks plus a non-empty final chunk.
+    let chunk = ARTIFACT_CHUNK_RAW_BYTES as u64;
+    if artifact_size <= (total_chunks as u64 - 1) * chunk
+        || artifact_size > total_chunks as u64 * chunk
+    {
+        return Err(ProtocolError::InvalidJson);
+    }
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(data_base64)
+        .map_err(|_| ProtocolError::InvalidJson)?;
+    match assembly {
+        None => {
+            if chunk_index != 0 {
+                return Err(ProtocolError::OutOfOrder);
+            }
+            let expected_len = if total_chunks == 1 {
+                artifact_size as usize
+            } else {
+                ARTIFACT_CHUNK_RAW_BYTES
+            };
+            if data.len() != expected_len {
+                return Err(ProtocolError::InvalidJson);
+            }
+            let mut buffer = Vec::with_capacity(artifact_size as usize);
+            buffer.extend_from_slice(&data);
+            *assembly = Some(ArtifactAssembly {
+                sha256: artifact_sha256.to_owned(),
+                size: artifact_size,
+                total_chunks,
+                next_index: 1,
+                buffer,
+                complete: total_chunks == 1,
+            });
+        }
+        Some(existing) => {
+            if existing.complete {
+                // One blob per session: a chunk after completed assembly is
+                // a protocol violation.
+                return Err(ProtocolError::InvalidState);
+            }
+            if chunk_index != existing.next_index {
+                return Err(ProtocolError::OutOfOrder);
+            }
+            if artifact_sha256 != existing.sha256
+                || artifact_size != existing.size
+                || total_chunks != existing.total_chunks
+            {
+                return Err(ProtocolError::InvalidJson);
+            }
+            let final_index = existing.total_chunks - 1;
+            let expected_len = if chunk_index == final_index {
+                (existing.size - (final_index as u64) * chunk) as usize
+            } else {
+                ARTIFACT_CHUNK_RAW_BYTES
+            };
+            if data.len() != expected_len {
+                return Err(ProtocolError::InvalidJson);
+            }
+            // Bounded before extension: cumulative bytes never exceed the
+            // declared (ceiling-checked) size.
+            if existing.buffer.len() + data.len() > existing.size as usize {
+                return Err(ProtocolError::FrameTooLarge);
+            }
+            existing.buffer.extend_from_slice(&data);
+            existing.next_index += 1;
+            if chunk_index == final_index {
+                // Hash+size verification at assembly completion, before any
+                // Execute is processed: the compiled bytes are exactly the
+                // declared ones or the worker never compiles anything.
+                if existing.buffer.len() as u64 != existing.size
+                    || hex_sha256(&existing.buffer) != existing.sha256
+                {
+                    return Err(ProtocolError::InvalidJson);
+                }
+                existing.complete = true;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn run_session_loop<R: Read + Send + 'static, W: Write + Send + 'static>(
     mut input: SharedIo<R>,
     mut output: SharedIo<W>,
@@ -158,6 +288,11 @@ fn run_session_loop<R: Read + Send + 'static, W: Write + Send + 'static>(
     };
     let runtime = ComputeRuntime::new(fuel.min(DEFAULT_FUEL_LIMIT), memory as usize)
         .map_err(|_| ProtocolError::InvalidState)?;
+    // Pre-Execute transfer window: ArtifactChunk frames are legal exactly
+    // here — after the Hello/Ready exchange and before the first Execute.
+    // Any chunk after Execute is unreachable (the first Execute completes
+    // the session), and mixed-mode Executes are rejected in processing.
+    let mut assembly: Option<ArtifactAssembly> = None;
     loop {
         let frame = match read_bounded_frame(&mut input) {
             Ok(frame) => frame,
@@ -166,6 +301,23 @@ fn run_session_loop<R: Read + Send + 'static, W: Write + Send + 'static>(
         };
         let host_frame = decode_host_frame(&frame)?;
         match host_frame {
+            HostFrame::ArtifactChunk {
+                chunk_index,
+                total_chunks,
+                artifact_sha256,
+                artifact_size,
+                data_base64,
+                ..
+            } => {
+                fold_artifact_chunk(
+                    &mut assembly,
+                    chunk_index,
+                    total_chunks,
+                    &artifact_sha256,
+                    artifact_size,
+                    &data_base64,
+                )?;
+            }
             HostFrame::Execute {
                 sequence,
                 capability,
@@ -178,6 +330,7 @@ fn run_session_loop<R: Read + Send + 'static, W: Write + Send + 'static>(
                     &capability,
                     &payload,
                     runtime,
+                    assembly,
                 );
                 let complete = encode_worker_frame(&WorkerFrame::ExecutionComplete {
                     protocol_version: PROTOCOL_VERSION,
@@ -200,6 +353,7 @@ fn execute_session_capability<R: Read + Send + 'static, W: Write + Send + 'stati
     capability: &str,
     payload: &serde_json::Value,
     prebuilt_runtime: ComputeRuntime,
+    assembly: Option<ArtifactAssembly>,
 ) -> WorkerExecutionOutcome {
     if capability != SESSION_EXECUTE_CAPABILITY {
         return WorkerExecutionOutcome::Failure {
@@ -209,28 +363,81 @@ fn execute_session_capability<R: Read + Send + 'static, W: Write + Send + 'stati
     let artifact_base64 = payload
         .get("artifact_base64")
         .and_then(serde_json::Value::as_str);
+    let artifact_ref = payload.get("artifact_ref");
     let export = payload.get("export").and_then(serde_json::Value::as_str);
-    let (artifact_base64, export) = match (artifact_base64, export) {
-        (Some(artifact), Some(export)) => (artifact, export),
+    let Some(export) = export else {
+        return WorkerExecutionOutcome::Failure {
+            error: "invalid_execute_payload".to_owned(),
+        };
+    };
+    // Dual-mode artifact resolution with both/neither/conflicting rejection:
+    // exactly one of inline `artifact_base64` or `artifact_ref` may be
+    // present, and the mode must be consistent with the transfer window —
+    // an inline Execute after any chunk is mixed-mode; a reference Execute
+    // requires a completed assembly.
+    let artifact: Vec<u8> = match (artifact_base64, artifact_ref) {
+        (Some(inline), None) => {
+            if assembly.is_some() {
+                return WorkerExecutionOutcome::Failure {
+                    error: "mixed_artifact_mode".to_owned(),
+                };
+            }
+            if inline.len() > MAX_SESSION_ARTIFACT_BASE64_CHARS
+                || export.len() > MAX_SESSION_EXPORT_CHARS
+                || export.is_empty()
+            {
+                return WorkerExecutionOutcome::Failure {
+                    error: "execute_payload_too_large".to_owned(),
+                };
+            }
+            match base64::engine::general_purpose::STANDARD.decode(inline) {
+                Ok(bytes) if bytes.len() <= MAX_WASM_ARTIFACT_BYTES => bytes,
+                _ => {
+                    return WorkerExecutionOutcome::Failure {
+                        error: "invalid_artifact_encoding".to_owned(),
+                    };
+                }
+            }
+        }
+        (None, Some(reference)) => {
+            if export.len() > MAX_SESSION_EXPORT_CHARS || export.is_empty() {
+                return WorkerExecutionOutcome::Failure {
+                    error: "execute_payload_too_large".to_owned(),
+                };
+            }
+            let (Some(ref_sha256), Some(ref_size)) = (
+                reference.get("sha256").and_then(serde_json::Value::as_str),
+                reference.get("size").and_then(serde_json::Value::as_u64),
+            ) else {
+                return WorkerExecutionOutcome::Failure {
+                    error: "invalid_artifact_reference".to_owned(),
+                };
+            };
+            let Some(assembly) = assembly else {
+                return WorkerExecutionOutcome::Failure {
+                    error: "artifact_reference_without_transfer".to_owned(),
+                };
+            };
+            // Cross-binding, fail-closed before compile: the reference must
+            // exactly equal the assembled stream's metadata, and the
+            // assembly must be complete — host claims about which artifact
+            // is executing are verified against the bytes actually
+            // transferred, never trusted.
+            if !assembly.complete {
+                return WorkerExecutionOutcome::Failure {
+                    error: "artifact_assembly_incomplete".to_owned(),
+                };
+            }
+            if ref_sha256 != assembly.sha256 || ref_size != assembly.size {
+                return WorkerExecutionOutcome::Failure {
+                    error: "artifact_reference_mismatch".to_owned(),
+                };
+            }
+            assembly.buffer
+        }
         _ => {
             return WorkerExecutionOutcome::Failure {
                 error: "invalid_execute_payload".to_owned(),
-            };
-        }
-    };
-    if artifact_base64.len() > MAX_SESSION_ARTIFACT_BASE64_CHARS
-        || export.len() > MAX_SESSION_EXPORT_CHARS
-        || export.is_empty()
-    {
-        return WorkerExecutionOutcome::Failure {
-            error: "execute_payload_too_large".to_owned(),
-        };
-    }
-    let artifact = match base64::engine::general_purpose::STANDARD.decode(artifact_base64) {
-        Ok(bytes) if bytes.len() <= MAX_WASM_ARTIFACT_BYTES => bytes,
-        _ => {
-            return WorkerExecutionOutcome::Failure {
-                error: "invalid_artifact_encoding".to_owned(),
             };
         }
     };
@@ -771,6 +978,238 @@ mod tests {
             0,
         )
         .unwrap()
+    }
+
+    fn make_chunk(
+        assembly: &mut Option<ArtifactAssembly>,
+        index: u32,
+        total: u32,
+        raw: &[u8],
+        sha: &str,
+        size: u64,
+    ) -> Result<(), ProtocolError> {
+        use base64::Engine;
+        fold_artifact_chunk(
+            assembly,
+            index,
+            total,
+            sha,
+            size,
+            &base64::engine::general_purpose::STANDARD.encode(raw),
+        )
+    }
+
+    fn chunk_setup(raw_total: &[u8], chunk_len: usize) -> (String, u64, u32) {
+        (
+            hex_sha256(raw_total),
+            raw_total.len() as u64,
+            raw_total.len().div_ceil(chunk_len) as u32,
+        )
+    }
+
+    #[test]
+    fn artifact_chunks_assemble_and_verify_hash() {
+        // Two chunks: one exact-size non-final chunk and one final remainder.
+        let chunk_len = ARTIFACT_CHUNK_RAW_BYTES;
+        let raw: Vec<u8> = (0..chunk_len + 17).map(|i| (i % 251) as u8).collect();
+        let (sha, size, total) = chunk_setup(&raw, chunk_len);
+        let mut assembly = None;
+        make_chunk(&mut assembly, 0, total, &raw[..chunk_len], &sha, size).unwrap();
+        assert!(assembly.as_ref().is_some_and(|a| !a.complete));
+        make_chunk(&mut assembly, 1, total, &raw[chunk_len..], &sha, size).unwrap();
+        let complete = assembly.expect("assembly exists");
+        assert!(complete.complete);
+        assert_eq!(complete.buffer, raw);
+    }
+
+    #[test]
+    fn artifact_chunk_reorder_rejected_before_buffer_growth() {
+        let chunk_len = ARTIFACT_CHUNK_RAW_BYTES;
+        let raw = vec![7u8; chunk_len + 1];
+        let (sha, size, total) = chunk_setup(&raw, chunk_len);
+        let mut assembly = None;
+        // Skipping index 0 is a violation.
+        let violation = make_chunk(&mut assembly, 1, total, &raw[..chunk_len], &sha, size);
+        assert!(matches!(violation, Err(ProtocolError::OutOfOrder)));
+        assert!(assembly.is_none(), "no allocation on violation");
+    }
+
+    #[test]
+    fn artifact_chunk_metadata_drift_rejected() {
+        let chunk_len = ARTIFACT_CHUNK_RAW_BYTES;
+        let raw = vec![3u8; chunk_len + 1];
+        let (sha, size, total) = chunk_setup(&raw, chunk_len);
+        let mut assembly = None;
+        make_chunk(&mut assembly, 0, total, &raw[..chunk_len], &sha, size).unwrap();
+        // Same stream position but a different declared hash is drift.
+        let other_sha = "bb".repeat(32);
+        let violation = make_chunk(&mut assembly, 1, total, &raw[chunk_len..], &other_sha, size);
+        assert!(matches!(violation, Err(ProtocolError::InvalidJson)));
+    }
+
+    #[test]
+    fn artifact_chunk_oversize_rejected_before_allocation() {
+        let mut assembly = None;
+        let sha = "cc".repeat(32);
+        let oversize = MAX_WASM_ARTIFACT_BYTES as u64 + 1;
+        let violation = make_chunk(&mut assembly, 0, 200, &[0u8; 8], &sha, oversize);
+        assert!(matches!(violation, Err(ProtocolError::FrameTooLarge)));
+        assert!(assembly.is_none());
+    }
+
+    #[test]
+    fn artifact_chunk_inconsistent_size_total_rejected() {
+        let mut assembly = None;
+        // 1 chunk cannot hold 2 chunk-lengths of data.
+        let sha = "dd".repeat(32);
+        let size = (ARTIFACT_CHUNK_RAW_BYTES + 1) as u64;
+        let violation = make_chunk(&mut assembly, 0, 1, &[0u8; 8], &sha, size);
+        assert!(matches!(violation, Err(ProtocolError::InvalidJson)));
+    }
+
+    #[test]
+    fn artifact_chunk_final_hash_mismatch_fails_closed() {
+        let chunk_len = ARTIFACT_CHUNK_RAW_BYTES;
+        let raw = vec![9u8; chunk_len + 5];
+        let (sha, size, total) = chunk_setup(&raw, chunk_len);
+        let mut assembly = None;
+        make_chunk(&mut assembly, 0, total, &raw[..chunk_len], &sha, size).unwrap();
+        // Final chunk carries corrupted bytes — declared hash never matches.
+        let mut corrupted = raw[chunk_len..].to_vec();
+        corrupted[0] ^= 0xff;
+        let violation = make_chunk(&mut assembly, 1, total, &corrupted, &sha, size);
+        assert!(matches!(violation, Err(ProtocolError::InvalidJson)));
+        assert!(
+            !assembly.expect("assembly exists").complete,
+            "corrupted assembly never completes"
+        );
+    }
+
+    #[test]
+    fn artifact_non_final_chunk_must_be_exact_chunk_size() {
+        let chunk_len = ARTIFACT_CHUNK_RAW_BYTES;
+        let raw = vec![1u8; chunk_len * 2];
+        let (sha, size, total) = chunk_setup(&raw, chunk_len);
+        let mut assembly = None;
+        // Non-final chunk shorter than the fixed chunk size is a violation.
+        let violation = make_chunk(&mut assembly, 0, total, &raw[..100], &sha, size);
+        assert!(matches!(violation, Err(ProtocolError::InvalidJson)));
+    }
+
+    fn reject_outcome(payload: serde_json::Value, assembly: Option<ArtifactAssembly>) -> String {
+        let input = SharedIo::new(Cursor::new(Vec::new()));
+        let output = SharedIo::new(Vec::new());
+        let runtime = ComputeRuntime::new(1_000_000, 64 * 1024 * 1024).unwrap();
+        match execute_session_capability(
+            input,
+            output,
+            SESSION_EXECUTE_CAPABILITY,
+            &payload,
+            runtime,
+            assembly,
+        ) {
+            WorkerExecutionOutcome::Failure { error } => error,
+            other => format!("unexpected_{other:?}"),
+        }
+    }
+
+    fn completed_assembly(raw: &[u8]) -> Option<ArtifactAssembly> {
+        Some(ArtifactAssembly {
+            sha256: hex_sha256(raw),
+            size: raw.len() as u64,
+            total_chunks: 1,
+            next_index: 1,
+            buffer: raw.to_vec(),
+            complete: true,
+        })
+    }
+
+    #[test]
+    fn execute_rejects_inline_artifact_after_chunks_as_mixed_mode() {
+        use base64::Engine;
+        let payload = serde_json::json!({
+            "artifact_base64": base64::engine::general_purpose::STANDARD.encode(b"x"),
+            "export": "run",
+        });
+        // Any started transfer makes a later inline Execute mixed-mode.
+        let assembly = Some(ArtifactAssembly {
+            sha256: "aa".repeat(32),
+            size: 10,
+            total_chunks: 2,
+            next_index: 1,
+            buffer: vec![0u8; 5],
+            complete: false,
+        });
+        assert_eq!(reject_outcome(payload, assembly), "mixed_artifact_mode");
+    }
+
+    #[test]
+    fn execute_rejects_reference_without_any_transfer() {
+        let payload = serde_json::json!({
+            "artifact_ref": { "sha256": "aa".repeat(32), "size": 4u64, "chunked": true },
+            "export": "run",
+        });
+        assert_eq!(
+            reject_outcome(payload, None),
+            "artifact_reference_without_transfer"
+        );
+    }
+
+    #[test]
+    fn execute_rejects_reference_with_incomplete_assembly() {
+        let raw = b"partial";
+        let mut assembly = completed_assembly(raw);
+        assembly.as_mut().unwrap().complete = false;
+        let payload = serde_json::json!({
+            "artifact_ref": { "sha256": hex_sha256(raw), "size": raw.len() as u64, "chunked": true },
+            "export": "run",
+        });
+        assert_eq!(
+            reject_outcome(payload, assembly),
+            "artifact_assembly_incomplete"
+        );
+    }
+
+    #[test]
+    fn execute_rejects_divergent_reference_before_compile() {
+        // The assembled stream is for artifact A; the reference names
+        // artifact B — fail-closed before compile even though the assembly
+        // itself is complete and well-formed.
+        let raw = b"artifact-A";
+        let assembly = completed_assembly(raw);
+        let divergent_sha = "ff".repeat(32);
+        let payload = serde_json::json!({
+            "artifact_ref": { "sha256": divergent_sha, "size": raw.len() as u64, "chunked": true },
+            "export": "run",
+        });
+        assert_eq!(
+            reject_outcome(payload, assembly),
+            "artifact_reference_mismatch"
+        );
+        // Divergent size is equally rejected.
+        let raw = b"artifact-A";
+        let assembly = completed_assembly(raw);
+        let payload = serde_json::json!({
+            "artifact_ref": { "sha256": hex_sha256(raw), "size": raw.len() as u64 + 1, "chunked": true },
+            "export": "run",
+        });
+        assert_eq!(
+            reject_outcome(payload, assembly),
+            "artifact_reference_mismatch"
+        );
+    }
+
+    #[test]
+    fn execute_rejects_both_and_neither_artifact_modes() {
+        use base64::Engine;
+        let both = serde_json::json!({
+            "artifact_base64": base64::engine::general_purpose::STANDARD.encode(b"x"),
+            "artifact_ref": { "sha256": "aa".repeat(32), "size": 1u64, "chunked": true },
+            "export": "run",
+        });
+        assert_eq!(reject_outcome(both, None), "invalid_execute_payload");
+        let neither = serde_json::json!({ "export": "run" });
+        assert_eq!(reject_outcome(neither, None), "invalid_execute_payload");
     }
 
     #[test]

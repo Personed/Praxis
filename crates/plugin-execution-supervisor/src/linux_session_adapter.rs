@@ -17,16 +17,17 @@
 
 use modus_plugin_execution_protocol::plugin_manifest::FS_READ_CAPABILITY;
 use modus_plugin_execution_protocol::{
-    HostProvenance, HostTrustLevel, InvocationOutcome, MAX_IPC_FRAME_BYTES,
+    HostProvenance, HostTrustLevel, InvocationOutcome, MAX_WASM_ARTIFACT_BYTES,
 };
 
 use super::{FsReadBroker, TestAdmission, TestAdmissionFailure};
 
-/// The session Execute frame carries the artifact inline, so the artifact is
-/// bounded by the IPC frame ceiling rather than the wasm module ceiling.
-/// Larger production transfer would require chunked transfer and stays out of
-/// scope for this fixture adapter.
-const MAX_SESSION_ARTIFACT_BYTES: usize = MAX_IPC_FRAME_BYTES / 2;
+/// The session protocol transfers artifacts above the inline ceiling as
+/// chunks, so the artifact is bounded by the wasm artifact ceiling itself —
+/// identical to the opcode path. The inline/chunked classification happens in
+/// the supervisor's extraction boundary; this check is the pre-transfer
+/// ceiling proof.
+const MAX_SESSION_ARTIFACT_BYTES: usize = MAX_WASM_ARTIFACT_BYTES;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum FixtureSessionError {

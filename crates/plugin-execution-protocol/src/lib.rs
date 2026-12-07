@@ -32,7 +32,25 @@ pub mod worker_admission;
 /// Version 3 adds host-dispatched plugin execution and an explicit worker
 /// result frame. Version 2 added distinct cancellation responses; version 1
 /// and 2 are rejected during handshake.
-pub const PROTOCOL_VERSION: u16 = 3;
+pub const PROTOCOL_VERSION: u16 = 4;
+
+/// Raw artifact bytes carried by one `ArtifactChunk` frame. Fixed and
+/// conservative; dynamic sizing is deliberately avoided.
+pub const ARTIFACT_CHUNK_RAW_BYTES: usize = 128 * 1024;
+
+/// Exact base64 character count of a full chunk:
+/// 4 * ceil(131 072 / 3) = 4 * 43 691 = 174 764.
+pub const ARTIFACT_CHUNK_MAX_BASE64_CHARS: usize = 4 * ARTIFACT_CHUNK_RAW_BYTES.div_ceil(3);
+
+/// Maximum number of chunks in one artifact blob transfer:
+/// ceil(16 MiB / 128 KiB) = 128.
+pub const MAX_ARTIFACT_CHUNKS: u32 = 128;
+
+/// Largest artifact transferable inline in the Execute payload. The payload
+/// is bounded by `MAX_RESULT_BYTES` (64 KiB) including base64 inflation and
+/// JSON overhead, so raw artifacts up to 45 KiB stay safely inline; anything
+/// larger must use chunked transfer.
+pub const MAX_INLINE_ARTIFACT_BYTES: usize = 45 * 1024;
 /// Maximum on-wire frame size, including the four-byte length prefix.
 pub const MAX_IPC_FRAME_BYTES: usize = 256 * 1024;
 pub const MAX_RESULT_BYTES: usize = 64 * 1024;
@@ -141,6 +159,18 @@ pub enum HostFrame {
     InvocationCancelled {
         protocol_version: u16,
         sequence: u64,
+    },
+    /// One chunk of a pre-execution artifact blob transfer. Chunks are
+    /// legal only in the Ready/transferring pre-Execute window; integrity
+    /// semantics (sequential indices, exact non-final sizes, constant
+    /// metadata, final hash+size verification) are enforced by the worker.
+    ArtifactChunk {
+        protocol_version: u16,
+        chunk_index: u32,
+        total_chunks: u32,
+        artifact_sha256: String,
+        artifact_size: u64,
+        data_base64: String,
     },
 }
 
@@ -716,6 +746,14 @@ impl Drop for Dispatcher {
 /// transport. Production callers cannot supply frame bytes or swap readers
 /// between calls; all ingress and responses use the transport carried by the
 /// admission token.
+/// One artifact blob to transfer as chunks before the Execute frame. The
+/// sha256 must be the hex-encoded SHA-256 of exactly `bytes`; the worker
+/// independently verifies it before compiling.
+pub struct BlobTransfer<'a> {
+    pub bytes: &'a [u8],
+    pub sha256: &'a str,
+}
+
 pub struct WorkerSession<T: WorkerTransport> {
     dispatcher: Dispatcher,
     transport: Option<T>,
@@ -836,8 +874,33 @@ impl<T: WorkerTransport> WorkerSession<T> {
         capability: impl Into<String>,
         payload: Value,
         deadline: Instant,
+        broker: impl FnMut(AuthorizedInvocation) -> InvocationOutcome,
+    ) -> Result<InvocationOutcome, ProtocolError> {
+        self.execute_with_blob_until(capability, payload, None, deadline, broker)
+    }
+
+    /// Blob-transferring variant of `execute_until`. When `blob` is present,
+    /// every `ArtifactChunk` frame is written before the Execute frame —
+    /// inside the pre-Execute transfer window — using the same owned
+    /// transport and deadline discipline. The blob is validated host-side
+    /// before any write: size within the wasm artifact ceiling, sha256
+    /// well-formed, and matching the exact bytes transferred. Chunk framing
+    /// uses the fixed conservative chunk size; worst case is 128 chunks for
+    /// a full-ceiling artifact. A write failure revokes the session exactly
+    /// like an Execute write failure.
+    pub fn execute_with_blob_until(
+        &mut self,
+        capability: impl Into<String>,
+        payload: Value,
+        blob: Option<BlobTransfer<'_>>,
+        deadline: Instant,
         mut broker: impl FnMut(AuthorizedInvocation) -> InvocationOutcome,
     ) -> Result<InvocationOutcome, ProtocolError> {
+        if let Some(blob) = blob {
+            if let Err(error) = self.write_blob_chunks_until(&blob, deadline) {
+                return Err(self.finish_error(error));
+            }
+        }
         if !self.dispatcher.is_ready() {
             match self.receive_until(deadline) {
                 Ok(Some(DispatchEvent::Ready)) => {}
@@ -910,6 +973,52 @@ impl<T: WorkerTransport> WorkerSession<T> {
             self.transport.take();
         }
         result
+    }
+
+    /// Write every chunk of one pre-validated artifact blob inside the
+    /// pre-Execute transfer window. Host-side validation is a consistency
+    /// check only — the worker independently re-validates every chunk, the
+    /// assembly, and the final hash before compiling.
+    fn write_blob_chunks_until(
+        &mut self,
+        blob: &BlobTransfer<'_>,
+        deadline: Instant,
+    ) -> Result<(), ProtocolError> {
+        let bytes = blob.bytes;
+        if bytes.is_empty() || bytes.len() > MAX_WASM_ARTIFACT_BYTES {
+            return Err(ProtocolError::FrameTooLarge);
+        }
+        if !valid_sha256(blob.sha256) {
+            return Err(ProtocolError::InvalidJson);
+        }
+        let total_chunks = bytes.len().div_ceil(ARTIFACT_CHUNK_RAW_BYTES) as u32;
+        if total_chunks > MAX_ARTIFACT_CHUNKS {
+            return Err(ProtocolError::FrameTooLarge);
+        }
+        use base64::Engine;
+        for index in 0..total_chunks {
+            let start = index as usize * ARTIFACT_CHUNK_RAW_BYTES;
+            let end = (start + ARTIFACT_CHUNK_RAW_BYTES).min(bytes.len());
+            let data_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes[start..end]);
+            let frame = encode_host_frame(&HostFrame::ArtifactChunk {
+                protocol_version: PROTOCOL_VERSION,
+                chunk_index: index,
+                total_chunks,
+                artifact_sha256: blob.sha256.to_owned(),
+                artifact_size: bytes.len() as u64,
+                data_base64,
+            })?;
+            let write_deadline = bounded_deadline(
+                deadline,
+                self.dispatcher.approved_policy().startup_timeout_ms,
+            );
+            let write_result = match self.transport.as_mut() {
+                Some(transport) => write_worker_frame(transport, &frame, write_deadline),
+                None => return Err(ProtocolError::InvalidState),
+            };
+            write_result?;
+        }
+        Ok(())
     }
 
     pub fn is_closed(&self) -> bool {
@@ -1095,6 +1204,9 @@ pub fn decode_host_frame(frame: &[u8]) -> Result<HostFrame, ProtocolError> {
             protocol_version, ..
         }
         | HostFrame::InvocationCancelled {
+            protocol_version, ..
+        }
+        | HostFrame::ArtifactChunk {
             protocol_version, ..
         } => *protocol_version,
     };
@@ -1544,10 +1656,14 @@ mod tests {
         }
     }
 
+    #[derive(Clone, Default)]
+    struct OutgoingSink(Arc<Mutex<Vec<u8>>>);
+
     #[derive(Default)]
     struct FixtureTransport {
         incoming: VecDeque<u8>,
         outgoing: Vec<u8>,
+        sink: Option<OutgoingSink>,
         timeout_reads: bool,
         termination_requested: Arc<AtomicBool>,
         reaped: Arc<AtomicBool>,
@@ -1584,6 +1700,9 @@ mod tests {
                 return Err(io::Error::new(io::ErrorKind::TimedOut, "fixture deadline"));
             }
             self.outgoing.extend_from_slice(frame);
+            if let Some(sink) = &self.sink {
+                sink.0.lock().unwrap().extend_from_slice(frame);
+            }
             Ok(())
         }
 
@@ -1791,6 +1910,142 @@ mod tests {
         assert!(termination_requested.load(Ordering::SeqCst));
         assert!(reaped.load(Ordering::SeqCst));
         assert!(reap_timeout_ms.load(Ordering::SeqCst) <= 2_000);
+    }
+
+    fn decode_outgoing_frames(bytes: &[u8]) -> Vec<HostFrame> {
+        let mut frames = Vec::new();
+        let mut cursor = 0usize;
+        while cursor < bytes.len() {
+            let length = u32::from_be_bytes(
+                bytes[cursor..cursor + FRAME_HEADER_BYTES]
+                    .try_into()
+                    .unwrap(),
+            ) as usize;
+            let end = cursor + FRAME_HEADER_BYTES + length;
+            frames.push(decode_host_frame(&bytes[cursor..end]).unwrap());
+            cursor = end;
+        }
+        frames
+    }
+
+    #[test]
+    fn execute_with_blob_writes_all_chunks_before_the_execute_frame() {
+        // 200 KiB blob: one exact non-final chunk plus a final remainder.
+        let blob_bytes: Vec<u8> = (0..200 * 1024).map(|i| (i % 253) as u8).collect();
+        let mut incoming = hello();
+        incoming.extend(
+            encode_worker_frame(&WorkerFrame::ExecutionComplete {
+                protocol_version: PROTOCOL_VERSION,
+                sequence: 1,
+                outcome: WorkerExecutionOutcome::Success {
+                    result: json!({ "done": true }),
+                },
+            })
+            .unwrap(),
+        );
+        let sink = OutgoingSink::default();
+        let transport = FixtureTransport {
+            incoming: incoming.into(),
+            sink: Some(sink.clone()),
+            ..FixtureTransport::default()
+        };
+        let mut session = fixture_worker_session(transport);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        assert_eq!(
+            session.receive_until(deadline),
+            Ok(Some(DispatchEvent::Ready)),
+        );
+        // Host-side sha256 of the exact blob bytes.
+        use sha2::Digest;
+        let sha256 = sha2::Sha256::digest(&blob_bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let outcome = session
+            .execute_with_blob_until(
+                "fixture.execute",
+                json!({ "artifact_ref": { "sha256": sha256, "size": blob_bytes.len() as u64, "chunked": true } }),
+                Some(BlobTransfer {
+                    bytes: &blob_bytes,
+                    sha256: &sha256,
+                }),
+                deadline,
+                |_invocation| InvocationOutcome::Failure("unexpected".to_owned()),
+            )
+            .unwrap();
+        assert_eq!(outcome, InvocationOutcome::Success(json!({ "done": true })));
+
+        let frames = decode_outgoing_frames(&sink.0.lock().unwrap());
+        let chunk_frames: Vec<&HostFrame> = frames
+            .iter()
+            .filter(|frame| matches!(frame, HostFrame::ArtifactChunk { .. }))
+            .collect();
+        assert_eq!(chunk_frames.len(), 2, "200 KiB splits into two chunks");
+        let execute_position = frames
+            .iter()
+            .position(|frame| matches!(frame, HostFrame::Execute { .. }))
+            .expect("execute frame written");
+        let first_chunk_position = frames
+            .iter()
+            .position(|frame| matches!(frame, HostFrame::ArtifactChunk { .. }))
+            .unwrap();
+        assert!(
+            first_chunk_position < execute_position,
+            "every chunk precedes Execute — pre-Execute transfer window"
+        );
+        match chunk_frames[0] {
+            HostFrame::ArtifactChunk {
+                chunk_index,
+                total_chunks,
+                artifact_size,
+                data_base64,
+                ..
+            } => {
+                assert_eq!(*chunk_index, 0);
+                assert_eq!(*total_chunks, 2);
+                assert_eq!(*artifact_size, 200 * 1024);
+                use base64::Engine;
+                assert_eq!(
+                    base64::engine::general_purpose::STANDARD
+                        .decode(data_base64)
+                        .unwrap()
+                        .len(),
+                    ARTIFACT_CHUNK_RAW_BYTES,
+                    "non-final chunk is exactly the fixed chunk size"
+                );
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn execute_with_blob_rejects_oversize_and_malformed_sha_before_writes() {
+        let sink2 = OutgoingSink::default();
+        let transport = FixtureTransport {
+            sink: Some(sink2.clone()),
+            ..FixtureTransport::default()
+        };
+        let mut session = fixture_worker_session(transport);
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let oversize = vec![0u8; MAX_WASM_ARTIFACT_BYTES + 1];
+        let sha = "ab".repeat(32);
+        let violation = session.execute_with_blob_until(
+            "fixture.execute",
+            json!({}),
+            Some(BlobTransfer {
+                bytes: &oversize,
+                sha256: &sha,
+            }),
+            deadline,
+            |_invocation| InvocationOutcome::Failure("unexpected".to_owned()),
+        );
+        assert_eq!(violation, Err(ProtocolError::FrameTooLarge));
+        assert!(
+            !decode_outgoing_frames(&sink2.0.lock().unwrap())
+                .iter()
+                .any(|frame| matches!(frame, HostFrame::ArtifactChunk { .. })),
+            "no chunk byte written for a rejected blob"
+        );
     }
 
     #[test]

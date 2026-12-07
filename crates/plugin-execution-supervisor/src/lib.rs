@@ -3317,7 +3317,65 @@ pub fn execute_assessed_worker<T: WorkerTransport>(
         )?
     };
     let mut session = WorkerSession::new(admission, authorization, challenge)?;
-    Ok(session.execute_until(capability, payload, deadline, broker)?)
+    // Artifact extraction boundary, before the Execute payload is ever
+    // validated or serialized: a large inline artifact is lifted out of the
+    // payload and transferred as chunks, with the payload carrying only the
+    // reference. Small artifacts stay inline unchanged. This is the
+    // capability-specific interpretation point — the session itself only
+    // knows the generic blob transfer.
+    let (payload, blob_storage) = extract_execute_artifact(payload)?;
+    let blob = blob_storage
+        .as_ref()
+        .map(|(bytes, sha256)| modus_plugin_execution_protocol::BlobTransfer { bytes, sha256 });
+    Ok(session.execute_with_blob_until(capability, payload, blob, deadline, broker)?)
+}
+
+/// Lift an oversized inline artifact out of the Execute payload into blob
+/// transfer, before `begin_execution` ever validates the payload. Returns
+/// the rewritten payload (inline unchanged, or `artifact_ref` replacing
+/// `artifact_base64`) plus the owned blob bytes and their hex SHA-256. The
+/// hash is computed host-side from the exact bytes about to be transferred —
+/// the same bytes the host validated against the signed manifest before
+/// spawn — never from worker or payload metadata.
+fn extract_execute_artifact(
+    mut payload: Value,
+) -> Result<(Value, Option<(Vec<u8>, String)>), WorkerExecutionError> {
+    let Some(inline) = payload
+        .get("artifact_base64")
+        .and_then(serde_json::Value::as_str)
+    else {
+        return Ok((payload, None));
+    };
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(inline)
+        .map_err(|_| {
+            WorkerExecutionError::Protocol(
+                modus_plugin_execution_protocol::ProtocolError::InvalidJson,
+            )
+        })?;
+    if bytes.len() <= modus_plugin_execution_protocol::MAX_INLINE_ARTIFACT_BYTES {
+        return Ok((payload, None));
+    }
+    if bytes.len() > modus_plugin_execution_protocol::MAX_WASM_ARTIFACT_BYTES {
+        return Err(WorkerExecutionError::Protocol(
+            modus_plugin_execution_protocol::ProtocolError::FrameTooLarge,
+        ));
+    }
+    let sha256 = hex_sha256(&bytes);
+    let size = bytes.len() as u64;
+    if let Some(object) = payload.as_object_mut() {
+        object.remove("artifact_base64");
+        object.insert(
+            "artifact_ref".to_owned(),
+            serde_json::json!({
+                "sha256": sha256,
+                "size": size,
+                "chunked": true,
+            }),
+        );
+    }
+    Ok((payload, Some((bytes, sha256))))
 }
 
 /// Encode a supervisor response under the same bounded host IPC ceiling.

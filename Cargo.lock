@@ -3910,10 +3910,12 @@ dependencies = [
 name = "modus-plugin-execution-protocol"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "ed25519-dalek",
  "hex",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -3937,6 +3939,7 @@ dependencies = [
  "libc",
  "modus-plugin-execution-protocol",
  "serde_json",
+ "sha2",
  "wasmtime",
  "wat",
 ]
