@@ -2659,7 +2659,7 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
                 }
                 let cancel_start = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis())
+                    .map(|d| d.as_micros())
                     .unwrap_or(0);
                 let reap_deadline = Instant::now()
                     + Duration::from_millis(
@@ -2672,7 +2672,7 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
                 )?;
                 let cancel_end = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis())
+                    .map(|d| d.as_micros())
                     .unwrap_or(0);
                 Ok::<_, WorkerBootstrapFailure>((index, cancel_start, cancel_end, evidence))
             }));
@@ -2729,10 +2729,16 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
         }
         let max_start = windows.iter().map(|w| w.1).max().unwrap_or(0);
         let min_end = windows.iter().map(|w| w.2).min().unwrap_or(0);
+        // Microsecond resolution is load-bearing: teardowns complete in ~5ms,
+        // so millisecond-truncated windows can touch exactly at the boundary
+        // (max_start == min_end) even when the work genuinely overlapped in
+        // continuous time — a false negative of measurement, not a failure of
+        // concurrency. The strict-inequality triple-intersection gate itself
+        // is unchanged.
         let overlap = max_start < min_end;
         for (index, start, end, evidence) in &windows {
             eprintln!(
-                "telemetry: lifecycle-concurrent iteration={iteration} worker-index={index} cancel-start-ms={start} cancel-end-ms={end} kill-to-reap-ms={} root-signal={:?} procs-empty={} rmdir={}",
+                "telemetry: lifecycle-concurrent iteration={iteration} worker-index={index} cancel-start-us={start} cancel-end-us={end} kill-to-reap-ms={} root-signal={:?} procs-empty={} rmdir={}",
                 evidence.kill_to_reap_ms,
                 evidence.root_signal,
                 evidence.procs_empty_after_reap,
