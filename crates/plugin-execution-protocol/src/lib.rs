@@ -2136,6 +2136,72 @@ mod tests {
     }
 
     #[test]
+    fn hostcall_budget_resets_within_the_same_dispatcher_across_executions() {
+        // Dispatcher-level proof that the counter resets per execution in
+        // the SAME dispatcher, not only across sessions: round one brokers a
+        // full budget (draining pending as it goes) and completes execution
+        // 1; round two admits a full budget again and rejects the budget+1
+        // frame. If `begin_execution` did not reset the counter, round two's
+        // first Invoke would already fail — so a passing round two is the
+        // non-vacuous evidence of the reset.
+        let budget = APPROVED_RESOURCE_POLICY.max_hostcalls_per_invocation as u64;
+        let mut dispatcher = new_dispatcher();
+        let deadline_input = |bytes: Vec<u8>| bytes;
+        assert_eq!(
+            dispatcher.receive(&deadline_input(hello())),
+            Ok(DispatchEvent::Ready),
+        );
+
+        let mut sequence = 0u64;
+        let mut broker_round = |dispatcher: &mut Dispatcher, execution: u64| {
+            dispatcher
+                .begin_execution("memory.invoke".to_string(), json!({ "round": execution }))
+                .expect("begin_execution must succeed");
+            for _ in 0..budget {
+                sequence += 1;
+                let event = dispatcher
+                    .receive(&invoke(sequence, "memory.read", json!({ "key": sequence })))
+                    .unwrap_or_else(|error| {
+                        panic!("round {execution} hostcall {sequence} must be admitted: {error:?}")
+                    });
+                let invocation = invocation(event);
+                dispatcher
+                    .complete(
+                        invocation.sequence(),
+                        InvocationOutcome::Success(json!({ "value": "fixture" })),
+                    )
+                    .expect("completion must succeed");
+            }
+        };
+
+        broker_round(&mut dispatcher, 1);
+        let complete_one = encode_worker_frame(&WorkerFrame::ExecutionComplete {
+            protocol_version: PROTOCOL_VERSION,
+            sequence: 1,
+            outcome: WorkerExecutionOutcome::Success {
+                result: json!({ "round": 1 }),
+            },
+        })
+        .unwrap();
+        assert!(matches!(
+            dispatcher.receive(&complete_one),
+            Ok(DispatchEvent::ExecutionComplete { .. }),
+        ));
+
+        broker_round(&mut dispatcher, 2);
+        // The frame beyond round two's budget must be rejected fail-closed,
+        // proving both that round two got a fresh full budget and that the
+        // cap still holds.
+        sequence += 1;
+        assert_eq!(
+            dispatcher.receive(&invoke(sequence, "memory.read", json!({ "key": sequence }))),
+            Err(ProtocolError::HostcallBudgetExhausted),
+            "the budget+1 hostcall of round two must close the dispatcher",
+        );
+        assert!(dispatcher.is_closed());
+    }
+
+    #[test]
     fn hostcall_budget_resets_per_execution() {
         // The budget is per invocation: a fresh execution in a new session
         // admits a full budget again. Two back-to-back sessions each brokering
