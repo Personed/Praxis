@@ -1,4 +1,10 @@
 import { compact, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
+
+// Derived from the real compact() signature so the scope contract always
+// matches the SDK's own compaction configuration exactly.
+type CompactionStreamFn = NonNullable<Parameters<typeof compact>[7]>;
+type CompactionThinkingLevel = NonNullable<Parameters<typeof compact>[6]>;
+
 import {
   calculateCompactionMetrics,
   getCompactionPolicy,
@@ -26,6 +32,14 @@ export type CompactionPruningScope = {
    * compaction time. Supplied by the runtime, which owns the live stores.
    */
   preservation?: () => CompactionPreservationInput | undefined;
+  /**
+   * Native-fidelity compaction runtime: the session's own stream function and
+   * thinking level, exactly as Pi's internal compaction path uses them. When
+   * either is unavailable the hook must not run — a degraded summary would
+   * silently differ from what Pi would have produced.
+   */
+  streamFn?: () => CompactionStreamFn | undefined;
+  thinkingLevel?: () => CompactionThinkingLevel | undefined;
 };
 
 /**
@@ -116,9 +130,16 @@ export function createModusCompactionExtension(
           return undefined;
         }
 
-        // Run Pi's own native summarization with the same preparation, then
-        // append the structured preservation block. The narrative summary is
-        // byte-identical to what Pi would have produced; the block only adds.
+        const streamFn = scope.streamFn?.();
+        const thinkingLevel = scope.thinkingLevel?.();
+        if (!streamFn || !thinkingLevel) {
+          return undefined;
+        }
+
+        // Run Pi's own native summarization with the same preparation and the
+        // session's own stream/thinking/auth-env configuration, then append
+        // the structured preservation block. The narrative summary is produced
+        // by the same code path Pi would have used; the block only adds.
         const native = await compact(
           event.preparation,
           model,
@@ -126,6 +147,9 @@ export function createModusCompactionExtension(
           auth.headers,
           event.customInstructions,
           event.signal,
+          thinkingLevel,
+          streamFn,
+          auth.env,
         );
         if (event.signal?.aborted) {
           return undefined;

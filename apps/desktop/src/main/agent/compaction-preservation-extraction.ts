@@ -1,5 +1,10 @@
-import { getLatestHarnessTaskState, getSessionHarnessCompactionSignals } from "./agent-event-store";
+import {
+  getAgentRunPrompt,
+  getLatestHarnessTaskState,
+  getSessionHarnessCompactionSignals,
+} from "./agent-event-store";
 import type { CompactionPreservationInput } from "./harness/compaction/compaction-preservation";
+import { isFeatureFlagEnabled } from "./harness/feature-flags";
 import { ToolResultStorage } from "./harness/tools/tool-result-storage";
 
 /**
@@ -13,6 +18,10 @@ import { ToolResultStorage } from "./harness/tools/tool-result-storage";
  * - decisions/errors: harness.decision / harness.failure agent events;
  * - spill ids: ToolResultStorage rows for the session, recoverable by id.
  */
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
 
 function summarizeDecision(payload: Record<string, unknown>): string | undefined {
   const decision = payload.decision;
@@ -32,15 +41,29 @@ function summarizeDecision(payload: Record<string, unknown>): string | undefined
 }
 
 function summarizeFailure(payload: Record<string, unknown>): string | undefined {
-  const attempt = payload.attempt;
-  if (!attempt || typeof attempt !== "object") return undefined;
-  const record = attempt as Record<string, unknown>;
-  const parts: string[] = [];
-  if (typeof record.strategyCode === "string") parts.push(`estratégia ${record.strategyCode}`);
-  if (typeof record.hypothesisCode === "string") parts.push(`hipótese ${record.hypothesisCode}`);
-  if (typeof record.reason === "string") parts.push(record.reason);
-  if (typeof record.summary === "string") parts.push(record.summary);
-  return parts.length > 0 ? parts.join(" — ") : undefined;
+  const rawAttempt = payload.attempt;
+  const attempt = isRecord(rawAttempt) ? rawAttempt : undefined;
+  if (!attempt) return undefined;
+  const parts = [
+    typeof attempt.strategyCode === "string" ? `estratégia ${attempt.strategyCode}` : undefined,
+    typeof attempt.hypothesisCode === "string" ? `hipótese ${attempt.hypothesisCode}` : undefined,
+    typeof attempt.reasonCode === "string" ? `motivo ${attempt.reasonCode}` : undefined,
+    typeof attempt.revision === "string" ? `rev ${attempt.revision}` : undefined,
+  ].filter((part): part is string => typeof part === "string" && part.length > 0);
+  const reason =
+    typeof attempt.reason === "string" && attempt.reason.length > 0 ? attempt.reason : undefined;
+  const evidenceIds = Array.isArray(attempt.evidenceEventIds)
+    ? attempt.evidenceEventIds.filter((id): id is string => typeof id === "string" && id.length > 0)
+    : [];
+  const evidenceSuffix = evidenceIds.length > 0 ? `; evidências: ${evidenceIds.join(", ")}` : "";
+  if (parts.length > 0) {
+    return `${parts.join(" ")}${reason ? ` — ${reason}` : ""}${evidenceSuffix}`;
+  }
+  if (reason) return `${reason}${evidenceSuffix}`;
+  if (typeof payload.summary === "string" && payload.summary.length > 0) {
+    return `${payload.summary}${evidenceSuffix}`;
+  }
+  return undefined;
 }
 
 export function extractCompactionPreservation(input: {
@@ -60,12 +83,16 @@ export function extractCompactionPreservation(input: {
     // task state extraction is best-effort
   }
 
-  if (input.objective) {
-    preservation.objective = input.objective;
+  const resolvedObjective =
+    input.objective && input.objective.trim().length > 0
+      ? input.objective.trim()
+      : getAgentRunPrompt(input.runId);
+  if (resolvedObjective) {
+    preservation.objective = resolvedObjective;
   }
 
   try {
-    const signals = getSessionHarnessCompactionSignals(input.sessionId);
+    const signals = getSessionHarnessCompactionSignals(input.sessionId, 20, input.runId);
     const decisions: string[] = [];
     const failures: string[] = [];
     for (const signal of signals) {
@@ -79,12 +106,30 @@ export function extractCompactionPreservation(input: {
     }
     if (decisions.length > 0) preservation.decisions = decisions;
     if (failures.length > 0) preservation.activeErrors = failures;
+    const evidenceLines = new Set<string>();
+    for (const signal of signals) {
+      if (signal.type !== "harness.failure") continue;
+      const attempt = signal.payload.attempt;
+      if (!attempt || typeof attempt !== "object") continue;
+      const ids = (attempt as Record<string, unknown>).evidenceEventIds;
+      if (!Array.isArray(ids)) continue;
+      for (const id of ids) {
+        if (typeof id === "string" && id.length > 0) {
+          evidenceLines.add(`evento de evidência ${id}`);
+        }
+      }
+    }
+    if (evidenceLines.size > 0) preservation.evidence = [...evidenceLines];
   } catch {
     // decision/failure extraction is best-effort
   }
 
+  // Only advertise spill references as recoverable when the retrieval tool
+  // path is actually active for this session; otherwise the ids would point
+  // at storage the agent cannot reach.
+  const spillRetrievalActive = isFeatureFlagEnabled("MODUS_TOOL_RESULT_SPILL");
   try {
-    if (input.workspaceId) {
+    if (input.workspaceId && spillRetrievalActive) {
       const storage = ToolResultStorage.getInstance();
       const spills = storage.listSpills({
         sessionId: input.sessionId,

@@ -71,20 +71,29 @@ export function buildPreservationMarkdown(input: CompactionPreservationInput): s
       lines.push(
         `- Fase: ${state.phase}; verificação: ${state.verificationStatus}; classificação: ${state.classification.taskType}`,
       );
+      if (state.revision) {
+        lines.push(`- Revisão do workspace: ${state.revision}`);
+      }
+      if (state.evidenceRefs.length > 0) {
+        lines.push("- Referências de evidência (eventos duráveis resolvíveis por id):");
+        for (const ref of state.evidenceRefs) {
+          const parts = [ref.eventId, ref.kind, ref.status];
+          if (ref.criterionId) parts.push(`critério ${ref.criterionId}`);
+          if (ref.revision) parts.push(`rev ${ref.revision}`);
+          lines.push(`  - ${parts.join(" · ")}`);
+        }
+      }
     }
     lines.push("");
   }
 
   if (state && state.criteria.length > 0) {
     lines.push("### Critérios de aceitação");
-    for (const criterion of state.criteria.slice(0, MAX_ITEMS_PER_SECTION)) {
+    // Acceptance criteria are never truncated: a compacted session that loses
+    // criteria loses the acceptance contract itself.
+    for (const criterion of state.criteria) {
       const label = CRITERION_STATUS_LABEL[criterion.status] ?? criterion.status;
       lines.push(`- [${label}] ${criterion.criterionId} (${criterion.source})`);
-    }
-    if (state.criteria.length > MAX_ITEMS_PER_SECTION) {
-      lines.push(
-        `- … (${state.criteria.length - MAX_ITEMS_PER_SECTION} critérios anteriores omitidos)`,
-      );
     }
     lines.push("");
   }
@@ -96,9 +105,11 @@ export function buildPreservationMarkdown(input: CompactionPreservationInput): s
   if (input.spillIds && input.spillIds.length > 0) {
     lines.push("### Referências spill recuperáveis");
     lines.push(
-      "- Outputs grandes foram vertidos para armazenamento e continuam recuperáveis com retrieve_spill usando estes IDs:",
+      "- Outputs grandes foram vertidos para armazenamento e continuam recuperáveis com retrieve_spilled_tool_result (argumento spill_id) usando estes IDs:",
     );
-    for (const spillId of input.spillIds.slice(0, MAX_ITEMS_PER_SECTION)) {
+    // Every recoverable spill id is listed: truncating the manifest would
+    // make the omitted outputs unrecoverable after compaction.
+    for (const spillId of input.spillIds) {
       lines.push(`- ${spillId}`);
     }
     lines.push("");

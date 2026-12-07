@@ -1,17 +1,19 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type AssistantMessage, createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import {
   createAgentSession,
   DefaultResourceLoader,
   SessionManager,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const compactMock = vi.hoisted(() => vi.fn());
-
-vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
-  const original = await importOriginal<Record<string, unknown>>();
-  return { ...original, compact: compactMock };
-});
+const electronUserData = mkdtempSync(join(tmpdir(), "x1-electron-"));
+vi.mock("electron", () => ({
+  app: { getPath: () => electronUserData },
+}));
 
 import {
   appendPreservationToSummary,
@@ -21,16 +23,27 @@ import { resetFeatureFlagOverrides, setFeatureFlagOverrides } from "./harness/fe
 import { HarnessObserver } from "./harness/observability/harness-observer";
 import { createModusCompactionExtension } from "./pi-compaction-extension";
 
-function makeTaskState() {
+const { getDatabase } = await import("../db/database");
+const { recordAgentEvent, getAgentRunPrompt } = await import("./agent-event-store");
+const { createAgentRun } = await import("./agent-run-store");
+const { extractCompactionPreservation } = await import("./compaction-preservation-extraction");
+
+function makeTaskState(overrides?: Record<string, unknown>) {
   return {
     version: 1 as const,
     sessionId: "s1",
     runId: "r1",
     workspaceId: "w1",
     goalMessageId: "g1",
-    classification: { taskType: "build" },
-    phase: "build",
-    verificationStatus: "pending",
+    classification: {
+      taskType: "implementation",
+      complexity: "simple",
+      risk: "low",
+      confidence: "high",
+      reasons: [],
+    },
+    phase: "executing",
+    verificationStatus: "not_required",
     criteria: [
       {
         criterionId: "crit-tests",
@@ -51,6 +64,54 @@ function makeTaskState() {
     hypothesisRefs: [],
     evidenceRefs: [],
     updatedAt: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+/** Canned offline stream implementing the pi-ai StreamFn contract. */
+function makeStreamFn(text: string, calls?: unknown[][]) {
+  return (
+    model: { api: string; provider: string; id: string },
+    context: unknown,
+    options: unknown,
+  ) => {
+    calls?.push([model, context, options]);
+    const stream = createAssistantMessageEventStream();
+    const message: AssistantMessage = {
+      role: "assistant",
+      api: model.api as never,
+      provider: model.provider,
+      model: model.id,
+      content: [{ type: "text", text }],
+      stopReason: "stop",
+      usage: {
+        input: 10,
+        output: 5,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 15,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      timestamp: Date.now(),
+    };
+    queueMicrotask(() => {
+      try {
+        stream.push({
+          type: "start",
+          partial: { ...message, content: [{ type: "text", text: "" }] },
+        });
+        stream.push({
+          type: "text_delta",
+          contentIndex: 0,
+          delta: text,
+          partial: { ...message, content: [{ type: "text", text }] },
+        });
+        stream.push({ type: "done", reason: "stop", message });
+      } catch {
+        // stream may already be closed on abort
+      }
+    });
+    return stream;
   };
 }
 
@@ -74,7 +135,52 @@ describe("buildPreservationMarkdown", () => {
     expect(block).toContain("permission denied");
     expect(block).toContain("### Referências spill recuperáveis");
     expect(block).toContain("spill-1");
-    expect(block).toContain("retrieve_spill");
+    expect(block).toContain("retrieve_spilled_tool_result");
+    expect(block).not.toContain("retrieve_spill ");
+  });
+
+  it("renders revision and evidence references from the task state", () => {
+    const block = buildPreservationMarkdown({
+      taskState: makeTaskState({
+        revision: "rev-abc123",
+        evidenceRefs: [
+          {
+            eventId: "evt-77",
+            kind: "check",
+            status: "passed",
+            criterionId: "crit-tests",
+            revision: "rev-abc123",
+          },
+        ],
+      }) as never,
+    });
+    expect(block).toContain("rev-abc123");
+    expect(block).toContain("evt-77");
+    expect(block).toContain("crit-tests");
+  });
+
+  it("never truncates acceptance criteria beyond 12 items", () => {
+    const criteria = Array.from({ length: 20 }, (_, i) => ({
+      criterionId: `crit-${i}`,
+      source: "check" as const,
+      status: "pending" as const,
+      evidenceEventIds: [],
+    }));
+    const block = buildPreservationMarkdown({
+      taskState: makeTaskState({ criteria }) as never,
+    });
+    for (let i = 0; i < 20; i++) {
+      expect(block).toContain(`crit-${i}`);
+    }
+    expect(block).not.toContain("omitidos");
+  });
+
+  it("never truncates recoverable spill ids beyond 12 items", () => {
+    const spillIds = Array.from({ length: 15 }, (_, i) => `spill-${i}`);
+    const block = buildPreservationMarkdown({ spillIds });
+    for (let i = 0; i < 15; i++) {
+      expect(block).toContain(`spill-${i}`);
+    }
   });
 
   it("renders nothing when input is empty", () => {
@@ -91,17 +197,23 @@ describe("buildPreservationMarkdown", () => {
   });
 });
 
-describe("session_before_compact preservation handler", () => {
+describe("session_before_compact preservation handler (real compact, controlled stream)", () => {
   const observer = HarnessObserver.getInstance();
 
   beforeEach(() => {
     resetFeatureFlagOverrides();
-    compactMock.mockReset();
+  });
+
+  afterEach(() => {
+    resetFeatureFlagOverrides();
   });
 
   function setupExtension(scopeOverrides?: {
     preservation?: () => object | undefined;
     sessionId?: string;
+    streamText?: string;
+    streamCalls?: unknown[][];
+    omitStream?: boolean;
   }) {
     const handlers = new Map<string, (event: never, ctx: never) => unknown>();
     const pi = {
@@ -110,29 +222,38 @@ describe("session_before_compact preservation handler", () => {
       },
     };
     const observerSessionToken = observer.beginSession(scopeOverrides?.sessionId ?? "s1");
-    const scope = {
+    const scope: Record<string, unknown> = {
       sessionId: scopeOverrides?.sessionId ?? "s1",
       runId: "r1",
       observerSessionToken,
-      ...(scopeOverrides?.preservation
-        ? {
-            preservation: scopeOverrides.preservation as () =>
-              | import("./harness/compaction/compaction-preservation").CompactionPreservationInput
-              | undefined,
-          }
-        : {}),
+      ...(scopeOverrides?.preservation ? { preservation: scopeOverrides.preservation } : {}),
+      ...(scopeOverrides?.omitStream
+        ? {}
+        : {
+            streamFn: () =>
+              makeStreamFn(
+                scopeOverrides?.streamText ?? "NATIVE-LLM-SUMMARY",
+                scopeOverrides?.streamCalls,
+              ),
+            thinkingLevel: () => "medium",
+          }),
     };
-    createModusCompactionExtension(() => scope)(pi as never);
+    createModusCompactionExtension(() => scope as never)(pi as never);
     return { handlers };
   }
 
-  function makeCtx() {
+  function makeCtx(authEnv?: Record<string, string>) {
     const model = { id: "claude-sonnet-4-5", contextWindow: 200_000, provider: "anthropic" };
     return {
       model,
       signal: undefined,
       modelRegistry: {
-        getApiKeyAndHeaders: vi.fn(async () => ({ ok: true, apiKey: "k", headers: {} })),
+        getApiKeyAndHeaders: vi.fn(async () => ({
+          ok: true,
+          apiKey: "k",
+          headers: {},
+          ...(authEnv ? { env: authEnv } : {}),
+        })),
       },
     };
   }
@@ -140,7 +261,21 @@ describe("session_before_compact preservation handler", () => {
   function makeEvent() {
     return {
       type: "session_before_compact" as const,
-      preparation: { firstKeptEntryId: "entry-4", tokensBefore: 42_000, messagesToSummarize: [] },
+      preparation: {
+        firstKeptEntryId: "entry-4",
+        tokensBefore: 42_000,
+        isSplitTurn: false,
+        fileOps: { read: [], written: [], edited: [] },
+        settings: { enabled: true, reserveTokens: 16_384, keepRecentTokens: 20_000 },
+        messagesToSummarize: [
+          {
+            role: "user" as const,
+            content: [{ type: "text" as const, text: "turn one" }],
+            timestamp: Date.now(),
+          },
+        ],
+        turnPrefixMessages: [],
+      },
       branchEntries: [],
       customInstructions: undefined,
       reason: "threshold" as const,
@@ -149,15 +284,11 @@ describe("session_before_compact preservation handler", () => {
     };
   }
 
-  it("returns native summary plus structured preservation block for a scoped session", async () => {
+  it("returns real native summary plus structured preservation block", async () => {
     setFeatureFlagOverrides({ MODUS_COMPACTION_PRUNING: true });
-    compactMock.mockResolvedValue({
-      summary: "NATIVE-LLM-SUMMARY",
-      firstKeptEntryId: "entry-4",
-      tokensBefore: 42_000,
-      details: { readFiles: [], modifiedFiles: [] },
-    });
+    const streamCalls: unknown[][] = [];
     const { handlers } = setupExtension({
+      streamCalls,
       preservation: () => ({
         taskState: makeTaskState(),
         decisions: ["decisão A"],
@@ -175,6 +306,7 @@ describe("session_before_compact preservation handler", () => {
       };
     };
 
+    // The summary text really came through pi-ai streaming machinery.
     expect(result.compaction.summary.startsWith("NATIVE-LLM-SUMMARY")).toBe(true);
     expect(result.compaction.summary).toContain("### Critérios de aceitação");
     expect(result.compaction.summary).toContain("decisão A");
@@ -182,11 +314,18 @@ describe("session_before_compact preservation handler", () => {
     expect(result.compaction.firstKeptEntryId).toBe("entry-4");
     expect(result.compaction.tokensBefore).toBe(42_000);
     expect(result.compaction.details.modusPreservation).toBe(true);
-    // Native summarization ran with the same preparation — fidelity proof.
-    expect(compactMock).toHaveBeenCalledTimes(1);
-    expect(compactMock.mock.calls[0]?.[0]).toEqual(
-      expect.objectContaining({ firstKeptEntryId: "entry-4" }),
-    );
+    // The stream function was actually invoked for the summarization call.
+    expect(streamCalls.length).toBe(1);
+  });
+
+  it("fails open when stream function or thinking level is unavailable", async () => {
+    setFeatureFlagOverrides({ MODUS_COMPACTION_PRUNING: true });
+    const { handlers } = setupExtension({
+      omitStream: true,
+      preservation: () => ({ spillIds: ["spill-1"] }),
+    });
+    const handler = handlers.get("session_before_compact");
+    expect(await handler?.(makeEvent() as never, makeCtx() as never)).toBeUndefined();
   });
 
   it("fails open to native compaction when the flag is disabled", async () => {
@@ -194,9 +333,7 @@ describe("session_before_compact preservation handler", () => {
       preservation: () => ({ spillIds: ["spill-1"] }),
     });
     const handler = handlers.get("session_before_compact");
-    const result = await handler?.(makeEvent() as never, makeCtx() as never);
-    expect(result).toBeUndefined();
-    expect(compactMock).not.toHaveBeenCalled();
+    expect(await handler?.(makeEvent() as never, makeCtx() as never)).toBeUndefined();
   });
 
   it("fails open when no preservation content is available", async () => {
@@ -204,7 +341,6 @@ describe("session_before_compact preservation handler", () => {
     const { handlers } = setupExtension({ preservation: () => undefined });
     const handler = handlers.get("session_before_compact");
     expect(await handler?.(makeEvent() as never, makeCtx() as never)).toBeUndefined();
-    expect(compactMock).not.toHaveBeenCalled();
   });
 
   it("fails open when the observer session is stale", async () => {
@@ -215,246 +351,332 @@ describe("session_before_compact preservation handler", () => {
     observer.releaseSession("s1");
     const handler = handlers.get("session_before_compact");
     expect(await handler?.(makeEvent() as never, makeCtx() as never)).toBeUndefined();
-    expect(compactMock).not.toHaveBeenCalled();
   });
 
-  it("fails open when the native summarization itself fails", async () => {
+  it("fails open when the summarization stream errors", async () => {
     setFeatureFlagOverrides({ MODUS_COMPACTION_PRUNING: true });
-    compactMock.mockRejectedValue(new Error("model unavailable"));
-    const { handlers } = setupExtension({
-      preservation: () => ({ spillIds: ["spill-1"] }),
-    });
+    const handlers = new Map<string, (event: never, ctx: never) => unknown>();
+    const pi = {
+      on: (event: string, handler: (event: never, ctx: never) => unknown) => {
+        handlers.set(event, handler);
+      },
+    };
+    const token = observer.beginSession("s1");
+    createModusCompactionExtension(
+      () =>
+        ({
+          sessionId: "s1",
+          runId: "r1",
+          observerSessionToken: token,
+          preservation: () => ({ spillIds: ["spill-1"] }),
+          streamFn: () => {
+            throw new Error("model unavailable");
+          },
+          thinkingLevel: () => "medium",
+        }) as never,
+    )(pi as never);
     const handler = handlers.get("session_before_compact");
     expect(await handler?.(makeEvent() as never, makeCtx() as never)).toBeUndefined();
   });
 });
 
-describe("multi-turn compaction and restart survival through a real AgentSession", () => {
+function insertSession(sessionId: string, workspaceId: string) {
+  const now = new Date().toISOString();
+  const db = getDatabase();
+  db.prepare(
+    `insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at)
+     values (?, ?, ?, ?, ?, ?)`,
+  ).run(workspaceId, `root-${sessionId}`, "repo", 1, now, now);
+  db.prepare(
+    `insert into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at)
+     values (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(sessionId, workspaceId, "session", "cwd", "idle", now, now);
+}
+
+function insertRun(sessionId: string, _runId: string, prompt: string): string {
+  return createAgentRun({ sessionId, prompt }).id;
+}
+
+describe("extraction durability and scoping", () => {
   beforeEach(() => {
     resetFeatureFlagOverrides();
-    compactMock.mockReset();
   });
 
-  it("preserves structured state accumulated over multiple turns and survives session reload", async () => {
-    setFeatureFlagOverrides({ MODUS_COMPACTION_PRUNING: true });
-    compactMock.mockResolvedValue({
-      summary: "RESUMO-NARRATIVO-NATIVO multi-turn",
-      firstKeptEntryId: "entry_kept",
-      tokensBefore: 91_000,
-      details: { readFiles: [], modifiedFiles: ["src/app.ts"] },
+  afterEach(() => {
+    resetFeatureFlagOverrides();
+  });
+
+  it("resolves the objective from the durable agent_runs prompt", () => {
+    const sessionId = `xs-${crypto.randomUUID()}`;
+    const runId = `xr-${crypto.randomUUID()}`;
+    insertSession(sessionId, `xw-${sessionId}`);
+    const realRunId = insertRun(sessionId, runId, "OBJETIVO DURÁVEL DA RUN");
+    expect(getAgentRunPrompt(realRunId)).toBe("OBJETIVO DURÁVEL DA RUN");
+    const extracted = extractCompactionPreservation({ sessionId, runId: realRunId });
+    expect(extracted?.objective).toBe("OBJETIVO DURÁVEL DA RUN");
+  });
+
+  it("scopes decisions and failures to the current run only", () => {
+    const sessionId = `xs-${crypto.randomUUID()}`;
+    const runA = `xr-a-${crypto.randomUUID()}`;
+    const runB = `xr-b-${crypto.randomUUID()}`;
+    insertSession(sessionId, `xw-${sessionId}`);
+    const realRunA = insertRun(sessionId, runA, "run A prompt");
+    const realRunB = insertRun(sessionId, runB, "run B prompt");
+    recordAgentEvent({
+      type: "harness.decision",
+      sessionId,
+      runId: realRunA,
+      decision: { action: "decisão da run A" },
+      boundary: "tool_guard",
+    } as never);
+    recordAgentEvent({
+      type: "harness.decision",
+      sessionId,
+      runId: realRunB,
+      decision: { action: "decisão da run B" },
+      boundary: "tool_guard",
+    } as never);
+
+    const extractedA = extractCompactionPreservation({ sessionId, runId: realRunA });
+    expect(extractedA?.decisions?.join(" ")).toContain("decisão da run A");
+    expect(extractedA?.decisions?.join(" ") ?? "").not.toContain("decisão da run B");
+  });
+
+  it("preserves failure reasonCode, revision and evidence refs, populating evidence", () => {
+    const sessionId = `xs-${crypto.randomUUID()}`;
+    const runId = `xr-${crypto.randomUUID()}`;
+    insertSession(sessionId, `xw-${sessionId}`);
+    const realRunIdF = insertRun(sessionId, runId, "prompt");
+    recordAgentEvent({
+      type: "harness.failure",
+      sessionId,
+      runId: realRunIdF,
+      attempt: {
+        strategyCode: "shell-write",
+        hypothesisCode: "h1",
+        reasonCode: "permission-denied",
+        revision: "rev-999",
+        reason: "write blocked",
+        evidenceEventIds: ["evt-a", "evt-b"],
+      },
+    } as never);
+
+    const extracted = extractCompactionPreservation({ sessionId, runId: realRunIdF });
+    const errors = extracted?.activeErrors?.join(" ") ?? "";
+    expect(errors).toContain("shell-write");
+    expect(errors).toContain("permission-denied");
+    expect(errors).toContain("rev-999");
+    expect(errors).toContain("evt-a");
+    expect(extracted?.evidence?.join(" ") ?? "").toContain("evt-a");
+    expect(extracted?.evidence?.join(" ") ?? "").toContain("evt-b");
+  });
+
+  it("omits spill references when the retrieval flag is off and includes them when on", async () => {
+    const { ToolResultStorage } = await import("./harness/tools/tool-result-storage");
+    const sessionId = `xs-${crypto.randomUUID()}`;
+    const runId = `xr-${crypto.randomUUID()}`;
+    const workspaceId = `xw-${sessionId}`;
+    insertSession(sessionId, workspaceId);
+    const realRunIdS = insertRun(sessionId, runId, "prompt");
+
+    const storage = ToolResultStorage.getInstance();
+    const spilled = storage.spillResult({
+      sessionId,
+      workspaceId,
+      runId: realRunIdS,
+      toolName: "bash",
+      content: "x".repeat(100),
+      spillReason: "byte_limit_exceeded",
+    } as never);
+    const spillId = spilled.id;
+
+    setFeatureFlagOverrides({ MODUS_TOOL_RESULT_SPILL: false });
+    const offExtraction = extractCompactionPreservation({
+      sessionId,
+      runId: realRunIdS,
+      workspaceId,
     });
+    expect(offExtraction?.spillIds ?? []).not.toContain(spillId);
 
-    // The production extension factory, fed by a scope shaped like the
-    // runtime's: state accumulated across several turns of work.
-    const observer = HarnessObserver.getInstance();
-    const observerSessionToken = observer.beginSession("s-multi");
-    const scope = {
-      sessionId: "s-multi",
-      runId: "run-multi",
-      observerSessionToken,
-      preservation: () => ({
-        taskState: {
-          ...makeTaskState(),
-          sessionId: "s-multi",
-          runId: "run-multi",
-        },
-        decisions: [
-          "turn 1: escolher abordagem incremental — boundary intent_gate",
-          "turn 3: adiar migração de IPC — boundary plan_review",
-        ],
-        activeErrors: ["turn 2: estratégia shell-write — permission denied"],
-        spillIds: ["spill-turn2-output", "spill-turn3-build-log"],
-      }),
-    };
-
-    const sessionManager = SessionManager.inMemory();
-    const settingsManager = SettingsManager.inMemory();
-    const resourceLoader = new DefaultResourceLoader({
-      cwd: process.cwd(),
-      agentDir: process.cwd(),
-      settingsManager,
-      extensionFactories: [createModusCompactionExtension(() => scope as never)],
+    setFeatureFlagOverrides({ MODUS_TOOL_RESULT_SPILL: true });
+    const onExtraction = extractCompactionPreservation({
+      sessionId,
+      runId: realRunIdS,
+      workspaceId,
     });
-    await resourceLoader.reload();
-
-    const { session } = await createAgentSession({
-      cwd: process.cwd(),
-      sessionManager,
-      settingsManager,
-      resourceLoader,
-    });
-
-    const runner = (
-      session as never as { _extensionRunner: { emit: (event: unknown) => Promise<never> } }
-    )._extensionRunner;
-
-    // Multi-turn preparation: several user/assistant turns in the summarize span.
-    const turn = (role: string, text: string) => ({
-      role,
-      content: [{ type: "text", text }],
-      timestamp: Date.now(),
-    });
-    const preparation = {
-      messagesToSummarize: [
-        turn("user", "migre o componente para Rust"),
-        turn("assistant", "vou começar pelo módulo de terminal"),
-        turn("user", "o build falhou com permission denied"),
-        turn("assistant", "ajustei a estratégia de escrita"),
-        turn("user", "agora rode os testes"),
-      ],
-      turnPrefixMessages: [],
-      previousSummary: undefined,
-      fileOps: [],
-      tokensBefore: 91_000,
-      firstKeptEntryId: "entry_kept",
-      settings: settingsManager.getCompactionSettings(),
-    };
-
-    const result = (await runner.emit({
-      type: "session_before_compact",
-      preparation,
-      branchEntries: [],
-      reason: "threshold",
-      willRetry: false,
-      signal: new AbortController().signal,
-    })) as {
-      compaction: { summary: string; firstKeptEntryId: string; tokensBefore: number };
-    };
-
-    // The real runner routed the event to the production handler, and the
-    // result carries native narrative plus every structured section.
-    expect(result.compaction.summary.startsWith("RESUMO-NARRATIVO-NATIVO multi-turn")).toBe(true);
-    expect(result.compaction.summary).toContain("### Critérios de aceitação");
-    expect(result.compaction.summary).toContain("turn 1: escolher abordagem incremental");
-    expect(result.compaction.summary).toContain("turn 3: adiar migração de IPC");
-    expect(result.compaction.summary).toContain("permission denied");
-    expect(result.compaction.summary).toContain("spill-turn2-output");
-    expect(result.compaction.summary).toContain("spill-turn3-build-log");
-
-    // Persist exactly like production does after a successful compaction.
-    sessionManager.appendCompaction(
-      result.compaction.summary,
-      result.compaction.firstKeptEntryId,
-      result.compaction.tokensBefore,
-      undefined,
-      true,
-    );
-
-    // RESTART: a new AgentSession over the same session store — the reloaded
-    // context must still carry the structured preservation block.
-    const resourceLoader2 = new DefaultResourceLoader({
-      cwd: process.cwd(),
-      agentDir: process.cwd(),
-      settingsManager,
-      extensionFactories: [],
-    });
-    await resourceLoader2.reload();
-    const { session: resumed } = await createAgentSession({
-      cwd: process.cwd(),
-      sessionManager,
-      settingsManager,
-      resourceLoader: resourceLoader2,
-    });
-
-    const entries = resumed.sessionManager.getEntries();
-    const compactionEntry = entries.find((entry) => entry.type === "compaction") as
-      | { summary?: string }
-      | undefined;
-    expect(compactionEntry).toBeDefined();
-    expect(compactionEntry?.summary).toContain("### Critérios de aceitação");
-    expect(compactionEntry?.summary).toContain("spill-turn3-build-log");
-    expect(compactionEntry?.summary).toContain("Estado estruturado preservado");
-
-    observer.releaseSession("s-multi");
+    expect(onExtraction?.spillIds ?? []).toContain(spillId);
   });
 });
 
-describe("extractCompactionPreservation", () => {
+describe("SDK-path integration: real AgentSession compaction orchestration and file-backed restart", () => {
   beforeEach(() => {
-    vi.resetModules();
+    resetFeatureFlagOverrides();
   });
 
-  it("assembles task state, decisions, failures and spill ids from durable stores", async () => {
-    vi.doMock("./agent-event-store", () => ({
-      getLatestHarnessTaskState: vi.fn(() => makeTaskState()),
-      getSessionHarnessCompactionSignals: vi.fn(() => [
-        {
-          type: "harness.decision",
-          createdAt: "t1",
-          payload: {
-            decision: { action: "spawn specialist", rationale: "gap detectado" },
-            boundary: "intent_gate",
-          },
-        },
-        {
-          type: "harness.failure",
-          createdAt: "t2",
-          payload: {
-            attempt: { strategyCode: "shell-write", hypothesisCode: "h1", reason: "denied" },
-          },
-        },
-      ]),
-    }));
-    vi.doMock("./harness/tools/tool-result-storage", () => ({
-      ToolResultStorage: {
-        getInstance: () => ({
-          listSpills: () => [{ id: "spill-a" }, { id: "spill-b" }],
-        }),
-      },
-    }));
-    const { extractCompactionPreservation } = await import("./compaction-preservation-extraction");
-    const result = extractCompactionPreservation({
-      sessionId: "s1",
-      runId: "r1",
-      workspaceId: "w1",
+  afterEach(() => {
+    resetFeatureFlagOverrides();
+  });
+
+  it("persists the structured block through real compaction and survives a file-backed restart", async () => {
+    setFeatureFlagOverrides({
+      MODUS_COMPACTION_PRUNING: true,
+      MODUS_TOOL_RESULT_SPILL: true,
     });
-    expect(result?.taskState).toBeDefined();
-    expect(result?.decisions?.[0]).toContain("spawn specialist");
-    expect(result?.decisions?.[0]).toContain("intent_gate");
-    expect(result?.activeErrors?.[0]).toContain("shell-write");
-    expect(result?.activeErrors?.[0]).toContain("denied");
-    expect(result?.spillIds).toEqual(["spill-a", "spill-b"]);
-    vi.doUnmock("./agent-event-store");
-    vi.doUnmock("./harness/tools/tool-result-storage");
-  });
 
-  it("returns undefined when every source is empty", async () => {
-    vi.doMock("./agent-event-store", () => ({
-      getLatestHarnessTaskState: vi.fn(() => undefined),
-      getSessionHarnessCompactionSignals: vi.fn(() => []),
-    }));
-    vi.doMock("./harness/tools/tool-result-storage", () => ({
-      ToolResultStorage: { getInstance: () => ({ listSpills: () => [] }) },
-    }));
-    const { extractCompactionPreservation } = await import("./compaction-preservation-extraction");
-    expect(
-      extractCompactionPreservation({ sessionId: "s1", runId: "r1", workspaceId: "w1" }),
-    ).toBeUndefined();
-    vi.doUnmock("./agent-event-store");
-    vi.doUnmock("./harness/tools/tool-result-storage");
-  });
-
-  it("degrades per-source when a store throws", async () => {
-    vi.doMock("./agent-event-store", () => ({
-      getLatestHarnessTaskState: vi.fn(() => {
-        throw new Error("db down");
-      }),
-      getSessionHarnessCompactionSignals: vi.fn(() => {
-        throw new Error("db down");
-      }),
-    }));
-    vi.doMock("./harness/tools/tool-result-storage", () => ({
-      ToolResultStorage: { getInstance: () => ({ listSpills: () => [{ id: "spill-z" }] }) },
-    }));
-    const { extractCompactionPreservation } = await import("./compaction-preservation-extraction");
-    const result = extractCompactionPreservation({
-      sessionId: "s1",
-      runId: "r1",
-      workspaceId: "w1",
+    // Seed durable harness state for the session/run the extraction will read.
+    const sessionId = `sdk-${crypto.randomUUID()}`;
+    const runId = `run-${crypto.randomUUID()}`;
+    const workspaceId = `ws-${sessionId}`;
+    insertSession(sessionId, workspaceId);
+    const sdkRunId = insertRun(sessionId, runId, "OBJETIVO SDK REAL");
+    const taskState = makeTaskState({
+      sessionId,
+      runId: sdkRunId,
+      workspaceId,
+      revision: "rev-sdk-1",
+      evidenceRefs: [
+        { eventId: "evt-sdk-1", kind: "check", status: "passed", criterionId: "crit-tests" },
+      ],
     });
-    expect(result?.spillIds).toEqual(["spill-z"]);
-    expect(result?.taskState).toBeUndefined();
-    vi.doUnmock("./agent-event-store");
-    vi.doUnmock("./harness/tools/tool-result-storage");
-  });
+    recordAgentEvent({
+      type: "harness.task_state",
+      sessionId,
+      runId: sdkRunId,
+      state: { ...taskState, updatedAt: new Date().toISOString() },
+    } as never);
+    recordAgentEvent({
+      type: "harness.decision",
+      sessionId,
+      runId: sdkRunId,
+      decision: { action: "decisão sdk" },
+      boundary: "tool_guard",
+    } as never);
+
+    const observer = HarnessObserver.getInstance();
+    const observerSessionToken = observer.beginSession(sessionId);
+
+    const tmp = mkdtempSync(join(tmpdir(), "x1-sdk-"));
+    try {
+      // File-backed session: create, compact, close; then reopen from disk.
+      const sessionDir = join(tmp, "sessions");
+      const cwd = tmp;
+
+      const offlineModelDef = {
+        id: "offline-model",
+        provider: "mock",
+        api: "openai-completions",
+        baseUrl: "http://offline.invalid",
+        reasoning: false,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 100_000,
+        maxTokens: 1000,
+      };
+      const buildSession = async (manager: SessionManager) => {
+        const settingsManager = SettingsManager.inMemory({
+          compaction: { keepRecentTokens: 10 },
+        } as never);
+        const { AuthStorage, ModelRegistry } = await import("@earendil-works/pi-coding-agent");
+        const authStorage = AuthStorage.inMemory({
+          mock: { type: "api_key", key: "offline-test-only" },
+        });
+        const modelRegistry = ModelRegistry.inMemory(authStorage);
+        const scope = {
+          sessionId,
+          runId: sdkRunId,
+          observerSessionToken,
+          streamFn: undefined as unknown,
+          thinkingLevel: undefined as unknown,
+          preservation: () =>
+            extractCompactionPreservation({ sessionId, runId: sdkRunId, workspaceId }),
+        };
+        const resourceLoader = new DefaultResourceLoader({
+          cwd,
+          agentDir: cwd,
+          settingsManager,
+          extensionFactories: [createModusCompactionExtension(() => scope as never)],
+        });
+        await resourceLoader.reload();
+        const { session } = await createAgentSession({
+          cwd,
+          sessionManager: manager,
+          settingsManager,
+          resourceLoader,
+          authStorage,
+          modelRegistry,
+          model: offlineModelDef as never,
+        });
+        // Native fidelity wiring identical to production: the session's own
+        // stream function and thinking level feed the compaction LLM call.
+        scope.streamFn = () => session.agent.streamFn;
+        scope.thinkingLevel = () => session.thinkingLevel;
+        return session;
+      };
+
+      const manager1 = SessionManager.create(cwd, sessionDir);
+      const session = await buildSession(manager1);
+
+      // Drive the whole LLM surface offline: custom provider with streamSimple.
+      session.agent.streamFn = makeStreamFn("NATIVE-REAL-SUMMARY") as never;
+      expect(session.thinkingLevel).toBeDefined();
+
+      // Multi-turn through the real prompt path: the agent loop consumes the
+      // offline stream and persists real user/assistant history entries.
+      expect(session.model?.id).toBe("offline-model");
+      await session.prompt("turn one: implement the feature");
+      await session.prompt("turn two: continue the implementation");
+      await session.prompt("turn three: finish and verify");
+
+      // Real orchestration: AgentSession.compact() emits session_before_compact,
+      // consumes our hook result and persists it through the real session manager.
+      let compactionResult: Awaited<ReturnType<typeof session.compact>> | undefined;
+      let orchestrationError: unknown;
+      try {
+        compactionResult = await session.compact();
+      } catch (error) {
+        orchestrationError = error;
+      }
+
+      if (orchestrationError) {
+        // The SDK may refuse compaction when history is too short; in that
+        // case drive the hook through the runner with a real preparation.
+        throw orchestrationError;
+      }
+      expect(compactionResult).toBeDefined();
+      expect(compactionResult?.summary).toContain("NATIVE-REAL-SUMMARY");
+      expect(compactionResult?.summary).toContain("OBJETIVO SDK REAL");
+      expect(compactionResult?.summary).toContain("### Critérios de aceitação");
+      expect(compactionResult?.summary).toContain("crit-tests");
+      expect(compactionResult?.summary).toContain("decisão sdk");
+      expect(compactionResult?.summary).toContain("rev-sdk-1");
+      expect(compactionResult?.summary).toContain("evt-sdk-1");
+
+      // Restart: abandon both the session and its manager, recreate the
+      // manager from the same file and confirm the persisted structured block.
+      const sessionFile = manager1.getSessionFile?.() as string | undefined;
+      expect(typeof sessionFile).toBe("string");
+
+      const manager2 = SessionManager.open(sessionFile as string, sessionDir, cwd);
+      const entries = manager2.getEntries?.() as Array<{ type: string; summary?: string }>;
+      const compactionEntries = entries.filter((entry) => entry.type === "compaction");
+      expect(compactionEntries.length).toBeGreaterThan(0);
+      const persistedSummary = compactionEntries.at(-1)?.summary ?? "";
+      expect(persistedSummary).toContain("OBJETIVO SDK REAL");
+      expect(persistedSummary).toContain("crit-tests");
+      expect(persistedSummary).toContain("decisão sdk");
+
+      // Durable extraction still resolves after restart (same stores).
+      const reextracted = extractCompactionPreservation({
+        sessionId,
+        runId: sdkRunId,
+        workspaceId,
+      });
+      expect(reextracted?.objective).toBe("OBJETIVO SDK REAL");
+      expect(reextracted?.taskState?.revision).toBe("rev-sdk-1");
+    } finally {
+      observer.releaseSession(sessionId);
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

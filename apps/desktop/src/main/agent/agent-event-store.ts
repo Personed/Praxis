@@ -3111,19 +3111,32 @@ export type HarnessCompactionSignalRow = {
 export function getSessionHarnessCompactionSignals(
   sessionId: string,
   limit = 20,
+  runId?: string,
 ): HarnessCompactionSignalRow[] {
   if (!SAFE_TASK_STATE_ID.test(sessionId)) return [];
+  if (runId !== undefined && !SAFE_TASK_STATE_ID.test(runId)) return [];
   const db = getDatabase();
-  const rows = db
-    .prepare(
-      `select e.type as type, e.created_at as created_at, e.payload_json as payload_json
-       from agent_events e
-       where e.session_id = ? and e.type in ('harness.decision', 'harness.failure')
-         and json_valid(e.payload_json)
-       order by e.rowid desc
-       limit ?`,
-    )
-    .all(sessionId, Math.max(1, Math.min(100, limit))) as Array<Record<string, unknown>>;
+  const rows = runId
+    ? (db
+        .prepare(
+          `select e.type as type, e.created_at as created_at, e.payload_json as payload_json
+           from agent_events e
+           where e.session_id = ? and e.run_id = ? and e.type in ('harness.decision', 'harness.failure')
+             and json_valid(e.payload_json)
+           order by e.rowid desc
+           limit ?`,
+        )
+        .all(sessionId, runId, Math.max(1, Math.min(100, limit))) as Array<Record<string, unknown>>)
+    : (db
+        .prepare(
+          `select e.type as type, e.created_at as created_at, e.payload_json as payload_json
+           from agent_events e
+           where e.session_id = ? and e.type in ('harness.decision', 'harness.failure')
+             and json_valid(e.payload_json)
+           order by e.rowid desc
+           limit ?`,
+        )
+        .all(sessionId, Math.max(1, Math.min(100, limit))) as Array<Record<string, unknown>>);
   const signals: HarnessCompactionSignalRow[] = [];
   for (const row of rows.reverse()) {
     if (row.type !== "harness.decision" && row.type !== "harness.failure") continue;
@@ -3138,4 +3151,19 @@ export function getSessionHarnessCompactionSignals(
     }
   }
   return signals;
+}
+
+/**
+ * The durable user prompt text for one agent run (`agent_runs.prompt`), used
+ * as the free-text objective in the X1 compaction preservation block.
+ */
+export function getAgentRunPrompt(runId: string): string | undefined {
+  if (!SAFE_TASK_STATE_ID.test(runId)) return undefined;
+  const db = getDatabase();
+  const row = db.prepare(`select prompt from agent_runs where id = ? limit 1`).get(runId) as
+    | { prompt?: unknown }
+    | undefined;
+  return typeof row?.prompt === "string" && row.prompt.trim().length > 0
+    ? row.prompt.trim()
+    : undefined;
 }

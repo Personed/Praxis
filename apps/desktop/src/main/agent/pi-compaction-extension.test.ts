@@ -47,13 +47,13 @@ describe("Pi SDK compaction context extension", () => {
     HarnessObserver.resetInstance();
   });
 
-  it("registers only the context hook and never intercepts native compaction", () => {
+  it("registers the context hook and the fail-open preservation hook", () => {
     const { handlers, on } = captureHandlers();
     const factory = createModusCompactionExtension(() => undefined);
 
     factory({ on } as never);
 
-    expect([...handlers.keys()]).toEqual(["context"]);
+    expect([...handlers.keys()].sort()).toEqual(["context", "session_before_compact"]);
   });
 
   it("prunes only with a current scope", async () => {
