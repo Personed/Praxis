@@ -115,12 +115,7 @@ describe("SEC-09 real stdio MCP integration", () => {
     await syncWorkspaceMcp(dir, harness.configFiles());
     const listed = listMcpServers().find((server) => server.name === SERVER_NAME);
     if (!listed) throw new Error("server missing after first sync");
-    await approveMcpServer(
-      dir,
-      SERVER_NAME,
-      listed.configFingerprint ?? "",
-      harness.configFiles(),
-    );
+    await approveMcpServer(dir, SERVER_NAME, listed.configFingerprint ?? "", harness.configFiles());
   }
 
   it("schema mutation with real tools/list_changed unregisters immediately, persists invalidation, blocks reconnect until reapproval", async () => {
