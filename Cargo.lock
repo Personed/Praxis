@@ -105,7 +105,6 @@ dependencies = [
  "keyring",
  "log",
  "modus-automations-core",
- "modus-browser-core",
  "modus-browser-policy-rpc",
  "modus-kiri-runtime",
  "modus-plugin-core",
