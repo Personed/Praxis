@@ -27,7 +27,7 @@ function navLabels(markup: string): string[] {
 
 describe("Settings navigation in Portuguese (<html lang=pt-BR>)", () => {
   const PT_NAV = {
-    Workspace: ["MCP e integrações", "Skills", "Regras"],
+    Workspace: ["MCP e integrações", "Skills", "Regras", "Blacklist de falhas"],
     Modelos: ["Modelo e provedor"],
     Interface: ["Geral", "Aparência", "Personalização"],
   } as const;

@@ -105,7 +105,7 @@ const HELP_EMPTY_ANCHORS: Record<string, string[]> = {
   ],
   "../features/settings/form-controls.tsx": [">{emptyLabel}</p> : null}"],
   "../features/settings/sections/failure-blacklist.tsx": [
-    '{entries.length} active {entries.length === 1 ? "entry" : "entries"}',
+    '{t.plural("settings.failureBlacklist.activeEntries", entries.length)}',
   ],
   "../features/settings/sections/harness-insights.tsx": [
     "Patterns are suggestions from structured local activity. Promotion requires your explicit",
