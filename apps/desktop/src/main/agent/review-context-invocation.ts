@@ -8,6 +8,7 @@ import { findModel, resolveModelThinking } from "./model-service";
 import { buildReviewContextBundle } from "./review-context-bundle";
 import { ReviewHistoryStore } from "./review-history-store";
 import { ReviewLedgerStore } from "./review-ledger-store";
+import { REVIEWER_CHILD_TOOL_NAMES } from "./reviewer-child-tools";
 
 export const REVIEW_CONTEXT_ENVIRONMENT_PROFILE_ID = "host-pi-canonical-copy-readonly:v1";
 
@@ -102,6 +103,15 @@ export async function prepareReviewContextInvocation(input: {
   }
 
   const modelSelection = deriveReviewerChildModelSelection(input.childModelId);
+  // REV-006 replaces the requested tool surface with the confined snapshot tools
+  // actually registered in the child. Record that effective policy, not a merely
+  // nominal read-only profile that the runtime does not honor.
+  const effectiveReviewerPolicy = {
+    name: input.reviewerPolicy.name,
+    readOnly: true,
+    tools: [...REVIEWER_CHILD_TOOL_NAMES],
+    isolation: "shared" as const,
+  };
   const db = input.db ?? getDatabase();
   const ledger = new ReviewLedgerStore(db);
   const scope = {
@@ -119,7 +129,7 @@ export async function prepareReviewContextInvocation(input: {
     policySnapshotId: digest({
       schemaVersion: 1,
       environmentProfileId: REVIEW_CONTEXT_ENVIRONMENT_PROFILE_ID,
-      reviewerPolicy: input.reviewerPolicy,
+      reviewerPolicy: effectiveReviewerPolicy,
     }),
   };
   ledger.admit(admission);

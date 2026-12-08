@@ -45,6 +45,7 @@ import { releaseAgentBrowserControl } from "../browser/browser-service";
 import { planTurnContext } from "../context/context-planner";
 import { formatResolvedContext, resolveContext } from "../context/context-service";
 import { createProjectModelContextSource } from "../context/project-model-context-source";
+import { getDatabase } from "../db/database";
 import {
   captureCheckoutTree,
   cleanupSubagentWorktree,
@@ -291,6 +292,13 @@ import {
   startReviewContextExecution,
 } from "./review-context-execution";
 import { ReviewDeliveryStore } from "./review-delivery-store";
+import { ReviewLedgerStore } from "./review-ledger-store";
+import { collectReviewerChildOutput } from "./reviewer-child-collect";
+import { createReviewerChildResources } from "./reviewer-child-resources";
+import {
+  createReviewerSnapshotToolDefinitions,
+  REVIEWER_CHILD_TOOL_NAMES,
+} from "./reviewer-child-tools";
 import { PI_ROOT_LEAF } from "./rollback-service";
 import {
   isRunCancellationRequested,
@@ -679,6 +687,17 @@ function summarizeHarnessQA(input: {
   };
 }
 
+function isDisposableReviewerSnapshotSession(info: AgentSessionInfo): boolean {
+  if (info.subagentType !== "reviewer" || info.subagentReadOnly !== true || !info.parentSessionId) {
+    return false;
+  }
+  return Boolean(
+    getDatabase()
+      .prepare("select 1 as present from review_runs where child_session_id = ?")
+      .get(info.id),
+  );
+}
+
 export function activeToolNamesForSession(
   info: AgentSessionInfo,
   profile: ToolProfileName,
@@ -740,6 +759,10 @@ export class PiSdkRuntime implements AgentRuntime {
   #bootstrapPromise?: Promise<void> | undefined;
   #pluginSyncPromise?: Promise<string[]> | undefined;
   private sessions = new Map<string, SdkRuntimeSession>();
+  /** REV-006 reviewer children whose active filesystem surface is confined to a canonical snapshot. */
+  private reviewerSnapshotSessionIds = new Set<string>();
+  /** Single-use host token authorizing the disposable reviewer child's initial prompt. */
+  private reviewerInitialPromptTokens = new Map<string, string>();
   /** REA worker identity belongs to the persisted session, not the pane's SDK cache. */
   private reaGenerations = new Map<string, string>();
   /** The persona block each cached 1:1 chat was built with (A3): a change rebuilds it. */
@@ -1209,7 +1232,17 @@ export class PiSdkRuntime implements AgentRuntime {
 
   getActiveToolNames(sessionId: string, profile: ToolProfileName): readonly string[] {
     const info = this.sessions.get(sessionId)?.info ?? getAgentSession(sessionId);
-    return info ? activeToolNamesForSession(info, profile) : [];
+    return info ? this.activeToolNamesForRuntimeSession(info, profile) : [];
+  }
+
+  private activeToolNamesForRuntimeSession(
+    info: AgentSessionInfo,
+    profile: ToolProfileName,
+  ): string[] {
+    if (this.reviewerSnapshotSessionIds.has(info.id)) {
+      return [...REVIEWER_CHILD_TOOL_NAMES];
+    }
+    return activeToolNamesForSession(info, profile);
   }
 
   private cancelPendingIntentGate(sessionId: string): void {
@@ -3241,7 +3274,7 @@ export class PiSdkRuntime implements AgentRuntime {
     state.set("promptRegistryManagedSections", true);
     state.set(
       "activeTools",
-      activeToolNamesForSession(runtimeSession.info, runtimeSession.profile),
+      this.activeToolNamesForRuntimeSession(runtimeSession.info, runtimeSession.profile),
     );
     const context: HarnessContext = {
       sessionId,
@@ -3422,6 +3455,7 @@ export class PiSdkRuntime implements AgentRuntime {
     settingsManager: SettingsManager;
     sessionManager: SessionManager;
     reaGeneration?: string;
+    reviewerSnapshotRoot?: string;
     model: NonNullable<Parameters<typeof createAgentSession>[0]>["model"];
     thinkingLevel: NonNullable<Parameters<typeof createAgentSession>[0]>["thinkingLevel"];
     thinkingBudget?: number;
@@ -3454,13 +3488,18 @@ export class PiSdkRuntime implements AgentRuntime {
       // every profile we may switch to per-turn, or setActiveToolsByName can't
       // activate a tool that was filtered out — which is exactly why plan_write
       // was invisible in plan mode. Per-turn narrowing happens in prompt().
-      tools: [...new Set([...allowedChatTools, ...toolRegistry.resolveActiveTools("plan")])],
+      tools: params.reviewerSnapshotRoot
+        ? [...REVIEWER_CHILD_TOOL_NAMES]
+        : [...new Set([...allowedChatTools, ...toolRegistry.resolveActiveTools("plan")])],
       // Register chat + plan custom tools so a turn can switch its active set by
-      // mode (plan_write becomes available without recreating the session).
-      customTools: dedupeToolsByName([
-        ...allowedChatCustomTools,
-        ...toolRegistry.getCustomToolDefinitions("plan"),
-      ]),
+      // mode (plan_write becomes available without recreating the session). A
+      // reviewer child instead receives same-named confined read-only tools.
+      customTools: params.reviewerSnapshotRoot
+        ? createReviewerSnapshotToolDefinitions(params.reviewerSnapshotRoot)
+        : dedupeToolsByName([
+            ...allowedChatCustomTools,
+            ...toolRegistry.getCustomToolDefinitions("plan"),
+          ]),
     };
     if (params.model !== undefined) {
       sessionOptions.model = params.model;
@@ -3692,22 +3731,33 @@ export class PiSdkRuntime implements AgentRuntime {
       recordInput.model = modelId;
     }
     const info = createAgentSessionRecord(recordInput);
+    if (input.reviewerSnapshotRoot) {
+      this.reviewerSnapshotSessionIds.add(info.id);
+    } else {
+      this.reviewerSnapshotSessionIds.delete(info.id);
+    }
     const selectedThinking = resolveModelThinking(selectedModel, input.thinkingVariant);
     const reaGeneration = randomUUID();
     this.reaGenerations.set(info.id, reaGeneration);
 
-    const agentDir = join(app.getPath("userData"), "pi-agent");
+    const agentDir = input.reviewerSnapshotRoot ?? join(app.getPath("userData"), "pi-agent");
     const sessionDir = join(app.getPath("userData"), "pi-sessions");
-    mkdirSync(agentDir, { recursive: true });
+    if (!input.reviewerSnapshotRoot) {
+      mkdirSync(agentDir, { recursive: true });
+    }
     mkdirSync(sessionDir, { recursive: true });
 
     const warmup = (async () => {
-      const { settingsManager, loader, promptLifecycleToken } = await this.createSessionResources(
-        input.cwd,
-        info.id,
-        emit,
-        agentDir,
-      );
+      const reviewerResources = input.reviewerSnapshotRoot
+        ? createReviewerChildResources(input.reviewerSnapshotRoot)
+        : undefined;
+      const { settingsManager, loader, promptLifecycleToken } = reviewerResources
+        ? {
+            ...reviewerResources,
+            promptLifecycleToken: Symbol(`prompt-session:${info.id}`),
+          }
+        : await this.createSessionResources(input.cwd, info.id, emit, agentDir);
+      if (reviewerResources) await loader.reload();
       const runtimeSession = await this.assembleSession({
         info,
         emit,
@@ -3716,8 +3766,11 @@ export class PiSdkRuntime implements AgentRuntime {
         loader,
         promptLifecycleToken,
         settingsManager,
-        sessionManager: SessionManager.create(input.cwd, sessionDir),
+        sessionManager: input.reviewerSnapshotRoot
+          ? SessionManager.inMemory()
+          : SessionManager.create(input.cwd, sessionDir),
         reaGeneration,
+        ...(input.reviewerSnapshotRoot ? { reviewerSnapshotRoot: input.reviewerSnapshotRoot } : {}),
         model: selectedThinking.model,
         thinkingLevel: selectedThinking.thinkingLevel,
         ...(selectedThinking.thinkingBudget !== undefined
@@ -3757,6 +3810,9 @@ export class PiSdkRuntime implements AgentRuntime {
     const info = getAgentSession(sessionId);
     if (!info) {
       return undefined;
+    }
+    if (isDisposableReviewerSnapshotSession(info)) {
+      throw new Error("Reviewer child sessions are disposable and cannot be resumed");
     }
 
     const emit = this.emitToWindow(window);
@@ -3977,6 +4033,14 @@ export class PiSdkRuntime implements AgentRuntime {
   ): Promise<void> {
     const sessionId = input.sessionId;
     const delivery = input.delivery ?? "normal";
+    const persistedReviewerSession =
+      this.sessions.get(sessionId)?.info ?? getAgentSession(sessionId);
+    if (persistedReviewerSession && isDisposableReviewerSnapshotSession(persistedReviewerSession)) {
+      const token = this.reviewerInitialPromptTokens.get(sessionId);
+      if (!token || input.userMessageId !== token) {
+        throw new Error("Reviewer child sessions accept only their initial review prompt");
+      }
+    }
     const lane = this.turnLanes.get(sessionId);
     const admission = turnLaneAdmission({
       exclusiveStart: Boolean(exclusiveStart),
@@ -4120,6 +4184,15 @@ export class PiSdkRuntime implements AgentRuntime {
   ): Promise<void> {
     // Migrated history (read_only) refuses new turns.
     requireSessionWritable(input.sessionId);
+    const persistedSession =
+      this.sessions.get(input.sessionId)?.info ?? getAgentSession(input.sessionId);
+    if (persistedSession && isDisposableReviewerSnapshotSession(persistedSession)) {
+      const token = this.reviewerInitialPromptTokens.get(input.sessionId);
+      if (!token || input.userMessageId !== token) {
+        throw new Error("Reviewer child sessions accept only their initial review prompt");
+      }
+      this.reviewerInitialPromptTokens.delete(input.sessionId);
+    }
     const startInput = exclusiveStart?.input;
     if (
       isPlanBuildSessionReserved(input.sessionId) &&
@@ -5534,7 +5607,7 @@ export class PiSdkRuntime implements AgentRuntime {
     skillToolSelectors?: readonly string[],
   ): void {
     const sessionId = runtimeSession.info.id;
-    const unrestrictedAllowed = activeToolNamesForSession(runtimeSession.info, profile);
+    const unrestrictedAllowed = this.activeToolNamesForRuntimeSession(runtimeSession.info, profile);
     const allowed = skillToolSelectors?.length
       ? unrestrictedAllowed.filter((name) =>
           skillToolSelectors.some((selector) => toolRegistry.matchesSelector(name, selector)),
@@ -5550,7 +5623,9 @@ export class PiSdkRuntime implements AgentRuntime {
       allowed: new Set(allowed),
       // Only computed for Plan turns: what the same session could call outside Plan Mode.
       allowedOutsidePlan: new Set(
-        profile === "plan" ? activeToolNamesForSession(runtimeSession.info, "chat") : allowed,
+        profile === "plan"
+          ? this.activeToolNamesForRuntimeSession(runtimeSession.info, "chat")
+          : allowed,
       ),
     });
     runtimeSession.session.setActiveToolsByName(exposed);
@@ -5563,7 +5638,7 @@ export class PiSdkRuntime implements AgentRuntime {
     try {
       const core = new Set<string>([...CORE_TOOL_NAMES, TOOLS_EXPAND_TOOL_NAME]);
       const allowed = new Set(
-        activeToolNamesForSession(runtimeSession.info, runtimeSession.profile),
+        this.activeToolNamesForRuntimeSession(runtimeSession.info, runtimeSession.profile),
       );
       filter.warm(
         runtimeSession.session
@@ -5629,7 +5704,7 @@ export class PiSdkRuntime implements AgentRuntime {
       });
     };
     try {
-      const allowed = activeToolNamesForSession(runtimeSession.info, profile);
+      const allowed = this.activeToolNamesForRuntimeSession(runtimeSession.info, profile);
       const core = new Set<string>([...CORE_TOOL_NAMES, TOOLS_EXPAND_TOOL_NAME]);
       coreSent = allowed.filter((name) => core.has(name)).length;
       const described = new Map(
@@ -6107,6 +6182,24 @@ export class PiSdkRuntime implements AgentRuntime {
       if (getActiveAgentRun(parent.id)?.id !== originRun.id) {
         throw new Error("Review context origin turn changed before child dispatch");
       }
+      const reviewRunId = input.reviewContextBundle.reviewRunId;
+      if (!reviewRunId || !childModel) {
+        throw new Error("Review context requires the admitted run and factual child model");
+      }
+      const admitted = new ReviewLedgerStore().getRun({
+        runId: reviewRunId,
+        originSessionId: parent.id,
+        originAgentRunId: originRun.id,
+      });
+      const selectedModel = requireUsableSelectedModel(childModel);
+      const selectedThinking = resolveModelThinking(selectedModel);
+      if (
+        admitted.modelSelection.providerId !== selectedModel.provider ||
+        admitted.modelSelection.modelId !== selectedModel.id ||
+        admitted.modelSelection.effortId !== selectedThinking.variant
+      ) {
+        throw new Error("Reviewer child model does not match the admitted review selection");
+      }
     }
     const childSessionId = randomUUID();
     // Publish pending creation before its first await so relocation also sees children
@@ -6138,6 +6231,7 @@ export class PiSdkRuntime implements AgentRuntime {
         subagentType: input.subagentType,
         ...(input.subagent?.readOnly ? { subagentReadOnly: true } : {}),
         ...(worktree ? { subagentWorktree: worktree } : {}),
+        ...(reviewContext ? { reviewerSnapshotRoot: reviewContext.sourceContentDirectory } : {}),
       });
       const reviewRunId = input.reviewContextBundle?.reviewRunId;
       if (reviewContext && reviewRunId !== undefined) {
@@ -6185,18 +6279,47 @@ export class PiSdkRuntime implements AgentRuntime {
     });
 
     // Always spawn: join is waitBackground / the wait tool — never block the parent turn here.
+    const reviewerInitialUserMessageId = reviewExecution
+      ? `subagent-user:${randomUUID()}`
+      : undefined;
+    if (reviewerInitialUserMessageId) {
+      this.reviewerInitialPromptTokens.set(session.id, reviewerInitialUserMessageId);
+    }
     const childInput = reviewContext
       ? {
           ...input,
           prompt: `${reviewContext.promptContext}\n\n${input.prompt}`,
           reviewContext,
           ...(reviewExecution ? { reviewExecution } : {}),
+          ...(reviewerInitialUserMessageId ? { reviewerInitialUserMessageId } : {}),
         }
       : input;
     void this.finishBackgroundSubagent(window, session, childInput).catch((error) => {
       console.error("[modus] background subagent failed", session.id, error);
     });
     return { session };
+  }
+
+  private settleReviewerResult(
+    window: BrowserWindowType,
+    execution: ReviewContextExecution,
+    input: { status: "completed" | "failed" | "cancelled" | "interrupted"; summary: string },
+  ): ReviewDeliveryResult | undefined {
+    try {
+      const result = settleReviewContextExecution(execution, input);
+      const published = new ReviewDeliveryStore().publish(execution.scope);
+      if (published.shouldNotify) {
+        window.webContents.send(IPC_CHANNELS.agentEvent, published.event);
+      }
+      return result;
+    } catch (error) {
+      console.warn(
+        "[modus] reviewer result delivery could not finish",
+        execution.scope.sessionScope,
+        error,
+      );
+      return undefined;
+    }
   }
 
   /**
@@ -6212,6 +6335,7 @@ export class PiSdkRuntime implements AgentRuntime {
       subagent?: { name: string; body: string; model: string };
       reviewContext?: ResolvedReviewContextDispatch;
       reviewExecution?: ReviewContextExecution;
+      reviewerInitialUserMessageId?: string;
     },
   ): Promise<void> {
     const childModel =
@@ -6225,7 +6349,7 @@ export class PiSdkRuntime implements AgentRuntime {
         message: composeSubagentPrompt(input),
         context: [],
         delivery: "normal",
-        userMessageId: `subagent-user:${randomUUID()}`,
+        userMessageId: input.reviewerInitialUserMessageId ?? `subagent-user:${randomUUID()}`,
         ...(childModel ? { model: childModel } : {}),
       });
     } catch (error) {
@@ -6250,25 +6374,13 @@ export class PiSdkRuntime implements AgentRuntime {
       }
     }
 
-    const meta = this.backgroundChildTasks.get(session.id);
-    if (!meta) {
-      // Registry already gone (parent disposed) — just drop the SDK session.
-      await this.disposeReaWorker(
-        session.id,
-        this.sessions.get(session.id)?.reaGeneration ?? this.reaGenerations.get(session.id),
-      );
-      await this.disposeSessionOnly(session.id).catch(() => undefined);
-      this.reaGenerations.delete(session.id);
-      return;
-    }
-
     const childRun = listAgentRuns(session.id).at(-1);
-    const failed =
+    let failed =
       Boolean(promptError) ||
       Boolean(reviewContextError) ||
       (input.reviewExecution !== undefined && childRun === undefined) ||
       (childRun !== undefined && childRun.status !== "completed");
-    const output = reviewContextError
+    let output = reviewContextError
       ? `Review context snapshot was adulterated during child execution: ${
           reviewContextError instanceof Error
             ? reviewContextError.message
@@ -6280,25 +6392,62 @@ export class PiSdkRuntime implements AgentRuntime {
           : promptError
             ? String(promptError)
             : (childRun?.error ?? "Subagent finished without assistant output.")));
+    let reviewSummary: string | undefined;
+
+    const meta = this.backgroundChildTasks.get(session.id);
+    if (!meta) {
+      // Registry already gone because the parent aborted/disposed this subtree.
+      // The review ledger is durable and must still observe the revocation.
+      if (input.reviewExecution) {
+        this.settleReviewerResult(window, input.reviewExecution, {
+          status: "cancelled",
+          summary: "Review cancelled before background result delivery.",
+        });
+      }
+      await this.disposeReaWorker(
+        session.id,
+        this.sessions.get(session.id)?.reaGeneration ?? this.reaGenerations.get(session.id),
+      );
+      await this.disposeSessionOnly(session.id).catch(() => undefined);
+      this.reaGenerations.delete(session.id);
+      return;
+    }
+
+    if (
+      input.reviewExecution &&
+      input.reviewContext &&
+      !failed &&
+      childRun?.status === "completed"
+    ) {
+      try {
+        const collected = await collectReviewerChildOutput(input.reviewExecution.scope, {
+          text: output,
+          objective: input.reviewContext.objective,
+          baseline: input.reviewContext.baseline,
+          sourceContentDirectory: input.reviewContext.sourceContentDirectory,
+        });
+        output = collected.normalizedOutput;
+        reviewSummary = collected.summary;
+      } catch (error) {
+        failed = true;
+        output = `Reviewer child output did not satisfy the structured contract: ${
+          error instanceof Error ? error.message : String(error)
+        }`;
+        reviewSummary = output;
+      }
+    }
 
     let reviewResult: ReviewDeliveryResult | undefined;
     if (input.reviewExecution) {
-      try {
-        reviewResult = settleReviewContextExecution(input.reviewExecution, {
-          status:
-            childRun?.status === "cancelled" && !reviewContextError
-              ? "cancelled"
-              : failed
-                ? "failed"
-                : "completed",
-          summary: excerptForWaitTool(output),
-        });
-        const published = new ReviewDeliveryStore().publish(input.reviewExecution.scope);
-        if (published.shouldNotify)
-          window.webContents.send(IPC_CHANNELS.agentEvent, published.event);
-      } catch (error) {
-        console.warn("[modus] reviewer result delivery could not finish", session.id, error);
-      }
+      reviewResult = this.settleReviewerResult(window, input.reviewExecution, {
+        status:
+          childRun?.status === "cancelled" && !reviewContextError
+            ? "cancelled"
+            : failed
+              ? "failed"
+              : "completed",
+        summary: excerptForWaitTool(reviewSummary ?? output),
+      });
     }
 
     this.backgroundChildTasks.set(session.id, {
@@ -6714,6 +6863,8 @@ export class PiSdkRuntime implements AgentRuntime {
 
     const runtimeSession = this.sessions.get(sessionId);
     this.parentSessionByChild.delete(sessionId);
+    this.reviewerSnapshotSessionIds.delete(sessionId);
+    this.reviewerInitialPromptTokens.delete(sessionId);
     this.personaPrompts.delete(sessionId);
     this.stablePromptSections.delete(sessionId);
     this.turnToolLimits.delete(sessionId);

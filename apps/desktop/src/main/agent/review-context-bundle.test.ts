@@ -125,10 +125,10 @@ describe("review context bundle", () => {
       "real-git.secretBoundary: cross-session access must be denied",
     ]);
     expect((built.document.contextBundle as Record<string, unknown>).omissions).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ kind: "editor_buffer" }),
-        expect.objectContaining({ kind: "dispatch_integration" }),
-      ]),
+      expect.arrayContaining([expect.objectContaining({ kind: "editor_buffer" })]),
+    );
+    expect((built.document.contextBundle as Record<string, unknown>).omissions).toEqual(
+      expect.not.arrayContaining([expect.objectContaining({ kind: "dispatch_integration" })]),
     );
     const manifest = built.document.manifestEntries as Array<{
       path: string;

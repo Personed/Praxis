@@ -125,9 +125,9 @@ function historyPage(entries: HistoryEntries, page: number, frozenCursor: number
 }
 
 /** Builds and persists the immutable REV-005 context bundle artifact.
- * This slice is deliberately scoped to saved files on disk: editor buffers are
- * an explicit omission, secrets/isolation are declared but not runtime-enforced,
- * and dispatch integration is outside the artifact. */
+ * This artifact is deliberately scoped to saved files on disk: editor buffers are
+ * an explicit omission and secrets/isolation are declared but not runtime-enforced
+ * across sessions. Reviewer dispatch consumes the artifact through REV-006. */
 export async function buildReviewContextBundle(input: {
   artifactRoot: string;
   workspaceRoot: string;
@@ -192,10 +192,6 @@ export async function buildReviewContextBundle(input: {
     {
       kind: "secret_isolation",
       reason: "secret and cross-session runtime enforcement are not implemented in this slice",
-    },
-    {
-      kind: "dispatch_integration",
-      reason: "bundle is not wired into subagent or reviewer dispatch",
     },
   ];
   const exclusions = source.exclusions.map((entry) => ({ ...entry, omitted: true }));

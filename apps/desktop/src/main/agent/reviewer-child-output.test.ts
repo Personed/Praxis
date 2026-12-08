@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+
+import { parseReviewerChildOutput } from "./reviewer-child-output";
+
+const sourceSnapshotId = `sha256:${"a".repeat(64)}`;
+
+function validOutput(overrides: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    schemaVersion: 1,
+    summary: "One hypothesis found",
+    scope: {
+      objective: "review objective",
+      sourceSnapshotId,
+      baseline: { status: "unavailable", reason: "not_git" },
+    },
+    findings: [
+      {
+        title: "Store loses state",
+        severity: "high",
+        file: "src/store.mjs",
+        lineStart: 4,
+        lineEnd: 8,
+        kind: "persistence regression",
+        detail: "The saved value is overwritten before commit.",
+        evidence: "write happens before load completes",
+        expectedBehavior: "State persists across reload",
+        observedBehavior: "State is discarded",
+        condition: "When a reload races the first write",
+        impact: "User data appears lost",
+        classification: "hypothesis",
+        attribution: "candidate",
+      },
+    ],
+    unsupportedHypotheses: [
+      {
+        title: "Cache may be stale",
+        detail: "No cache implementation is present in the snapshot",
+        reason: "Insufficient evidence",
+      },
+    ],
+    limitations: ["Read-only static review; no reproduction test was run"],
+    ...overrides,
+  });
+}
+
+describe("reviewer child output parser", () => {
+  it("parses strict hypothesis-only reviewer output", () => {
+    const parsed = parseReviewerChildOutput(validOutput());
+    expect(parsed.findings).toHaveLength(1);
+    expect(parsed.findings[0]).toMatchObject({
+      classification: "hypothesis",
+      file: "src/store.mjs",
+      lineStart: 4,
+      lineEnd: 8,
+    });
+    expect(parsed.unsupportedHypotheses).toHaveLength(1);
+    expect(parsed.limitations).toEqual(["Read-only static review; no reproduction test was run"]);
+  });
+
+  it("accepts one exactly fenced JSON object", () => {
+    const parsed = parseReviewerChildOutput(`\n\`\`\`json\n${validOutput()}\n\`\`\`\n`);
+    expect(parsed.summary).toBe("One hypothesis found");
+  });
+
+  it.each([
+    ["empty output", ""],
+    ["prose instead of JSON", "review completed without issues"],
+    ["prose around JSON", `before\n${validOutput()}\nafter`],
+    ["malformed JSON", "{not json"],
+  ])("fails closed for %s", (_name, text) => {
+    expect(() => parseReviewerChildOutput(text)).toThrow(/valid JSON|structured contract/);
+  });
+
+  it("rejects confirmed findings because Slice 1 records no reproduction", () => {
+    const value = JSON.parse(validOutput()) as {
+      findings: Array<{ classification: string }>;
+    };
+    const finding = value.findings[0];
+    if (!finding) throw new Error("missing finding fixture");
+    finding.classification = "confirmed";
+    expect(() => parseReviewerChildOutput(JSON.stringify(value))).toThrow(/structured contract/);
+  });
+
+  it.each([
+    "/etc/passwd",
+    "../outside.mjs",
+    "src/../outside.mjs",
+    "C:/tmp/file.mjs",
+  ])("rejects non snapshot-relative finding path %s", (file) => {
+    const value = JSON.parse(validOutput()) as {
+      findings: Array<{ file: string }>;
+    };
+    const finding = value.findings[0];
+    if (!finding) throw new Error("missing finding fixture");
+    finding.file = file;
+    expect(() => parseReviewerChildOutput(JSON.stringify(value))).toThrow(/structured contract/);
+  });
+
+  it("rejects unknown fields instead of silently dropping them", () => {
+    const value = JSON.parse(validOutput()) as Record<string, unknown>;
+    value.unverifiedClaim = "fabricated";
+    expect(() => parseReviewerChildOutput(JSON.stringify(value))).toThrow(/structured contract/);
+  });
+
+  it("rejects inverted line ranges", () => {
+    const value = JSON.parse(validOutput()) as {
+      findings: Array<{ lineStart: number; lineEnd: number }>;
+    };
+    const finding = value.findings[0];
+    if (!finding) throw new Error("missing finding fixture");
+    finding.lineStart = 9;
+    finding.lineEnd = 4;
+    expect(() => parseReviewerChildOutput(JSON.stringify(value))).toThrow(/lineEnd/);
+  });
+});

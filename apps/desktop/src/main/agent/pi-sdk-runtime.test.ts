@@ -1,5 +1,12 @@
 import { execFile } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -119,6 +126,10 @@ vi.mock("@earendil-works/pi-coding-agent", () => ({
     return (actual.compact as (...looseArgs: unknown[]) => unknown)(...args);
   },
   createAgentSession: mocks.createAgentSession,
+  createFindToolDefinition: (cwd: string, options: unknown) => ({ name: "find", cwd, options }),
+  createGrepToolDefinition: (cwd: string, options: unknown) => ({ name: "grep", cwd, options }),
+  createLsToolDefinition: (cwd: string, options: unknown) => ({ name: "ls", cwd, options }),
+  createReadToolDefinition: (cwd: string, options: unknown) => ({ name: "read", cwd, options }),
   defineTool: <T>(tool: T): T => tool,
   estimateTokens: (message: { content?: unknown }) => {
     const content = message.content;
@@ -154,6 +165,10 @@ vi.mock("@earendil-works/pi-coding-agent", () => ({
   },
   SessionManager: {
     create: mocks.sessionManagerCreate,
+    inMemory: vi.fn(() => ({
+      kind: "in-memory",
+      buildSessionContext: () => ({ messages: [], thinkingLevel: "off", model: null }),
+    })),
     open: mocks.sessionManagerOpen,
   },
   SettingsManager: {
@@ -723,6 +738,8 @@ async function createReviewContextFixture(bindLedger = false): Promise<{
   const artifactRoot = join(fixtureRoot, "review-artifacts");
   const snapshotParent = join(fixtureRoot, "review-staging");
   await mkdir(snapshotParent, { recursive: true });
+  mkdirSync(join(cwd, "src"), { recursive: true });
+  writeFileSync(join(cwd, "src", "store.mjs"), "export const state = {};\n");
   const parentSessionId = `session-${crypto.randomUUID()}`;
   const workspaceId = `workspace-${crypto.randomUUID()}`;
   insertSession(parentSessionId, workspaceId, join(userData, "missing.jsonl"));
@@ -775,7 +792,7 @@ async function createReviewContextFixture(bindLedger = false): Promise<{
       modelSelection: {
         providerId: "mock",
         modelId: "model",
-        effortId: "high",
+        effortId: "off",
         source: "origin-session-user-selection",
       },
       environmentProfileId: "review-context-fixture",
@@ -810,6 +827,44 @@ async function createReviewContextFixture(bindLedger = false): Promise<{
       sourceSnapshot.sourceSnapshotId,
     ),
   };
+}
+
+function structuredReviewerOutput(
+  sourceSnapshotId: string,
+  options: { withFinding?: boolean; summary?: string } = {},
+): string {
+  const withFinding = options.withFinding ?? true;
+  return JSON.stringify({
+    schemaVersion: 1,
+    summary: options.summary ?? (withFinding ? "One supported hypothesis" : "No supported defects"),
+    scope: {
+      objective: "review objective",
+      sourceSnapshotId,
+      baseline: { status: "unavailable", reason: "not_git" },
+    },
+    findings: withFinding
+      ? [
+          {
+            title: "Store loses state",
+            severity: "high",
+            file: "src/store.mjs",
+            lineStart: 1,
+            lineEnd: 1,
+            kind: "persistence regression",
+            detail: "The save path can discard state.",
+            evidence: "The write ordering is visible in the frozen file.",
+            expectedBehavior: "State persists",
+            observedBehavior: "State can be discarded",
+            condition: "When the race in the reviewed code occurs",
+            impact: "User data can appear lost",
+            classification: "hypothesis",
+            attribution: "candidate",
+          },
+        ]
+      : [],
+    unsupportedHypotheses: [],
+    limitations: ["Static read-only review only"],
+  });
 }
 
 function setTaskToolContext(workspaceId: string, sessionId: string, window: unknown) {
@@ -8788,12 +8843,16 @@ describe("PiSdkRuntime", () => {
       mocks.emitPiEvent({
         type: "message_update",
         message: { role: "assistant" },
-        assistantMessageEvent: { type: "text_delta", delta: "review done" },
+        assistantMessageEvent: {
+          type: "text_delta",
+          delta: structuredReviewerOutput(bundle.sourceSnapshotId),
+        },
       });
       mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
     });
+    const childPiSession = createMockPiSession({ prompt });
     mocks.createAgentSession.mockImplementationOnce(async () => ({
-      session: createMockPiSession({ prompt }),
+      session: childPiSession,
     }));
     const runtime = new PiSdkRuntime();
     const window = createWindowStub();
@@ -8815,16 +8874,56 @@ describe("PiSdkRuntime", () => {
       },
     });
 
-    expect(started.session.cwd).toBe(bundle.sourceContentDirectory);
+    expect(started.session.parentSessionId).toBe(parentSessionId);
+    expect(realpathSync(started.session.cwd)).toBe(realpathSync(bundle.sourceContentDirectory));
     await vi.waitFor(() => expect(prompt).toHaveBeenCalled());
+    const sessionOptions = mocks.createAgentSession.mock.calls[0]?.[0] as {
+      agentDir: string;
+      cwd: string;
+      customTools: Array<{ name: string }>;
+      model: { provider: string; id: string };
+      sessionManager: { kind: string };
+      tools: string[];
+    };
+    expect(realpathSync(sessionOptions.cwd)).toBe(realpathSync(bundle.sourceContentDirectory));
+    expect(realpathSync(sessionOptions.agentDir)).toBe(realpathSync(bundle.sourceContentDirectory));
+    expect(sessionOptions.sessionManager.kind).toBe("in-memory");
+    expect(sessionOptions.tools).toEqual(["read", "grep", "find", "ls"]);
+    expect(sessionOptions.customTools.map((tool) => tool.name)).toEqual([
+      "read",
+      "grep",
+      "find",
+      "ls",
+    ]);
+    const activeToolCalls = (childPiSession.setActiveToolsByName as ReturnType<typeof vi.fn>).mock
+      .calls;
+    expect(activeToolCalls.at(-1)?.[0]).toEqual(["read", "grep", "find", "ls"]);
+    expect(sessionOptions.model).toMatchObject({ provider: "mock", id: "model" });
+    const loaderOptions = mocks.resourceLoaderOptions.at(-1) as Record<string, unknown>;
+    expect(loaderOptions).toMatchObject({
+      cwd: expect.any(String),
+      agentDir: expect.any(String),
+      noExtensions: true,
+      noSkills: true,
+      noPromptTemplates: true,
+      noThemes: true,
+      noContextFiles: true,
+    });
+    expect(realpathSync(String(loaderOptions.cwd))).toBe(
+      realpathSync(bundle.sourceContentDirectory),
+    );
+    expect(realpathSync(String(loaderOptions.agentDir))).toBe(
+      realpathSync(bundle.sourceContentDirectory),
+    );
+    expect(loaderOptions.systemPrompt).toEqual(expect.stringContaining("REV-006 reviewer"));
     const message = prompt.mock.calls[0]?.[0] as string;
-    expect(message).toContain("<review_context_bundle>");
-    expect(message).toContain(`contextSnapshotId=${bundle.contextSnapshotId}`);
-    expect(message).toContain(`sourceSnapshotId=${bundle.sourceSnapshotId}`);
-    expect(message).toContain("sourceContentScope=saved_files_on_disk");
+    expect(message.match(/<review_context_bundle>/g)).toHaveLength(1);
+    expect(message.match(/<\/review_context_bundle>/g)).toHaveLength(1);
+    expect(message).toContain(`"contextSnapshotId":"${bundle.contextSnapshotId}"`);
+    expect(message).toContain(`"sourceSnapshotId":"${bundle.sourceSnapshotId}"`);
+    expect(message).toContain('"objective":"review objective"');
+    expect(message).toContain('"path":"package.json"');
     expect(message).toContain("Review the frozen tree.");
-    expect(message).not.toContain("review objective");
-    expect(message).not.toContain("package.json");
 
     const waited = await runtime.waitBackground({
       sessionId: parentSessionId,
@@ -8834,13 +8933,17 @@ describe("PiSdkRuntime", () => {
     expect(waited.subagents).toEqual([
       expect.objectContaining({
         status: "completed",
-        output: "review done",
+        output: expect.stringContaining('"findingId": "reviewer-finding-1"'),
         reviewResult: expect.objectContaining({
           runId: bundle.reviewRunId,
           originSessionId: parentSessionId,
           originMessageId: "message",
           executionStatus: "completed",
-          summary: "review done",
+          reviewVerdict: "hypotheses_only",
+          coverageStatus: "partial",
+          testVerdict: "not_run",
+          evidenceStatus: "incomplete",
+          summary: "One supported hypothesis\n\nLimitations:\n- Static read-only review only",
         }),
       }),
     ]);
@@ -8865,11 +8968,339 @@ describe("PiSdkRuntime", () => {
     });
     expect(otherSession.subagents[0]).toMatchObject({ status: "missing" });
     expect(otherSession.subagents[0]?.reviewResult).toBeUndefined();
+    await expect(
+      runtime.prompt(window, {
+        sessionId: started.session.id,
+        message: "Continue the review.",
+        context: [],
+        delivery: "normal",
+      }),
+    ).rejects.toThrow(/initial review prompt|disposable and cannot be resumed/);
     expect(
       getDatabase()
         .prepare("select count(*) as count from agent_runs where session_id = ?")
         .get(parentSessionId),
     ).toEqual({ count: 1 });
+    const finding = getDatabase()
+      .prepare(
+        "select json_extract(finding_json, '$.confidence') as confidence, json_extract(finding_json, '$.severity') as severity from review_findings where review_id = ?",
+      )
+      .get(bundle.reviewRunId) as { confidence: string; severity: string } | undefined;
+    expect(finding).toEqual({ confidence: "hypothesis", severity: "high" });
+    expect(
+      getDatabase()
+        .prepare(
+          "select review_verdict as verdict, coverage_status as coverage from review_runs where id = ?",
+        )
+        .get(bundle.reviewRunId),
+    ).toEqual({ verdict: "hypotheses_only", coverage: "partial" });
+    expect(prompt).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails closed without heuristic findings when reviewer output is malformed", async () => {
+    const bundle = await createReviewContextFixture(true);
+    const { parentSessionId } = bundle;
+    const prompt = vi.fn(async (_message: string) => {
+      mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
+      mocks.emitPiEvent({
+        type: "message_update",
+        message: { role: "assistant" },
+        assistantMessageEvent: { type: "text_delta", delta: "The snapshot looks dangerous." },
+      });
+      mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
+    });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({ prompt }),
+    }));
+    const runtime = new PiSdkRuntime();
+    const started = await runtime.runSubagent(createWindowStub(), {
+      parentSessionId,
+      task: "Review frozen snapshot",
+      prompt: "Review the frozen tree.",
+      subagentType: "reviewer",
+      subagent: { name: "reviewer", body: "", model: "inherit", readOnly: true },
+      reviewContextBundle: {
+        artifactRoot: bundle.artifactRoot,
+        contextSnapshotId: bundle.contextSnapshotId,
+        reviewRunId: bundle.reviewRunId,
+      },
+    });
+
+    const waited = await runtime.waitBackground({
+      sessionId: parentSessionId,
+      timeoutMs: 5_000,
+      subagentIds: [started.session.id],
+    });
+    expect(waited.subagents[0]).toMatchObject({
+      status: "error",
+      output: expect.stringMatching(/structured contract|not valid JSON/),
+      reviewResult: expect.objectContaining({ executionStatus: "failed" }),
+    });
+    expect(waited.subagents[0]?.output).not.toContain("The snapshot looks dangerous.");
+    expect(
+      getDatabase()
+        .prepare("select count(*) as count from review_findings where review_id = ?")
+        .get(bundle.reviewRunId),
+    ).toEqual({ count: 0 });
+  });
+
+  it("rejects structured reviewer output that does not preserve the admitted objective", async () => {
+    const bundle = await createReviewContextFixture(true);
+    const output = JSON.parse(structuredReviewerOutput(bundle.sourceSnapshotId)) as {
+      scope: { objective: string };
+    };
+    output.scope.objective = "a different objective";
+    const prompt = vi.fn(async () => {
+      mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
+      mocks.emitPiEvent({
+        type: "message_update",
+        message: { role: "assistant" },
+        assistantMessageEvent: { type: "text_delta", delta: JSON.stringify(output) },
+      });
+      mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
+    });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({ prompt }),
+    }));
+    const runtime = new PiSdkRuntime();
+    const started = await runtime.runSubagent(createWindowStub(), {
+      parentSessionId: bundle.parentSessionId,
+      task: "Review frozen snapshot",
+      prompt: "Review the frozen tree.",
+      subagentType: "reviewer",
+      subagent: { name: "reviewer", body: "", model: "inherit", readOnly: true },
+      reviewContextBundle: {
+        artifactRoot: bundle.artifactRoot,
+        contextSnapshotId: bundle.contextSnapshotId,
+        reviewRunId: bundle.reviewRunId,
+      },
+    });
+
+    const waited = await runtime.waitBackground({
+      sessionId: bundle.parentSessionId,
+      timeoutMs: 5_000,
+      subagentIds: [started.session.id],
+    });
+    expect(waited.subagents[0]).toMatchObject({
+      status: "error",
+      output: expect.stringContaining("does not preserve the admitted review objective"),
+      reviewResult: expect.objectContaining({ executionStatus: "failed" }),
+    });
+    expect(
+      getDatabase()
+        .prepare("select count(*) as count from review_findings where review_id = ?")
+        .get(bundle.reviewRunId),
+    ).toEqual({ count: 0 });
+  });
+
+  it("rejects structured reviewer output that does not preserve the reviewed baseline", async () => {
+    const bundle = await createReviewContextFixture(true);
+    const output = JSON.parse(structuredReviewerOutput(bundle.sourceSnapshotId)) as {
+      scope: { baseline: unknown };
+    };
+    output.scope.baseline = { status: "available", reference: "fabricated-head" };
+    const prompt = vi.fn(async () => {
+      mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
+      mocks.emitPiEvent({
+        type: "message_update",
+        message: { role: "assistant" },
+        assistantMessageEvent: { type: "text_delta", delta: JSON.stringify(output) },
+      });
+      mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
+    });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({ prompt }),
+    }));
+    const runtime = new PiSdkRuntime();
+    const started = await runtime.runSubagent(createWindowStub(), {
+      parentSessionId: bundle.parentSessionId,
+      task: "Review frozen snapshot",
+      prompt: "Review the frozen tree.",
+      subagentType: "reviewer",
+      subagent: { name: "reviewer", body: "", model: "inherit", readOnly: true },
+      reviewContextBundle: {
+        artifactRoot: bundle.artifactRoot,
+        contextSnapshotId: bundle.contextSnapshotId,
+        reviewRunId: bundle.reviewRunId,
+      },
+    });
+
+    const waited = await runtime.waitBackground({
+      sessionId: bundle.parentSessionId,
+      timeoutMs: 5_000,
+      subagentIds: [started.session.id],
+    });
+    expect(waited.subagents[0]).toMatchObject({
+      status: "error",
+      output: expect.stringContaining("does not preserve the reviewed source baseline"),
+    });
+    expect(
+      getDatabase()
+        .prepare("select count(*) as count from review_findings where review_id = ?")
+        .get(bundle.reviewRunId),
+    ).toEqual({ count: 0 });
+  });
+
+  it("rejects structured reviewer output whose finding location is absent from the snapshot", async () => {
+    const bundle = await createReviewContextFixture(true);
+    const output = JSON.parse(structuredReviewerOutput(bundle.sourceSnapshotId)) as {
+      findings: Array<{ file: string }>;
+    };
+    const finding = output.findings[0];
+    if (!finding) throw new Error("missing finding fixture");
+    finding.file = "src/missing.mjs";
+    const prompt = vi.fn(async () => {
+      mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
+      mocks.emitPiEvent({
+        type: "message_update",
+        message: { role: "assistant" },
+        assistantMessageEvent: { type: "text_delta", delta: JSON.stringify(output) },
+      });
+      mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
+    });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({ prompt }),
+    }));
+    const runtime = new PiSdkRuntime();
+    const started = await runtime.runSubagent(createWindowStub(), {
+      parentSessionId: bundle.parentSessionId,
+      task: "Review frozen snapshot",
+      prompt: "Review the frozen tree.",
+      subagentType: "reviewer",
+      subagent: { name: "reviewer", body: "", model: "inherit", readOnly: true },
+      reviewContextBundle: {
+        artifactRoot: bundle.artifactRoot,
+        contextSnapshotId: bundle.contextSnapshotId,
+        reviewRunId: bundle.reviewRunId,
+      },
+    });
+
+    const waited = await runtime.waitBackground({
+      sessionId: bundle.parentSessionId,
+      timeoutMs: 5_000,
+      subagentIds: [started.session.id],
+    });
+    expect(waited.subagents[0]).toMatchObject({
+      status: "error",
+      output: expect.stringContaining("does not exist inside the reviewed snapshot"),
+      reviewResult: expect.objectContaining({ executionStatus: "failed" }),
+    });
+    expect(
+      getDatabase()
+        .prepare("select count(*) as count from review_findings where review_id = ?")
+        .get(bundle.reviewRunId),
+    ).toEqual({ count: 0 });
+  });
+
+  it("rejects reviewer child dispatch when the effective model differs from the admission", async () => {
+    const bundle = await createReviewContextFixture(true);
+    getDatabase()
+      .prepare("update review_runs set effort_id = ? where id = ?")
+      .run("high", bundle.reviewRunId);
+    const runtime = new PiSdkRuntime();
+    await expect(
+      runtime.runSubagent(createWindowStub(), {
+        parentSessionId: bundle.parentSessionId,
+        task: "Review frozen snapshot",
+        prompt: "Review the frozen tree.",
+        subagentType: "reviewer",
+        subagent: { name: "reviewer", body: "", model: "inherit", readOnly: true },
+        reviewContextBundle: {
+          artifactRoot: bundle.artifactRoot,
+          contextSnapshotId: bundle.contextSnapshotId,
+          reviewRunId: bundle.reviewRunId,
+        },
+      }),
+    ).rejects.toThrow(/model does not match the admitted review selection/);
+    expect(mocks.createAgentSession).not.toHaveBeenCalled();
+  });
+
+  it("settles and publishes cancellation when the parent revokes a running reviewer child", async () => {
+    const bundle = await createReviewContextFixture(true);
+    const { parentSessionId } = bundle;
+    let rejectPrompt: ((error: Error) => void) | undefined;
+    const prompt = vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectPrompt = reject;
+        }),
+    );
+    const childPiSession = createMockPiSession({ prompt });
+    childPiSession.abort = vi.fn(async () => {
+      rejectPrompt?.(new Error("aborted"));
+    });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({ session: childPiSession }));
+    const runtime = new PiSdkRuntime();
+    const window = createWindowStub();
+    const started = await runtime.runSubagent(window, {
+      parentSessionId,
+      task: "Review frozen snapshot",
+      prompt: "Review the frozen tree.",
+      subagentType: "reviewer",
+      subagent: { name: "reviewer", body: "", model: "inherit", readOnly: true },
+      reviewContextBundle: {
+        artifactRoot: bundle.artifactRoot,
+        contextSnapshotId: bundle.contextSnapshotId,
+        reviewRunId: bundle.reviewRunId,
+      },
+    });
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+    const injectedTurnRejected = expect(
+      runtime.prompt(window, {
+        sessionId: started.session.id,
+        message: "Inject another turn.",
+        context: [],
+        delivery: "normal",
+      }),
+    ).rejects.toThrow(/initial review prompt/);
+
+    await runtime.abort(parentSessionId, window);
+    await injectedTurnRejected;
+
+    await vi.waitFor(() => {
+      expect(
+        getDatabase()
+          .prepare(
+            "select s.state as status from review_attempt_settlements s join review_attempts a on a.id = s.attempt_id where a.review_id = ?",
+          )
+          .get(bundle.reviewRunId),
+      ).toEqual({ status: "cancelled" });
+    });
+    const lifecycle = getDatabase()
+      .prepare(
+        "select json_extract(event_json, '$.type') as type from review_lifecycle_events where review_id = ? order by sequence",
+      )
+      .all(bundle.reviewRunId) as Array<{ type: string }>;
+    expect(lifecycle.map(({ type }) => type)).toEqual(
+      expect.arrayContaining(["cancel_requested", "cancel_confirmed"]),
+    );
+    const result = getDatabase()
+      .prepare(
+        "select json_extract(result_json, '$.executionStatus') as status, event_cursor as eventCursor from review_result_outbox where review_id = ?",
+      )
+      .get(bundle.reviewRunId) as { status: string; eventCursor: number | null } | undefined;
+    expect(result).toMatchObject({ status: "cancelled" });
+    expect(result?.eventCursor).toEqual(expect.any(Number));
+    const publications = (
+      window.webContents.send as unknown as { mock: { calls: unknown[][] } }
+    ).mock.calls.filter(
+      ([channel, event]) =>
+        channel === "agent:event" &&
+        typeof event === "object" &&
+        event !== null &&
+        (event as { type?: string }).type === "review.result",
+    );
+    expect(publications).toHaveLength(1);
+    expect(publications[0]?.[1]).toMatchObject({
+      type: "review.result",
+      result: expect.objectContaining({ executionStatus: "cancelled" }),
+    });
+    expect(
+      getDatabase()
+        .prepare("select count(*) as count from review_findings where review_id = ?")
+        .get(bundle.reviewRunId),
+    ).toEqual({ count: 0 });
+    expect(started.session.id).toBeTruthy();
     expect(prompt).toHaveBeenCalledTimes(1);
   });
 

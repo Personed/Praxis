@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -155,7 +155,7 @@ describe("review context invocation", () => {
       },
       db,
     });
-    expect(prepared.reference.artifactRoot).toBe(join(dir, "artifacts"));
+    expect(prepared.reference.artifactRoot).toBe(realpathSync(join(dir, "artifacts")));
     expect(prepared.reference.contextSnapshotId).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(prepared.reference.reviewRunId).toBe(prepared.runId);
     const context = await validateReviewContextBundle(

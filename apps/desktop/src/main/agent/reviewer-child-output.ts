@@ -1,0 +1,121 @@
+import { z } from "zod";
+
+const nonEmpty = z.string().refine((value) => value.trim().length > 0, {
+  message: "value must not be empty",
+});
+const severitySchema = z.enum(["critical", "high", "medium", "low", "info"]);
+const attributionSchema = z.enum(["candidate", "preexisting", "unknown"]);
+
+function validSnapshotRelativePath(path: string): boolean {
+  return (
+    path.trim().length > 0 &&
+    !/[\\:]/.test(path) &&
+    !path.startsWith("/") &&
+    path.split("/").every((part) => part.length > 0 && part !== "." && part !== "..")
+  );
+}
+
+const findingSchema = z
+  .object({
+    title: nonEmpty,
+    severity: severitySchema,
+    file: nonEmpty.refine(validSnapshotRelativePath, {
+      message: "finding file must be a snapshot-relative path",
+    }),
+    lineStart: z.number().int().min(1),
+    lineEnd: z.number().int().min(1),
+    kind: nonEmpty,
+    detail: nonEmpty,
+    evidence: nonEmpty.optional(),
+    expectedBehavior: nonEmpty,
+    observedBehavior: nonEmpty,
+    condition: nonEmpty,
+    impact: nonEmpty,
+    classification: z.literal("hypothesis"),
+    attribution: attributionSchema.optional(),
+  })
+  .strict();
+
+const baselineSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("available"), reference: nonEmpty }).strict(),
+  z
+    .object({
+      status: z.literal("unavailable"),
+      reason: z.enum(["no_git_head", "not_git"]),
+    })
+    .strict(),
+]);
+
+const unsupportedHypothesisSchema = z
+  .object({
+    title: nonEmpty,
+    detail: nonEmpty,
+    reason: nonEmpty,
+  })
+  .strict();
+
+const reviewerOutputSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    summary: nonEmpty,
+    scope: z
+      .object({
+        objective: nonEmpty,
+        sourceSnapshotId: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+        baseline: baselineSchema,
+      })
+      .strict(),
+    findings: z.array(findingSchema),
+    unsupportedHypotheses: z.array(unsupportedHypothesisSchema),
+    limitations: z.array(nonEmpty),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    value.findings.forEach((finding, index) => {
+      if (finding.lineEnd < finding.lineStart) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["findings", index, "lineEnd"],
+          message: "finding lineEnd must be greater than or equal to lineStart",
+        });
+      }
+    });
+  });
+
+export type ReviewerStructuredFinding = z.infer<typeof findingSchema>;
+export type ParsedReviewerChildOutput = z.infer<typeof reviewerOutputSchema>;
+
+function strictJsonCandidate(text: string): string {
+  const trimmed = text.trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+  return fenced?.[1]?.trim() ?? trimmed;
+}
+
+/**
+ * Parses the reviewer child's machine-readable output. Unlike the legacy
+ * startAgentReview parser, malformed output fails closed and never falls back
+ * to host-side heuristic findings.
+ */
+export function parseReviewerChildOutput(text: string): ParsedReviewerChildOutput {
+  let value: unknown;
+  try {
+    value = JSON.parse(strictJsonCandidate(text));
+  } catch {
+    throw new Error("Reviewer child output is not valid JSON");
+  }
+  const parsed = reviewerOutputSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new Error(
+      `Reviewer child output does not match the structured contract: ${parsed.error.issues[0]?.message ?? "invalid shape"}`,
+    );
+  }
+  return parsed.data;
+}
+
+export function reviewerOutputContractPrompt(): string {
+  return [
+    "Return ONLY one valid JSON object with no prose, either bare or inside one JSON fence that is the entire response, using this exact shape:",
+    '{"schemaVersion":1,"summary":"short summary","scope":{"objective":"review objective","sourceSnapshotId":"sha256:...","baseline":{"status":"available","reference":"HEAD sha"}},"findings":[{"title":"short title","severity":"critical|high|medium|low|info","file":"snapshot/relative/path","lineStart":1,"lineEnd":1,"kind":"defect category","detail":"what is wrong","evidence":"supporting observation","expectedBehavior":"what should happen","observedBehavior":"what happens","condition":"when this happens","impact":"why it matters","classification":"hypothesis","attribution":"candidate|preexisting|unknown"}],"unsupportedHypotheses":[{"title":"possible issue","detail":"what could not be established","reason":"why evidence is insufficient"}],"limitations":["explicit limitation"]}',
+    "Use an empty findings array when no defect is supported. file must name an existing file inside the snapshot and the line range must exist in that file; absolute paths, drive-qualified paths, dot segments, and parent traversal are invalid. classification=confirmed is forbidden in this read-only slice because no reproduction test is recorded.",
+  ].join("\n");
+}

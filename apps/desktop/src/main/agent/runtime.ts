@@ -36,6 +36,8 @@ export type CreateAgentRuntimeInput = {
   subagentType?: string;
   subagentReadOnly?: boolean;
   subagentWorktree?: AgentSessionInfo["subagentWorktree"];
+  /** REV-006 reviewer child: disposable session confined to this canonical snapshot root. */
+  reviewerSnapshotRoot?: string;
 };
 
 export type PromptAgentInput = {

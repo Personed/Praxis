@@ -214,6 +214,7 @@ const taskTool: ToolDefinition = defineTool({
     let reviewContextInvocation:
       | Awaited<ReturnType<typeof prepareReviewContextInvocation>>
       | undefined;
+    let reviewerChildModelId: string | undefined;
     if (isFeatureFlagEnabled("MODUS_REVIEW_CONTEXT_BUNDLE") && configured?.name === "reviewer") {
       const parent = getAgentSession(ownerId);
       if (!parent) throw new Error("Review context requires the persisted origin session");
@@ -223,6 +224,7 @@ const taskTool: ToolDefinition = defineTool({
       if (!childModelId) {
         throw new Error("Review context requires the factual child model selection");
       }
+      reviewerChildModelId = childModelId;
       reviewContextInvocation = await prepareReviewContextInvocation({
         artifactRoot: defaultReviewContextArtifactRoot(),
         workspaceRoot: parent.cwd,
@@ -242,6 +244,10 @@ const taskTool: ToolDefinition = defineTool({
         },
       });
     }
+    const dispatchSubagentConfig =
+      subagentConfig && reviewerChildModelId
+        ? { ...subagentConfig, model: reviewerChildModelId }
+        : subagentConfig;
     let result: Awaited<ReturnType<SubagentToolOps["runSubagent"]>>;
     try {
       result = await currentOps().runSubagent(context.window, {
@@ -249,7 +255,7 @@ const taskTool: ToolDefinition = defineTool({
         task: params.description.trim(),
         prompt: params.prompt,
         subagentType: configured?.name ?? "task",
-        ...(subagentConfig ? { subagent: subagentConfig } : {}),
+        ...(dispatchSubagentConfig ? { subagent: dispatchSubagentConfig } : {}),
         ...(reviewContextInvocation
           ? { reviewContextBundle: reviewContextInvocation.reference }
           : {}),

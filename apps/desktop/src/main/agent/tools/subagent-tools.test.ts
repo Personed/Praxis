@@ -211,6 +211,7 @@ describe("task routing event and explicit roles", () => {
       contextSnapshotId: `sha256:${"a".repeat(64)}`,
       reviewRunId: "review-run",
     });
+    expect(input.subagent).toMatchObject({ model: "openai/gpt-5.5" });
     expect(markPreparationFailed).not.toHaveBeenCalled();
   });
 

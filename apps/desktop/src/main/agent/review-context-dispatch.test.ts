@@ -50,7 +50,7 @@ async function fixture() {
       originAgentRunId: "agent-run",
       originMessageId: "message",
     },
-    objective: "objective must stay out of prompt context",
+    objective: "review objective",
     acceptanceCriteria: ["criterion"],
     instructionRefs: ["instruction"],
     decisionRefs: ["decision"],
@@ -75,18 +75,15 @@ describe("review context dispatch", () => {
     });
     expect(resolved.contextSnapshotId).toBe(built.contextSnapshotId);
     expect(resolved.sourceContentDirectory).toContain(join(root, "artifacts"));
-    expect(resolved.promptContext).toBe(
-      [
-        "<review_context_bundle>",
-        `contextSnapshotId=${built.contextSnapshotId}`,
-        `sourceSnapshotId=${resolved.sourceSnapshotId}`,
-        `bundleArtifactPath=${resolved.bundleArtifactPath}`,
-        "sourceContentScope=saved_files_on_disk",
-        "omissions=editor_buffer,secret_isolation,dispatch_integration",
-        "</review_context_bundle>",
-      ].join("\n"),
-    );
-    expect(resolved.promptContext).not.toContain("objective must stay out");
+    expect(resolved.promptContext.match(/<review_context_bundle>/g)).toHaveLength(1);
+    expect(resolved.promptContext.match(/<\/review_context_bundle>/g)).toHaveLength(1);
+    const embedded = resolved.promptContext.match(
+      /<review_context_bundle>\n([\s\S]*)\n<\/review_context_bundle>/,
+    )?.[1];
+    expect(embedded).toBeTruthy();
+    expect(JSON.parse(embedded as string)).toEqual(built.document);
+    expect(resolved.objective).toBe("review objective");
+    expect(resolved.promptContext).toContain('"objective":"review objective"');
     expect(resolved.promptContext).not.toContain("frozen source");
   });
 

@@ -21,6 +21,8 @@ export type ResolvedReviewContextDispatch = {
   sourceSnapshotId: string;
   bundleArtifactPath: string;
   sourceContentDirectory: string;
+  objective: string;
+  baseline: unknown;
   promptContext: string;
   revalidate: () => Promise<void>;
 };
@@ -41,23 +43,6 @@ export function assertReviewContextContentContained(
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function omissionKinds(document: Record<string, unknown>): string[] {
-  const bundle = document.contextBundle;
-  if (!object(bundle) || !Array.isArray(bundle.omissions)) {
-    throw new Error("review context bundle omissions are unavailable");
-  }
-  return bundle.omissions.map((entry) => {
-    if (
-      !object(entry) ||
-      typeof entry.kind !== "string" ||
-      !/^[a-z][a-z0-9_]{0,63}$/.test(entry.kind)
-    ) {
-      throw new Error("review context bundle omission kind is invalid");
-    }
-    return entry.kind;
-  });
 }
 
 /** Resolves an explicitly supplied REV-005 bundle for a read-only child dispatch.
@@ -104,14 +89,16 @@ export async function resolveReviewContextDispatch(input: {
     artifactRoot,
     input.reference.contextSnapshotId,
   );
-  const omissions = omissionKinds(document);
+  const contextBundle = document.contextBundle;
+  if (!object(contextBundle) || typeof contextBundle.objective !== "string") {
+    throw new Error("review context bundle lacks its admitted objective");
+  }
+  // REV-006 Slice 1: the complete validated bundle enters the initial reviewer
+  // prompt exactly once. Large repositories can exceed the model context; that
+  // is a declared scale constraint, never a reason to truncate silently.
   const promptContext = [
     "<review_context_bundle>",
-    `contextSnapshotId=${input.reference.contextSnapshotId}`,
-    `sourceSnapshotId=${sourceSnapshotId}`,
-    `bundleArtifactPath=${bundleArtifactPath}`,
-    "sourceContentScope=saved_files_on_disk",
-    `omissions=${omissions.join(",")}`,
+    JSON.stringify(document),
     "</review_context_bundle>",
   ].join("\n");
   return {
@@ -119,6 +106,8 @@ export async function resolveReviewContextDispatch(input: {
     sourceSnapshotId,
     bundleArtifactPath,
     sourceContentDirectory,
+    objective: contextBundle.objective,
+    baseline: sourceSnapshot.baseline,
     promptContext,
     revalidate: async () => {
       await validateReviewContextBundle(input.reference.contextSnapshotId, artifactRoot, origin);
