@@ -7,7 +7,16 @@ import {
   IconGitBranch,
 } from "@tabler/icons-react";
 import { AnimatePresence, domMax, LazyMotion, m, useReducedMotion } from "motion/react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { SecurityState } from "../../../preload/types";
 import type {
   AgentEvent,
@@ -551,6 +560,9 @@ export function App() {
   ]);
 
   /* ── Global event intake: one IPC listener feeds the active chat + sidebar ── */
+  const openFocusedSession = useEffectEvent((sessionId: string) => {
+    void openSessionById(sessionId);
+  });
   useEffect(() => {
     if (!window.modus) {
       return;
@@ -606,15 +618,14 @@ export function App() {
 
     // System notification click → surface that session in the chat view.
     const unsubscribeFocus = window.modus.agent.onFocusSession((sessionId: string) => {
-      setActiveSessionId(sessionId);
-      navigateToPrimary("direct-messages");
+      openFocusedSession(sessionId);
     });
 
     return () => {
       unsubscribe();
       unsubscribeFocus();
     };
-  }, [navigateToPrimary, refreshSessions]);
+  }, [refreshSessions]);
 
   // Opening a session unmounts the hero composer: its text is dropped, as it was
   // before the draft was lifted into App.
@@ -711,11 +722,11 @@ export function App() {
     }
   }
 
-  function selectSession(session: AgentSessionInfo): void {
+  function selectSession(session: AgentSessionInfo, projects = workspaces): void {
     setSessionCreateError(undefined);
     navigateToPrimary("direct-messages");
     // Direct messages without a project keep the project context clear.
-    const project = workspaces.find((workspace) => workspace.id === session.workspaceId);
+    const project = projects.find((workspace) => workspace.id === session.workspaceId);
     setActiveWorkspace(project && !project.inbox ? project : null);
     setAgentSessions((current) => {
       const exists = current.some((item) => item.id === session.id);
@@ -728,17 +739,20 @@ export function App() {
 
   /** Open a chat by id (the groups-moved notice links the migrated room chats). */
   async function openSessionById(sessionId: string): Promise<void> {
-    const existing = agentSessions.find((session) => session.id === sessionId);
-    if (existing) {
-      selectSession(existing);
-      return;
-    }
     try {
-      const persisted: AgentSessionInfo[] = await window.modus.agent.list({
-        includeSessionId: sessionId,
-      });
-      const session = persisted.find((item: AgentSessionInfo) => item.id === sessionId);
-      if (session) selectSession(session);
+      const session =
+        agentSessions.find((item) => item.id === sessionId) ??
+        (await window.modus.agent.list({ includeSessionId: sessionId })).find(
+          (item: AgentSessionInfo) => item.id === sessionId,
+        );
+      if (!session) return;
+      if (workspaces.some((workspace) => workspace.id === session.workspaceId)) {
+        selectSession(session);
+        return;
+      }
+      const projects = await window.modus.workspace.list();
+      setWorkspaces(projects);
+      selectSession(session, projects);
     } catch (error) {
       setSessionCreateError(describeAgentError(error));
     }

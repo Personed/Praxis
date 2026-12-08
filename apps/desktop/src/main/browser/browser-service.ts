@@ -47,6 +47,14 @@ export function getActiveBrowserTab(workspaceId: string): BrowserTabInfo | undef
   return tab ? updateTabInfo(tab) : undefined;
 }
 
+/** Live-tab check for validating renderer-reported surface evidence: reports
+ * for closed or never-existent tab ids must never be recorded, otherwise
+ * arbitrary renderer-controlled ids could recreate or pollute measurement
+ * evidence after cleanup. */
+export function hasBrowserTab(tabId: string): boolean {
+  return getTab(tabId) !== undefined;
+}
+
 export function createBrowserTab(
   window: BrowserWindowType | undefined,
   input: { workspaceId: string; url?: string; select?: boolean },
@@ -231,6 +239,28 @@ export async function openBrowserExternal(tabId: string): Promise<void> {
     throw new Error("Only http(s) browser pages can be opened externally.");
   }
   await shell.openExternal(url);
+}
+
+/** Explicit CDP-readiness barrier: resolves when the tab's debugger attach and
+ * domain enablement are complete, or rejects with a classified timeout. Capture
+ * pipelines that fail permanently on the first frame error must await this
+ * barrier before starting instead of racing the fire-and-forget attach. */
+export async function waitForBrowserTabCdpReady(tabId: string, timeoutMs = 3_000): Promise<void> {
+  const tab = resolveTab({ tabId });
+  let timeout: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      tab.cdp.ensureAttached(),
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => {
+          reject(new Error(`cdp attach readiness timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+        timeout.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
 }
 
 /**

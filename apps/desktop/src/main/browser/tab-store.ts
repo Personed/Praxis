@@ -15,6 +15,7 @@ import { CdpSession } from "./cdp/session";
 import { SnapshotStore } from "./cdp/snapshot";
 import { DesignModeController } from "./design-mode";
 import { reviewRunCaptureRegistry } from "./review-capture-owner";
+import { clearRendererMeasuredBrowserBounds } from "./review-hidden-view-bounds-measurement";
 import {
   applySessionSecurity,
   DEFAULT_URL,
@@ -453,6 +454,10 @@ export function selectTab(window: BrowserWindowType | undefined, tabId: string):
 export function closeTab(tabId: string): void {
   const tab = resolveTab({ tabId });
 
+  // Every close path — Ctrl/Cmd+W inside the page, closeBrowserTab, workspace
+  // teardown — converges here, so the measured-bounds cleanup lives at this
+  // single funnel instead of only on the service-layer wrapper.
+  clearRendererMeasuredBrowserBounds(tabId);
   tab.agentControlOwners.clear();
   void reviewRunCaptureRegistry.stopForTab(tabId, "close_hosting_tab");
   detachView(tab);

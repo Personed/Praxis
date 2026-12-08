@@ -115,6 +115,15 @@ export class RemoteDebugger extends EventEmitter {
   async modusBrowserVersion(): Promise<string | null> {
     return await chromiumManager.browserVersion();
   }
+
+  /** Real transport readiness for this remote debugger: resolves only after
+   * the view's CDP session exists (sessionId assigned and event binding
+   * done), rejects if the underlying attach fails. CdpSession awaits this
+   * before enabling domains so readiness can never be reported over a
+   * transport whose session is still null. */
+  async modusAttachReady(): Promise<void> {
+    await this.view.ensureAttached();
+  }
 }
 
 export class RemoteWebContents extends EventEmitter {

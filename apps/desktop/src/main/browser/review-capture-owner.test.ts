@@ -18,6 +18,27 @@ async function captureRoot(): Promise<string> {
 }
 
 describe("ReviewRunCaptureOwner", () => {
+  it("confirms probe focus with the requested conversation reported by the renderer", async () => {
+    const registry = new ReviewRunCaptureRegistry();
+    let confirmed = false;
+    const observation = registry
+      .waitForActiveConversationReport(
+        "probe-chat",
+        () => {
+          registry.recordActiveConversationSwitch("another-chat");
+        },
+        1000,
+      )
+      .then(() => {
+        confirmed = true;
+      });
+    await Promise.resolve();
+    expect(confirmed).toBe(false);
+    registry.recordActiveConversationSwitch("probe-chat");
+    await observation;
+    expect(confirmed).toBe(true);
+  });
+
   it("structurally preserves the single-window/single-active-conversation premise", () => {
     const shellSource = readFileSync(
       fileURLToPath(new URL("../../../src-tauri/src/lib.rs", import.meta.url)),

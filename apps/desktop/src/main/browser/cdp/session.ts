@@ -45,6 +45,7 @@ export type CdpAgentCallContext = {
 type ModusDebuggerExtensions = {
   modusTargetContext?: () => { targetId?: string | null; rootSessionId?: string | null } | null;
   modusBrowserVersion?: () => Promise<string | null>;
+  modusAttachReady?: () => Promise<void>;
 };
 
 export type CdpAdmissionDecider = (
@@ -126,20 +127,46 @@ export class CdpSession {
     return this.attached && this.debug.isAttached();
   }
 
-  /** Attach (idempotent) and enable the domains the browser tools rely on. */
+  private inflightAttach: Promise<void> | null = null;
+
+  /** Attach (idempotent) and enable the domains the browser tools rely on.
+   * Concurrent callers share one in-flight attach: without this serialization
+   * a second ensureAttached could observe `attached = true` (set before
+   * domain enablement) and return before enableRoot completes, so every
+   * readiness consumer would race the very enablement it depends on. */
   async attach(): Promise<void> {
-    if (!this.debug.isAttached()) {
-      try {
-        this.debug.attach("1.3");
-      } catch (error) {
-        browserDebugLog("cdp", "debugger.attach FAILED", String(error));
-        throw error;
+    if (this.inflightAttach) return this.inflightAttach;
+    const run = (async () => {
+      if (!this.debug.isAttached()) {
+        try {
+          this.debug.attach("1.3");
+        } catch (error) {
+          browserDebugLog("cdp", "debugger.attach FAILED", String(error));
+          throw error;
+        }
       }
+      this.bindListeners();
+      // Remote transports attach asynchronously (their debugger.attach only
+      // starts the attach fire-and-forget), so before enabling any domain we
+      // must wait for the real transport readiness the debugger exposes. On
+      // the native electron transport no hook exists and attach is already
+      // synchronous. Without this barrier every enable command is sent before
+      // the session exists, fails, and gets swallowed — leaving a session
+      // marked ready whose domains were never enabled.
+      await this.debug.modusAttachReady?.();
+      await this.enableRoot();
+      // Readiness means attach AND domain enablement: the flag flips only
+      // after enableRoot so a concurrent ensureAttached never observes a
+      // half-initialized session as ready.
+      this.attached = true;
+      browserDebugLog("cdp", "attached + domains enabled");
+    })();
+    this.inflightAttach = run;
+    try {
+      await run;
+    } finally {
+      if (this.inflightAttach === run) this.inflightAttach = null;
     }
-    this.attached = true;
-    this.bindListeners();
-    await this.enableRoot();
-    browserDebugLog("cdp", "attached + domains enabled");
   }
 
   /** Re-attach if the connection was lost (e.g. DevTools stole the protocol). */
@@ -169,7 +196,11 @@ export class CdpSession {
 
   private async enableRoot(): Promise<void> {
     for (const domain of ROOT_DOMAINS) {
-      await this.trySend(`${domain}.enable`);
+      // Required domains are fail-closed: a session whose Page/DOM/Runtime/
+      // Network enablement failed is not ready for any browser tooling, so
+      // attach must reject instead of reporting readiness. Tolerance for
+      // unsupported domains applies only to the optional bookkeeping below.
+      await this.sendEnableStrict(`${domain}.enable`);
     }
     // Accessibility powers the snapshot; enabling once is cheap (the tree is
     // computed lazily on getFullAXTree).
@@ -376,6 +407,15 @@ export class CdpSession {
         ...(signal ? { signal } : {}),
       },
     );
+  }
+
+  /** Bounded enable send whose failure propagates: used for required root
+   * domains so attach can never report readiness over a half-enabled session. */
+  private async sendEnableStrict(method: string, params: CdpParams = {}): Promise<void> {
+    await this.withTimeout(method, () => this.debug.sendCommand(method, params), {
+      timeoutMs: CDP_ENABLE_TIMEOUT_MS,
+      wedgeOnTimeout: false,
+    });
   }
 
   /** Best-effort send that swallows failures (used for enable/auto-attach). */

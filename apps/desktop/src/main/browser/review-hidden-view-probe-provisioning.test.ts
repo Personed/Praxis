@@ -210,7 +210,9 @@ function deps(workspaceId: string) {
       conversationExists: (sessionId: string) => sessions.has(sessionId),
       measureInitialBounds: vi.fn(async () => ({ x: 0, y: 0, width: 800, height: 600 })),
       waitForWorkspaceSelected: vi.fn(async () => undefined),
+      focusConversation: vi.fn(async () => undefined),
       engageAgentBrowser: vi.fn(),
+      waitForCdpReadiness: vi.fn(async () => undefined),
       runtimeInput: () => ({
         installationId: "installation",
         compatibleProfileKey: "profile",
@@ -273,6 +275,10 @@ describe("hidden-view probe provenance provisioning", () => {
     );
     expect(harness.deps.createAgentSessionRecord).toHaveBeenCalledTimes(9);
     expect(harness.deps.waitForWorkspaceSelected).toHaveBeenCalledWith("workspace-1");
+    expect(harness.deps.focusConversation).toHaveBeenCalledWith(expect.anything(), "session-2");
+    expect(harness.deps.focusConversation.mock.invocationCallOrder[0]).toBeLessThan(
+      harness.deps.measureInitialBounds.mock.invocationCallOrder[0] ?? 0,
+    );
     const measurementInput = (
       harness.deps.measureInitialBounds.mock.calls as unknown as Array<
         [{ onMeasurementTabCreated?: (tabId: string) => void }]
@@ -320,7 +326,9 @@ describe("hidden-view probe provenance provisioning", () => {
         conversationExists: (sessionId) => getAgentSession(sessionId) !== undefined,
         measureInitialBounds: vi.fn(async () => ({ x: 0, y: 0, width: 800, height: 600 })),
         waitForWorkspaceSelected: vi.fn(async () => undefined),
+        focusConversation: vi.fn(async () => undefined),
         engageAgentBrowser: vi.fn(),
+        waitForCdpReadiness: vi.fn(async () => undefined),
         runtimeInput: () => ({
           installationId: "installation",
           compatibleProfileKey: "profile",
@@ -345,6 +353,27 @@ describe("hidden-view probe provenance provisioning", () => {
         scenario.scope.originSessionId,
       );
     }
+  });
+
+  it("keeps measurement and provenance pending when the renderer never confirms the conversation", async () => {
+    const dir = root();
+    const workspaceRoot = join(dir, "workspace");
+    mkdirSync(workspaceRoot, { recursive: true });
+    writeFileSync(join(workspaceRoot, "fixture.txt"), "factual source\n");
+    const harness = deps("workspace-1");
+    harness.deps.focusConversation.mockRejectedValueOnce(new Error("conversation unconfirmed"));
+    const outputPath = join(dir, "provenance.json");
+
+    await expect(
+      provisionHiddenViewProbeProvenance({
+        artifactRoot: join(dir, "artifacts"),
+        workspaceRoot,
+        outputPath,
+        virtualWindow: {} as never,
+        deps: harness.deps as never,
+      }),
+    ).rejects.toThrow(/conversation unconfirmed/);
+    expect(harness.deps.measureInitialBounds).not.toHaveBeenCalled();
   });
 
   it("rejects stopContract/admission inputs and malformed negative controls fail closed", async () => {

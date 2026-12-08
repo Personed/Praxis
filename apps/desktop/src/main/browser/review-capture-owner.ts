@@ -274,6 +274,7 @@ export class ReviewRunCaptureOwner {
 export class ReviewRunCaptureRegistry {
   private readonly active = new Map<string, ReviewRunCaptureOwner>();
   private readonly settled = new Set<string>();
+  private readonly conversationReports = new Set<(conversationId: string) => void>();
 
   private key(owner: Pick<ReviewRunCaptureOwner, "reviewRunId">, captureSessionId: string): string {
     return `${owner.reviewRunId}:${captureSessionId}`;
@@ -332,9 +333,39 @@ export class ReviewRunCaptureRegistry {
   }
 
   recordActiveConversationSwitch(nextConversationId: string): void {
+    for (const report of this.conversationReports) report(nextConversationId);
     for (const owner of this.active.values()) {
       owner.recordConversationSwitch(nextConversationId);
     }
+  }
+
+  waitForActiveConversationReport(
+    conversationId: string,
+    requestFocus: () => void,
+    timeoutMs = 10_000,
+  ): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const report = (activeId: string) => {
+        if (activeId !== conversationId) return;
+        cleanup();
+        resolve();
+      };
+      const cleanup = () => {
+        this.conversationReports.delete(report);
+        clearTimeout(timeout);
+      };
+      const timeout = setTimeout(() => {
+        cleanup();
+        reject(new Error("renderer did not report the requested conversation as active"));
+      }, timeoutMs);
+      this.conversationReports.add(report);
+      try {
+        requestFocus();
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
+    });
   }
 
   checkpointForRun(

@@ -109,8 +109,31 @@ systemctl --user daemon-reload
 
 unit="modus-hidden-view-probe-$PPID.scope"
 log="$output/diagnostics/packaged-app.log"
+# Controlled experiment passthrough: when the operator sets
+# MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT to a space-separated list of
+# VAR=value assignments (e.g. "LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1"),
+# those exact assignments are injected into the probe application environment
+# and recorded in the result for evidence comparison. The list is empty by
+# default — no workaround is retained without supporting evidence.
+experiment_env=()
+experiment_applied=""
+if [[ -n "${MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT:-}" ]]; then
+  script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+  if ! experiment_applied="$("$script_dir/select-rev003-probe-experiment-env.sh" "${MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT}")"; then
+    reason="experiment input rejected before launch"
+    echo "infrastructure inconclusive: $reason" >&2
+    write_inconclusive "$reason"
+    exit 1
+  fi
+  if [[ -n "$experiment_applied" ]]; then
+    read -r -a experiment_env <<< "$experiment_applied"
+  fi
+fi
+
 systemd-run --user --scope --unit "$unit" --collect \
   env HOME="$output/home" XDG_CONFIG_HOME="$output/home/.config" \
+  MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT_ACTIVE="$experiment_applied" \
+  "${experiment_env[@]}" \
   MODUS_REV003_HIDDEN_VIEW_PROBE=1 \
   MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT="$result" \
   MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT="$raw_root" \

@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { __invokeIpc, ipcMain } from "../../sidecar/electron-shim";
 import {
+  clearRendererMeasuredBrowserBounds,
   getRendererMeasuredBrowserBounds,
   measureHiddenViewBrowserSurfaceBounds,
   recordRendererMeasuredBrowserBounds,
+  rendererReportEvidenceSizeForTests,
   resetRendererMeasuredBrowserBoundsForTests,
   waitForRendererMeasuredBrowserBounds,
 } from "./review-hidden-view-bounds-measurement";
@@ -119,6 +121,77 @@ describe("hidden-view browser bounds measurement", () => {
     resetRendererMeasuredBrowserBoundsForTests();
   });
 
+  it("distinguishes a silent renderer from invalid-only reports in the timeout detail", async () => {
+    process.env.MODUS_REV003_HIDDEN_VIEW_PROBE = "1";
+    try {
+      const silentError = await measureHiddenViewBrowserSurfaceBounds({
+        window: undefined as never,
+        workspaceId: "workspace-1",
+        timeoutMs: 5,
+        createTab: () => ({ id: "tab-silent" }),
+        closeTab: () => undefined,
+      }).catch((error: unknown) => error);
+      expect(String(silentError)).toContain(
+        "never emitted any measurement report within this measurement window",
+      );
+
+      const invalidErrorPromise = measureHiddenViewBrowserSurfaceBounds({
+        window: undefined as never,
+        workspaceId: "workspace-1",
+        timeoutMs: 20,
+        createTab: () => ({ id: "tab-invalid" }),
+        closeTab: () => undefined,
+      }).catch((error: unknown) => error);
+      recordRendererMeasuredBrowserBounds("tab-invalid", {
+        x: Number.NaN,
+        y: 0,
+        width: 0,
+        height: 0,
+      });
+      const invalidError = await invalidErrorPromise;
+      expect(String(invalidError)).toContain("invalid or unmatched reports");
+    } finally {
+      delete process.env.MODUS_REV003_HIDDEN_VIEW_PROBE;
+    }
+  });
+
+  it("classifies renderer reports for other surfaces as renderer-alive evidence", async () => {
+    const errorPromise = measureHiddenViewBrowserSurfaceBounds({
+      window: undefined as never,
+      workspaceId: "workspace-1",
+      timeoutMs: 20,
+      createTab: () => ({ id: "tab-requested" }),
+      closeTab: () => undefined,
+    }).catch((error: unknown) => error);
+    recordRendererMeasuredBrowserBounds("tab-other", { x: 0, y: 0, width: 640, height: 480 });
+    const error = await errorPromise;
+    expect(String(error)).toContain(
+      "reports for other surfaces but never for this measurement surface",
+    );
+    expect(String(error)).not.toContain("never emitted any measurement report");
+  });
+
+  it("scopes classification to the measurement window and keeps cleared state bounded", async () => {
+    // A report recorded before any measurement window is out-of-window
+    // evidence: it must never classify a later measurement as renderer-alive,
+    // whether or not it was cleared.
+    recordRendererMeasuredBrowserBounds("tab-cleared", { x: 0, y: 0, width: 640, height: 480 });
+    clearRendererMeasuredBrowserBounds("tab-cleared");
+    expect(getRendererMeasuredBrowserBounds("tab-cleared")).toBeUndefined();
+    const errorPromise = measureHiddenViewBrowserSurfaceBounds({
+      window: undefined as never,
+      workspaceId: "workspace-1",
+      timeoutMs: 10,
+      createTab: () => ({ id: "tab-cleared" }),
+      closeTab: () => undefined,
+    }).catch((error: unknown) => error);
+    const error = await errorPromise;
+    expect(String(error)).toContain(
+      "never emitted any measurement report within this measurement window",
+    );
+    expect(String(error)).not.toContain("reports for other surfaces");
+  });
+
   it("emits fixed-shape probe diagnostics with window flags and numeric bounds", async () => {
     resetRendererMeasuredBrowserBoundsForTests();
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -147,6 +220,7 @@ describe("hidden-view browser bounds measurement", () => {
     expect(entries.map((entry) => entry.phase)).toEqual([
       "measurement-start",
       "measurement-tab-created",
+      "measurement-renderer-report",
       "measurement-recorded",
       "measurement-wait-finished",
     ]);
@@ -248,5 +322,162 @@ describe("hidden-view browser bounds measurement", () => {
     }
     expect(diagnosticLines(log)).toEqual([]);
     log.mockRestore();
+  });
+});
+
+describe("renderer report evidence boundedness", () => {
+  it("does not accumulate unbounded state from repeated production reports outside any measurement window", () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    // Production traffic outside measurements reports constantly: thousands of
+    // reports must collapse into one entry per tab, never grow unboundedly.
+    for (let index = 0; index < 2_000; index += 1) {
+      recordRendererMeasuredBrowserBounds("production-tab", {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 480,
+      });
+    }
+    expect(rendererReportEvidenceSizeForTests()).toBe(1);
+    for (let index = 0; index < 2_000; index += 1) {
+      recordRendererMeasuredBrowserBounds("production-tab", { x: 0, y: 0, width: 0, height: 0 });
+    }
+    expect(rendererReportEvidenceSizeForTests()).toBe(1);
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("stays bounded under many distinct forged tab ids", () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    // Even if validation upstream were bypassed, arbitrary distinct ids hit
+    // the hard cap: evidence can never grow without bound.
+    for (let index = 0; index < 500; index += 1) {
+      recordRendererMeasuredBrowserBounds(`forged-${index}`, {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 480,
+      });
+    }
+    expect(rendererReportEvidenceSizeForTests()).toBeLessThanOrEqual(128);
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("retains in-window other-surface evidence across tab close for timeout classification", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    const closeTab = vi.fn();
+    const createTab = vi.fn(() => ({ id: "measurement-tab" }));
+    const measurement = measureHiddenViewBrowserSurfaceBounds({
+      window: {} as never,
+      workspaceId: "workspace-1",
+      timeoutMs: 80,
+      createTab,
+      closeTab,
+    });
+    const asserted = expect(measurement).rejects.toThrow(
+      "emitted measurement reports for other surfaces but never for this measurement surface",
+    );
+    // A report arrives inside the active window for another surface, then
+    // that surface closes before the timeout: the close path must not erase
+    // the liveness evidence, or an alive renderer would be misclassified as
+    // silent.
+    recordRendererMeasuredBrowserBounds("other-surface", { x: 0, y: 0, width: 640, height: 480 });
+    clearRendererMeasuredBrowserBounds("other-surface");
+    await asserted;
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("classifies target-report correctly when >128 distinct ids overflow the evidence map in-window", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    const closeTab = vi.fn();
+    const createTab = vi.fn(() => ({ id: "measurement-tab" }));
+    const measurement = measureHiddenViewBrowserSurfaceBounds({
+      window: {} as never,
+      workspaceId: "workspace-1",
+      timeoutMs: 150,
+      createTab,
+      closeTab,
+    });
+    const asserted = expect(measurement).rejects.toThrow(
+      "renderer responded for this surface only with invalid or unmatched reports",
+    );
+    // The measurement target reports first — with invalid bounds, so the
+    // window does not resolve — then a flood of distinct surfaces overflows
+    // the 128-entry cap. Even if the target's map entry is evicted, the
+    // window-level fact survives and classification must stay exact.
+    recordRendererMeasuredBrowserBounds("measurement-tab", { x: 0, y: 0, width: 0, height: 0 });
+    for (let index = 0; index < 200; index += 1) {
+      recordRendererMeasuredBrowserBounds(`flood-${index}`, {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 480,
+      });
+    }
+    await asserted;
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("classifies other-surface evidence correctly when >128 distinct ids overflow the evidence map in-window", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    const closeTab = vi.fn();
+    const createTab = vi.fn(() => ({ id: "measurement-tab" }));
+    const measurement = measureHiddenViewBrowserSurfaceBounds({
+      window: {} as never,
+      workspaceId: "workspace-1",
+      timeoutMs: 150,
+      createTab,
+      closeTab,
+    });
+    const asserted = expect(measurement).rejects.toThrow(
+      "emitted measurement reports for other surfaces but never for this measurement surface",
+    );
+    // One other surface reports in-window, then 200 distinct floods fill the
+    // map past capacity: whichever entries eviction drops, the other-surface
+    // fact must survive for timeout classification.
+    recordRendererMeasuredBrowserBounds("first-other", { x: 0, y: 0, width: 0, height: 0 });
+    for (let index = 0; index < 200; index += 1) {
+      recordRendererMeasuredBrowserBounds(`flood-${index}`, {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 480,
+      });
+    }
+    await asserted;
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("still clears measured bounds on close while retaining report evidence", () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    recordRendererMeasuredBrowserBounds("closing-tab", { x: 0, y: 0, width: 640, height: 480 });
+    expect(getRendererMeasuredBrowserBounds("closing-tab")).toBeDefined();
+    clearRendererMeasuredBrowserBounds("closing-tab");
+    expect(getRendererMeasuredBrowserBounds("closing-tab")).toBeUndefined();
+    expect(rendererReportEvidenceSizeForTests()).toBe(1);
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("keeps in-window other-surface reports classifiable after heavy out-of-window traffic", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    for (let index = 0; index < 500; index += 1) {
+      recordRendererMeasuredBrowserBounds("noisy-tab", { x: 0, y: 0, width: 640, height: 480 });
+    }
+    const closeTab = vi.fn();
+    const createTab = vi.fn(() => ({ id: "measurement-tab" }));
+    const measurement = measureHiddenViewBrowserSurfaceBounds({
+      window: {} as never,
+      workspaceId: "workspace-1",
+      timeoutMs: 80,
+      createTab,
+      closeTab,
+    });
+    const asserted = expect(measurement).rejects.toThrow(
+      "emitted measurement reports for other surfaces but never for this measurement surface",
+    );
+    // In-window liveness evidence for another surface must still classify the
+    // timeout even after the out-of-window flood above.
+    recordRendererMeasuredBrowserBounds("noisy-tab", { x: 0, y: 0, width: 640, height: 480 });
+    await asserted;
+    resetRendererMeasuredBrowserBoundsForTests();
   });
 });

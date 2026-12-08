@@ -7,6 +7,11 @@ on:
         description: "Explicitly authorize one hidden-view probe execution by entering RUN_REV003_HIDDEN_VIEW_PROBE."
         required: true
         type: string
+      webkit_env_experiment:
+        description: "Optional controlled experiment: space-separated allowlisted VAR=value assignments injected into the probe app environment (empty = baseline)."
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -87,6 +92,8 @@ jobs:
       # Missing production implementation must fail closed as infrastructure_inconclusive.
       - name: Execute hidden-view probe in packaged product
         id: execute
+        env:
+          MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT: ${{ inputs.webkit_env_experiment }}
         continue-on-error: true
         run: apps/desktop/scripts/run-rev003-hidden-view-ci-probe.sh hidden-view-probe
 
@@ -165,10 +172,22 @@ jobs:
           exit 1
 
       - name: Upload raw hidden-view probe artifacts
+        id: raw_upload
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: rev003-hidden-view-probe-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             hidden-view-probe/**
+          if-no-files-found: warn
+
+      - name: Preserve diagnostics when the raw archive cannot be uploaded
+        if: always() && steps.raw_upload.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rev003-hidden-view-probe-${{ github.run_id }}-${{ github.run_attempt }}-diagnostics
+          path: |
+            hidden-view-probe/hidden-view-ci-probe-result.json
+            hidden-view-probe/diagnostics/*.log
+            hidden-view-probe/home/openbox.log
           if-no-files-found: warn

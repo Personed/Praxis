@@ -75,6 +75,7 @@ import {
   createBrowserTab,
   dispatchBrowserInput,
   findInBrowserPage,
+  hasBrowserTab,
   hideBrowserTab,
   listBrowserTabs,
   navigateBrowser,
@@ -689,7 +690,11 @@ export function registerAppIpc({
     assertTrustedSender(event);
     const parsed = parseIpcInput(browserBoundsSchema, input, IPC_CHANNELS.browserSetBounds);
     const scaled = scaleBoundsToWindow(event, parsed.bounds);
-    recordRendererMeasuredBrowserBounds(parsed.tabId, scaled);
+    // Evidence is recorded only for live resolved tabs: a closed or forged
+    // tab id must never recreate measurement evidence after cleanup.
+    if (hasBrowserTab(parsed.tabId)) {
+      recordRendererMeasuredBrowserBounds(parsed.tabId, scaled);
+    }
     setBrowserBounds(parsed.tabId, scaled);
   });
 
@@ -697,7 +702,9 @@ export function registerAppIpc({
     assertTrustedSender(event);
     const parsed = parseIpcInput(browserShowSchema, input, IPC_CHANNELS.browserShow);
     const scaled = scaleBoundsToWindow(event, parsed.bounds);
-    recordRendererMeasuredBrowserBounds(parsed.tabId, scaled);
+    if (hasBrowserTab(parsed.tabId)) {
+      recordRendererMeasuredBrowserBounds(parsed.tabId, scaled);
+    }
     showBrowserTab(
       getSenderWindow(event),
       parsed.tabId,

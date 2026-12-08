@@ -62,6 +62,10 @@ export type HiddenViewNegativeControlExecutorDeps = {
   ledger: ReviewLedgerStore;
   history: ReviewHistoryStore;
   execution: ReviewExecutionStore;
+  focusConversation(window: BrowserWindowType, conversationId: string): Promise<void>;
+  waitForWorkspaceSelected(workspaceId: string): Promise<void>;
+  engageAgentBrowser(target: { tabId: string }, sessionId: string): void;
+  waitForCdpReadiness(tabId: string): Promise<void>;
   createTab: typeof createBrowserTab;
   closeTab: typeof closeBrowserTab;
   removeProject: typeof removeProject;
@@ -257,8 +261,8 @@ export async function executeHiddenViewNegativeControls(input: {
       runId: originRun.id,
     });
 
-    const runId = `negative-control:${randomUUID()}`;
-    const attemptId = `attempt:${randomUUID()}`;
+    const runId = `negative-control-${randomUUID()}`;
+    const attemptId = `attempt-${randomUUID()}`;
     await admitControlRun(input.deps, {
       runId,
       artifactRoot: input.artifactRoot,
@@ -271,29 +275,40 @@ export async function executeHiddenViewNegativeControls(input: {
       admissionFacts: input.admissionFacts,
     });
 
+    await input.deps.focusConversation(input.window, child.id);
+    await input.deps.waitForWorkspaceSelected(workspace.id);
     const tab = input.deps.createTab(input.window, {
       workspaceId: workspace.id,
       url: `about:blank#rev003-negative-${trigger}`,
       select: true,
     });
     const coordinator = input.deps.coordinator();
-    const capture = await coordinator.begin({
-      scope: {
-        runId,
-        originSessionId: origin.id,
-        originAgentRunId: originRun.id,
-        sourceSnapshotId: source.sourceSnapshotId,
-        sessionScope: child.id,
-      },
-      attemptId,
-      tabId: tab.id,
-      conversationId: child.id,
-      captureRoot: input.captureRoot,
-      runtime: input.runtime,
-    });
-
-    let cleanupCapture = true;
+    let capture: Awaited<ReturnType<ControlCoordinator["begin"]>>;
+    let cleanupCapture = false;
     try {
+      input.deps.engageAgentBrowser({ tabId: tab.id }, child.id);
+      try {
+        await input.deps.waitForCdpReadiness(tab.id);
+      } catch (error) {
+        throw infrastructureInconclusive(
+          `negative-control capture did not reach factual cdp readiness: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      capture = await coordinator.begin({
+        scope: {
+          runId,
+          originSessionId: origin.id,
+          originAgentRunId: originRun.id,
+          sourceSnapshotId: source.sourceSnapshotId,
+          sessionScope: child.id,
+        },
+        attemptId,
+        tabId: tab.id,
+        conversationId: child.id,
+        captureRoot: input.captureRoot,
+        runtime: input.runtime,
+      });
+      cleanupCapture = true;
       await (input.deps.waitForCaptureFrame ?? waitForFrame)(capture.captureDirectory);
       if (trigger === "close_hosting_tab") {
         input.deps.closeTab(tab.id, workspace.id);

@@ -1,5 +1,13 @@
 # REV-003 hidden-view — roteiro de triagem do primeiro run real
 
+## Seleção da conversa antes da medição
+
+A execução `47843583080` em `735b7619` criou a aba de medição no pacote Tauri Linux x64. O diagnóstico registrou 3.032 ms de espera sem bounds. O painel do browser depende de uma conversa ativa. A preparação do probe solicita o foco da conversa principal pelo canal usado pelo aplicativo e aguarda o relatório dessa sessão pelo renderer antes de criar a aba de medição. Se a preparação falhar, o resultado terminal registra a causa e mantém `infrastructure_inconclusive`. [Execução em pacote Tauri](https://github.com/Personed/Praxis/actions/runs/47843583080)
+
+O candidato `cceea3d3` chegou aos controles negativos. O workflow registrou `infrastructure_inconclusive`. O upload completo foi recusado por `:` no diretório de um controle, portanto a razão detalhada desse resultado ficou indisponível. Os IDs usados nos caminhos das novas capturas usam hífens. Se o upload completo falhar, o workflow guarda separadamente o resultado terminal e os logs de diagnóstico sob o sufixo `-diagnostics`. [Execução do candidato](https://github.com/Personed/Praxis/actions/runs/47851111231)
+
+Cada controle ativa a própria conversa e aguarda a confirmação do workspace antes de criar e engajar a aba pelo fluxo normal do browser. O probe ainda exige um frame registrado e confirma a parada real de cada controle. A conversa principal é restaurada antes dos cenários positivos.
+
 Data: 2026-12-06. Este roteiro operacional não altera contratos, não executa probe e não cria evidência. Ele define como ler o primeiro `workflow_dispatch` real sem transformar infraestrutura em prova nem prova em READY/homologação.
 
 ## Entrada obrigatória

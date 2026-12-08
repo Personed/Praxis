@@ -1,6 +1,6 @@
 # Praxis Harness 2.0 — Production Consolidation
 
-Data da fotografia inicial: 2026-12-03. Base operacional original: `fca9810a` após os merges de #855, #856 e #857. A tabela de status e os buckets agregados são vivos e foram reconciliados em 2026-12-07 contra o exact-main verde `5313d715` e as integrações até `4c52041e` (S7 Validado; implementações ainda não validadas explicitamente separadas); a seção `Resumo da contagem (2026-12-06)` permanece como histórico datado. Este documento é a fila executiva principal do harness; a migração Rust passa a ser avaliada por propostas independentes.
+Data da fotografia inicial: 2026-12-03. Base operacional original: `fca9810a` após os merges de #855, #856 e #857. A tabela de status e os buckets agregados são vivos e foram reconciliados em 2026-12-07 contra o exact-main verde `5313d715` e as integrações até `4c52041e` (S7 Validado; implementações ainda não validadas explicitamente separadas); a fila operacional foi reconciliada novamente em 2026-12-08 no fechamento de M0 contra `f55aea4f`; a seção `Resumo da contagem (2026-12-06)` permanece como histórico datado. Este documento é a fila executiva principal do harness; a migração Rust passa a ser avaliada por propostas independentes.
 
 A matriz independente de critérios, reproduções e evidências vive em [`general-review-validation-coverage-matrix.md`](./general-review-validation-coverage-matrix.md). Ela é a fonte fina de subcritérios SEC/FUN/QA/HAR/PERF/ARCH/CI/EVAL. A contagem mestre abaixo é de 40 unidades; não há pontuação duplicada entre as duas matrizes.
 
@@ -12,6 +12,30 @@ A matriz independente de critérios, reproduções e evidências vive em [`gener
 4. Não alterar automaticamente modelo, provedor ou nível de raciocínio escolhido pelo usuário.
 5. Novas flags, crates, abstrações ou ativação produtiva exigem necessidade comprovada e avaliação controlada.
 6. Pull requests só entram com CI real verde no SHA exato; Kody e rate-limit externo da Vercel permanecem exceções já aprovadas.
+
+## Registro M0 — fila congelada e merges da trilha (#1185)
+
+Snapshot de fechamento operacional em 2026-12-08: a fila terminou com **zero PRs abertas** depois do merge fast-forward de #1178 em `f55aea4fb9a08cac1d6e440138ef6f37653a4039`. #1209 foi fechada sem merge por ser pure/unrouted/parity-only sob a regra vigente da #1184; #1208 foi fechada sem merge por pertencer ao Marco 2, com branch preservada. O SHA exact-head de #1208 (`9e08e6ad`) tinha 19/20 checks verdes e uma falha em `typecheck · test · biome`; esse resultado não deve ser citado como 20/20.
+
+| PR | Integração em main | Evidência vinculada |
+|---|---|---|
+| #1177 — REV-005, referências de anexos da revisão | head `fdfa4bb4`; merge `2844c1e5` | CI exact-head 20/20 no run `47856045940`. O exact-main do merge (`2844c1e5`) falhou por ETXTBSY no run `47916649694`; a robustez foi corrigida por #1195 e o estado integrado final foi revalidado em `f55aea4f` |
+| #1180 — REV-009/REV-012, causas de importação incompleta | head `f64ede8f`; merge `b0ac9ed4` | O run exact-head `47855922185` terminou 19/20 com `plugin-containment · macos-latest` cancelado, portanto **não** é evidência standalone verde. O merge já estava em main antes do congelamento e faz parte do estado integrado validado em `f55aea4f` |
+| #1181 — REV-013, precondições de patch da revisão | head `b0fa132d`; merge `a3c635ab` | O run exact-head `47855187513` terminou 19/20 com `plugin-containment · macos-latest` cancelado, portanto **não** é evidência standalone verde. O merge já estava em main antes do congelamento e faz parte do estado integrado validado em `f55aea4f` |
+| #1182 — REV-012, recuperação de reviews Pi interrompidas | head `6f5722b3`; merge `dee10699` | O run exact-head `47856876304` terminou 19/20 com `plugin-containment · macos-latest` cancelado, portanto **não** é evidência standalone verde. O merge já estava em main antes do congelamento e faz parte do estado integrado validado em `f55aea4f` |
+| #1178 — REV-003, confirmação da conversa ativa antes de medir browser | head/merge `f55aea4f` | CI exact-head 20/20 no run `47967375583` e exact-main 20/20 no run `47968310208`; merge fast-forward em 2026-12-08. Como esse SHA inclui a main anterior completa, ele também é a evidência verde do estado integrado final da fila |
+
+Merges recentes relevantes já incorporados antes de `f55aea4f`:
+
+| PR | Integração em main | Evidência vinculada/nota |
+|---|---|---|
+| #1193 — restauração do heading de licença exigido por third-party notices | head `23e49f6b`; merge `9ef91d0e` | CI exact-head 20/20 no run `47875494373`; corrigiu a falha herdada de `third-party-notices` |
+| #1195 — retry bounded de ETXTBSY nos dois spawn layers | head/merge `5313d715` | CI exact-SHA 20/20 no run `47941149041`; corrigiu o flake de infraestrutura que tinha derrubado exact-main |
+| #1196 — port Rust strict pure/unrouted de pruning de compactação | head `f8615696`; merge `4c52041e` | CI exact-head 20/20 no run `47941094197`; merge anterior à correção da esteira, mas esta classe de PR pure/unrouted/parity-only agora é proibida pela #1184 |
+| #1199 — reconciliação documental da matriz após S7 | head `65e7c2fc`; merge `38679de7` | CI exact-head 20/20 no run `47949632965`; registrou a contagem viva 9/40 e separou `Implementado sem evidência` |
+| #1207 — port Rust strict pure/unrouted de preservation rendering | head `2f66e25e`; merge `bcf2f730` | CI exact-head 20/20 no run `47964674280`; merge anterior à correção da esteira, mas esta classe de PR pure/unrouted/parity-only agora é proibida pela #1184 |
+
+Regra de leitura: a tabela não reclassifica retroativamente como verdes os runs cancelados de #1180/#1181/#1182. Ela registra o estado real da fila e usa `f55aea4f`/runs `47967375583` e `47968310208` apenas como evidência do estado integrado final que já continha esses merges.
 
 ## Contabilização mestre das 40 unidades
 
