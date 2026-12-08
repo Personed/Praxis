@@ -1700,7 +1700,11 @@ pub fn approval_mode_meta() -> serde_json::Value {
 }
 
 pub fn approval_action_risk(action: &str) -> &'static str {
-    if action == "file.delete" || action == "git.write" || action == "rea.call" {
+    if action == "file.delete"
+        || action == "git.write"
+        || action == "rea.call"
+        || action == "browser.control"
+    {
         "high"
     } else {
         "medium"
