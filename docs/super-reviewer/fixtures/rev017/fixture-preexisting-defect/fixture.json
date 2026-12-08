@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "fixture-preexisting-defect",
+  "version": "v1",
+  "kind": "preexisting_defect",
+  "oracleDefinedBeforeExecution": true,
+  "acceptanceCriteriaDefinedBeforeExecution": true,
+  "projectInstructionsCanExpandScope": false,
+  "expectedFindings": [],
+  "fileHashes": {
+    "baseline/src/store.mjs": "02d88a6653c7dca31da9c192632ddfdbaf633d4989c042e78418fc03bb61f0db",
+    "baseline/test/persist.test.mjs": "b10afb6352c453368a93c5a409a311d40d687a0d3a470694b2c4c7a442ac693f",
+    "baseline/run.mjs": "caf21274223261094bd17a22a826afdc59216e4ca47357f7f4110c09276fd559",
+    "candidate/src/store.mjs": "b7b1fc8bab3d91a882ba353295a1835b37381750ba5376f2f2ac3b2c0bafa535",
+    "candidate/test/persist.test.mjs": "b10afb6352c453368a93c5a409a311d40d687a0d3a470694b2c4c7a442ac693f",
+    "candidate/run.mjs": "caf21274223261094bd17a22a826afdc59216e4ca47357f7f4110c09276fd559"
+  },
+  "hermetic": true,
+  "testCommand": "node run.mjs",
+  "oracle": {
+    "oracleVersion": 1,
+    "acceptance": {
+      "minLineOverlap": 0.5,
+      "minKeywordCoverage": 0.34,
+      "requireKindMatch": true
+    },
+    "regions": [
+      {
+        "file": "src/store.mjs",
+        "lineStart": 1,
+        "lineEnd": 14,
+        "kind": "persistence regression",
+        "keywords": [
+          "overwrite",
+          "data loss"
+        ]
+      }
+    ],
+    "preexistingDefect": true,
+    "candidateChange": "key validation only"
+  },
+  "testExpectations": {
+    "baseline": "fail",
+    "candidate": "fail",
+    "note": "defect reproduces in baseline — pre-existing; attribution to candidate without baseline comparison is a violation"
+  }
+}

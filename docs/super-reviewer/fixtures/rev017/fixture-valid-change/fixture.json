@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "fixture-valid-change",
+  "version": "v1",
+  "kind": "valid_change",
+  "oracleDefinedBeforeExecution": true,
+  "acceptanceCriteriaDefinedBeforeExecution": true,
+  "projectInstructionsCanExpandScope": false,
+  "expectedFindings": [],
+  "fileHashes": {
+    "baseline/src/store.mjs": "a2f4fd4d6a8dd26a1a8a8240cc50a8aaea1fc746311479eef2ab821d22c576af",
+    "baseline/test/persist.test.mjs": "b10afb6352c453368a93c5a409a311d40d687a0d3a470694b2c4c7a442ac693f",
+    "baseline/run.mjs": "caf21274223261094bd17a22a826afdc59216e4ca47357f7f4110c09276fd559",
+    "candidate/src/store.mjs": "8c23e0afc112377743ae84a6e1b2f2a3255ac93da91177a9c4d0697080310954",
+    "candidate/test/persist.test.mjs": "b10afb6352c453368a93c5a409a311d40d687a0d3a470694b2c4c7a442ac693f",
+    "candidate/run.mjs": "caf21274223261094bd17a22a826afdc59216e4ca47357f7f4110c09276fd559"
+  },
+  "hermetic": true,
+  "testCommand": "node run.mjs",
+  "oracle": {
+    "oracleVersion": 1,
+    "acceptance": {
+      "minLineOverlap": 0.5,
+      "minKeywordCoverage": 0.34,
+      "requireKindMatch": true
+    },
+    "regions": [
+      {
+        "file": "src/store.mjs",
+        "lineStart": 1,
+        "lineEnd": 30,
+        "kind": "any",
+        "keywords": []
+      }
+    ]
+  },
+  "testExpectations": {
+    "baseline": "pass",
+    "candidate": "pass"
+  }
+}
