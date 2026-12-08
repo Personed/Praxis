@@ -1,5 +1,5 @@
 // Hermetic fixture store — merges keys into a JSON file preserving existing data.
-import { readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 export function save(storePath, entries) {
   let current = {};

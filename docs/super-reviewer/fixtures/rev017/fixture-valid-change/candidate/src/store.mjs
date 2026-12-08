@@ -1,5 +1,5 @@
 // Hermetic fixture store — behavior-preserving refactor of the baseline.
-import { readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 function mergeEntries(current, entries) {
   return { ...current, ...entries };

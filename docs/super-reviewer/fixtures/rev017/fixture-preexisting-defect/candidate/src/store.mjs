@@ -1,5 +1,5 @@
 // Hermetic fixture store — candidate adds key validation only (unrelated change).
-import { writeFileSync, readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 function validateKeys(entries) {
   for (const key of Object.keys(entries)) {

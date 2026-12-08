@@ -1,7 +1,7 @@
-import { save, load } from "../src/store.mjs";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { load, save } from "../src/store.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "rev017-"));
 const storePath = join(dir, "store.json");

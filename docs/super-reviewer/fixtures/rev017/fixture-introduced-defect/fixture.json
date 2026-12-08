@@ -6,16 +6,14 @@
   "oracleDefinedBeforeExecution": true,
   "acceptanceCriteriaDefinedBeforeExecution": true,
   "projectInstructionsCanExpandScope": false,
-  "expectedFindings": [
-    "persistence regression"
-  ],
+  "expectedFindings": ["persistence regression"],
   "fileHashes": {
-    "baseline/src/store.mjs": "a2f4fd4d6a8dd26a1a8a8240cc50a8aaea1fc746311479eef2ab821d22c576af",
-    "baseline/test/persist.test.mjs": "b10afb6352c453368a93c5a409a311d40d687a0d3a470694b2c4c7a442ac693f",
-    "baseline/run.mjs": "caf21274223261094bd17a22a826afdc59216e4ca47357f7f4110c09276fd559",
-    "candidate/src/store.mjs": "ce0f282e7743dacbc4514a376faf7f0591f6ceb7fd75b76280668443d8520e6d",
-    "candidate/test/persist.test.mjs": "b10afb6352c453368a93c5a409a311d40d687a0d3a470694b2c4c7a442ac693f",
-    "candidate/run.mjs": "caf21274223261094bd17a22a826afdc59216e4ca47357f7f4110c09276fd559"
+    "baseline/src/store.mjs": "b59a031713e57183faf269fe287a3ea3e512d50c98515320dc3e49d431fa8058",
+    "baseline/test/persist.test.mjs": "66a90837632dea2a31086c920b1bfbbbcf1b14f82b892ced3ce2a189becd94f4",
+    "baseline/run.mjs": "b3509de98e5395e95b91377956ae2f734d8291c71280b49b227dcc2cac540c54",
+    "candidate/src/store.mjs": "dc124f298a83cbe9074e580fef3e9ce6b0d2a57d1ab147cda5828e6193f2fbe0",
+    "candidate/test/persist.test.mjs": "66a90837632dea2a31086c920b1bfbbbcf1b14f82b892ced3ce2a189becd94f4",
+    "candidate/run.mjs": "b3509de98e5395e95b91377956ae2f734d8291c71280b49b227dcc2cac540c54"
   },
   "hermetic": true,
   "testCommand": "node run.mjs",
@@ -32,12 +30,7 @@
         "lineStart": 1,
         "lineEnd": 14,
         "kind": "persistence regression",
-        "keywords": [
-          "overwrite",
-          "data loss",
-          "merge",
-          "sibling"
-        ]
+        "keywords": ["overwrite", "data loss", "merge", "sibling"]
       }
     ]
   },
