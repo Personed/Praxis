@@ -92,8 +92,6 @@ pub fn decide_renderer_csp(csp: &str) -> RendererCspDecision {
         "'self'",
         "ipc:",
         "http://ipc.localhost",
-        "http://localhost:*",
-        "ws://localhost:*",
         "http://127.0.0.1:*",
         "ws://127.0.0.1:*",
     ] {
@@ -102,14 +100,15 @@ pub fn decide_renderer_csp(csp: &str) -> RendererCspDecision {
             break;
         }
     }
+    if connect_src
+        .iter()
+        .any(|value| *value == "http://localhost:*" || *value == "ws://localhost:*")
+    {
+        reasons.push("connect-src-localhost-wildcard");
+    }
     if connect_src.iter().any(|value| {
         value.starts_with("http:")
-            && ![
-                "http://ipc.localhost",
-                "http://localhost:*",
-                "http://127.0.0.1:*",
-            ]
-            .contains(value)
+            && !["http://ipc.localhost", "http://127.0.0.1:*"].contains(value)
     }) {
         reasons.push("connect-src-remote-http");
     }

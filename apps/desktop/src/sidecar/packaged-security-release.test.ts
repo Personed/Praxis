@@ -144,11 +144,15 @@ describe("packaged keychain/CSP release evidence", () => {
       expect(validator).toContain(`"${variant}"`);
     }
     expect(validator).toContain("validateRuntimeReport");
+    expect(validator).toContain("productionProofVariant");
+    expect(validator).toContain("sidecar websocket did not open without localhost wildcard");
+    expect(validator).toContain("connect-src CSP violation without localhost wildcard");
     expect(validator).toContain("measurementComplete: true");
     expect(validator).toContain("requiredSignalsMissing");
     expect(validator).toContain("security-runtime-events.jsonl");
     expect(artifactGate).toContain("effective CSP does not prove requested variant");
     expect(artifactGate).toContain("missing sidecar websocket outcome");
+    expect(artifactGate).toContain("connect-src violation recorded without localhost wildcard");
     expect(artifactGate).toContain("missing Doom terminal outcome");
     expect(artifactGate).toContain("token=");
     expect(artifactGate).toContain("sourceSha");

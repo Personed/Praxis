@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { evaluatePackagedCsp, summarizeSecurityRuntimeEvents } from "./packaged-security-probe";
 
 const policy =
-  "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*; worker-src 'self' blob:; frame-src modus-game://home 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:*; worker-src 'self' blob:; frame-src modus-game://home 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function html(content = policy): string {
   return `<meta http-equiv="Content-Security-Policy" content="${content}" />`;
@@ -57,15 +57,12 @@ describe("packaged security probe CSP evaluation", () => {
 
 describe("packaged security runtime evidence", () => {
   const mainCsp =
-    "script-src 'self' 'unsafe-eval'; connect-src 'self' http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*";
-  const doomCsp = "script-src 'self' 'unsafe-eval'; connect-src 'self' ws://localhost:*";
+    "script-src 'self' 'unsafe-eval'; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*";
+  const doomCsp = "script-src 'self' 'unsafe-eval'; connect-src 'self'";
   const cspEvents = (variant = "baseline") => {
     const withoutEval = (value: string) => value.replace(" 'unsafe-eval'", "");
-    const withoutLocalhost = (value: string) =>
-      value.replace(" http://localhost:*", "").replace(" ws://localhost:*", "");
     const rewrite = (value: string) => {
       if (variant === "no-unsafe-eval") return withoutEval(value);
-      if (variant === "no-localhost-wildcard") return withoutLocalhost(value);
       return value;
     };
     return [
@@ -133,6 +130,26 @@ describe("packaged security runtime evidence", () => {
     expect(summary.measurementComplete).toBe(false);
     expect(summary.requiredSignalsMissing).toEqual(["sidecar-websocket-outcome", "doom-terminal"]);
   });
+  it("rejects residual localhost wildcards even in the no-localhost variant", () => {
+    const wildcardMain =
+      "script-src 'self' 'unsafe-eval'; connect-src 'self' http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*";
+    const wildcardDoom = "script-src 'self' 'unsafe-eval'; connect-src 'self' ws://localhost:*";
+    const summary = summarizeSecurityRuntimeEvents(
+      [
+        { type: "probe-init" },
+        { type: "csp-effective", details: { present: true, policy: wildcardMain } },
+        { type: "doom-csp-effective", details: { present: true, policy: wildcardDoom } },
+        { type: "renderer-boot" },
+        { type: "sidecar-websocket-open" },
+        { type: "doom-game-ready" },
+        { type: "probe-complete" },
+      ],
+      { enabled: true, variant: "no-localhost-wildcard", eventsPathPresent: true },
+    );
+    expect(summary.variantApplied).toBe(false);
+    expect(summary.requiredSignalsMissing).toContain("csp-variant-application");
+  });
+
   it("fails closed when the effective CSP does not prove the requested variant", () => {
     const summary = summarizeSecurityRuntimeEvents(
       [

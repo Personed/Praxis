@@ -9,18 +9,15 @@ const gate = new URL("./verify-security-runtime-artifacts.mjs", import.meta.url)
 const variants = ["baseline", "no-unsafe-eval", "no-localhost-wildcard"];
 
 const mainCsp =
-  "script-src 'self' 'unsafe-eval'; connect-src 'self' http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*";
-const doomCsp = "script-src 'self' 'unsafe-eval'; connect-src 'self' ws://localhost:*";
+  "script-src 'self' 'unsafe-eval'; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*";
+const doomCsp = "script-src 'self' 'unsafe-eval'; connect-src 'self'";
 
 function rewriteCsp(value, variant) {
   if (variant === "no-unsafe-eval") return value.replace(" 'unsafe-eval'", "");
-  if (variant === "no-localhost-wildcard") {
-    return value.replace(" http://localhost:*", "").replace(" ws://localhost:*", "");
-  }
   return value;
 }
 
-function writeFixture({ omitDoomTerminal = false } = {}) {
+function writeFixture({ omitDoomTerminal = false, negativeLocalhostWebsocket = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "security-runtime-artifacts-"));
   mkdirSync(join(dir, "nested"), { recursive: true });
   writeFileSync(
@@ -29,7 +26,7 @@ function writeFixture({ omitDoomTerminal = false } = {}) {
   );
   for (const variant of variants) {
     const label = `runtime-${variant}`;
-    const negativeWebsocket = variant === "no-localhost-wildcard";
+    const negativeWebsocket = negativeLocalhostWebsocket && variant === "no-localhost-wildcard";
     const doomTerminal = variant === "no-unsafe-eval" ? "doom-error" : "doom-game-ready";
     const events = [
       { type: "probe-init" },
@@ -68,6 +65,7 @@ function writeFixture({ omitDoomTerminal = false } = {}) {
           doomTerminalState: omitDoomTerminal ? "missing" : doomTerminal,
           doomGameReady: doomTerminal === "doom-game-ready",
           doomSupport: { offscreenCanvas: true, jspi: true },
+          cspViolations: negativeWebsocket ? [{ effectiveDirective: "connect-src" }] : [],
           probeComplete: true,
           measurementComplete: true,
           requiredSignalsMissing: [],
@@ -95,6 +93,12 @@ test("runtime artifact gate fails closed when a Doom terminal outcome is absent"
   const result = runGate(writeFixture({ omitDoomTerminal: true }));
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain("Doom");
+});
+
+test("runtime artifact gate rejects a no-localhost websocket failure as proof of removal", () => {
+  const result = runGate(writeFixture({ negativeLocalhostWebsocket: true }));
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("without localhost wildcard");
 });
 
 test("runtime artifact gate rejects provenance from a different SHA", () => {

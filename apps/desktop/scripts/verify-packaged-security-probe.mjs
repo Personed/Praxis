@@ -259,20 +259,29 @@ function validateRuntimeReport(report, variant) {
     );
   }
   validateCommonPassReport(report);
-  if (variant === "baseline" && evidence.rendererBoot !== true) {
-    fail("baseline renderer did not boot under the production CSP");
+  const productionProofVariant = variant === "baseline" || variant === "no-localhost-wildcard";
+  if (productionProofVariant && evidence.rendererBoot !== true) {
+    fail(`${variant} renderer did not boot without localhost wildcard`);
   }
-  if (variant === "baseline" && evidence.sidecarWebSocketOpen !== true) {
-    fail("baseline sidecar websocket did not open under the production CSP");
+  if (productionProofVariant && evidence.sidecarWebSocketOpen !== true) {
+    fail(`${variant} sidecar websocket did not open without localhost wildcard`);
   }
   if (
-    variant === "baseline" &&
+    productionProofVariant &&
+    evidence.cspViolations?.some?.((violation) =>
+      String(violation?.effectiveDirective ?? "").includes("connect-src"),
+    )
+  ) {
+    fail(`${variant} recorded a connect-src CSP violation without localhost wildcard`);
+  }
+  if (
+    productionProofVariant &&
     evidence.doomSupport?.offscreenCanvas === true &&
     evidence.doomSupport?.jspi === true &&
     evidence.doomGameReady !== true
   ) {
     fail(
-      `baseline runtime supports JSPI/OffscreenCanvas but Doom did not reach game-ready: ${String(evidence.doomTerminalState)}`,
+      `${variant} runtime supports JSPI/OffscreenCanvas but Doom did not reach game-ready: ${String(evidence.doomTerminalState)}`,
     );
   }
 }

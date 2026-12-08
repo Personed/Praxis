@@ -96,11 +96,9 @@ for (const variant of variants) {
     const hasUnsafeEval = policy.includes("'unsafe-eval'");
     const hasWsLocalhost = policy.includes("ws://localhost:*");
     const hasHttpLocalhost = policy.includes("http://localhost:*");
-    const loopbackPresent = doom ? hasWsLocalhost : hasWsLocalhost && hasHttpLocalhost;
     const loopbackRemoved = doom ? !hasWsLocalhost : !hasWsLocalhost && !hasHttpLocalhost;
-    if (variant === "no-unsafe-eval") return !hasUnsafeEval && loopbackPresent;
-    if (variant === "no-localhost-wildcard") return hasUnsafeEval && loopbackRemoved;
-    return hasUnsafeEval && loopbackPresent;
+    if (variant === "no-unsafe-eval") return !hasUnsafeEval && loopbackRemoved;
+    return hasUnsafeEval && loopbackRemoved;
   };
   const mainEffective = events.find((event) => event.type === "csp-effective")?.details ?? {};
   const doomEffective = events.find((event) => event.type === "doom-csp-effective")?.details ?? {};
@@ -130,9 +128,18 @@ for (const variant of variants) {
   if (![...terminalTypes].some((type) => types.has(type))) {
     fail(`${label}: events artifact missing Doom terminal outcome`);
   }
-  if (variant === "baseline") {
+  if (variant === "baseline" || variant === "no-localhost-wildcard") {
     if (evidence.rendererBoot !== true || evidence.sidecarWebSocketOpen !== true) {
-      fail(`${label}: production renderer/websocket did not positively boot`);
+      fail(
+        `${label}: production renderer/websocket did not positively boot without localhost wildcard`,
+      );
+    }
+    if (
+      evidence.cspViolations?.some?.((violation) =>
+        String(violation?.effectiveDirective ?? "").includes("connect-src"),
+      )
+    ) {
+      fail(`${label}: connect-src violation recorded without localhost wildcard`);
     }
     if (
       evidence.doomSupport?.offscreenCanvas === true &&

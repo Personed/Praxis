@@ -26,6 +26,10 @@ fn renderer_csp_negative_vectors_fail_closed() {
             "default-src 'self'; script-src 'self' 'unsafe-eval' https://evil.example; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; connect-src 'self'",
         ),
         (
+            "localhost-wildcard",
+            "default-src 'self'; script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; connect-src 'self' ipc: http://ipc.localhost http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*'",
+        ),
+        (
             "form-open",
             "default-src 'self'; script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; connect-src 'self'",
         ),

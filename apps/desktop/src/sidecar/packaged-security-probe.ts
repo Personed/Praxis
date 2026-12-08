@@ -19,8 +19,6 @@ const EXPECTED_CSP_DIRECTIVES: Record<string, string[]> = {
     "'self'",
     "ipc:",
     "http://ipc.localhost",
-    "http://localhost:*",
-    "ws://localhost:*",
     "http://127.0.0.1:*",
     "ws://127.0.0.1:*",
   ],
@@ -123,11 +121,9 @@ export function summarizeSecurityRuntimeEvents(
     const hasUnsafeEval = policy.includes("'unsafe-eval'");
     const hasWsLocalhost = policy.includes("ws://localhost:*");
     const hasHttpLocalhost = policy.includes("http://localhost:*");
-    const loopbackPresent = doom ? hasWsLocalhost : hasWsLocalhost && hasHttpLocalhost;
     const loopbackRemoved = doom ? !hasWsLocalhost : !hasWsLocalhost && !hasHttpLocalhost;
-    if (variant === "no-unsafe-eval") return !hasUnsafeEval && loopbackPresent;
-    if (variant === "no-localhost-wildcard") return hasUnsafeEval && loopbackRemoved;
-    return hasUnsafeEval && loopbackPresent;
+    if (variant === "no-unsafe-eval") return !hasUnsafeEval && loopbackRemoved;
+    return hasUnsafeEval && loopbackRemoved;
   };
   const variantApplied =
     effectiveCsp.present === true &&
@@ -347,12 +343,12 @@ export async function runPackagedSecurityProbe(log: (line: string) => void = con
         scriptSrcUnsafeEval: {
           decision: "measured-by-runtime-probe",
           evidence:
-            "runtimeEvidence records baseline and no-unsafe-eval renderer/CSP/Doom outcomes without changing production CSP",
+            "runtimeEvidence records baseline and no-unsafe-eval renderer/CSP/Doom outcomes; the unsafe-eval decision remains measurement-only",
         },
         connectSrcLoopback: {
           decision: "measured-by-runtime-probe",
           evidence:
-            "runtimeEvidence records baseline and no-localhost-wildcard sidecar WebSocket outcomes without changing production CSP",
+            "runtimeEvidence records renderer boot, sidecar WebSocket, CSP violation and Doom outcomes with localhost wildcard sources removed from the production CSP",
         },
       },
       runtimeEvidence,

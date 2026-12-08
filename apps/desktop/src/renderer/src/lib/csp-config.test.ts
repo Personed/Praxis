@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 const config = JSON.parse(
   readFileSync(`${import.meta.dirname}/../../../../src-tauri/tauri.conf.json`, "utf8"),
 ) as {
+  build: { devUrl?: unknown };
   app: { security: { csp?: unknown } };
 };
 const indexHtml = readFileSync(`${import.meta.dirname}/../../index.html`, "utf8");
+const doomHtml = readFileSync(`${import.meta.dirname}/../../doom.html`, "utf8");
 
 describe("Tauri renderer CSP", () => {
   it("is explicit in the production Tauri config and matches the renderer policy", () => {
@@ -40,12 +42,23 @@ describe("Tauri renderer CSP", () => {
     expect(indexHtml).not.toMatch(/<script>\s*try \{/);
   });
 
+  it("uses 127.0.0.1 for the development renderer so HMR does not need localhost wildcard CSP", () => {
+    expect(config).toMatchObject({ build: { devUrl: "http://127.0.0.1:5173" } });
+  });
+
+  it("does not ship localhost wildcard connect sources in either renderer document", () => {
+    for (const html of [indexHtml, doomHtml]) {
+      expect(html).not.toContain("http://localhost:*");
+      expect(html).not.toContain("ws://localhost:*");
+    }
+  });
+
   it("limits network connections to the app shell and loopback sidecar", () => {
     const csp = String(config.app.security.csp);
     expect(csp).toContain(
-      "connect-src 'self' ipc: http://ipc.localhost http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*",
+      "connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:*",
     );
     expect(csp).not.toMatch(/connect-src[^;]*https:/);
-    expect(csp).not.toMatch(/connect-src[^;]*http:\/\/(?!ipc\.localhost|localhost|127\.0\.0\.1)/);
+    expect(csp).not.toMatch(/connect-src[^;]*http:\/\/(?!ipc\.localhost|127\.0\.0\.1)/);
   });
 });
