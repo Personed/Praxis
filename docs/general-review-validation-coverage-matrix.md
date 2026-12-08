@@ -274,7 +274,7 @@ A harness V0 foi reexecutada contra `2381484623a7295d971568eef83faa1d688a84a3` (
 
 Sistema de contagem mestre exigido pela diretriz. Cada unidade vale 1 ponto e só é **Validado** quando TODOS os seus critérios/subcritérios passam com evidência vinculada a SHA. Os IDs SEC/FUN/QA/HAR/PERF/ARCH/CI/EVAL das seções 1-13 são subcritérios/evidência, não pontos duplicados. Estados: Validado / Parcial / Implementado sem evidência / Não iniciado / Bloqueado / Regressão.
 
-Baseline de status aberto em 2026-12-03 pós-#857 (`fca9810a` em main), reconciliado em 2026-12-07 contra o exact-main verde `5313d715` e o main `4c52041e`, e reconciliado novamente em 2026-12-08 contra a linha M1 até `de1f3bbf`. S7 passou a Validado por evidência SEC-08/SEC-09 independente com aceite formal por não-impacto do delta; S5 e S2 passam a Validado por decisão formal do usuário a partir dos ensaios manuais verdes em `de1f3bbf`, com o gate oficial do probe de release transferido explicitamente para M4. Implementações mergeadas sem validação independente são marcadas explicitamente como `Implementado sem evidência`, sem contar como Validado.
+Baseline de status aberto em 2026-12-03 pós-#857 (`fca9810a` em main), reconciliado em 2026-12-07 contra o exact-main verde `5313d715` e o main `4c52041e`, reconciliado em 2026-12-08 contra a linha M1 até `de1f3bbf`, e reconciliado novamente em 2026-12-08 para o baseline M2 contra `3e421263`. S7 passou a Validado por evidência SEC-08/SEC-09 independente com aceite formal por não-impacto do delta; S5 e S2 passam a Validado por decisão formal do usuário a partir dos ensaios manuais verdes em `de1f3bbf`, com o gate oficial do probe de release transferido explicitamente para M4; R2 passa a Validado por #1218 e pelo exact-main verde que inclui a matriz adversarial PT-BR/EN. Implementações mergeadas sem validação independente são marcadas explicitamente como `Implementado sem evidência`, sem contar como Validado.
 
 ### P0 — Segurança e isolamento (S1-S8)
 
@@ -296,14 +296,14 @@ Baseline de status aberto em 2026-12-03 pós-#857 (`fca9810a` em main), reconcil
 | Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
 |---|---|---|---|
 | R1 FailureBlacklist escopo/invalidação | FUN-01 | Parcial | tree-scope mergeado (#825) e QA-04 read-only preservation validado diferencialmente; **#962 mergeada em `3481d8f3`** registra/expõe escopo de revisão na blacklist e na UI. Continua Parcial porque invalidação cross-revision, TTL/limpeza e não-contaminação ainda não têm validação independente completa |
-| R2 IntentGate PT-BR+EN | FUN-02 | Implementado sem evidência | **#963 mergeada** (`c2460b5b`, `aa847207`, `4a623217`) amplia verbos/alvos/prefixos PT-BR, conjunções bilíngues e distinção entre instrução, negação e pergunta. Implementação presente em main; ainda falta reexecução diferencial independente PT-BR/EN/misto e crédito de gate no SHA integrado |
+| R2 IntentGate PT-BR+EN | FUN-02 | Validado | **#963 mergeada** (`c2460b5b`, `aa847207`, `4a623217`) ampliou verbos/alvos/prefixos PT-BR, conjunções bilíngues e distinção entre instrução, negação e pergunta. **Validação M2 em main `3e421263`:** #1218 mergeada em `8a6ccbd8`, preservando head `20114f52`, fecha evasões unicode/newline no scan destrutivo por NFKC+NFC, remoção de caracteres `Cf`, fold explícito de homóglifos cirílicos e newline como fronteira de cláusula; a matriz adversarial PT-BR/EN commitada cobre evasões que devem confirmar, controles de especificidade que não devem confirmar e limites documentados da camada regex. CI exact-head 20/20 no run `47991399563`; exact-main do merge `8a6ccbd8` verde no run `47992355716`; `20114f52` é ancestral de `3e421263`, cujo exact-main final também está 20/20 verde no run `47993085086`. O job `typecheck · test · biome` executa a suíte desktop nesse SHA; verificação focada complementar no checkout `3e421263` passou 232/232 em `intent-gate.test.ts`. Limites residuais documentados: quoted speech, dupla negação, base64, letter-spacing e texto reverso permanecem limites da camada regex, com a camada downstream de permissão shell como defesa em profundidade |
 | R3 TaskClassifier + opt-in auto-spawn | FUN-03 | Implementado sem evidência | **#964 mergeada** (`33419fc9`, `5a213829`) torna auto-spawn adaptativo opt-in/default-off, aplica limiar auditável, registra confiança/custo/latência e preserva o modelo do run pai. Implementação presente em main; falta validação independente de classificação estável, custo/latência e comportamento de dispatch |
 | R4 reconciliação runs órfãos | FUN-11 | Validado | corrigido #817; não reproduzido em `0176356d` e preservado até `2381484` (crédito preservado conforme diretriz) |
 | R5 PlanBuild/QA ordering | FUN-07, QA-07 | Validado | corrigido #814; auditoria #848 confirmou `emitHarnessQA` awaited em todos callsites em `e84dc90d`+; preservado em main (crédito preservado conforme diretriz) |
 | R6 TaskState read-only evidence | FUN-10, QA-04 | Validado | corrigido #816/#813/#825; QA-04 não reproduzido desde #823/batch #825 em todas reexecuções |
 | R7 RERANK-03 cold-cache/deadline | FUN-06 | Implementado sem evidência | **#965 mergeada** (`f0cdd9b7`) instrumenta cold/warm/cache persistente no protocolo TS/Rust e no benchmark, preservando `not-ready`, deadline e fallback sem troca de modelo. Implementação presente em main; falta validação independente da matriz cold/warm, deadline e persistência |
 
-**P1: 3/7 validadas (R4, R5, R6), 1 parcial e 3 implementadas sem evidência.**
+**P1: 4/7 validadas (R2, R4, R5, R6), 1 parcial e 2 implementadas sem evidência.**
 
 ### P2 — Inteligência contextual e memória (C1-C7)
 
@@ -378,11 +378,11 @@ Reconciliação de nomenclatura sem alterar o total de unidades: C6/C7 passam a 
 
 | Estado | Unidades | Total |
 |---|---|---|
-| Validado | S1, S2, S3, S4, S5, S6, S7, S8, R4, R5, R6, Q4 | **12/40** |
+| Validado | S1, S2, S3, S4, S5, S6, S7, S8, R2, R4, R5, R6, Q4 | **13/40** |
 | Parcial | R1, C1, Q2, Q5, X2, X3, X4, A1, A3, P1, M2, E1 | 12/40 |
 | Não iniciado | Q1, Q3, A2, M1 | 4/40 |
 | Bloqueado | P2, E2 | 2/40 |
-| Implementado sem evidência | R2, R3, R7, C2, C3, C4, C5, C6, C7, X1 | 10/40 |
+| Implementado sem evidência | R3, R7, C2, C3, C4, C5, C6, C7, X1 | 9/40 |
 | Regressão | — | 0/40 |
 
-Nota de honestidade metodológica: a contagem foi recalculada a partir dos estados das 40 linhas após a reconciliação M1 até `de1f3bbf`. Cada "Validado" possui SHA e evidência vinculada; S3 conta como Validado apenas no escopo de aceite M1 registrado na própria linha. S5 foi validado pela prova dinâmica packaged manual em `de1f3bbf`; S2 foi validado por ensaio manual em `de1f3bbf`, com o gate oficial no SHA do release candidate transferido explicitamente para M4/#1189. `Implementado sem evidência` registra código mergeado que ainda não recebeu validação independente e **não** conta como conclusão. E2 permanece bloqueado até credencial real — nenhuma evidência será fabricada.
+Nota de honestidade metodológica: a contagem foi recalculada a partir dos estados das 40 linhas após a reconciliação M1 até `de1f3bbf` e o baseline M2 em `3e421263`. Cada "Validado" possui SHA e evidência vinculada; S3 conta como Validado apenas no escopo de aceite M1 registrado na própria linha. S5 foi validado pela prova dinâmica packaged manual em `de1f3bbf`; S2 foi validado por ensaio manual em `de1f3bbf`, com o gate oficial no SHA do release candidate transferido explicitamente para M4/#1189. `Implementado sem evidência` registra código mergeado que ainda não recebeu validação independente e **não** conta como conclusão. E2 permanece bloqueado até credencial real — nenhuma evidência será fabricada.

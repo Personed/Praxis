@@ -1,6 +1,6 @@
 # Praxis Harness 2.0 — Production Consolidation
 
-Data da fotografia inicial: 2026-12-03. Base operacional original: `fca9810a` após os merges de #855, #856 e #857. A tabela de status e os buckets agregados são vivos e foram reconciliados em 2026-12-07 contra o exact-main verde `5313d715` e as integrações até `4c52041e` (S7 Validado; implementações ainda não validadas explicitamente separadas); a fila operacional foi reconciliada novamente em 2026-12-08 no fechamento de M0 contra `f55aea4f`; a seção `Resumo da contagem (2026-12-06)` permanece como histórico datado. Este documento é a fila executiva principal do harness; a migração Rust passa a ser avaliada por propostas independentes. Em 2026-12-08, o estado intermediário de M1 foi reconciliado contra a linha integrada até `c4d32849`.
+Data da fotografia inicial: 2026-12-03. Base operacional original: `fca9810a` após os merges de #855, #856 e #857. A tabela de status e os buckets agregados são vivos e foram reconciliados em 2026-12-07 contra o exact-main verde `5313d715` e as integrações até `4c52041e` (S7 Validado; implementações ainda não validadas explicitamente separadas); a fila operacional foi reconciliada novamente em 2026-12-08 no fechamento de M0 contra `f55aea4f`; a seção `Resumo da contagem (2026-12-06)` permanece como histórico datado. Este documento é a fila executiva principal do harness; a migração Rust passa a ser avaliada por propostas independentes. Em 2026-12-08, o estado intermediário de M1 foi reconciliado contra a linha integrada até `c4d32849` e o baseline M2 foi reconciliado contra `3e421263`, com R2 Validado por #1218.
 
 A matriz independente de critérios, reproduções e evidências vive em [`general-review-validation-coverage-matrix.md`](./general-review-validation-coverage-matrix.md). Ela é a fonte fina de subcritérios SEC/FUN/QA/HAR/PERF/ARCH/CI/EVAL. A contagem mestre abaixo é de 40 unidades; não há pontuação duplicada entre as duas matrizes.
 
@@ -39,15 +39,15 @@ Regra de leitura: a tabela não reclassifica retroativamente como verdes os runs
 
 ## Contabilização mestre das 40 unidades
 
-Contagem viva reconciliada em 2026-12-08 contra a linha M1 até `de1f3bbf`, incluindo a decisão formal de fechamento M1 por ensaios manuais; baseline original em 2026-12-03, pós-#855/#856/#857:
+Contagem viva reconciliada em 2026-12-08 contra a linha M1 até `de1f3bbf`, incluindo a decisão formal de fechamento M1 por ensaios manuais, e contra o baseline M2 em `3e421263`, incluindo R2 Validado por #1218; baseline original em 2026-12-03, pós-#855/#856/#857:
 
 | Estado | Unidades | Total |
 |---|---|---|
-| Validado | S1, S2, S3, S4, S5, S6, S7, S8, R4, R5, R6, Q4 | 12/40 |
+| Validado | S1, S2, S3, S4, S5, S6, S7, S8, R2, R4, R5, R6, Q4 | 13/40 |
 | Parcial | R1, C1, Q2, Q5, X2, X3, X4, A1, A3, P1, M2, E1 | 12/40 |
 | Não iniciado | Q1, Q3, A2, M1 | 4/40 |
 | Bloqueado | P2, E2 | 2/40 |
-| Implementado sem evidência | R2, R3, R7, C2, C3, C4, C5, C6, C7, X1 | 10/40 |
+| Implementado sem evidência | R3, R7, C2, C3, C4, C5, C6, C7, X1 | 9/40 |
 | Regressão | — | 0/40 |
 
 Estados permitidos: **Validado**, **Parcial**, **Implementado sem evidência**, **Não iniciado**, **Bloqueado**, **Regressão**. Uma unidade só é validada quando todos os seus subcritérios passam.
@@ -72,7 +72,7 @@ Estados permitidos: **Validado**, **Parcial**, **Implementado sem evidência**, 
 | Unidade | Estado reconciliado | Próximo marco |
 |---|---|---|
 | R1 FailureBlacklist | Parcial | #962 registra/expõe escopo de revisão; validar invalidação cross-revision, TTL/limpeza e não-contaminação |
-| R2 IntentGate PT-BR+EN | Implementado sem evidência | #963 ampliou PT-BR/EN/misto, negação/pergunta/conjunções; falta reexecução diferencial independente no SHA integrado |
+| R2 IntentGate PT-BR+EN | Validado | #963 ampliou PT-BR/EN/misto, negação/pergunta/conjunções. #1218 mergeada em `8a6ccbd8` com head `20114f52` fecha evasões unicode/newline via NFKC+NFC, remoção de `Cf`, homóglifos cirílicos e newline como fronteira; matriz adversarial PT-BR/EN commitada cobre positivos, controles negativos e limites regex documentados. CI exact-head 20/20 run `47991399563`; exact-main do merge verde run `47992355716`; `3e421263` inclui o merge e fechou 20/20 no run `47993085086`; verificação focada complementar passou 232/232 em `intent-gate.test.ts` |
 | R3 TaskClassifier/auto-spawn | Implementado sem evidência | #964 implementou opt-in default-off, limiar, auditoria, custo/latência e preservação de modelo; falta validação independente |
 | R4 runs órfãos | Validado | preservar regressão em cada mudança de lifecycle |
 | R5 PlanBuild/QA | Validado | preservar ordenação/await/aceite em mudanças de runtime |
@@ -125,7 +125,7 @@ A execução com inferência real está bloqueada até existir credencial/proved
 
 ## Sequência operacional imediata
 
-1. Validar independentemente o backlog `Implementado sem evidência` (R2/R3/R7, C2-C7, X1) antes de qualquer crédito adicional.
+1. Validar independentemente o backlog `Implementado sem evidência` (R3/R7, C2-C7, X1) antes de qualquer crédito adicional.
 2. Atacar os residuais de S2/S3/S5 sem misturar sandbox, CDP/browser e keychain/CSP.
 3. Preservar S1/S4/S6/S7/S8/R4/R5/R6/Q4 com regressões diferenciais.
 4. Manter PraxisBench credentials-agnostic avançando em paralelo, sem fabricar evidência.
