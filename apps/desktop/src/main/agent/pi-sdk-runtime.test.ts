@@ -14615,7 +14615,14 @@ describe("PiSdkRuntime per-request token stability", () => {
       query: string;
       tools: readonly { name: string; doc: string }[];
       k: number;
-    }) => Promise<{ tools: string[]; filtered: boolean; fallback?: LocalModelFailure }>;
+    }) => Promise<{
+      tools: string[];
+      filtered: boolean;
+      fallback?: LocalModelFailure;
+      cacheState?: "cold" | "warm";
+      cacheHits?: number;
+      cacheMisses?: number;
+    }>;
     const pools: Array<readonly { name: string; doc: string }[]> = [];
     const warmed: Array<readonly { name: string; doc: string }[]> = [];
     function installFilter(select: FakeSelect, enabled = true) {
@@ -14836,6 +14843,28 @@ describe("PiSdkRuntime per-request token stability", () => {
         expect(of).toBeGreaterThan(8);
         expect(filterLines()).toEqual([
           `[local-models] tool filter: filtered sent=8 of=${of} core=${core} ms=41`,
+        ]);
+        await expectNoSentinel();
+        await run.runtime.releaseRuntime(run.sessionId);
+      }, 30_000);
+
+      it("wires the worker cache metrics end-to-end into the decision log line (R7)", async () => {
+        // The end-to-end seam of the embed cache: whatever cacheState/hits/misses the
+        // model process measures (embed-cache.test.ts proves them per state at worker
+        // level) must reach the one per-turn log line unchanged.
+        pinClock(41);
+        const warmSelect: FakeSelect = async ({ tools, k }) => ({
+          tools: tools.slice(-k).map((tool) => tool.name),
+          filtered: true,
+          cacheState: "warm",
+          cacheHits: tools.length,
+          cacheMisses: 0,
+        });
+        installFilter(warmSelect);
+        const run = await runTurns(["build"], undefined, message);
+        const { of, core } = counts(run.lastRequestOfTurn[0]);
+        expect(filterLines()).toEqual([
+          `[local-models] tool filter: filtered sent=8 of=${of} core=${core} ms=41 cache=warm hits=${of} misses=0`,
         ]);
         await expectNoSentinel();
         await run.runtime.releaseRuntime(run.sessionId);
