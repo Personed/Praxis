@@ -326,12 +326,12 @@ Reconciliação de nomenclatura sem alterar o total de unidades: C6/C7 passam a 
 | Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
 |---|---|---|---|
 | Q1 descoberta workspace/ecossistemas | QA-01 | Não iniciado | repo-centric hardcoded segue |
-| Q2 suporte Rust/Go/Python/JS/TS | QA-02 | Validado | Linux x86_64 possui contrato documentado abaixo para Rust (`cargo`), Go (`go test -json -count=1`), Python (`pytest`/`mypy`) e JS/TS; `pytest` usa `pytest-test-summary-v1` (#1229), Go usa `go-test-json-v1`, e wrappers de download/inseguros permanecem fail-closed sem ampliação |
+| Q2 suporte Rust/Go/Python/JS/TS | QA-02 | Validado | Linux x86_64 possui contrato documentado abaixo para Rust (`cargo`), Go (`go test -json -count=1`), Python (`pytest`/`mypy`) e JS/TS; `pytest` usa `pytest-test-summary-v1` (#1229), Go usa `go-test-json-v1` (#1230), e wrappers de download/inseguros permanecem fail-closed sem ampliação. **Validação M3 em `e4333b21`:** #1229 teve exact-head 20/20 no run `48148088221`; #1230 teve exact-head 20/20 no run `48152200243` e exact-main 20/20 no run `48154584144` |
 | Q3 Windows/plataformas | QA-02 (npm terminal Windows) | Não iniciado | reproduzido; probes Windows pendentes |
 | Q4 args/config/escopo + read-only preservation + zero-test | QA-03, QA-04, QA-05 | Validado | QA-03 corrigido #828/#830 (não reproduzido `66c554a`); QA-04 #825; QA-05 #832 com bordas ANSI/skipped-only/absent + metadata fail-closed obrigatória #852/#854 — todos subcritérios com evidência diferencial em main |
-| Q5 alinhamento bash/terminal_run + propagação evidência + revisão vinculada | QA-06 | Parcial | output metadata end-to-end e binding workspace revision existem (#837/#852/#854); lacuna `terminal_run` no filtro reproduzida (QA-06); auditoria recomendou não ampliar bash certification agora |
+| Q5 alinhamento bash/terminal_run + propagação evidência + revisão vinculada | QA-06 | Validado | output metadata end-to-end e binding workspace revision existem (#837/#852/#854); **#1227 mergeada em `ef074f33`** tornou `terminal_run` parte de `CORE_TOOL_NAMES` no filtro TS e no espelho Rust, mantendo `bash` sem ampliação insegura. O teste cold/warm prova que uma seleção vazia do ranker não esconde `terminal_run` enquanto uma ferramenta não-core de controle permanece omitida; CI exact-head 20/20 no run `48135369571` e exact-main integrado `e4333b21` 20/20 no run `48154584144` |
 
-**P3: 2/5 validadas (Q2, Q4); 1 parcial; 2 não iniciadas.**
+**P3: 3/5 validadas (Q2, Q4, Q5); 0 parciais; 2 não iniciadas.**
 
 #### Contrato Linux x86_64 de checks por linguagem (Q2)
 
@@ -388,8 +388,8 @@ O suporte certificado em Linux x86_64 é intencionalmente conservador. Ele exige
 
 | Estado | Unidades | Total |
 |---|---|---|
-| Validado | S1, S2, S3, S4, S5, S6, S7, S8, R1, R2, R3, R4, R5, R6, R7, Q2, Q4 | **17/40** |
-| Parcial | C1, Q5, X2, X3, X4, A1, A3, P1, M2, E1 | 10/40 |
+| Validado | S1, S2, S3, S4, S5, S6, S7, S8, R1, R2, R3, R4, R5, R6, R7, Q2, Q4, Q5 | **18/40** |
+| Parcial | C1, X2, X3, X4, A1, A3, P1, M2, E1 | 9/40 |
 | Não iniciado | Q1, Q3, A2, M1 | 4/40 |
 | Bloqueado | P2, E2 | 2/40 |
 | Implementado sem evidência | C2, C3, C4, C5, C6, C7, X1 | 7/40 |

@@ -37,14 +37,26 @@ Merges recentes relevantes já incorporados antes de `f55aea4f`:
 
 Regra de leitura: a tabela não reclassifica retroativamente como verdes os runs cancelados de #1180/#1181/#1182. Ela registra o estado real da fila e usa `f55aea4f`/runs `47967375583` e `47968310208` apenas como evidência do estado integrado final que já continha esses merges.
 
+## Registro M3 — evidências verifier-first e REV (#1188)
+
+Snapshot documental em 2026-12-08 contra o exact-main integrado `e4333b2196c9c1bb60301fcab7bccb3bba0b304b`, CI 20/20 verde no run `48154584144`. Este registro não fecha M3: REV-006 Slice 1 e a lane Tier M model-in-loop continuam pendentes.
+
+| Critério #1188 | Estado documental | Evidência e limite |
+|---|---|---|
+| Q5 — lacuna `terminal_run` + teste negativo | Atendido | #1227 entrou em `ef074f33` com exact-head 20/20 no run `48135369571`; `terminal_run` é core no filtro TS/Rust, o teste cold/warm prova que ranker vazio não esconde `terminal_run`, e uma ferramenta não-core de controle permanece omitida. `bash` não foi ampliado |
+| Q2 — Rust/Go/Python/JS/TS no Linux | Atendido no escopo Linux x86_64 | #1229 (`pytest-test-summary-v1`) teve exact-head 20/20 no run `48148088221`; #1230 (`go-test-json-v1` + contrato Linux) teve exact-head 20/20 no run `48152200243` e exact-main 20/20 no run `48154584144`. Wrappers de download/inseguros permanecem fail-closed |
+| REV-017 — fixtures positivas/negativas | Tier D atendido; Tier M pendente | #1226 trouxe fixtures herméticas de defeito introduzido/válido/preexistente, oracle pré-execução, matcher semântico e harness com reviewers falsos positivo/negativo. O exact-head `48131410757` teve uma lane macOS cancelada; o crédito final usa o exact-main integrado `e4333b21` 20/20. Não é evidência de qualidade do revisor model-in-loop |
+| Suíte REV — fluxo dirty/untracked, defeito/sem defeito, captura/exportação, publicação, reabertura e limpeza | Cobertura Tier D substancial; critério ainda não fechado | #1228 encadeia componentes produtivos sobre SQLite/git reais: snapshot dirty/untracked, captura/exportação, publicação na sessão original, deduplicação, reopen e cleanup, além de crash na publicação e órfão. A reprodução comportamental de defeito/sem defeito existe nas fixtures REV-017 de #1226, mas ainda não está integrada a uma lane model-in-loop do fluxo produtivo. O exact-head `48139551903` teve uma lane macOS cancelada; o crédito de plumbing usa o exact-main integrado `e4333b21` 20/20. O revisor usa saída sintética no seam; não prova verdict quality nem fecha a suíte REV completa |
+| REV-002/REV-003 — relatórios Linux x86_64 com SHA/run | Bookkeeping da #1188 atendido; homologação produto-wide não concedida | REV-002: relatório commitado `2026-12-05-kiri-rev002-linux-x64-runtime-pass-gh47584601081.json`, run `47584601081` no SHA `964a1126`, job `linux-x64-deb` verde. REV-003: relatório commitado `2026-12-06-kiri-rev003-linux-x64-browser-media-pass-gh47587751860.json` mais pós-verificação independente, run `47587751860` no SHA `653104bf`, job `linux-x64-deb` verde. Os workflows completos ficaram vermelhos/cancelados por lanes Windows/macOS fora da v1; o crédito é apenas do artefato/job Linux x64 vinculado ao SHA. Os próprios relatórios declaram escopo estreito e não provam READY produtivo, multiplataforma, hidden-view ou consumidor final |
+
 ## Contabilização mestre das 40 unidades
 
 Contagem viva reconciliada em 2026-12-08 contra a linha M1 até `de1f3bbf`, incluindo a decisão formal de fechamento M1 por ensaios manuais, contra o baseline M2 em `3e421263`, incluindo R2 Validado por #1218, e contra o fechamento de evidência M2 em `78866db5`, incluindo R1/R3/R7 Validados; baseline original em 2026-12-03, pós-#855/#856/#857:
 
 | Estado | Unidades | Total |
 |---|---|---|
-| Validado | S1, S2, S3, S4, S5, S6, S7, S8, R1, R2, R3, R4, R5, R6, R7, Q2, Q4 | 17/40 |
-| Parcial | C1, Q5, X2, X3, X4, A1, A3, P1, M2, E1 | 10/40 |
+| Validado | S1, S2, S3, S4, S5, S6, S7, S8, R1, R2, R3, R4, R5, R6, R7, Q2, Q4, Q5 | 18/40 |
+| Parcial | C1, X2, X3, X4, A1, A3, P1, M2, E1 | 9/40 |
 | Não iniciado | Q1, Q3, A2, M1 | 4/40 |
 | Bloqueado | P2, E2 | 2/40 |
 | Implementado sem evidência | C2, C3, C4, C5, C6, C7, X1 | 7/40 |
@@ -91,7 +103,7 @@ C1-C7 permanecem prioritárias após P0/P1. Estado reconciliado: C1 segue Parcia
 | Q2 suporte Rust/Go/Python/JS/TS | Validado | contrato Linux x86_64 documentado na matriz de cobertura; preservar parsers Cargo/pytest/Go e não alargar wrappers inseguros |
 | Q3 Windows/plataformas | Não iniciado | probes e certificação Windows/macOS/Linux |
 | Q4 args/escopo/read-only/zero-test | Validado | preservar regressões #828/#830/#832/#852/#854 |
-| Q5 bash/terminal/evidência/revisão | Parcial | resolver lacuna `terminal_run`/filtro e completar propagação vinculada à revisão testada |
+| Q5 bash/terminal/evidência/revisão | Validado | #1227 tornou `terminal_run` core no filtro TS/Rust sem ampliar `bash`; teste cold/warm prova a preservação de `terminal_run` com controle não-core omitido. Preservar exact-head `48135369571` e exact-main integrado `e4333b21`/`48154584144` |
 
 ### P4 — Gestão de contexto
 
