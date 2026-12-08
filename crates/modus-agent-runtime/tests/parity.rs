@@ -42,7 +42,8 @@ use modus_agent_runtime::plan_evidence::plan_evidence_from_qa;
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
 use modus_agent_runtime::qa_output_metadata::{
     QACheckOutputCapture, capture_cargo_test_output_metadata, capture_js_test_output_metadata,
-    create_cargo_test_output_metadata, create_js_test_output_metadata,
+    capture_pytest_test_output_metadata, create_cargo_test_output_metadata,
+    create_js_test_output_metadata, create_pytest_test_output_metadata,
     extract_shell_tool_output_for_qa, qa_check_output_metadata_value,
 };
 use modus_agent_runtime::qa_readonly_inspection::recognize_readonly_inspection_command;
@@ -2655,14 +2656,18 @@ fn qa_output_metadata_matches_typescript() {
         );
     }
 
-    for (section, cargo) in [("jsCases", false), ("cargoCases", true)] {
+    for (section, parser) in [
+        ("jsCases", "js-test-summary-v1"),
+        ("cargoCases", "cargo-test-summary-v1"),
+        ("pytestCases", "pytest-test-summary-v1"),
+    ] {
         for row in fixture[section].as_array().unwrap() {
             let capture = QACheckOutputCapture::parse(row["capture"].as_str().unwrap()).unwrap();
             let output = row.get("output").and_then(Value::as_str);
-            let actual = if cargo {
-                create_cargo_test_output_metadata(capture, output)
-            } else {
-                create_js_test_output_metadata(capture, output)
+            let actual = match parser {
+                "cargo-test-summary-v1" => create_cargo_test_output_metadata(capture, output),
+                "pytest-test-summary-v1" => create_pytest_test_output_metadata(capture, output),
+                _ => create_js_test_output_metadata(capture, output),
             };
             assert_eq!(
                 qa_check_output_metadata_value(&actual),
@@ -2673,21 +2678,29 @@ fn qa_output_metadata_matches_typescript() {
         }
     }
 
-    for (section, cargo) in [("captureJsCases", false), ("captureCargoCases", true)] {
+    for (section, parser) in [
+        ("captureJsCases", "js-test-summary-v1"),
+        ("captureCargoCases", "cargo-test-summary-v1"),
+        ("capturePytestCases", "pytest-test-summary-v1"),
+    ] {
         for row in fixture[section].as_array().unwrap() {
             let input = &row["input"];
-            let actual = if cargo {
-                capture_cargo_test_output_metadata(
+            let actual = match parser {
+                "cargo-test-summary-v1" => capture_cargo_test_output_metadata(
                     input["toolName"].as_str().unwrap(),
                     input.get("content"),
                     input.get("details"),
-                )
-            } else {
-                capture_js_test_output_metadata(
+                ),
+                "pytest-test-summary-v1" => capture_pytest_test_output_metadata(
                     input["toolName"].as_str().unwrap(),
                     input.get("content"),
                     input.get("details"),
-                )
+                ),
+                _ => capture_js_test_output_metadata(
+                    input["toolName"].as_str().unwrap(),
+                    input.get("content"),
+                    input.get("details"),
+                ),
             };
             assert_eq!(
                 qa_check_output_metadata_value(&actual),

@@ -71,9 +71,13 @@ export type QACheckOutputCapture =
   | "absent"
   | "unsupported"
   | "unknown";
+export type QATestOutputParser =
+  | "js-test-summary-v1"
+  | "cargo-test-summary-v1"
+  | "pytest-test-summary-v1";
 export type QACheckOutputMetadata = {
   version: 1;
-  parser: "js-test-summary-v1" | "cargo-test-summary-v1";
+  parser: QATestOutputParser;
   capture: QACheckOutputCapture;
   facts?: {
     zeroTestsIndicator?: true;
@@ -89,6 +93,7 @@ export type RecognizedCheckInvocation = {
   mutatesSource?: boolean;
   allowsNoTests?: boolean;
   packageConfigDigest?: string;
+  outputParser?: QATestOutputParser;
 };
 
 export type RunQAEvent =
@@ -350,6 +355,76 @@ export function captureCargoTestOutputMetadata(input: {
 }): QACheckOutputMetadata {
   const extracted = extractShellToolOutputForQA(input);
   return createCargoTestOutputMetadata(extracted.capture, extracted.output);
+}
+
+function pytestSummaryLine(output: string): string | undefined {
+  const lines = stripAnsi(output)?.replace(/\r/g, "\n").split("\n") ?? [];
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index]?.trim() ?? "";
+    const match = /^=+\s*(.*?)\s+in\s+\d+(?:\.\d+)?s\s*=+$/.exec(line);
+    if (match?.[1]) return match[1];
+  }
+  return undefined;
+}
+
+/** Interpret pytest's final summary line without retaining raw command output. */
+export function createPytestTestOutputMetadata(
+  capture: QACheckOutputCapture,
+  output: string | undefined,
+): QACheckOutputMetadata {
+  const metadata: QACheckOutputMetadata = {
+    version: 1,
+    parser: "pytest-test-summary-v1",
+    capture,
+  };
+  if (capture !== "complete" || output === undefined) return metadata;
+  const summary = pytestSummaryLine(output);
+  if (!summary) {
+    metadata.facts = { zeroTestsIndicator: true };
+    return metadata;
+  }
+  const count = (kind: string): number =>
+    Number(new RegExp(`(?:^|[^a-z])(\\d+)\\s+${kind}\\b`, "i").exec(summary)?.[1] ?? 0);
+  const passed = count("passed");
+  const failed = count("failed");
+  const skipped = count("skipped");
+  const xfailed = count("xfailed");
+  const xpassed = count("xpassed");
+  const errors = count("errors?");
+  const facts: NonNullable<QACheckOutputMetadata["facts"]> = {};
+  if (/\bno tests ran\b/i.test(summary)) {
+    facts.zeroTestsIndicator = true;
+  } else if (passed + failed + xfailed + xpassed + errors > 0) {
+    facts.positiveExecution = true;
+  } else if (skipped > 0) {
+    facts.skippedOnlyIndicator = true;
+  } else {
+    facts.zeroTestsIndicator = true;
+  }
+  metadata.facts = facts;
+  return metadata;
+}
+
+export function capturePytestTestOutputMetadata(input: {
+  toolName: string;
+  content?: readonly unknown[];
+  details?: unknown;
+}): QACheckOutputMetadata {
+  const extracted = extractShellToolOutputForQA(input);
+  return createPytestTestOutputMetadata(extracted.capture, extracted.output);
+}
+
+export function captureTestOutputMetadata(
+  parser: QATestOutputParser,
+  input: {
+    toolName: string;
+    content?: readonly unknown[];
+    details?: unknown;
+  },
+): QACheckOutputMetadata {
+  if (parser === "cargo-test-summary-v1") return captureCargoTestOutputMetadata(input);
+  if (parser === "pytest-test-summary-v1") return capturePytestTestOutputMetadata(input);
+  return captureJsTestOutputMetadata(input);
 }
 
 const RECOGNIZED_WORKSPACE_ROOTS: Record<string, string> = {
@@ -672,15 +747,38 @@ function hasScopedArguments(
 /**
  * Python checks are intentionally narrower than JS/Rust recognition: only an
  * explicit `.` proves project-wide intent, scoped evidence requires concrete
- * Python files, and every flag is initially outside the certified contract.
+ * positional paths, and every flag is initially outside the certified contract.
  */
 function recognizePythonCheckInvocation(tokens: string[]): RecognizedCheckInvocation | undefined {
   const executable = tokens[0]?.toLowerCase();
-  let checkName: RecognizedCheckName | undefined;
-  let arguments_: string[] = [];
+  const arguments_ = tokens.slice(1);
+  if (executable === "pytest") {
+    if (arguments_.some((argument) => !argument || argument.startsWith("-"))) return undefined;
+    const outputParser = "pytest-test-summary-v1" as const;
+    if (arguments_.length === 0) {
+      return { checkName: "tests", fullProject: false, outputParser };
+    }
+    if (arguments_.length > 20) return undefined;
+    const paths: string[] = [];
+    for (const argument of arguments_) {
+      if (argument.includes("::")) return undefined;
+      if (argument === ".") continue;
+      const path = safePath(argument);
+      if (!path) return undefined;
+      paths.push(path);
+    }
+    if (arguments_.includes(".")) {
+      return { checkName: "tests", fullProject: true, outputParser };
+    }
+    return {
+      checkName: "tests",
+      fullProject: false,
+      paths: [...new Set(paths)],
+      outputParser,
+    };
+  }
   if (executable !== "mypy") return undefined;
-  checkName = "typecheck";
-  arguments_ = tokens.slice(1);
+  const checkName = "typecheck";
   if (
     arguments_.length === 0 ||
     arguments_.some((argument) => !argument || argument.startsWith("-"))
@@ -1267,10 +1365,18 @@ export function recognizeCheckInvocation(
   } else if (effectiveExecutable === "vite" && effectiveTokens[1]?.toLowerCase() === "build") {
     kind = "build";
     argumentStart = 2;
-  } else if (!wrapperLike && effectiveExecutable === "mypy") {
+  } else if (!wrapperLike && (effectiveExecutable === "mypy" || effectiveExecutable === "pytest")) {
     return recognizePythonCheckInvocation(effectiveTokens);
   } else if (!wrapperLike && effectiveExecutable === "cargo") {
-    return recognizeCargoCheckInvocation(effectiveTokens);
+    const cargoInvocation = recognizeCargoCheckInvocation(effectiveTokens);
+    return cargoInvocation
+      ? {
+          ...cargoInvocation,
+          ...(cargoInvocation.checkName === "tests"
+            ? { outputParser: "cargo-test-summary-v1" as const }
+            : {}),
+        }
+      : undefined;
   }
 
   if (!kind) return undefined;
@@ -1290,6 +1396,7 @@ export function recognizeCheckInvocation(
     ...(paths ? { paths } : {}),
     ...(mutatesSource ? { mutatesSource: true } : {}),
     ...(kind === "tests" && arguments_.some(permitsNoTests) ? { allowsNoTests: true } : {}),
+    ...(kind === "tests" ? { outputParser: "js-test-summary-v1" as const } : {}),
   };
 }
 

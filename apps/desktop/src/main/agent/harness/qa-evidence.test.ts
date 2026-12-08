@@ -22,6 +22,7 @@ import {
   bindRunQAtoWorkspaceRevision,
   captureCargoTestOutputMetadata,
   captureJsTestOutputMetadata,
+  capturePytestTestOutputMetadata,
   extractShellToolOutputForQA,
   type RunQAEvent,
   recognizeCheckInvocation,
@@ -2051,6 +2052,158 @@ describe("cargo test output metadata", () => {
     ended.outputMetadata = capture(
       "running 0 tests\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n",
     );
+    expect(summarize(events)).toMatchObject({
+      status: "unavailable",
+      reasonCode: "required_check_unavailable",
+    });
+  });
+});
+
+describe("pytest recognition and output metadata", () => {
+  const summaryOutput = (summary: string) =>
+    [
+      "============================= test session starts ==============================",
+      "platform linux -- Python 3.12.3, pytest-8.4.2, pluggy-1.6.0",
+      "rootdir: /workspace/project",
+      "collected 2 items",
+      "",
+      "tests/test_sample.py .s                                                  [100%]",
+      "",
+      summary,
+    ].join("\n");
+  const passedOutput = summaryOutput(
+    "========================= 1 passed, 1 skipped in 0.01s =========================",
+  );
+  const capture = (output: string) =>
+    capturePytestTestOutputMetadata({
+      toolName: "terminal_run",
+      content: [],
+      details: { output },
+    });
+  const pytestEvents = (command: string, output: string): RunQAEvent[] => {
+    const events = commandPair(command, "terminal_run");
+    const ended = events[1];
+    if (!ended || ended.type !== "tool.ended") throw new Error("expected ended event");
+    ended.outputMetadata = capture(output);
+    return events;
+  };
+
+  it("recognizes explicit full-project pytest with its own output parser", () => {
+    const recognized = recognizeCheckInvocation("terminal_run", "pytest .");
+    expect(recognized).toMatchObject({
+      checkName: "tests",
+      fullProject: true,
+      outputParser: "pytest-test-summary-v1",
+    });
+    expect(recognized?.paths).toBeUndefined();
+  });
+
+  it.each([
+    ["pytest tests", ["tests"]],
+    ["pytest tests/test_sample.py", ["tests/test_sample.py"]],
+    ["pytest ./tests/test_sample.py", ["tests/test_sample.py"]],
+  ] as const)("keeps pytest positional scope explicit in %s", (command, paths) => {
+    expect(recognizeCheckInvocation("terminal_run", command)).toMatchObject({
+      checkName: "tests",
+      fullProject: false,
+      paths,
+      outputParser: "pytest-test-summary-v1",
+    });
+  });
+
+  it("classifies bare pytest without treating config-dependent discovery as full-project", () => {
+    const recognized = recognizeCheckInvocation("terminal_run", "pytest");
+    expect(recognized).toMatchObject({
+      checkName: "tests",
+      fullProject: false,
+      outputParser: "pytest-test-summary-v1",
+    });
+    expect(recognized?.paths).toBeUndefined();
+  });
+
+  it.each([
+    "pytest -q .",
+    "pytest --collect-only .",
+    "pytest --ignore tests .",
+    "pytest tests/test_sample.py::test_passes",
+    "pytest . tests/test_sample.py::test_passes",
+    "python -m pytest .",
+    "uv run pytest .",
+    "pnpm exec pytest .",
+    "yarn exec -- pytest .",
+    "pytest .; echo done",
+  ])("fails closed for unsupported pytest invocation %s", (command) => {
+    expect(recognizeCheckInvocation("terminal_run", command)).toBeUndefined();
+  });
+
+  it("parses passing pytest output as positive execution", () => {
+    expect(capture(passedOutput)).toMatchObject({
+      parser: "pytest-test-summary-v1",
+      capture: "complete",
+      facts: { positiveExecution: true },
+    });
+  });
+
+  it("parses ANSI skipped-only pytest output as unavailable evidence", () => {
+    const output = summaryOutput(
+      "\u001b[32m============================== 2 skipped in 0.00s ==============================\u001b[39m",
+    );
+    expect(capture(output).facts).toEqual({ skippedOnlyIndicator: true });
+  });
+
+  it("fails closed as zero evidence when pytest output has no final summary", () => {
+    expect(capture("pytest output without a summary\n").facts).toEqual({
+      zeroTestsIndicator: true,
+    });
+  });
+
+  it("passes explicit full-project pytest evidence through summarizeRunQA", () => {
+    expect(summarize(pytestEvents("pytest .", passedOutput))).toMatchObject({
+      status: "passed",
+      evidence: [expect.objectContaining({ checkName: "tests", status: "passed" })],
+    });
+  });
+
+  it("covers changed files under an explicit pytest directory scope", () => {
+    const events = pytestEvents("pytest tests", passedOutput);
+    expect(summarize(events, ["tests/test_sample.py"])).toMatchObject({ status: "passed" });
+    expect(summarize(events, ["src/a.ts"])).toMatchObject({ status: "unavailable" });
+  });
+
+  it("does not pass skipped-only pytest evidence through summarizeRunQA", () => {
+    const output = summaryOutput(
+      "============================== 2 skipped in 0.00s ==============================",
+    );
+    expect(summarize(pytestEvents("pytest .", output))).toMatchObject({
+      status: "unavailable",
+      reasonCode: "required_check_unavailable",
+    });
+  });
+
+  it("does not pass zero-test pytest evidence through summarizeRunQA", () => {
+    const output = summaryOutput(
+      "============================ no tests ran in 0.00s =============================",
+    );
+    expect(summarize(pytestEvents("pytest .", output))).toMatchObject({
+      status: "unavailable",
+      reasonCode: "required_check_unavailable",
+    });
+  });
+
+  it.each([
+    "truncated",
+    "spilled-preview",
+    "absent",
+    "unknown",
+  ] as const)("fails closed for %s pytest capture state", (state) => {
+    const events = pytestEvents("pytest .", passedOutput);
+    const ended = events[1];
+    if (!ended || ended.type !== "tool.ended") throw new Error("expected ended event");
+    ended.outputMetadata = {
+      version: 1,
+      parser: "pytest-test-summary-v1",
+      capture: state,
+    };
     expect(summarize(events)).toMatchObject({
       status: "unavailable",
       reasonCode: "required_check_unavailable",

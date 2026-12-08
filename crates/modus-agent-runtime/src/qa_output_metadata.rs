@@ -456,3 +456,81 @@ pub fn capture_cargo_test_output_metadata(
     let extracted = extract_shell_tool_output_for_qa(tool_name, content, details);
     create_cargo_test_output_metadata(extracted.capture, extracted.output.as_deref())
 }
+
+fn pytest_summary_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    regex_once(&RE, r"^=+\s*(.*?)\s+in\s+[0-9]+(?:\.[0-9]+)?s\s*=+$")
+}
+
+fn pytest_summary_line(output: &str) -> Option<String> {
+    let stripped = strip_ansi(Some(output))
+        .unwrap_or_default()
+        .replace('\r', "\n");
+    for line in stripped.lines().rev() {
+        if let Some(captures) = pytest_summary_regex().captures(line.trim()) {
+            return captures.get(1).map(|value| value.as_str().to_owned());
+        }
+    }
+    None
+}
+
+fn pytest_count(summary: &str, kind: &str) -> f64 {
+    let pattern = format!("(?i)(?:^|[^a-z])([0-9]+){JS_REGEX_WHITESPACE}+{kind}(?-u:\\b)");
+    Regex::new(&pattern)
+        .ok()
+        .and_then(|regex| {
+            regex
+                .captures(summary)
+                .map(|captures| number(captures.get(1).unwrap().as_str()))
+        })
+        .unwrap_or(0.0)
+}
+
+/// Interpret pytest's final summary line exactly like the TypeScript metadata parser.
+pub fn create_pytest_test_output_metadata(
+    capture: QACheckOutputCapture,
+    output: Option<&str>,
+) -> QACheckOutputMetadata {
+    let mut metadata = QACheckOutputMetadata {
+        parser: "pytest-test-summary-v1",
+        capture,
+        facts: None,
+    };
+    if capture != QACheckOutputCapture::Complete || output.is_none() {
+        return metadata;
+    }
+    let Some(summary) = pytest_summary_line(output.unwrap()) else {
+        metadata.facts = Some(QACheckOutputFacts {
+            zero_tests_indicator: true,
+            ..QACheckOutputFacts::default()
+        });
+        return metadata;
+    };
+    let passed = pytest_count(&summary, "passed");
+    let failed = pytest_count(&summary, "failed");
+    let skipped = pytest_count(&summary, "skipped");
+    let xfailed = pytest_count(&summary, "xfailed");
+    let xpassed = pytest_count(&summary, "xpassed");
+    let errors = pytest_count(&summary, "errors?");
+    let mut facts = QACheckOutputFacts::default();
+    if summary.to_lowercase().contains("no tests ran") {
+        facts.zero_tests_indicator = true;
+    } else if passed + failed + xfailed + xpassed + errors > 0.0 {
+        facts.positive_execution = true;
+    } else if skipped > 0.0 {
+        facts.skipped_only_indicator = true;
+    } else {
+        facts.zero_tests_indicator = true;
+    }
+    metadata.facts = Some(facts);
+    metadata
+}
+
+pub fn capture_pytest_test_output_metadata(
+    tool_name: &str,
+    content: Option<&Value>,
+    details: Option<&Value>,
+) -> QACheckOutputMetadata {
+    let extracted = extract_shell_tool_output_for_qa(tool_name, content, details);
+    create_pytest_test_output_metadata(extracted.capture, extracted.output.as_deref())
+}

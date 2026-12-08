@@ -728,5 +728,183 @@
         "capture": "truncated"
       }
     }
+  ],
+  "pytestCases": [
+    {
+      "name": "pytest passed summary is positive execution",
+      "capture": "complete",
+      "output": "============================= test session starts ==============================\nplatform linux -- Python 3.12.3, pytest-8.4.2, pluggy-1.6.0\nrootdir: /workspace/project\ncollected 1 item\n\ntests/test_sample.py .                                                   [100%]\n\n============================== 1 passed in 0.00s ===============================\n",
+      "expected": {
+        "version": 1,
+        "parser": "pytest-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "pytest passed and skipped counts are positive execution",
+      "capture": "complete",
+      "output": "============================= test session starts ==============================\nplatform linux -- Python 3.12.3, pytest-8.4.2, pluggy-1.6.0\nrootdir: /workspace/project\ncollected 2 items\n\ntests/test_sample.py .s                                                  [100%]\n\n========================= 1 passed, 1 skipped in 0.01s =========================\n",
+      "expected": {
+        "version": 1,
+        "parser": "pytest-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "pytest no tests ran is zero indicator",
+      "capture": "complete",
+      "output": "============================= test session starts ==============================\nplatform linux -- Python 3.12.3, pytest-8.4.2, pluggy-1.6.0\nrootdir: /workspace/project\ncollected 0 items\n\n============================ no tests ran in 0.00s =============================\n",
+      "expected": {
+        "version": 1,
+        "parser": "pytest-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "pytest skipped-only summary is not success evidence",
+      "capture": "complete",
+      "output": "============================= test session starts ==============================\nplatform linux -- Python 3.12.3, pytest-8.4.2, pluggy-1.6.0\nrootdir: /workspace/project\ncollected 2 items\n\ntests/test_sample.py ss                                                  [100%]\n\n============================== 2 skipped in 0.00s ==============================\n",
+      "expected": {
+        "version": 1,
+        "parser": "pytest-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "skippedOnlyIndicator": true
+        }
+      }
+    },
+    {
+      "name": "pytest failed and passed counts are positive execution",
+      "capture": "complete",
+      "output": "============================= test session starts ==============================\nplatform linux -- Python 3.12.3, pytest-8.4.2, pluggy-1.6.0\nrootdir: /workspace/project\ncollected 2 items\n\ntests/test_sample.py .F                                                  [100%]\n\n=================================== FAILURES ===================================\n________________________________ test_fails __________________________________\ntests/test_sample.py:5: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_sample.py::test_fails - assert False\n========================= 1 failed, 1 passed in 0.01s ==========================\n",
+      "expected": {
+        "version": 1,
+        "parser": "pytest-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "pytest ansi skipped-only summary is not success evidence",
+      "capture": "complete",
+      "output": "============================= test session starts ==============================\nplatform linux -- Python 3.12.3, pytest-8.4.2, pluggy-1.6.0\nrootdir: /workspace/project\ncollected 2 items\n\ntests/test_sample.py ss                                                  [100%]\n\n============================== \u001b[32m2 skipped\u001b[0m in 0.00s ==============================\n",
+      "expected": {
+        "version": 1,
+        "parser": "pytest-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "skippedOnlyIndicator": true
+        }
+      }
+    },
+    {
+      "name": "pytest output without a summary line fails closed as zero evidence",
+      "capture": "complete",
+      "output": "pytest emitted no parseable summary\n",
+      "expected": {
+        "version": 1,
+        "parser": "pytest-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "pytest deselected-only summary has no positive execution",
+      "capture": "complete",
+      "output": "============================== 1 deselected in 0.00s ==============================\n",
+      "expected": {
+        "version": 1,
+        "parser": "pytest-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "pytest truncated capture has no facts",
+      "capture": "truncated",
+      "expected": {
+        "version": 1,
+        "parser": "pytest-test-summary-v1",
+        "capture": "truncated"
+      }
+    },
+    {
+      "name": "pytest absent capture has no facts",
+      "capture": "absent",
+      "expected": {
+        "version": 1,
+        "parser": "pytest-test-summary-v1",
+        "capture": "absent"
+      }
+    }
+  ],
+  "capturePytestCases": [
+    {
+      "name": "terminal pytest metadata composition",
+      "input": {
+        "toolName": "terminal_run",
+        "details": {
+          "output": "============================= test session starts ==============================\nplatform linux -- Python 3.12.3, pytest-8.4.2, pluggy-1.6.0\nrootdir: /workspace/project\ncollected 1 item\n\ntests/test_sample.py .                                                   [100%]\n\n============================== 1 passed in 0.00s ===============================\n"
+        }
+      },
+      "expected": {
+        "version": 1,
+        "parser": "pytest-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "bash pytest metadata composition",
+      "input": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": "============================= test session starts ==============================\nplatform linux -- Python 3.12.3, pytest-8.4.2, pluggy-1.6.0\nrootdir: /workspace/project\ncollected 2 items\n\ntests/test_sample.py ss                                                  [100%]\n\n============================== 2 skipped in 0.00s ==============================\n"
+          }
+        ]
+      },
+      "expected": {
+        "version": 1,
+        "parser": "pytest-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "skippedOnlyIndicator": true
+        }
+      }
+    },
+    {
+      "name": "terminal truncated pytest metadata composition",
+      "input": {
+        "toolName": "terminal_run",
+        "details": {
+          "output": "partial",
+          "truncated": true
+        }
+      },
+      "expected": {
+        "version": 1,
+        "parser": "pytest-test-summary-v1",
+        "capture": "truncated"
+      }
+    }
   ]
 }

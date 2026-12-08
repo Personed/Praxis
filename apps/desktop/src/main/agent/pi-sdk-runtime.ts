@@ -221,8 +221,7 @@ import { PromptRegistry } from "./harness/prompt/prompt-registry";
 import { SkillsSectionProvider } from "./harness/prompt/sections/skills-section";
 import {
   bindRunQAtoWorkspaceRevision,
-  captureCargoTestOutputMetadata,
-  captureJsTestOutputMetadata,
+  captureTestOutputMetadata,
   QA_CHECK_OUTPUT_METADATA_FIELD,
   type QACheckOutputMetadata,
   recognizeCheckInvocation,
@@ -1997,10 +1996,7 @@ export class PiSdkRuntime implements AgentRuntime {
     const invocation = recognizeCheckInvocation(event.toolName, command, runtimeSession.info.cwd);
     if (invocation?.checkName !== "tests") return;
 
-    const capture = /^\s*cargo\b/i.test(command ?? "")
-      ? captureCargoTestOutputMetadata
-      : captureJsTestOutputMetadata;
-    const metadata = capture({
+    const metadata = captureTestOutputMetadata(invocation.outputParser ?? "js-test-summary-v1", {
       toolName: event.toolName,
       content: event.content,
       details: event.details,

@@ -1337,7 +1337,9 @@ function validQACheckOutputMetadata(value: unknown): QACheckOutputMetadata | und
   if (
     !hasOnlyKeys(metadata, ["version", "parser", "capture", "facts"]) ||
     metadata.version !== 1 ||
-    (metadata.parser !== "js-test-summary-v1" && metadata.parser !== "cargo-test-summary-v1") ||
+    (metadata.parser !== "js-test-summary-v1" &&
+      metadata.parser !== "cargo-test-summary-v1" &&
+      metadata.parser !== "pytest-test-summary-v1") ||
     ![
       "complete",
       "truncated",

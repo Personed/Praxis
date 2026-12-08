@@ -294,6 +294,7 @@ function capturePositiveTestOutputMetadata(
   sessionId: string,
   toolCallId: string,
   command: string,
+  output = " Test Files  1 passed (1)\n      Tests  1 passed (1)",
 ): void {
   const internal = runtime as {
     sessions: Map<string, { promptLifecycleToken?: symbol }>;
@@ -307,7 +308,7 @@ function capturePositiveTestOutputMetadata(
     input: { command },
     content: [],
     isError: false,
-    details: { output: " Test Files  1 passed (1)\n      Tests  1 passed (1)" },
+    details: { output },
   });
 }
 
@@ -3890,6 +3891,91 @@ describe("PiSdkRuntime", () => {
     expect(modelPrompt).toHaveBeenCalledTimes(2);
     expect(prompts[1]).toContain(`Eligible existing project check scripts: ${allowed}`);
     expect(prompts[1]).not.toContain(prohibited);
+  });
+
+  it("dispatches pytest and npm-script cargo checks to their typed output parsers", async () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
+    await writeFile(
+      join(cwd, "package.json"),
+      JSON.stringify({ scripts: { test: "cargo test --workspace" } }),
+    );
+    const cargoOutput =
+      "running 1 test\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    const pytestOutput =
+      "============================== 1 passed in 0.00s ===============================\n";
+    const session = createMockPiSession({
+      prompt: vi.fn(() => {
+        for (const [toolCallId, command, output] of [
+          ["pytest-call", "pytest .", pytestOutput],
+          ["cargo-npm-call", "npm test", cargoOutput],
+        ] as const) {
+          mocks.emitPiEvent({
+            type: "tool_execution_start",
+            toolCallId,
+            toolName: "terminal_run",
+            args: { command },
+          });
+          capturePositiveTestOutputMetadata(runtime, sessionId, toolCallId, command, output);
+          mocks.emitPiEvent({
+            type: "tool_execution_end",
+            toolCallId,
+            toolName: "terminal_run",
+            isError: false,
+            result: { details: { exitCode: 0, output } },
+            details: { exitCode: 0, output },
+          });
+        }
+      }),
+    });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({ session }));
+    const runtime = new PiSdkRuntime();
+
+    await runtime.prompt(createWindowStub(), {
+      context: [],
+      delivery: "normal",
+      message: "Run tests",
+      sessionId,
+    });
+
+    const rows = getDatabase()
+      .prepare(
+        `select payload_json from agent_events
+         where session_id = ? and type = 'tool.ended'
+         order by rowid asc`,
+      )
+      .all(sessionId) as Array<{ payload_json: string }>;
+    const payloads = new Map(
+      rows.map((row) => {
+        const payload = JSON.parse(row.payload_json) as Record<string, unknown>;
+        return [String(payload.toolCallId), payload] as const;
+      }),
+    );
+    expect(payloads.get("pytest-call")?.__qaCheckOutputMetadata).toMatchObject({
+      parser: "pytest-test-summary-v1",
+      capture: "complete",
+      facts: { positiveExecution: true },
+    });
+    expect(payloads.get("cargo-npm-call")?.__qaCheckOutputMetadata).toMatchObject({
+      parser: "cargo-test-summary-v1",
+      capture: "complete",
+      facts: { positiveExecution: true },
+    });
+    const runId = String(payloads.get("pytest-call")?.runId);
+    const evidence = getRunToolEvidence(sessionId, runId);
+    expect(
+      evidence.find((event) => event.type === "tool.ended" && event.toolCallId === "pytest-call"),
+    ).toMatchObject({
+      outputMetadata: { parser: "pytest-test-summary-v1" },
+    });
+    expect(
+      evidence.find(
+        (event) => event.type === "tool.ended" && event.toolCallId === "cargo-npm-call",
+      ),
+    ).toMatchObject({
+      outputMetadata: { parser: "cargo-test-summary-v1" },
+    });
+    await runtime.releaseRuntime(sessionId);
   });
 
   it.skipIf(process.platform === "win32")(

@@ -108,8 +108,10 @@ import {
   bindRunQAtoWorkspaceRevision,
   captureCargoTestOutputMetadata,
   captureJsTestOutputMetadata,
+  capturePytestTestOutputMetadata,
   createCargoTestOutputMetadata,
   createJsTestOutputMetadata,
+  createPytestTestOutputMetadata,
   extractShellToolOutputForQA,
   recognizeReadOnlyInspectionCommand,
 } from "./harness/qa-evidence";
@@ -1313,7 +1315,7 @@ describe("agent runtime Rust parity fixtures", () => {
     }
   });
 
-  it("creates JS and cargo QA output metadata exactly like the fixtures", () => {
+  it("creates JS, cargo and pytest QA output metadata exactly like the fixtures", () => {
     for (const row of qaOutputMetadataFixture.jsCases as Row[]) {
       expect(createJsTestOutputMetadata(row.capture, row.output), row.name).toEqual(row.expected);
     }
@@ -1322,14 +1324,22 @@ describe("agent runtime Rust parity fixtures", () => {
         row.expected,
       );
     }
+    for (const row of qaOutputMetadataFixture.pytestCases as Row[]) {
+      expect(createPytestTestOutputMetadata(row.capture, row.output), row.name).toEqual(
+        row.expected,
+      );
+    }
   });
 
-  it("captures JS and cargo QA output metadata exactly like the fixtures", () => {
+  it("captures JS, cargo and pytest QA output metadata exactly like the fixtures", () => {
     for (const row of qaOutputMetadataFixture.captureJsCases as Row[]) {
       expect(captureJsTestOutputMetadata(row.input as never), row.name).toEqual(row.expected);
     }
     for (const row of qaOutputMetadataFixture.captureCargoCases as Row[]) {
       expect(captureCargoTestOutputMetadata(row.input as never), row.name).toEqual(row.expected);
+    }
+    for (const row of qaOutputMetadataFixture.capturePytestCases as Row[]) {
+      expect(capturePytestTestOutputMetadata(row.input as never), row.name).toEqual(row.expected);
     }
   });
 
