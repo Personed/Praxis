@@ -12300,6 +12300,123 @@ describe("PiSdkRuntime PromptRegistry production wiring", () => {
     await runtime.releaseRuntime(sessionId);
   });
 
+  it("blocks a forbidden tool before execution when a skill restricts allowed-tools", async () => {
+    setFeatureFlagOverrides({
+      MODUS_USE_KERNEL: true,
+      MODUS_PROMPT_REGISTRY: false,
+      MODUS_RESPONSE_POLICY: false,
+    });
+    const skillPath = join(cwd, ".modus", "skills", "read-only-review", "SKILL.md");
+    await mkdir(join(cwd, ".modus", "skills", "read-only-review"), { recursive: true });
+    await writeFile(
+      skillPath,
+      [
+        "---",
+        "name: read-only-review",
+        "description: Review only",
+        "allowed-tools: [Read, Grep]",
+        "---",
+        "body",
+      ].join("\n"),
+      "utf8",
+    );
+    const forbiddenTarget = join(cwd, "skill-forbidden-write.txt");
+    const fixturePath = join(cwd, "skill-readable-fixture.txt");
+    await writeFile(fixturePath, "readable fixture contents", "utf8");
+    const offline = await useOfflinePiToolSessions();
+    const runtime = new PiSdkRuntime();
+    const { sessionId } = await createSession(runtime);
+    const window = createWindowStub();
+    const prompt = (message: string, withSkill: boolean) =>
+      runtime.prompt(window, {
+        context: [],
+        delivery: "normal",
+        message,
+        sessionId,
+        ...(withSkill ? { skills: [{ name: "read-only-review", path: skillPath }] } : {}),
+      });
+
+    // Turn 1 (unrestricted): exposes the full tool set, including write.
+    offline.requestTool("read", { path: fixturePath });
+    await prompt("read the fixture", false);
+
+    // Turn 2 (skill-restricted): write is exposed-but-disallowed, so the guard
+    // must refuse it before execution and the filesystem must stay untouched.
+    offline.requestTool("write", { content: "skill escape", path: forbiddenTarget });
+    await prompt("review this", true);
+
+    // Turn 3 (skill-restricted): read remains allowed and executes.
+    offline.requestTool("read", { path: fixturePath });
+    await prompt("review this", true);
+
+    const results = offline
+      .messagesFor(offline.sessionAt())
+      .filter((message) => message.role === "toolResult");
+    const blocked = results.at(-2);
+    expect(blocked?.role === "toolResult" && blocked.isError).toBe(true);
+    expect(blocked?.role === "toolResult" ? blocked.content : []).toEqual([
+      {
+        type: "text",
+        text: "write is not available in this turn. Use the tools this turn allows.",
+      },
+    ]);
+    expect(existsSync(forbiddenTarget)).toBe(false);
+
+    const executed = results.at(-1);
+    expect(executed?.role === "toolResult" && executed.isError).toBe(false);
+    expect(executed?.role === "toolResult" ? executed.content : []).toEqual([
+      expect.objectContaining({
+        text: expect.stringContaining("readable fixture contents"),
+        type: "text",
+      }),
+    ]);
+    await runtime.releaseRuntime(sessionId);
+  }, 30_000);
+
+  it("never exposes a forbidden tool when the first turn is skill-restricted", async () => {
+    setFeatureFlagOverrides({
+      MODUS_USE_KERNEL: true,
+      MODUS_PROMPT_REGISTRY: false,
+      MODUS_RESPONSE_POLICY: false,
+    });
+    const skillPath = join(cwd, ".modus", "skills", "read-only-review", "SKILL.md");
+    await mkdir(join(cwd, ".modus", "skills", "read-only-review"), { recursive: true });
+    await writeFile(
+      skillPath,
+      [
+        "---",
+        "name: read-only-review",
+        "description: Review only",
+        "allowed-tools: [Read, Grep]",
+        "---",
+        "body",
+      ].join("\n"),
+      "utf8",
+    );
+    const forbiddenTarget = join(cwd, "skill-first-turn-write.txt");
+    const offline = await useOfflinePiToolSessions();
+    const runtime = new PiSdkRuntime();
+    const { sessionId } = await createSession(runtime);
+
+    // First turn under the skill: write is never registered in the session, so a
+    // hallucinated call cannot execute even before the disallowed-tool guard.
+    offline.requestTool("write", { content: "skill escape", path: forbiddenTarget });
+    await runtime.prompt(createWindowStub(), {
+      context: [],
+      delivery: "normal",
+      message: "review this",
+      sessionId,
+      skills: [{ name: "read-only-review", path: skillPath }],
+    });
+
+    const blocked = offline
+      .messagesFor(offline.sessionAt())
+      .findLast((message) => message.role === "toolResult");
+    expect(blocked?.role === "toolResult" && blocked.isError).toBe(true);
+    expect(existsSync(forbiddenTarget)).toBe(false);
+    await runtime.releaseRuntime(sessionId);
+  }, 30_000);
+
   it("keeps the existing Pi system prompt when PromptRegistry is disabled", async () => {
     setFeatureFlagOverrides({
       MODUS_USE_KERNEL: true,
