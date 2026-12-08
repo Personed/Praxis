@@ -331,6 +331,32 @@ describe("browser.control approval in auto mode (S3)", () => {
     expect(permissionMocks.requestPermission).toHaveBeenCalledTimes(2);
   });
 
+  it("honors an exact workspace grant without degrading browser.control to per-call approval", async () => {
+    permissionMocks.getApprovalMode.mockReturnValue("auto");
+    permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue({ id: "browser-grant" });
+    permissionMocks.requestPermission.mockClear();
+    const input = {
+      method: "Runtime.evaluate",
+      params: { expression: "document.title" },
+      viewId: "tab-auto",
+    };
+    const result = await handlerForSession("browser-auto-workspace-grant")({
+      type: "tool_call",
+      toolCallId: "browser-auto-grant-call",
+      toolName: "browser_cdp",
+      input,
+    } as unknown as ToolCallEvent);
+
+    expect(result).toBeUndefined();
+    expect(permissionMocks.findWorkspaceAllowDecision).toHaveBeenCalledWith(
+      "browser.control",
+      JSON.stringify(input),
+      "workspace-a",
+      "browser_cdp",
+    );
+    expect(permissionMocks.requestPermission).not.toHaveBeenCalled();
+  });
+
   it("does not prompt in auto mode for catalogued read-only CDP or browser tab listing", async () => {
     prepareAutoMode();
     const handler = handlerForSession("browser-auto-reads");
