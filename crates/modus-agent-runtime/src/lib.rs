@@ -80,6 +80,8 @@
 //!   evidence (`runtime-qa-helper.ts`).
 //! - [`trusted_package_scripts`]: trusted `package.json` metadata projection
 //!   (`runtime-qa-helper.ts`).
+//! - [`qa_output_metadata`]: bash/terminal output capture and zero/skipped/positive
+//!   test-count metadata decisions (`harness/qa-evidence.ts`).
 //! - [`qa_revision_binding`]: workspace-revision invalidation of passing QA
 //!   evidence (`harness/qa-evidence.ts`).
 //! - [`delivery_completion`]: formal delivery acceptance and bounded todo
@@ -112,6 +114,7 @@ pub mod plan_evidence;
 pub mod project_memory_hints;
 pub mod prompt_queue;
 pub mod qa_aborted_projection;
+pub mod qa_output_metadata;
 pub mod qa_revision_binding;
 pub mod qa_scope;
 pub mod repeat_guards;

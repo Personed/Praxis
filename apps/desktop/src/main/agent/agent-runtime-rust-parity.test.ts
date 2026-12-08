@@ -19,6 +19,7 @@ import planEvidenceFixture from "../../../../../crates/modus-agent-runtime/tests
 import projectMemoryHintsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/project-memory-hints.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
 import qaAbortedProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-aborted-projection.json";
+import qaOutputMetadataFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-output-metadata.json";
 import qaRevisionBindingFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-revision-binding.json";
 import qaScopeFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-scope.json";
 import repeatGuardsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/repeat-guards.json";
@@ -85,7 +86,14 @@ import {
   escapeOracleDigestForEnvelope,
   formatOracleFindingsEnvelope,
 } from "./harness/oracle-findings";
-import { bindRunQAtoWorkspaceRevision } from "./harness/qa-evidence";
+import {
+  bindRunQAtoWorkspaceRevision,
+  captureCargoTestOutputMetadata,
+  captureJsTestOutputMetadata,
+  createCargoTestOutputMetadata,
+  createJsTestOutputMetadata,
+  extractShellToolOutputForQA,
+} from "./harness/qa-evidence";
 import { coversChangedPaths, evidencePaths } from "./harness/qa-scope";
 import { requestedCheckKinds } from "./harness/required-checks";
 import { harnessToolStartedInvalidatesEvidence } from "./harness/task-state";
@@ -1274,6 +1282,32 @@ describe("agent runtime Rust parity fixtures", () => {
         }),
         row.name,
       ).toBe(row.expected);
+    }
+  });
+
+  it("extracts QA shell output shapes exactly like the fixtures", () => {
+    for (const row of qaOutputMetadataFixture.extractionCases as Row[]) {
+      expect(extractShellToolOutputForQA(row.input as never), row.name).toEqual(row.expected);
+    }
+  });
+
+  it("creates JS and cargo QA output metadata exactly like the fixtures", () => {
+    for (const row of qaOutputMetadataFixture.jsCases as Row[]) {
+      expect(createJsTestOutputMetadata(row.capture, row.output), row.name).toEqual(row.expected);
+    }
+    for (const row of qaOutputMetadataFixture.cargoCases as Row[]) {
+      expect(createCargoTestOutputMetadata(row.capture, row.output), row.name).toEqual(
+        row.expected,
+      );
+    }
+  });
+
+  it("captures JS and cargo QA output metadata exactly like the fixtures", () => {
+    for (const row of qaOutputMetadataFixture.captureJsCases as Row[]) {
+      expect(captureJsTestOutputMetadata(row.input as never), row.name).toEqual(row.expected);
+    }
+    for (const row of qaOutputMetadataFixture.captureCargoCases as Row[]) {
+      expect(captureCargoTestOutputMetadata(row.input as never), row.name).toEqual(row.expected);
     }
   });
 
