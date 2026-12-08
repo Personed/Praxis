@@ -52,6 +52,37 @@ pub enum PtyHostEvent {
     StdoutClosed,
 }
 
+/// ETXTBSY is transient by definition: the kernel reports it while the
+/// executable image is still open for writing anywhere in the system, which
+/// happens routinely when a freshly built binary or script is executed
+/// concurrently. Retrying briefly is the POSIX-endorsed recovery.
+fn is_executable_file_busy(error: &io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        error.raw_os_error() == Some(libc::ETXTBSY)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = error;
+        false
+    }
+}
+
+fn spawn_child_with_transient_retry(command: &mut Command) -> io::Result<Child> {
+    const MAX_ATTEMPTS: u32 = 5;
+    let mut backoff = Duration::from_millis(20);
+    for attempt in 0..MAX_ATTEMPTS {
+        match command.spawn() {
+            Err(error) if is_executable_file_busy(&error) && attempt + 1 < MAX_ATTEMPTS => {
+                thread::sleep(backoff);
+                backoff *= 2;
+            }
+            result => return result,
+        }
+    }
+    unreachable!("loop always returns")
+}
+
 /// Cloneable write half of a running PTY host.
 ///
 /// The service layer keeps this half while a pump thread owns the host child
@@ -96,7 +127,7 @@ impl PtyHost {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let mut child = command.spawn()?;
+        let mut child = spawn_child_with_transient_retry(&mut command)?;
         let stdin = child
             .stdin
             .take()
@@ -468,6 +499,39 @@ mod tests {
 
     fn recv(host: &PtyHost) -> PtyHostEvent {
         host.recv_timeout(Duration::from_secs(2)).unwrap()
+    }
+
+    #[test]
+    fn spawn_recovers_from_transient_executable_file_busy() {
+        let path = std::env::temp_dir().join(format!(
+            "modus-etxtbsy-retry-{}-{}.sh",
+            std::process::id(),
+            NEXT_SCRIPT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::write(&path, "#!/bin/sh\nprintf 'ready\\n'\n").unwrap();
+        let mut permissions = fs::metadata(&path).unwrap().permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(&path, permissions).unwrap();
+
+        // Holding the file open for writing is exactly what makes the kernel
+        // answer exec(2) with ETXTBSY; the retry must ride through it once the
+        // writer closes.
+        let write_held = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        let spawn_path = path.clone();
+        let spawned = thread::spawn(move || {
+            let mut command = Command::new(spawn_path);
+            spawn_child_with_transient_retry(&mut command)
+        });
+        thread::sleep(Duration::from_millis(150));
+        drop(write_held);
+
+        let mut child = spawned
+            .join()
+            .expect("spawn thread panicked")
+            .expect("spawn must succeed once the transient writer closes");
+        let status = child.wait().unwrap();
+        assert!(status.success());
+        let _ = fs::remove_file(&path);
     }
 
     #[test]

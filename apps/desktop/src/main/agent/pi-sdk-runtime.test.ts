@@ -109,6 +109,15 @@ function createWindowStub(): BrowserWindowType {
 }
 
 vi.mock("@earendil-works/pi-coding-agent", () => ({
+  // The compaction preservation extension imports the real compact() from this
+  // module; without a faithful re-export the mock silently degrades every
+  // compaction to the SDK fallback (no preservation block) in this harness.
+  compact: async (...args: unknown[]) => {
+    const actual = await vi.importActual<typeof import("@earendil-works/pi-coding-agent")>(
+      "@earendil-works/pi-coding-agent",
+    );
+    return (actual.compact as (...looseArgs: unknown[]) => unknown)(...args);
+  },
   createAgentSession: mocks.createAgentSession,
   defineTool: <T>(tool: T): T => tool,
   estimateTokens: (message: { content?: unknown }) => {
@@ -12300,6 +12309,123 @@ describe("PiSdkRuntime PromptRegistry production wiring", () => {
     await runtime.releaseRuntime(sessionId);
   });
 
+  it("blocks a forbidden tool before execution when a skill restricts allowed-tools", async () => {
+    setFeatureFlagOverrides({
+      MODUS_USE_KERNEL: true,
+      MODUS_PROMPT_REGISTRY: false,
+      MODUS_RESPONSE_POLICY: false,
+    });
+    const skillPath = join(cwd, ".modus", "skills", "read-only-review", "SKILL.md");
+    await mkdir(join(cwd, ".modus", "skills", "read-only-review"), { recursive: true });
+    await writeFile(
+      skillPath,
+      [
+        "---",
+        "name: read-only-review",
+        "description: Review only",
+        "allowed-tools: [Read, Grep]",
+        "---",
+        "body",
+      ].join("\n"),
+      "utf8",
+    );
+    const forbiddenTarget = join(cwd, "skill-forbidden-write.txt");
+    const fixturePath = join(cwd, "skill-readable-fixture.txt");
+    await writeFile(fixturePath, "readable fixture contents", "utf8");
+    const offline = await useOfflinePiToolSessions();
+    const runtime = new PiSdkRuntime();
+    const { sessionId } = await createSession(runtime);
+    const window = createWindowStub();
+    const prompt = (message: string, withSkill: boolean) =>
+      runtime.prompt(window, {
+        context: [],
+        delivery: "normal",
+        message,
+        sessionId,
+        ...(withSkill ? { skills: [{ name: "read-only-review", path: skillPath }] } : {}),
+      });
+
+    // Turn 1 (unrestricted): exposes the full tool set, including write.
+    offline.requestTool("read", { path: fixturePath });
+    await prompt("read the fixture", false);
+
+    // Turn 2 (skill-restricted): write is exposed-but-disallowed, so the guard
+    // must refuse it before execution and the filesystem must stay untouched.
+    offline.requestTool("write", { content: "skill escape", path: forbiddenTarget });
+    await prompt("review this", true);
+
+    // Turn 3 (skill-restricted): read remains allowed and executes.
+    offline.requestTool("read", { path: fixturePath });
+    await prompt("review this", true);
+
+    const results = offline
+      .messagesFor(offline.sessionAt())
+      .filter((message) => message.role === "toolResult");
+    const blocked = results.at(-2);
+    expect(blocked?.role === "toolResult" && blocked.isError).toBe(true);
+    expect(blocked?.role === "toolResult" ? blocked.content : []).toEqual([
+      {
+        type: "text",
+        text: "write is not available in this turn. Use the tools this turn allows.",
+      },
+    ]);
+    expect(existsSync(forbiddenTarget)).toBe(false);
+
+    const executed = results.at(-1);
+    expect(executed?.role === "toolResult" && executed.isError).toBe(false);
+    expect(executed?.role === "toolResult" ? executed.content : []).toEqual([
+      expect.objectContaining({
+        text: expect.stringContaining("readable fixture contents"),
+        type: "text",
+      }),
+    ]);
+    await runtime.releaseRuntime(sessionId);
+  }, 30_000);
+
+  it("never exposes a forbidden tool when the first turn is skill-restricted", async () => {
+    setFeatureFlagOverrides({
+      MODUS_USE_KERNEL: true,
+      MODUS_PROMPT_REGISTRY: false,
+      MODUS_RESPONSE_POLICY: false,
+    });
+    const skillPath = join(cwd, ".modus", "skills", "read-only-review", "SKILL.md");
+    await mkdir(join(cwd, ".modus", "skills", "read-only-review"), { recursive: true });
+    await writeFile(
+      skillPath,
+      [
+        "---",
+        "name: read-only-review",
+        "description: Review only",
+        "allowed-tools: [Read, Grep]",
+        "---",
+        "body",
+      ].join("\n"),
+      "utf8",
+    );
+    const forbiddenTarget = join(cwd, "skill-first-turn-write.txt");
+    const offline = await useOfflinePiToolSessions();
+    const runtime = new PiSdkRuntime();
+    const { sessionId } = await createSession(runtime);
+
+    // First turn under the skill: write is never registered in the session, so a
+    // hallucinated call cannot execute even before the disallowed-tool guard.
+    offline.requestTool("write", { content: "skill escape", path: forbiddenTarget });
+    await runtime.prompt(createWindowStub(), {
+      context: [],
+      delivery: "normal",
+      message: "review this",
+      sessionId,
+      skills: [{ name: "read-only-review", path: skillPath }],
+    });
+
+    const blocked = offline
+      .messagesFor(offline.sessionAt())
+      .findLast((message) => message.role === "toolResult");
+    expect(blocked?.role === "toolResult" && blocked.isError).toBe(true);
+    expect(existsSync(forbiddenTarget)).toBe(false);
+    await runtime.releaseRuntime(sessionId);
+  }, 30_000);
+
   it("keeps the existing Pi system prompt when PromptRegistry is disabled", async () => {
     setFeatureFlagOverrides({
       MODUS_USE_KERNEL: true,
@@ -12831,6 +12957,120 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
       await runtime.releaseRuntime(sessionId);
     }
   });
+
+  it("keeps spilled evidence operational after natural threshold compaction", async () => {
+    setFeatureFlagOverrides({
+      MODUS_USE_KERNEL: true,
+      MODUS_COMPACTION_PRUNING: true,
+      MODUS_TOOL_RESULT_SPILL: true,
+    });
+    // Line-rich fixture above the read spill threshold (30 KB / 500 lines), with a
+    // unique evidence marker deep in the spilled region.
+    const marker = "X1-UNIQUE-EVIDENCE-MARKER";
+    const fixturePath = join(cwd, "x1-natural-compaction-evidence.txt");
+    const fixtureLines = Array.from(
+      { length: 620 },
+      (_, index) =>
+        `evidence line ${index} ${index === 590 ? marker : "filler filler filler filler filler"}`,
+    );
+    await writeFile(fixturePath, fixtureLines.join("\n"), "utf8");
+
+    // Mutable harness options: usage pressure is applied only on the padding turn,
+    // so compaction fires exactly once, naturally, after that turn.
+    const offlineOptions: {
+      assistantUsageTotalTokens?: number;
+    } = { assistantUsageTotalTokens: 2 };
+    const offline = await useOfflinePiToolSessions(offlineOptions);
+    const runtime = new PiSdkRuntime();
+    const window = createWindowStub();
+    const sessionId = `x1-natural-${crypto.randomUUID()}`;
+    insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
+    try {
+      // Turn 1: read the large fixture — the output spills to durable storage and the
+      // inline result carries the retrieval reference.
+      offline.requestTool("read", { path: fixturePath });
+      await runtime.prompt(window, {
+        context: [],
+        delivery: "normal",
+        message: "read the evidence file",
+        sessionId,
+      });
+      const piSession = offline.sessionAt();
+      const spillResult = offline
+        .messagesFor(piSession)
+        .find((message) => message.role === "toolResult" && message.toolName === "read");
+      const spillText =
+        spillResult?.role === "toolResult" && spillResult.content[0]?.type === "text"
+          ? spillResult.content[0].text
+          : "";
+      const spillId = /Full output saved with ID: "([^"]+)"/.exec(spillText)?.[1];
+      expect(spillId).toBeTruthy();
+
+      // Turn 2: real content pressure (large user message) plus reported usage over
+      // the threshold — the SDK compacts naturally, without any runtime.compact call.
+      offline.requestToolSequence([]);
+      offlineOptions.assistantUsageTotalTokens = 90_000;
+      await runtime.prompt(window, {
+        context: [],
+        delivery: "normal",
+        message: `continue the task\n${"context padding line\n".repeat(6000)}`,
+        sessionId,
+      });
+      const branch = piSession.sessionManager.getBranch();
+      const compactionEntry = branch.find((entry) => entry.type === "compaction");
+      expect(compactionEntry).toBeTruthy();
+      // The Modus preservation block rides the natural compaction: objective and
+      // the recoverable spill reference survive in the summary itself.
+      const compactionText = JSON.stringify(compactionEntry);
+      expect(compactionText).toContain("Estado estruturado preservado");
+      expect(compactionText).toContain(spillId);
+      expect(compactionText).toContain("modusPreservation");
+
+      // Turn 3: the turn after natural compaction consumes the spill reference —
+      // evidence must be operational, not just present in the summary. Negative
+      // control in the same turn: an unknown spill id must fail.
+      offlineOptions.assistantUsageTotalTokens = 2;
+      offline.requestToolSequence([
+        {
+          name: "retrieve_spilled_tool_result",
+          input: { spill_id: spillId, limit_lines: 20, offset_line: 585 },
+        },
+        {
+          name: "retrieve_spilled_tool_result",
+          input: { spill_id: "spill-does-not-exist", limit_lines: 5 },
+        },
+      ]);
+      await runtime.prompt(window, {
+        context: [],
+        delivery: "normal",
+        message: "quote the evidence marker",
+        sessionId,
+      });
+      const retrievals = offline
+        .messagesFor(piSession)
+        .filter(
+          (message) =>
+            message.role === "toolResult" && message.toolName === "retrieve_spilled_tool_result",
+        );
+      const positive = retrievals.at(-2);
+      expect(positive?.role === "toolResult" && positive.isError).toBe(false);
+      const positiveText =
+        positive?.role === "toolResult" && positive.content[0]?.type === "text"
+          ? positive.content[0].text
+          : "";
+      expect(positiveText).toContain(marker);
+
+      const negative = retrievals.at(-1);
+      const negativeText =
+        negative?.role === "toolResult" && negative.content[0]?.type === "text"
+          ? negative.content[0].text
+          : "";
+      expect(negativeText).toContain("Spilled result is unavailable");
+      expect(negativeText).not.toContain(marker);
+    } finally {
+      await runtime.releaseRuntime(sessionId);
+    }
+  }, 60_000);
 });
 
 describe("PiSdkRuntime Phase 9 subagent provider delegation", () => {

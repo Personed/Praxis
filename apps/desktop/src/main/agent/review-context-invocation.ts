@@ -135,6 +135,7 @@ export async function prepareReviewContextInvocation(input: {
   transition({ type: "admitted" });
 
   try {
+    const history = new ReviewHistoryStore(db);
     const bundle = await buildReviewContextBundle({
       artifactRoot: realArtifactRoot,
       workspaceRoot: realWorkspaceRoot,
@@ -144,8 +145,8 @@ export async function prepareReviewContextInvocation(input: {
       acceptanceCriteria: [],
       instructionRefs: [],
       decisionRefs: [],
-      attachmentRefs: [],
-      history: new ReviewHistoryStore(db),
+      attachmentRefs: history.listOriginAttachmentRefs(scope),
+      history,
     });
     const sourceSnapshot = bundle.document.sourceSnapshot as
       | { sourceSnapshotId?: unknown }

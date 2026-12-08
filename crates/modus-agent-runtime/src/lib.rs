@@ -8,6 +8,16 @@
 //! Rust-owned runtime plugin can consume them once the pi agent loop runs behind
 //! a worker protocol:
 //!
+//! - [`compaction_policy`]: model-specific context windows, reserves and
+//!   compaction thresholds (`harness/compaction/compaction-policy.ts`).
+//! - [`compaction_preservation`]: structured task-state and evidence filtering/
+//!   rendering for compaction summaries (`harness/compaction/*-preservation.ts`).
+//! - [`context_engine`]: uncertainty-reducing context scoring and bounded
+//!   selection (`harness/context-engine.ts`).
+//! - [`turn_token_budget`]: aggregated per-turn token/category estimation and
+//!   bounded memory headroom (`turn-token-budget.ts`).
+//! - [`compaction_pruner`]: duplicate read-only tool-result replacement and
+//!   structural prune candidate selection (`harness/compaction/compaction-pruner.ts`).
 //! - [`event_normalizer`]: pi `AgentSessionEvent` -> Modus `AgentEvent` mapping,
 //!   including synthesized message ids (`pi-event-normalizer.ts`).
 //! - [`turn_model`]: which model a user turn runs on and the `agent:prompt`
@@ -57,19 +67,29 @@
 //!   `turnSettled/questionPending`) that a Rust conductor will consume later.
 //! - [`runtime_support`]: JavaScript-`Map` tool dedupe and bounded continuation
 //!   prompt formatting (`tool-dedupe.ts`, `runtime-qa-helper.ts`).
+//! - [`repeat_guards`]: repeat-tool, hypothesis-loop, and failure-loop
+//!   mitigation decisions (`harness/guards/repeat-*.ts`).
 //! - [`required_checks`]: affirmative/prohibited check directives and
 //!   plan-linked required-check composition (`harness/required-checks.ts`,
 //!   `runtime-qa-helper.ts`).
+//! - [`rule_scoping`]: Cursor/AGENTS rule glob, intelligent-description, and
+//!   frontmatter decisions (`rules/rules-service.ts`).
 //! - [`runtime_session_support`]: workspace path normalization and thinking-
 //!   budget object mutation (`runtime-session-support.ts`).
 //! - [`task_state`]: tool-capability and browser-tab-action evidence-invalidation
 //!   decisions (`harness/task-state.ts`).
+//! - [`tool_result_spill`]: byte/line spill admission and bounded spill-preview
+//!   decisions (`harness/tools/tool-result-policy.ts`, `tool-result-preview.ts`).
 //! - [`runtime_lifecycle_support`]: ownership-checked removal of run output
 //!   trackers (`runtime-lifecycle-support.ts`).
 //! - [`plan_evidence`]: linked acceptance-criterion projection from harness QA
 //!   evidence (`runtime-qa-helper.ts`).
 //! - [`trusted_package_scripts`]: trusted `package.json` metadata projection
 //!   (`runtime-qa-helper.ts`).
+//! - [`qa_readonly_inspection`]: conservative read-only shell inspection recognition
+//!   (`harness/qa-evidence.ts`).
+//! - [`qa_output_metadata`]: bash/terminal output capture and zero/skipped/positive
+//!   test-count metadata decisions (`harness/qa-evidence.ts`).
 //! - [`qa_revision_binding`]: workspace-revision invalidation of passing QA
 //!   evidence (`harness/qa-evidence.ts`).
 //! - [`delivery_completion`]: formal delivery acceptance and bounded todo
@@ -86,6 +106,10 @@
 
 pub mod active_tool_resolution;
 pub mod assistant_output;
+pub mod compaction_policy;
+pub mod compaction_preservation;
+pub mod compaction_pruner;
+pub mod context_engine;
 pub mod conversation_suggestions;
 pub mod delivery_completion;
 pub mod event_normalizer;
@@ -99,10 +123,14 @@ pub mod plan_evidence;
 pub mod project_memory_hints;
 pub mod prompt_queue;
 pub mod qa_aborted_projection;
+pub mod qa_output_metadata;
+pub mod qa_readonly_inspection;
 pub mod qa_revision_binding;
 pub mod qa_scope;
+pub mod repeat_guards;
 pub mod required_checks;
 pub mod reverse_runtime;
+pub mod rule_scoping;
 pub mod run_cancellation;
 pub mod run_finalization;
 pub mod runtime_lifecycle_support;
@@ -116,10 +144,12 @@ pub mod subagent_prompt;
 pub mod task_state;
 pub mod tool_filter;
 pub mod tool_registry;
+pub mod tool_result_spill;
 pub mod trusted_package_scripts;
 pub mod turn_activity;
 pub mod turn_boundary;
 pub mod turn_continuation;
 pub mod turn_lane;
 pub mod turn_model;
+pub mod turn_token_budget;
 pub mod web_fetch_policy;

@@ -13,7 +13,12 @@ type PermissionResult = PermissionDecision & { requestId: string };
 export function effectivePermissionDecision(
   decision: PermissionDecision["decision"],
   scope: PermissionDecisionScope,
+  action?: PermissionAction,
 ): PermissionDecision["decision"] {
+  // REA operations are high risk exactly because each call can install and run
+  // powerful analysis tooling: the security contract is per-call approval, so
+  // a workspace grant must never become durable for them.
+  if (action === "rea.call" && decision === "allow-workspace") return "allow-once";
   return decision === "allow-workspace" && (!scope.workspaceId || !scope.toolName)
     ? "allow-once"
     : decision;
@@ -39,7 +44,11 @@ function resolvedResult(
 ): PermissionResult {
   // A request without a host-verified workspace can be approved for this call,
   // but must never create a durable workspace grant.
-  const effectiveDecision = effectivePermissionDecision(decision, context.scope);
+  const effectiveDecision = effectivePermissionDecision(
+    decision,
+    context.scope,
+    context.request.action,
+  );
   const result = {
     ...recordPermissionDecision(
       context.request.action,

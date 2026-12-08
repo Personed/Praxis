@@ -350,7 +350,7 @@ export function registerReaTools(
         profiles: ["chat"],
         // REA can execute powerful analysis tooling and install/start its worker;
         // classify it as dangerous so the existing approval contract gates each call.
-        permission: { danger: "dangerous", action: "mcp.call" },
+        permission: { danger: "dangerous", action: "rea.call" },
         capabilities: ["write"],
         ui: { verb: "REA", activeVerb: "Using REA", primaryArgKey: "operation" },
       },

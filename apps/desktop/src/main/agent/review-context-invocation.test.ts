@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PromptImageAttachment } from "../../shared/contracts";
 import { migrateDatabase } from "../db/database";
 import { validateReviewContextBundle } from "./review-context-bundle";
 import {
@@ -31,7 +32,7 @@ const at = "2026-12-05T00:00:00.000Z";
 let dir: string;
 let db: DatabaseSync;
 
-function insertOrigin(child = false): void {
+function insertOrigin(child = false, attachments: readonly PromptImageAttachment[] = []): void {
   db.prepare(`
     insert into workspaces (id, root_path, display_name, last_opened_at, created_at)
     values ('workspace', '/workspace', 'Workspace', ?, ?)
@@ -60,6 +61,7 @@ function insertOrigin(child = false): void {
       runId: "agent-run",
       messageId: "user-message",
       role: "user",
+      ...(attachments.length ? { attachments } : {}),
     }),
     at,
   );
@@ -114,8 +116,25 @@ describe("review context invocation", () => {
     );
   });
 
-  it("admits and snapshots a reviewer context before child execution", async () => {
-    insertOrigin(true);
+  it("admits and snapshots a reviewer context including the original attachment reference", async () => {
+    const originAttachment = {
+      type: "image",
+      mimeType: "image/png",
+      data: "AAECAw==",
+      name: "origin.png",
+    } as const;
+    insertOrigin(true, [originAttachment]);
+    db.prepare(`insert into agent_events (id, session_id, type, payload_json, created_at)
+      values ('older-attachment', 'origin', 'message.started', ?, ?)`).run(
+      JSON.stringify({
+        type: "message.started",
+        sessionId: "origin",
+        messageId: "older-message",
+        role: "user",
+        attachments: [{ ...originAttachment, name: "older.png" }],
+      }),
+      at,
+    );
     const workspace = gitWorkspace();
     const prepared = await prepareReviewContextInvocation({
       artifactRoot: join(dir, "artifacts"),
@@ -139,6 +158,12 @@ describe("review context invocation", () => {
     expect(prepared.reference.artifactRoot).toBe(join(dir, "artifacts"));
     expect(prepared.reference.contextSnapshotId).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(prepared.reference.reviewRunId).toBe(prepared.runId);
+    const context = await validateReviewContextBundle(
+      prepared.reference.contextSnapshotId,
+      prepared.reference.artifactRoot,
+    );
+    expect(context.contextBundle).toMatchObject({ attachmentRefs: ["event-1:attachment:0"] });
+    expect(JSON.stringify(context)).not.toContain(originAttachment.data);
     const ledger = new ReviewLedgerStore(db);
     const run = ledger.getRun({
       runId: prepared.runId,
@@ -164,6 +189,18 @@ describe("review context invocation", () => {
       "admitted",
       "snapshot_persisted",
     ]);
+
+    db.exec(
+      "update agent_events set payload_json = json_remove(payload_json, '$.attachments') where id = 'event-1'",
+    );
+    const history = new ReviewHistoryStore(db);
+    expect(history.getOriginAttachment(run, "event-1:attachment:0")).toEqual(originAttachment);
+    expect(() => history.getOriginAttachment(run, "older-attachment:attachment:0")).toThrow(
+      /scope/,
+    );
+    expect(() =>
+      history.getOriginAttachment({ ...run, originSessionId: "child" }, "event-1:attachment:0"),
+    ).toThrow(/scope/);
   });
 
   it("fails closed without a factual origin message and rejects artifact roots inside the workspace", async () => {

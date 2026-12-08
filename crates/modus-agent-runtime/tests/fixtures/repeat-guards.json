@@ -1,0 +1,1635 @@
+{
+  "fingerprintCases": [
+    {
+      "name": "null and undefined are empty",
+      "args": null,
+      "expected": "empty"
+    },
+    {
+      "name": "undefined is empty",
+      "args": {
+        "$arg": "undefined"
+      },
+      "expected": "empty"
+    },
+    {
+      "name": "primitive strings numbers booleans and escaping",
+      "args": {
+        "text": "line\n\bsnowman ☃",
+        "bool": true,
+        "integer": 1,
+        "fractional": 1.5,
+        "negativeZero": {
+          "$number": "-0"
+        },
+        "exponent": 1e21
+      },
+      "expected": "2aa441f0b4d5d740"
+    },
+    {
+      "name": "object keys sort by UTF-16 units not Unicode scalar order",
+      "args": {
+        "z": 1,
+        "￿": "bmp-max",
+        "😀": "non-bmp",
+        "é": "accent",
+        "a": 2
+      },
+      "expected": "2bc72bf878b5de8a"
+    },
+    {
+      "name": "array undefined nonfinite bigint and nested values",
+      "args": [
+        {
+          "$arg": "undefined"
+        },
+        {
+          "$number": "NaN"
+        },
+        {
+          "$number": "Infinity"
+        },
+        {
+          "$number": "-Infinity"
+        },
+        {
+          "$arg": "bigint",
+          "value": "123456789012345678901234567890"
+        },
+        {
+          "inner": [false, null, "x"]
+        }
+      ],
+      "expected": "1d7322c01b31efad"
+    },
+    {
+      "name": "circular object reference is bounded",
+      "args": {
+        "first": 1,
+        "self": {
+          "$arg": "circular"
+        }
+      },
+      "expected": "69a399ff5dc3f9d6"
+    },
+    {
+      "name": "repeated non-circular object serializes twice",
+      "args": [
+        {
+          "nested": true
+        },
+        {
+          "nested": true
+        }
+      ],
+      "expected": "7f857307f4f0a120"
+    }
+  ],
+  "repeatToolsCases": [
+    {
+      "name": "below threshold returns empty",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "fp",
+          "timestamp": 1000,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "fp",
+          "timestamp": 1000,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        }
+      ],
+      "now": 1000,
+      "expected": []
+    },
+    {
+      "name": "identical non-whitelisted repeats are detected",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a",
+          "timestamp": 900,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a",
+          "timestamp": 950,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a",
+          "timestamp": 1000,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        }
+      ],
+      "now": 1000,
+      "expected": [
+        {
+          "toolName": "bash",
+          "count": 3,
+          "windowMs": 300000,
+          "identical": true,
+          "argsFingerprint": "a",
+          "reasons": ["identical_tool_call_loop:bash", "called_3_times_in_300s"]
+        }
+      ]
+    },
+    {
+      "name": "whitelisted read repetitions below double threshold are exempt",
+      "invocations": [
+        {
+          "toolName": "read",
+          "argsFingerprint": "same",
+          "timestamp": 900,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "same",
+          "timestamp": 901,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "same",
+          "timestamp": 902,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "same",
+          "timestamp": 903,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "same",
+          "timestamp": 904,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        }
+      ],
+      "now": 1000,
+      "expected": []
+    },
+    {
+      "name": "whitelisted read repetitions at double threshold are detected",
+      "invocations": [
+        {
+          "toolName": "read",
+          "argsFingerprint": "same",
+          "timestamp": 900,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "same",
+          "timestamp": 901,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "same",
+          "timestamp": 902,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "same",
+          "timestamp": 903,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "same",
+          "timestamp": 904,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "same",
+          "timestamp": 905,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        }
+      ],
+      "now": 1000,
+      "expected": [
+        {
+          "toolName": "read",
+          "count": 6,
+          "windowMs": 300000,
+          "identical": true,
+          "argsFingerprint": "same",
+          "reasons": ["identical_tool_call_loop:read", "called_6_times_in_300s"]
+        }
+      ]
+    },
+    {
+      "name": "high-frequency nonidentical churn is detected",
+      "invocations": [
+        {
+          "toolName": "write",
+          "argsFingerprint": "fp0",
+          "timestamp": 900,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "write",
+          "argsFingerprint": "fp1",
+          "timestamp": 901,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "write",
+          "argsFingerprint": "fp2",
+          "timestamp": 902,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "write",
+          "argsFingerprint": "fp3",
+          "timestamp": 903,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "write",
+          "argsFingerprint": "fp4",
+          "timestamp": 904,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        }
+      ],
+      "now": 1000,
+      "expected": [
+        {
+          "toolName": "write",
+          "count": 5,
+          "windowMs": 300000,
+          "identical": false,
+          "reasons": ["high_frequency_tool_churn:write", "called_5_times_in_300s"]
+        }
+      ]
+    },
+    {
+      "name": "old invocations leave the window and future invocations remain",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "same",
+          "timestamp": -400000,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "same",
+          "timestamp": 999,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "same",
+          "timestamp": 1000,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "same",
+          "timestamp": 1001,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        }
+      ],
+      "now": 1000,
+      "expected": [
+        {
+          "toolName": "bash",
+          "count": 3,
+          "windowMs": 300000,
+          "identical": true,
+          "argsFingerprint": "same",
+          "reasons": ["identical_tool_call_loop:bash", "called_3_times_in_300s"]
+        }
+      ]
+    },
+    {
+      "name": "fingerprint tie keeps first insertion and empty fingerprint property is omitted",
+      "invocations": [
+        {
+          "toolName": "emptyfp",
+          "argsFingerprint": "",
+          "timestamp": 900,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "emptyfp",
+          "argsFingerprint": "other",
+          "timestamp": 901,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "emptyfp",
+          "argsFingerprint": "",
+          "timestamp": 902,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "emptyfp",
+          "argsFingerprint": "other",
+          "timestamp": 903,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "emptyfp",
+          "argsFingerprint": "",
+          "timestamp": 904,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        }
+      ],
+      "now": 1000,
+      "expected": [
+        {
+          "toolName": "emptyfp",
+          "count": 3,
+          "windowMs": 300000,
+          "identical": true,
+          "reasons": ["identical_tool_call_loop:emptyfp", "called_3_times_in_300s"]
+        }
+      ]
+    },
+    {
+      "name": "custom fractional window and threshold affect rounding and detection",
+      "configOverrides": {
+        "toolRepeatWindowMs": 1500,
+        "toolRepeatThreshold": 2
+      },
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "same",
+          "timestamp": 1,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "same",
+          "timestamp": 1501,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        }
+      ],
+      "now": 1501,
+      "expected": [
+        {
+          "toolName": "bash",
+          "count": 2,
+          "windowMs": 1500,
+          "identical": true,
+          "argsFingerprint": "same",
+          "reasons": ["identical_tool_call_loop:bash", "called_2_times_in_2s"]
+        }
+      ]
+    },
+    {
+      "name": "NaN window filters every invocation",
+      "configOverrides": {
+        "toolRepeatWindowMs": {
+          "$number": "NaN"
+        }
+      },
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "same",
+          "timestamp": 1000,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "same",
+          "timestamp": 1000,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "same",
+          "timestamp": 1000,
+          "outcome": "failed",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        }
+      ],
+      "now": 1000,
+      "expected": []
+    }
+  ],
+  "unproductiveCases": [
+    {
+      "name": "identical repeated failures with unchanged progress block",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 900,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 901,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 902,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "bash",
+      "args": {
+        "command": "npm test"
+      },
+      "now": 1000,
+      "expected": {
+        "toolName": "bash",
+        "count": 3,
+        "windowMs": 300000,
+        "identical": true,
+        "argsFingerprint": "9178ac939ad908d8",
+        "reasons": [
+          "identical_tool_call_loop:bash",
+          "repeated_tool_failures",
+          "called_3_times_in_300s"
+        ],
+        "patternKind": "identical"
+      }
+    },
+    {
+      "name": "identical successful results with unchanged progress block as unproductive",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 900,
+          "outcome": "success",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 901,
+          "outcome": "success",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 902,
+          "outcome": "success",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "bash",
+      "args": {
+        "command": "npm test"
+      },
+      "now": 1000,
+      "expected": {
+        "toolName": "bash",
+        "count": 3,
+        "windowMs": 300000,
+        "identical": true,
+        "argsFingerprint": "9178ac939ad908d8",
+        "reasons": [
+          "identical_tool_call_loop:bash",
+          "no_result_or_task_progress",
+          "called_3_times_in_300s"
+        ],
+        "patternKind": "identical"
+      }
+    },
+    {
+      "name": "changing observable result fails open",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 900,
+          "outcome": "success",
+          "resultFingerprint": "result-0",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 901,
+          "outcome": "success",
+          "resultFingerprint": "result-1",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 902,
+          "outcome": "success",
+          "resultFingerprint": "result-2",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "bash",
+      "args": {
+        "command": "npm test"
+      },
+      "now": 1000,
+      "expected": null
+    },
+    {
+      "name": "missing task progress fails open",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 900,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": {
+            "$arg": "undefined"
+          }
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 901,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": {
+            "$arg": "undefined"
+          }
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 902,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": {
+            "$arg": "undefined"
+          }
+        }
+      ],
+      "toolName": "bash",
+      "args": {
+        "command": "npm test"
+      },
+      "now": 1000,
+      "expected": null
+    },
+    {
+      "name": "whitelisted identical repeat requires double threshold",
+      "invocations": [
+        {
+          "toolName": "read",
+          "argsFingerprint": "26da85158febffab",
+          "timestamp": 900,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "26da85158febffab",
+          "timestamp": 901,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "26da85158febffab",
+          "timestamp": 902,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "read",
+      "args": {
+        "path": "a.ts"
+      },
+      "now": 1000,
+      "expected": null
+    },
+    {
+      "name": "whitelisted identical repeat blocks at double threshold",
+      "invocations": [
+        {
+          "toolName": "read",
+          "argsFingerprint": "26da85158febffab",
+          "timestamp": 900,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "26da85158febffab",
+          "timestamp": 901,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "26da85158febffab",
+          "timestamp": 902,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "26da85158febffab",
+          "timestamp": 903,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "26da85158febffab",
+          "timestamp": 904,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "read",
+          "argsFingerprint": "26da85158febffab",
+          "timestamp": 905,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "read",
+      "args": {
+        "path": "a.ts"
+      },
+      "now": 1000,
+      "expected": {
+        "toolName": "read",
+        "count": 6,
+        "windowMs": 300000,
+        "identical": true,
+        "argsFingerprint": "26da85158febffab",
+        "reasons": [
+          "identical_tool_call_loop:read",
+          "repeated_tool_failures",
+          "called_6_times_in_300s"
+        ],
+        "patternKind": "identical"
+      }
+    },
+    {
+      "name": "cancelled invocations are ignored",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 1000,
+          "outcome": "cancelled",
+          "resultFingerprint": "result",
+          "progressFingerprint": "progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 900,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 901,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 902,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "bash",
+      "args": {
+        "command": "npm test"
+      },
+      "now": 1000,
+      "expected": {
+        "toolName": "bash",
+        "count": 3,
+        "windowMs": 300000,
+        "identical": true,
+        "argsFingerprint": "9178ac939ad908d8",
+        "reasons": [
+          "identical_tool_call_loop:bash",
+          "repeated_tool_failures",
+          "called_3_times_in_300s"
+        ],
+        "patternKind": "identical"
+      }
+    },
+    {
+      "name": "different immediate prior call breaks the identical streak",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "different",
+          "timestamp": 899,
+          "outcome": "failed",
+          "resultFingerprint": "other-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 900,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "9178ac939ad908d8",
+          "timestamp": 901,
+          "outcome": "failed",
+          "resultFingerprint": "same-result",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "bash",
+      "args": {
+        "command": "npm test"
+      },
+      "now": 1000,
+      "expected": null
+    },
+    {
+      "name": "alternating failed cycle blocks when candidate continues first side",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 900,
+          "outcome": "failed",
+          "resultFingerprint": "a-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 901,
+          "outcome": "failed",
+          "resultFingerprint": "b-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 902,
+          "outcome": "failed",
+          "resultFingerprint": "a-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 903,
+          "outcome": "failed",
+          "resultFingerprint": "b-result",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "bash",
+      "args": {
+        "side": "a"
+      },
+      "now": 1000,
+      "expected": {
+        "toolName": "bash",
+        "count": 4,
+        "windowMs": 300000,
+        "identical": false,
+        "argsFingerprint": "a8cf6d0ddd1e8a10",
+        "reasons": [
+          "alternating_tool_call_cycle:bash/edit",
+          "repeated_tool_failures",
+          "called_4_times_in_300s"
+        ],
+        "patternKind": "alternating"
+      }
+    },
+    {
+      "name": "alternating cycle does not block for second side candidate",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 900,
+          "outcome": "failed",
+          "resultFingerprint": "a-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 901,
+          "outcome": "failed",
+          "resultFingerprint": "b-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 902,
+          "outcome": "failed",
+          "resultFingerprint": "a-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 903,
+          "outcome": "failed",
+          "resultFingerprint": "b-result",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "edit",
+      "args": {
+        "side": "b"
+      },
+      "now": 1000,
+      "expected": null
+    },
+    {
+      "name": "alternating cycle fails open when progress changes",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 900,
+          "outcome": "success",
+          "resultFingerprint": "a-result",
+          "progressFingerprint": "progress-0"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 901,
+          "outcome": "success",
+          "resultFingerprint": "b-result",
+          "progressFingerprint": "progress-1"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 902,
+          "outcome": "success",
+          "resultFingerprint": "a-result",
+          "progressFingerprint": "progress-2"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 903,
+          "outcome": "success",
+          "resultFingerprint": "b-result",
+          "progressFingerprint": "progress-3"
+        }
+      ],
+      "toolName": "bash",
+      "args": {
+        "side": "a"
+      },
+      "now": 1000,
+      "expected": null
+    },
+    {
+      "name": "alternating cycle succeeds on same result per side even without failures",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 900,
+          "outcome": "success",
+          "resultFingerprint": "a-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 901,
+          "outcome": "success",
+          "resultFingerprint": "b-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 902,
+          "outcome": "success",
+          "resultFingerprint": "a-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 903,
+          "outcome": "success",
+          "resultFingerprint": "b-result",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "bash",
+      "args": {
+        "side": "a"
+      },
+      "now": 1000,
+      "expected": {
+        "toolName": "bash",
+        "count": 4,
+        "windowMs": 300000,
+        "identical": false,
+        "argsFingerprint": "a8cf6d0ddd1e8a10",
+        "reasons": [
+          "alternating_tool_call_cycle:bash/edit",
+          "no_result_or_task_progress",
+          "called_4_times_in_300s"
+        ],
+        "patternKind": "alternating"
+      }
+    }
+  ],
+  "hypothesisCases": [
+    {
+      "name": "fewer than two relevant attempts is not repeating",
+      "attempts": [
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "same_strategy",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "expected": {
+        "isRepeating": false,
+        "totalAttempts": 1,
+        "uniqueSignatures": 1,
+        "ratio": 1,
+        "dominantSignatures": [],
+        "reasons": []
+      }
+    },
+    {
+      "name": "identical failure signatures repeat with dominant strategy reasons",
+      "attempts": [
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "same_strategy",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h1",
+          "revision": "r1"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "same_strategy",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h1",
+          "revision": "r1"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "other_strategy",
+          "status": "tested",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "expected": {
+        "isRepeating": true,
+        "totalAttempts": 2,
+        "uniqueSignatures": 1,
+        "ratio": 0.5,
+        "dominantSignatures": [
+          {
+            "signature": "840c1e33c7618c561f370ed84cdad2086b8cd9a1c1e03182cfa2b77e8eb908e6",
+            "count": 2,
+            "strategyCode": "same_strategy"
+          }
+        ],
+        "reasons": [
+          "low_hypothesis_diversity:50%_unique",
+          "attempts_2_with_1_signatures",
+          "stuck_strategy:same_strategy:2_times"
+        ]
+      }
+    },
+    {
+      "name": "diverse signatures do not repeat",
+      "attempts": [
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "one",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h1",
+          "revision": "r1"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "two",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h2",
+          "revision": "r2"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "three",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h3",
+          "revision": "r3"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "four",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h4",
+          "revision": "r4"
+        }
+      ],
+      "expected": {
+        "isRepeating": false,
+        "totalAttempts": 4,
+        "uniqueSignatures": 4,
+        "ratio": 1,
+        "dominantSignatures": [],
+        "reasons": []
+      }
+    },
+    {
+      "name": "dominant signature ties keep insertion order",
+      "attempts": [
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "first",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h1"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "second",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h2"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "first",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h1"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "second",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h2"
+        }
+      ],
+      "configOverrides": {
+        "hypothesisRepeatRatio": 0.6
+      },
+      "expected": {
+        "isRepeating": true,
+        "totalAttempts": 4,
+        "uniqueSignatures": 2,
+        "ratio": 0.5,
+        "dominantSignatures": [
+          {
+            "signature": "86c804c9b72159f2dc4165e700aeb42c085dcbc8ac48528d5198571857685ec1",
+            "count": 2,
+            "strategyCode": "first"
+          },
+          {
+            "signature": "418649367f822019495b4a71fddc6d2dea0c510ba2955262302056ba6a08fa10",
+            "count": 2,
+            "strategyCode": "second"
+          }
+        ],
+        "reasons": [
+          "low_hypothesis_diversity:50%_unique",
+          "attempts_4_with_2_signatures",
+          "stuck_strategy:first:2_times",
+          "stuck_strategy:second:2_times"
+        ]
+      }
+    },
+    {
+      "name": "NaN ratio never trips repetition",
+      "attempts": [
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "same_strategy",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "same_strategy",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "configOverrides": {
+        "hypothesisRepeatRatio": {
+          "$number": "NaN"
+        }
+      },
+      "expected": {
+        "isRepeating": false,
+        "totalAttempts": 2,
+        "uniqueSignatures": 1,
+        "ratio": 0.5,
+        "dominantSignatures": [
+          {
+            "signature": "e5c3271cb8ba52bcb7ce880c5703a521163a08e86275d7555e0bb5836456834c",
+            "count": 2,
+            "strategyCode": "same_strategy"
+          }
+        ],
+        "reasons": []
+      }
+    }
+  ],
+  "failureLoopCases": [
+    {
+      "name": "maximum failures circuit break takes precedence",
+      "attempts": [
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "s0",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h0"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "s1",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h1"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "s2",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h2"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "s3",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h3"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "s4",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h4"
+        }
+      ],
+      "repeatTools": [
+        {
+          "toolName": "bash",
+          "count": 3,
+          "windowMs": 300000,
+          "identical": true,
+          "argsFingerprint": "fp",
+          "reasons": ["bash_pattern"]
+        }
+      ],
+      "expected": {
+        "action": "circuit_break",
+        "reason": "Circuit breaker tripped: exceeded maximum failed attempts (5/5)",
+        "reasonCodes": ["circuit_breaker_max_failures", "failures_5"]
+      }
+    },
+    {
+      "name": "identical bash repeat delegates to debugger",
+      "attempts": [],
+      "repeatTools": [
+        {
+          "toolName": "bash",
+          "count": 3,
+          "windowMs": 300000,
+          "identical": true,
+          "argsFingerprint": "fp",
+          "reasons": ["bash_pattern"]
+        }
+      ],
+      "expected": {
+        "action": "delegate",
+        "role": "debugger",
+        "task": "Investigate repetitive bash execution failure with tool bash",
+        "reasonCodes": ["tool_loop_detected", "identical_tool:bash", "bash_pattern"]
+      }
+    },
+    {
+      "name": "identical search repeat delegates to explore",
+      "attempts": [],
+      "repeatTools": [
+        {
+          "toolName": "grep",
+          "count": 3,
+          "windowMs": 300000,
+          "identical": true,
+          "argsFingerprint": "fp",
+          "reasons": ["grep_pattern"]
+        }
+      ],
+      "expected": {
+        "action": "delegate",
+        "role": "explore",
+        "task": "Conduct structured exploration to unblock redundant searches with tool grep",
+        "reasonCodes": ["tool_loop_detected", "redundant_search:grep", "grep_pattern"]
+      }
+    },
+    {
+      "name": "identical non-bash non-search repeat with failures consults oracle",
+      "attempts": [
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "same_strategy",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "other",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "repeatTools": [
+        {
+          "toolName": "custom_tool",
+          "count": 3,
+          "windowMs": 300000,
+          "identical": true,
+          "argsFingerprint": "fp",
+          "reasons": ["pattern_reason"]
+        }
+      ],
+      "expected": {
+        "action": "consult_oracle",
+        "reason": "Repeated tool execution loop with custom_tool and multiple failures",
+        "reasonCodes": ["tool_loop_consult_oracle", "identical_tool:custom_tool", "pattern_reason"]
+      }
+    },
+    {
+      "name": "identical non-bash repeat without enough failures changes strategy",
+      "attempts": [],
+      "repeatTools": [
+        {
+          "toolName": "custom_tool",
+          "count": 3,
+          "windowMs": 300000,
+          "identical": true,
+          "argsFingerprint": "fp",
+          "reasons": ["pattern_reason"]
+        }
+      ],
+      "expected": {
+        "action": "change_strategy",
+        "suggestion": "Avoid repeating identical invocation of custom_tool; alter inputs or approach",
+        "reasonCodes": ["tool_loop_change_strategy", "identical_tool:custom_tool", "pattern_reason"]
+      }
+    },
+    {
+      "name": "hypothesis repetition changes strategy when no tool loop exists",
+      "attempts": [
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "same_strategy",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "same"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "same_strategy",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "same"
+        }
+      ],
+      "repeatTools": [],
+      "expected": {
+        "action": "change_strategy",
+        "suggestion": "Low hypothesis diversity: agent is repeating previously failed strategies. Switch to an alternative hypothesis or architecture review.",
+        "reasonCodes": [
+          "hypothesis_loop_detected",
+          "low_hypothesis_diversity:50%_unique",
+          "attempts_2_with_1_signatures",
+          "stuck_strategy:same_strategy:2_times"
+        ]
+      }
+    },
+    {
+      "name": "high-frequency churn changes strategy with multiple failures",
+      "attempts": [
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "same_strategy",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "other",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "repeatTools": [
+        {
+          "toolName": "write",
+          "count": 5,
+          "windowMs": 300000,
+          "identical": false,
+          "argsFingerprint": {
+            "$arg": "undefined"
+          },
+          "reasons": ["churn_reason"]
+        }
+      ],
+      "expected": {
+        "action": "change_strategy",
+        "suggestion": "High-frequency churn on write without progressing verification. Refine step scope or inspect environment.",
+        "reasonCodes": ["high_frequency_churn_loop", "tool_churn:write", "churn_reason"]
+      }
+    },
+    {
+      "name": "no loop returns undefined",
+      "attempts": [
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "same_strategy",
+          "status": "tested",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "repeatTools": [],
+      "expected": null
+    },
+    {
+      "name": "supplied hypothesis analysis is used instead of recomputation",
+      "attempts": [
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "diverse_one",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h1"
+        },
+        {
+          "id": "attempt",
+          "sessionId": "session",
+          "runId": "run",
+          "strategyCode": "diverse_two",
+          "status": "failed",
+          "reasonCode": "failed",
+          "evidenceEventIds": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "hypothesisCode": "h2"
+        }
+      ],
+      "repeatTools": [],
+      "hypothesisAnalysis": {
+        "isRepeating": true,
+        "totalAttempts": 2,
+        "uniqueSignatures": 1,
+        "ratio": 0.5,
+        "dominantSignatures": [],
+        "reasons": ["injected_reason"]
+      },
+      "expected": {
+        "action": "change_strategy",
+        "suggestion": "Low hypothesis diversity: agent is repeating previously failed strategies. Switch to an alternative hypothesis or architecture review.",
+        "reasonCodes": ["hypothesis_loop_detected", "injected_reason"]
+      }
+    }
+  ]
+}

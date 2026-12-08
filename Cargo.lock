@@ -3812,10 +3812,12 @@ dependencies = [
 name = "modus-agent-runtime"
 version = "0.1.0"
 dependencies = [
+ "formatjs_intl_collator",
  "regex",
  "serde",
  "serde_json",
  "sha2",
+ "unicode-normalization",
  "url",
 ]
 
@@ -3999,6 +4001,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "dirs",
+ "libc",
  "modus-reverse-rpc",
  "modus-terminal-core",
  "serde",

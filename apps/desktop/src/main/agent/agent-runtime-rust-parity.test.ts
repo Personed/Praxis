@@ -1,8 +1,14 @@
 import { createHash } from "node:crypto";
-import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import {
+  type AgentSessionEvent,
+  estimateTokens as estimatePiMessageTokens,
+} from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
 import assistantOutputFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/assistant-output.json";
+import compactionPreservationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/compaction-preservation.json";
+import compactionPrunerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/compaction-pruner.json";
+import contextEngineFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/context-engine.json";
 import conversationSuggestionsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/conversation-suggestions.json";
 import deliveryCompletionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/delivery-completion.json";
 import intentTurnFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/intent-turn.json";
@@ -14,10 +20,14 @@ import planEvidenceFixture from "../../../../../crates/modus-agent-runtime/tests
 import projectMemoryHintsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/project-memory-hints.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
 import qaAbortedProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-aborted-projection.json";
+import qaOutputMetadataFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-output-metadata.json";
+import qaReadonlyInspectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-readonly-inspection.json";
 import qaRevisionBindingFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-revision-binding.json";
 import qaScopeFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-scope.json";
+import repeatGuardsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/repeat-guards.json";
 import requiredChecksFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/required-checks.json";
 import reverseRuntimeContractFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/reverse-runtime-contract.json";
+import ruleScopingFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/rule-scoping.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
 import runFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-finalization.json";
 import runtimeLifecycleSupportFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/runtime-lifecycle-support.json";
@@ -30,12 +40,20 @@ import taskStateFixture from "../../../../../crates/modus-agent-runtime/tests/fi
 import textProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/text-projection.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
+import toolResultSpillFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-result-spill.json";
 import trustedPackageScriptsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/trusted-package-scripts.json";
 import turnActivityFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-activity.json";
 import turnBoundaryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-boundary.json";
 import turnContinuationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-continuation.json";
 import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-lane.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
+import turnTokenBudgetFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-token-budget.json";
+import type { AdaptiveFailureAttempt, ContextUncertaintyScore } from "../../shared/contracts";
+import {
+  intelligentRuleApplies,
+  parseMdcFrontmatter,
+  ruleGlobMatches,
+} from "../rules/rules-service";
 import { resolveActiveToolNames } from "./active-tool-resolution";
 import { assistantOutputFromEventPages } from "./assistant-output";
 import {
@@ -43,17 +61,65 @@ import {
   conversationTranscriptFromEvents,
   parseConversationSuggestions,
 } from "./conversation-suggestions";
+import {
+  calculateCompactionMetrics,
+  getCompactionPolicy,
+} from "./harness/compaction/compaction-policy";
+import {
+  appendPreservationToSummary,
+  buildPreservationMarkdown,
+} from "./harness/compaction/compaction-preservation";
+import {
+  estimateTokens as estimatePruneTokens,
+  identifyPruneCandidates,
+  pruneCandidates,
+  pruneDuplicateToolResults,
+} from "./harness/compaction/compaction-pruner";
+import {
+  filterPreservedEvidence,
+  formatPreservedEvidenceMarkdown,
+  type PreservedEvidence,
+} from "./harness/compaction/evidence-preservation";
+import {
+  type ScoreContextCandidatesInput,
+  scoreContextCandidates,
+  selectUncertaintyReducingIds,
+} from "./harness/context-engine";
 import { assessDeliveryAcceptance } from "./harness/delivery-acceptance";
+import { detectFailureLoop } from "./harness/guards/failure-loop-guard";
+import type { RepeatGuardConfig } from "./harness/guards/repeat-guard-config";
+import {
+  detectRepeatHypothesis,
+  type HypothesisRepeatAnalysis,
+} from "./harness/guards/repeat-hypothesis-guard";
+import {
+  detectRepeatTools,
+  detectUnproductiveToolRepeat,
+  fingerprintToolArgs,
+  type RepeatPattern,
+  type ToolInvocation,
+} from "./harness/guards/repeat-tool-guard";
 import {
   capOracleDigest,
   escapeOracleDigestForEnvelope,
   formatOracleFindingsEnvelope,
 } from "./harness/oracle-findings";
-import { bindRunQAtoWorkspaceRevision } from "./harness/qa-evidence";
+import {
+  bindRunQAtoWorkspaceRevision,
+  captureCargoTestOutputMetadata,
+  captureJsTestOutputMetadata,
+  createCargoTestOutputMetadata,
+  createJsTestOutputMetadata,
+  extractShellToolOutputForQA,
+  recognizeReadOnlyInspectionCommand,
+} from "./harness/qa-evidence";
 import { coversChangedPaths, evidencePaths } from "./harness/qa-scope";
 import { requestedCheckKinds } from "./harness/required-checks";
 import { harnessToolStartedInvalidatesEvidence } from "./harness/task-state";
 import { evaluateTodoContinuation } from "./harness/todo-continuation";
+import { evaluateToolSpill, type ToolResultPolicy } from "./harness/tools/tool-result-policy";
+import { generateSpillPreview } from "./harness/tools/tool-result-preview";
+import type { SpilledToolResult } from "./harness/tools/tool-result-storage";
 import { previousIntentTurn } from "./intent-turn";
 import {
   mayReconcileOrphanedRuns,
@@ -146,6 +212,12 @@ import {
   turnLaneWaitingFinished,
 } from "./turn-lane";
 import {
+  estimateTurnTokenBudget,
+  projectMemoryBlocksFromMessages,
+  remainingMemoryTokenBudget,
+  rulesBlocksFromSystemPrompt,
+} from "./turn-token-budget";
+import {
   disallowedToolReason,
   filteredTurnToolNames,
   growOnlyToolNames,
@@ -188,7 +260,97 @@ function deps(row: Row): TurnModelDeps {
 const expectedOutcome = (row: Row): Row =>
   "error" in row ? { error: row.error } : { result: row.result };
 
+const SPECIAL_NUMBER_TAG = "$number";
+
+function encodeSpecialNumbers(value: unknown): unknown {
+  if (typeof value === "number") {
+    if (Number.isNaN(value)) return { [SPECIAL_NUMBER_TAG]: "NaN" };
+    if (value === Number.POSITIVE_INFINITY) return { [SPECIAL_NUMBER_TAG]: "Infinity" };
+    if (value === Number.NEGATIVE_INFINITY) return { [SPECIAL_NUMBER_TAG]: "-Infinity" };
+    if (Object.is(value, -0)) return { [SPECIAL_NUMBER_TAG]: "-0" };
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(encodeSpecialNumbers);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, encodeSpecialNumbers(item)]),
+    );
+  }
+  return value;
+}
+
+function decodeSpecialNumbers(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(decodeSpecialNumbers);
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const tag = record[SPECIAL_NUMBER_TAG];
+    if (typeof tag === "string" && Object.keys(record).length === 1) {
+      if (tag === "NaN") return Number.NaN;
+      if (tag === "Infinity") return Number.POSITIVE_INFINITY;
+      if (tag === "-Infinity") return Number.NEGATIVE_INFINITY;
+      if (tag === "-0") return -0;
+    }
+    return Object.fromEntries(
+      Object.entries(record).map(([key, item]) => [key, decodeSpecialNumbers(item)]),
+    );
+  }
+  return value;
+}
+
+function decodeRepeatGuardValues(
+  value: unknown,
+  rootRef: { current: unknown } = { current: undefined },
+  isRoot = true,
+): unknown {
+  if (Array.isArray(value)) {
+    const output: unknown[] = [];
+    if (isRoot) rootRef.current = output;
+    for (const item of value) output.push(decodeRepeatGuardValues(item, rootRef, false));
+    return output;
+  }
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    if (record.$arg === "undefined" && Object.keys(record).length === 1) return undefined;
+    if (record.$arg === "circular" && Object.keys(record).length === 1) return rootRef.current;
+    if (record.$arg === "bigint" && typeof record.value === "string") return BigInt(record.value);
+    const tag = record[SPECIAL_NUMBER_TAG];
+    if (typeof tag === "string" && Object.keys(record).length === 1) {
+      if (tag === "NaN") return Number.NaN;
+      if (tag === "Infinity") return Number.POSITIVE_INFINITY;
+      if (tag === "-Infinity") return Number.NEGATIVE_INFINITY;
+      if (tag === "-0") return -0;
+    }
+    const output: Record<string, unknown> = {};
+    if (isRoot) rootRef.current = output;
+    for (const [key, item] of Object.entries(record)) {
+      output[key] = decodeRepeatGuardValues(item, rootRef, false);
+    }
+    return output;
+  }
+  return value;
+}
+
 describe("agent runtime Rust parity fixtures", () => {
+  it("scores and selects uncertainty-reducing context exactly like the fixtures", () => {
+    for (const row of contextEngineFixture.scoreCases as Row[]) {
+      const input = decodeSpecialNumbers(row.input) as ScoreContextCandidatesInput;
+      expect(encodeSpecialNumbers(scoreContextCandidates(input)), row.name).toEqual(row.expected);
+    }
+    for (const row of contextEngineFixture.selectionCases as Row[]) {
+      const scores = decodeSpecialNumbers(row.scores) as ContextUncertaintyScore[];
+      const candidateTokens = new Map(
+        decodeSpecialNumbers(row.candidateTokens) as [string, number][],
+      );
+      expect(
+        selectUncertaintyReducingIds(
+          scores,
+          decodeSpecialNumbers(row.tokenBudget) as number,
+          candidateTokens,
+        ),
+        row.name,
+      ).toEqual(row.expected);
+    }
+  });
   it("normalizes pi events exactly like the fixtures", () => {
     for (const testCase of normalizerFixture.cases as Row[]) {
       vi.spyOn(Date, "now").mockReturnValue(testCase.nowMs);
@@ -1142,6 +1304,271 @@ describe("agent runtime Rust parity fixtures", () => {
         }),
         row.name,
       ).toBe(row.expected);
+    }
+  });
+
+  it("extracts QA shell output shapes exactly like the fixtures", () => {
+    for (const row of qaOutputMetadataFixture.extractionCases as Row[]) {
+      expect(extractShellToolOutputForQA(row.input as never), row.name).toEqual(row.expected);
+    }
+  });
+
+  it("creates JS and cargo QA output metadata exactly like the fixtures", () => {
+    for (const row of qaOutputMetadataFixture.jsCases as Row[]) {
+      expect(createJsTestOutputMetadata(row.capture, row.output), row.name).toEqual(row.expected);
+    }
+    for (const row of qaOutputMetadataFixture.cargoCases as Row[]) {
+      expect(createCargoTestOutputMetadata(row.capture, row.output), row.name).toEqual(
+        row.expected,
+      );
+    }
+  });
+
+  it("captures JS and cargo QA output metadata exactly like the fixtures", () => {
+    for (const row of qaOutputMetadataFixture.captureJsCases as Row[]) {
+      expect(captureJsTestOutputMetadata(row.input as never), row.name).toEqual(row.expected);
+    }
+    for (const row of qaOutputMetadataFixture.captureCargoCases as Row[]) {
+      expect(captureCargoTestOutputMetadata(row.input as never), row.name).toEqual(row.expected);
+    }
+  });
+
+  it("recognizes read-only inspection commands exactly like the fixtures", () => {
+    for (const row of qaReadonlyInspectionFixture.cases as Row[]) {
+      expect(
+        recognizeReadOnlyInspectionCommand(row.input.toolName, row.input.command),
+        row.name,
+      ).toBe(row.expected);
+    }
+  });
+
+  it("matches rule globs exactly like the fixtures", () => {
+    for (const row of ruleScopingFixture.globCases as Row[]) {
+      expect(ruleGlobMatches(row.patterns, row.path), row.name).toBe(row.expected);
+    }
+  });
+
+  it("applies intelligent rule descriptions exactly like the fixtures", () => {
+    for (const row of ruleScopingFixture.intelligentCases as Row[]) {
+      expect(intelligentRuleApplies(row.description, row.query), row.name).toBe(row.expected);
+    }
+  });
+
+  it("parses mdc frontmatter exactly like the fixtures", () => {
+    for (const row of ruleScopingFixture.frontmatterCases as Row[]) {
+      const parsed = parseMdcFrontmatter(row.text);
+      expect(parsed, row.name).toEqual(row.expected);
+      expect(Object.keys(parsed.data), `${row.name} key order`).toEqual(row.expectedKeyOrder);
+    }
+  });
+
+  it("filters and formats compaction evidence exactly like the fixtures", () => {
+    for (const row of compactionPreservationFixture.evidenceFilterCases as Row[]) {
+      const items = decodeSpecialNumbers(row.items) as PreservedEvidence[];
+      const actual = filterPreservedEvidence(
+        items,
+        (row.allowedCategories ?? undefined) as never,
+        decodeSpecialNumbers(row.customRules ?? undefined) as never,
+      );
+      expect(
+        actual.map((item) => item.id),
+        row.name,
+      ).toEqual(row.expectedIds);
+    }
+    for (const row of compactionPreservationFixture.evidenceFormatCases as Row[]) {
+      const evidence = decodeSpecialNumbers(row.evidence) as PreservedEvidence[];
+      expect(formatPreservedEvidenceMarkdown(evidence), row.name).toBe(row.expected);
+    }
+  });
+
+  it("renders compaction preservation markdown exactly like the fixtures", () => {
+    for (const row of compactionPreservationFixture.preservationCases as Row[]) {
+      expect(buildPreservationMarkdown(row.input as never), `${row.name} markdown`).toBe(
+        row.expectedMarkdown,
+      );
+      expect(
+        appendPreservationToSummary(row.nativeSummary, row.input as never),
+        `${row.name} appended`,
+      ).toBe(row.expectedAppended);
+    }
+  });
+
+  it("evaluates tool result spill policy exactly like the fixtures", () => {
+    for (const row of toolResultSpillFixture.evaluationCases as Row[]) {
+      expect(evaluateToolSpill(row.toolName, row.output, row.customPolicy), row.name).toEqual(
+        row.expected,
+      );
+    }
+  });
+
+  it("generates tool result spill previews exactly like the fixtures", () => {
+    for (const row of toolResultSpillFixture.previewCases as Row[]) {
+      const record = {
+        id: row.id,
+        sessionId: "session",
+        runId: "run",
+        workspaceId: "workspace",
+        toolName: "bash",
+        fullContent: row.fullContent,
+        contentHash: "hash",
+        sizeBytes: row.sizeBytes,
+        lineCount: row.fullContent.split("\n").length,
+        spilledAt: "2026-01-01T00:00:00.000Z",
+        lastAccessedAt: 0,
+        isError: false,
+        spillReason: "byte_limit_exceeded",
+      } as SpilledToolResult;
+      const actual = generateSpillPreview(record, row.policy as ToolResultPolicy);
+      const comparable = row.expectedContainsLoneSurrogate
+        ? new TextDecoder().decode(new TextEncoder().encode(actual))
+        : actual;
+      expect(comparable, row.name).toBe(row.expected);
+    }
+  });
+
+  it("fingerprints tool arguments exactly like the fixtures", () => {
+    for (const row of repeatGuardsFixture.fingerprintCases as Row[]) {
+      const args = decodeRepeatGuardValues(row.args);
+      expect(fingerprintToolArgs(args), row.name).toBe(row.expected);
+    }
+  });
+
+  it("detects repeat tools exactly like the fixtures", () => {
+    for (const row of repeatGuardsFixture.repeatToolsCases as Row[]) {
+      const actual = detectRepeatTools(
+        decodeRepeatGuardValues(row.invocations) as ToolInvocation[],
+        decodeRepeatGuardValues(row.configOverrides) as Partial<RepeatGuardConfig> | undefined,
+        decodeRepeatGuardValues(row.now) as number,
+      );
+      expect(actual, row.name).toEqual(row.expected);
+    }
+  });
+
+  it("detects unproductive tool repeats exactly like the fixtures", () => {
+    for (const row of repeatGuardsFixture.unproductiveCases as Row[]) {
+      const actual = detectUnproductiveToolRepeat(
+        decodeRepeatGuardValues(row.invocations) as ToolInvocation[],
+        row.toolName,
+        decodeRepeatGuardValues(row.args),
+        decodeRepeatGuardValues(row.configOverrides) as Partial<RepeatGuardConfig> | undefined,
+        decodeRepeatGuardValues(row.now) as number,
+      );
+      expect(actual ?? null, row.name).toEqual(row.expected);
+    }
+  });
+
+  it("detects repeat hypotheses exactly like the fixtures", () => {
+    for (const row of repeatGuardsFixture.hypothesisCases as Row[]) {
+      const actual = detectRepeatHypothesis(
+        decodeRepeatGuardValues(row.attempts) as AdaptiveFailureAttempt[],
+        decodeRepeatGuardValues(row.configOverrides) as Partial<RepeatGuardConfig> | undefined,
+      );
+      expect(actual, row.name).toEqual(row.expected);
+    }
+  });
+
+  it("detects failure loops exactly like the fixtures", () => {
+    for (const row of repeatGuardsFixture.failureLoopCases as Row[]) {
+      const input: Row = {
+        attempts: decodeRepeatGuardValues(row.attempts) as AdaptiveFailureAttempt[],
+        repeatTools: decodeRepeatGuardValues(row.repeatTools) as RepeatPattern[],
+        configOverrides: decodeRepeatGuardValues(row.configOverrides),
+      };
+      if ("hypothesisAnalysis" in row) {
+        input.hypothesisAnalysis = decodeRepeatGuardValues(
+          row.hypothesisAnalysis,
+        ) as HypothesisRepeatAnalysis;
+      }
+      expect(
+        detectFailureLoop(input as Parameters<typeof detectFailureLoop>[0]) ?? null,
+        row.name,
+      ).toEqual(row.expected);
+    }
+  });
+
+  it("resolves compaction policies and metrics exactly like the fixtures", () => {
+    for (const row of turnTokenBudgetFixture.compactionPolicy as Row[]) {
+      expect(JSON.stringify(getCompactionPolicy(row.modelId, row.contextWindow)), row.name).toBe(
+        JSON.stringify(row.expected),
+      );
+    }
+    for (const row of turnTokenBudgetFixture.compactionMetrics as Row[]) {
+      expect(
+        JSON.stringify(calculateCompactionMetrics(row.policy, row.currentTokens)),
+        row.name,
+      ).toBe(JSON.stringify(row.expected));
+    }
+  });
+
+  it("extracts rule and memory envelopes exactly like the fixtures", () => {
+    for (const row of turnTokenBudgetFixture.rulesBlocks as Row[]) {
+      expect(rulesBlocksFromSystemPrompt(row.systemPrompt), row.name).toEqual(row.expected);
+    }
+    for (const row of turnTokenBudgetFixture.projectMemoryBlocks as Row[]) {
+      expect(projectMemoryBlocksFromMessages(row.messages), row.name).toEqual(row.expected);
+    }
+  });
+
+  it("estimates pi messages and memory budget exactly like the fixtures", () => {
+    for (const row of turnTokenBudgetFixture.piMessageTokens as Row[]) {
+      expect(estimatePiMessageTokens(row.message), row.name).toBe(row.expected);
+    }
+    for (const row of turnTokenBudgetFixture.remainingMemoryBudget as Row[]) {
+      expect(
+        remainingMemoryTokenBudget(row.estimate, row.requestedMemoryBudgetTokens),
+        row.name,
+      ).toBe(row.expected);
+    }
+  });
+
+  it("estimates aggregate turn token budgets exactly like the fixtures", () => {
+    for (const row of turnTokenBudgetFixture.estimateTurnTokenBudget as Row[]) {
+      expect(JSON.stringify(estimateTurnTokenBudget(row.input)), row.name).toBe(
+        JSON.stringify(row.expected),
+      );
+    }
+  });
+
+  it("prunes duplicate tool results exactly like the fixtures", () => {
+    for (const row of compactionPrunerFixture.duplicateCases as Row[]) {
+      const actual =
+        "allowedToolNames" in row
+          ? pruneDuplicateToolResults(row.messages, new Set(row.allowedToolNames))
+          : pruneDuplicateToolResults(row.messages);
+      expect(JSON.stringify(actual.messages), row.name).toBe(JSON.stringify(row.expected.messages));
+      expect(actual.prunedCount, row.name).toBe(row.expected.prunedCount);
+      expect(actual.measuredContextBytesRemoved, row.name).toBe(
+        row.expected.measuredContextBytesRemoved,
+      );
+      expect(actual.estimatedTokensSaved, row.name).toBe(row.expected.estimatedTokensSaved);
+    }
+  });
+
+  it("estimates prune tokens exactly like the fixtures", () => {
+    for (const row of compactionPrunerFixture.estimateCases as Row[]) {
+      expect(estimatePruneTokens(row.text), row.text).toBe(row.expected);
+    }
+  });
+
+  it("identifies structural prune candidates exactly like the fixtures", () => {
+    for (const row of compactionPrunerFixture.identifyCases as Row[]) {
+      vi.spyOn(Date, "now").mockReturnValue(row.nowMs);
+      const options: { minCandidateBytes?: number; neverPrunePaths?: string[] } = {};
+      if ("minCandidateBytes" in row) options.minCandidateBytes = row.minCandidateBytes;
+      if ("neverPrunePaths" in row) options.neverPrunePaths = row.neverPrunePaths;
+      expect(JSON.stringify(identifyPruneCandidates(row.messages, options)), row.name).toBe(
+        JSON.stringify(row.expected),
+      );
+    }
+  });
+
+  it("selects structural prune candidates exactly like the fixtures", () => {
+    for (const row of compactionPrunerFixture.pruneCases as Row[]) {
+      const actual = pruneCandidates(row.candidates, row.targetTokensToSave);
+      expect(actual.prunedIds, row.name).toEqual(row.expected.prunedIds);
+      expect(actual.savedBytes, row.name).toBe(row.expected.savedBytes);
+      expect(actual.savedTokens, row.name).toBe(row.expected.savedTokens);
+      expect([...actual.replacements.entries()], row.name).toEqual(row.expected.replacementEntries);
     }
   });
 });

@@ -14,7 +14,7 @@
         {
           "id": "auto",
           "label": "Auto",
-          "description": "Only ask for high-risk actions like deletes and git pushes."
+          "description": "Only ask for high-risk actions like deletes, git pushes, and REA operations."
         },
         {
           "id": "full-access",
@@ -36,6 +36,14 @@
       "operation": "risk",
       "input": {
         "action": "git.write"
+      },
+      "expected": "high"
+    },
+    {
+      "name": "risk rea.call",
+      "operation": "risk",
+      "input": {
+        "action": "rea.call"
       },
       "expected": "high"
     },
@@ -104,6 +112,26 @@
         "dangerous": true
       },
       "expected": true
+    },
+    {
+      "name": "prompt auto rea.call True",
+      "operation": "prompt",
+      "input": {
+        "mode": "auto",
+        "action": "rea.call",
+        "dangerous": true
+      },
+      "expected": true
+    },
+    {
+      "name": "prompt auto rea.call False",
+      "operation": "prompt",
+      "input": {
+        "mode": "auto",
+        "action": "rea.call",
+        "dangerous": false
+      },
+      "expected": false
     },
     {
       "name": "prompt auto file.delete False",

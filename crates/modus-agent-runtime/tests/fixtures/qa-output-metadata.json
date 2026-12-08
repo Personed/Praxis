@@ -1,0 +1,732 @@
+{
+  "extractionCases": [
+    {
+      "name": "terminal complete output",
+      "input": {
+        "toolName": "terminal_run",
+        "details": {
+          "output": "ok",
+          "truncated": false
+        }
+      },
+      "expected": {
+        "capture": "complete",
+        "output": "ok"
+      }
+    },
+    {
+      "name": "terminal truncated output",
+      "input": {
+        "toolName": "terminal_run",
+        "details": {
+          "output": "partial",
+          "truncated": true
+        }
+      },
+      "expected": {
+        "capture": "truncated"
+      }
+    },
+    {
+      "name": "terminal missing output is absent even when truncated",
+      "input": {
+        "toolName": "terminal_run",
+        "details": {
+          "truncated": true
+        }
+      },
+      "expected": {
+        "capture": "absent"
+      }
+    },
+    {
+      "name": "terminal nonobject details are absent",
+      "input": {
+        "toolName": "terminal_run",
+        "details": ["output"]
+      },
+      "expected": {
+        "capture": "absent"
+      }
+    },
+    {
+      "name": "bash complete single text block",
+      "input": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          }
+        ]
+      },
+      "expected": {
+        "capture": "complete",
+        "output": "hello"
+      }
+    },
+    {
+      "name": "bash multiple text blocks are absent",
+      "input": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": "one"
+          },
+          {
+            "type": "text",
+            "text": "two"
+          }
+        ]
+      },
+      "expected": {
+        "capture": "absent"
+      }
+    },
+    {
+      "name": "bash ignores malformed text blocks when one valid block remains",
+      "input": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text"
+          },
+          {
+            "type": "text",
+            "text": "echo ok"
+          }
+        ]
+      },
+      "expected": {
+        "capture": "complete",
+        "output": "echo ok"
+      }
+    },
+    {
+      "name": "bash malformed blocks are absent",
+      "input": {
+        "toolName": "bash",
+        "content": [
+          null,
+          {
+            "type": "text",
+            "text": 4
+          },
+          {
+            "type": "image",
+            "text": "x"
+          }
+        ]
+      },
+      "expected": {
+        "capture": "absent"
+      }
+    },
+    {
+      "name": "bash spilled preview prefix",
+      "input": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": "[Large output spilled: abc]\npreview"
+          }
+        ]
+      },
+      "expected": {
+        "capture": "spilled-preview"
+      }
+    },
+    {
+      "name": "bash truncation object wins over complete text",
+      "input": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": "partial"
+          }
+        ],
+        "details": {
+          "truncation": {
+            "truncated": true
+          }
+        }
+      },
+      "expected": {
+        "capture": "truncated"
+      }
+    },
+    {
+      "name": "bash false truncation remains complete",
+      "input": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": "all"
+          }
+        ],
+        "details": {
+          "truncation": {
+            "truncated": false
+          }
+        }
+      },
+      "expected": {
+        "capture": "complete",
+        "output": "all"
+      }
+    },
+    {
+      "name": "unsupported tool ignores content",
+      "input": {
+        "toolName": "read",
+        "content": [
+          {
+            "type": "text",
+            "text": "x"
+          }
+        ]
+      },
+      "expected": {
+        "capture": "unsupported"
+      }
+    }
+  ],
+  "jsCases": [
+    {
+      "name": "jest passed and skipped counts are positive execution",
+      "capture": "complete",
+      "output": "Test Suites: 1 passed, 1 total\nTests: 2 passed, 1 skipped, 3 total\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "jest skipped-only summary is not success evidence",
+      "capture": "complete",
+      "output": "Test Suites: 1 passed, 1 total\nTests: 3 skipped, 3 total\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "skippedOnlyIndicator": true
+        }
+      }
+    },
+    {
+      "name": "jest zero total without skipped is zero indicator",
+      "capture": "complete",
+      "output": "Tests: 0 total\nSnapshots: 0 total\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "vitest compact passed count is positive execution",
+      "capture": "complete",
+      "output": " Test Files 1 passed\n      Tests 2 passed\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "mocha passing count is positive execution",
+      "capture": "complete",
+      "output": "  2 passing (10ms)\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "mocha zero passing is zero indicator",
+      "capture": "complete",
+      "output": "  0 passing (1ms)\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "mocha pending only is skipped-only",
+      "capture": "complete",
+      "output": "  1 pending\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "skippedOnlyIndicator": true
+        }
+      }
+    },
+    {
+      "name": "ANSI escapes are stripped before classification",
+      "capture": "complete",
+      "output": "\u001b[32mTests: 0 total\u001b[39m\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "ASCII word boundary treats Unicode letter as non-word prefix",
+      "capture": "complete",
+      "output": "étests 0 passed\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "unicode boundary does not suppress match after ASCII word",
+      "capture": "complete",
+      "output": "tests 0 passedé\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "no tests found is zero indicator",
+      "capture": "complete",
+      "output": "No test files found matching pattern\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "zero skipped count follows production skipped-only precedence",
+      "capture": "complete",
+      "output": "tests 0 skipped\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "skippedOnlyIndicator": true
+        }
+      }
+    },
+    {
+      "name": "failed tests count as positive execution",
+      "capture": "complete",
+      "output": "Tests: 1 failed, 2 passed, 3 total\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "carriage return starts a mocha count line",
+      "capture": "complete",
+      "output": "noise\r2 passing\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "unicode line separator starts a mocha count line",
+      "capture": "complete",
+      "output": "noise  3 passing\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "zero-width no-break space is JS regex whitespace",
+      "capture": "complete",
+      "output": "tests﻿2 passed\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "next-line character is not JS regex whitespace",
+      "capture": "complete",
+      "output": "tests2 passed\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete"
+      }
+    },
+    {
+      "name": "unicode digits are not JS regex digits",
+      "capture": "complete",
+      "output": "tests ٢ passed\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete"
+      }
+    },
+    {
+      "name": "unrelated output has no facts",
+      "capture": "complete",
+      "output": "build finished successfully\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete"
+      }
+    },
+    {
+      "name": "truncated capture never inspects output",
+      "capture": "truncated",
+      "output": "Tests: 4 passed, 4 total\n",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "truncated"
+      }
+    },
+    {
+      "name": "absent capture has no facts without output",
+      "capture": "absent",
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "absent"
+      }
+    }
+  ],
+  "cargoCases": [
+    {
+      "name": "cargo single binary passed tests",
+      "capture": "complete",
+      "output": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n",
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "cargo multiple binaries aggregate positive execution",
+      "capture": "complete",
+      "output": "test result: ok. 0 passed; 0 failed; 0 ignored;\nnoise\ntest result: ok. 2 passed; 0 failed; 1 ignored;\n",
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "cargo all zero tests is zero indicator",
+      "capture": "complete",
+      "output": "test result: ok. 0 passed; 0 failed; 0 ignored;\n",
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "cargo ignored only is skipped-only",
+      "capture": "complete",
+      "output": "test result: ok. 0 passed; 0 failed; 4 ignored;\n",
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "skippedOnlyIndicator": true
+        }
+      }
+    },
+    {
+      "name": "cargo failures count as positive execution",
+      "capture": "complete",
+      "output": "test result: FAILED. 1 passed; 2 failed; 0 ignored;\n",
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "cargo ANSI escapes are stripped",
+      "capture": "complete",
+      "output": "\u001b[31mtest result: FAILED. 0 passed; 1 failed; 0 ignored;\u001b[39m\n",
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "cargo carriage return starts a result line",
+      "capture": "complete",
+      "output": "noise\rtest result: ok. 2 passed; 0 failed; 0 ignored;\n",
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "cargo unicode paragraph separator starts a result line",
+      "capture": "complete",
+      "output": "noise test result: ok. 2 passed; 0 failed; 0 ignored;\n",
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "cargo zero-width no-break space is JS regex whitespace",
+      "capture": "complete",
+      "output": "test result: ok. 1 passed;﻿0 failed; 0 ignored;\n",
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "cargo next-line character is not JS regex whitespace",
+      "capture": "complete",
+      "output": "test result: ok. 1 passed;0 failed; 0 ignored;\n",
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete"
+      }
+    },
+    {
+      "name": "cargo unicode digits are not JS regex digits",
+      "capture": "complete",
+      "output": "test result: ok. ٢ passed; ٠ failed; ٠ ignored;\n",
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete"
+      }
+    },
+    {
+      "name": "cargo malformed result line has no facts",
+      "capture": "complete",
+      "output": "test result: ok. passed; failed; ignored;\n",
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete"
+      }
+    },
+    {
+      "name": "cargo spilled capture never inspects output",
+      "capture": "spilled-preview",
+      "output": "test result: ok. 3 passed; 0 failed; 0 ignored;\n",
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "spilled-preview"
+      }
+    }
+  ],
+  "captureJsCases": [
+    {
+      "name": "bash js metadata composition",
+      "input": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": "Tests: 2 skipped, 2 total\n"
+          }
+        ]
+      },
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "skippedOnlyIndicator": true
+        }
+      }
+    },
+    {
+      "name": "terminal cargo metadata composition",
+      "input": {
+        "toolName": "terminal_run",
+        "details": {
+          "output": "test result: ok. 1 passed; 0 failed; 0 ignored;\n"
+        }
+      },
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "complete"
+      }
+    },
+    {
+      "name": "bash truncated metadata composition",
+      "input": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": "Tests: 2 passed, 2 total\n"
+          }
+        ],
+        "details": {
+          "truncation": {
+            "truncated": true
+          }
+        }
+      },
+      "expected": {
+        "version": 1,
+        "parser": "js-test-summary-v1",
+        "capture": "truncated"
+      }
+    }
+  ],
+  "captureCargoCases": [
+    {
+      "name": "bash js metadata composition",
+      "input": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": "Tests: 2 skipped, 2 total\n"
+          }
+        ]
+      },
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete"
+      }
+    },
+    {
+      "name": "terminal cargo metadata composition",
+      "input": {
+        "toolName": "terminal_run",
+        "details": {
+          "output": "test result: ok. 1 passed; 0 failed; 0 ignored;\n"
+        }
+      },
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "bash truncated metadata composition",
+      "input": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": "Tests: 2 passed, 2 total\n"
+          }
+        ],
+        "details": {
+          "truncation": {
+            "truncated": true
+          }
+        }
+      },
+      "expected": {
+        "version": 1,
+        "parser": "cargo-test-summary-v1",
+        "capture": "truncated"
+      }
+    }
+  ]
+}

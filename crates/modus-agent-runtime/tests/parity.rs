@@ -3,10 +3,27 @@
 //! `apps/desktop/src/main/agent/agent-runtime-rust-parity.test.ts`.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use modus_agent_runtime::active_tool_resolution::{
     ActiveToolResolutionFacts, resolve_active_tool_names,
+};
+use modus_agent_runtime::compaction_policy::{
+    CompactionPolicy, calculate_compaction_metrics, compaction_metrics_value,
+    compaction_policy_value, get_compaction_policy,
+};
+use modus_agent_runtime::compaction_preservation::{
+    EvidencePreservationRule, PreservedEvidence, append_preservation_to_summary,
+    build_preservation_markdown, filter_preserved_evidence, format_preserved_evidence_markdown,
+};
+use modus_agent_runtime::compaction_pruner::{
+    PruneCandidate, estimate_tokens, identify_prune_candidates, prune_candidate_value,
+    prune_candidates, prune_duplicate_tool_results,
+};
+use modus_agent_runtime::context_engine::{
+    ContextUncertaintyCandidate, ContextUncertaintyScore, ScoreContextCandidatesInput,
+    score_context_candidates, select_uncertainty_reducing_ids,
 };
 use modus_agent_runtime::event_normalizer::PiEventNormalizer;
 use modus_agent_runtime::intent_turn::previous_intent_turn;
@@ -23,10 +40,25 @@ use modus_agent_runtime::plan_build_finalization::{
 };
 use modus_agent_runtime::plan_evidence::plan_evidence_from_qa;
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
+use modus_agent_runtime::qa_output_metadata::{
+    QACheckOutputCapture, capture_cargo_test_output_metadata, capture_js_test_output_metadata,
+    create_cargo_test_output_metadata, create_js_test_output_metadata,
+    extract_shell_tool_output_for_qa, qa_check_output_metadata_value,
+};
+use modus_agent_runtime::qa_readonly_inspection::recognize_readonly_inspection_command;
+use modus_agent_runtime::repeat_guards::{
+    DominantSignature, FailureAttempt, FailureLoopAction, HypothesisRepeatAnalysis, JsArgValue,
+    RepeatGuardConfigOverrides, RepeatPattern, ToolInvocation, detect_failure_loop,
+    detect_repeat_hypothesis, detect_repeat_tools, detect_unproductive_tool_repeat,
+    fingerprint_tool_args, repeat_guard_config,
+};
 use modus_agent_runtime::required_checks::{requested_check_kinds, required_checks_for_run};
 use modus_agent_runtime::reverse_runtime::{
     RuntimeOperation, automation_runtime_request, parse_automation_runtime_request,
     parse_runtime_event, parse_runtime_request, runtime_request, validate_operation_result,
+};
+use modus_agent_runtime::rule_scoping::{
+    intelligent_rule_applies, parse_mdc_frontmatter, rule_glob_matches,
 };
 use modus_agent_runtime::run_cancellation::{
     RunFailureResolution, is_run_cancellation_requested, resolve_run_failure,
@@ -55,6 +87,9 @@ use modus_agent_runtime::tool_filter::{
 use modus_agent_runtime::tool_registry::{
     ToolDescriptor, capabilities_for, is_read_only_safe, matches_selector, resolve_active_tools,
 };
+use modus_agent_runtime::tool_result_spill::{
+    SpillPreviewInput, ToolResultPolicyPatch, evaluate_tool_spill, generate_spill_preview,
+};
 use modus_agent_runtime::trusted_package_scripts::parse_trusted_package_scripts;
 use modus_agent_runtime::turn_activity::{
     ActiveTurnReads, BoolRead, CompactionGateReads, StatusRead, compaction_post_resume_blocked,
@@ -79,7 +114,11 @@ use modus_agent_runtime::turn_model::{
     TurnModelChoice, TurnModelDeps, TurnModelError, resolve_agent_turn_model,
     resolve_explicit_turn_model, resolve_turn_model, user_turn_prompt_input,
 };
-use serde_json::Value;
+use modus_agent_runtime::turn_token_budget::{
+    estimate_pi_message_tokens, estimate_turn_token_budget, project_memory_blocks_from_messages,
+    remaining_memory_token_budget, rules_blocks_from_system_prompt,
+};
+use serde_json::{Map, Value};
 
 fn fixture(name: &str) -> Value {
     let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -1981,6 +2020,1059 @@ fn reverse_runtime_contract_matches_shared_fixtures() {
             actual.code(),
             row["error"].as_str().unwrap(),
             "{}",
+            row["name"]
+        );
+    }
+}
+
+fn policy_from_fixture(value: &Value) -> CompactionPolicy {
+    CompactionPolicy {
+        model_id: value["modelId"].as_str().unwrap().to_owned(),
+        context_window: value["contextWindow"].as_f64().unwrap(),
+        output_reserve: value["outputReserve"].as_f64().unwrap(),
+        headroom: value["headroom"].as_f64().unwrap(),
+        threshold_ratio: value["thresholdRatio"].as_f64().unwrap(),
+        target_ratio_after_prune: value["targetRatioAfterPrune"].as_f64().unwrap(),
+        preserve_categories: value["preserveCategories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|category| category.as_str().unwrap().to_owned())
+            .collect(),
+    }
+}
+
+fn assert_json_string(actual: &Value, expected: &Value, label: &str) {
+    assert_eq!(
+        serde_json::to_string(actual).unwrap(),
+        serde_json::to_string(expected).unwrap(),
+        "{label}"
+    );
+}
+
+#[test]
+fn turn_token_budget_matches_typescript() {
+    let fixture = fixture("turn-token-budget.json");
+
+    for row in fixture["compactionPolicy"].as_array().unwrap() {
+        let actual = compaction_policy_value(&get_compaction_policy(
+            row.get("modelId").and_then(Value::as_str),
+            row.get("contextWindow").and_then(Value::as_f64),
+        ));
+        assert_json_string(&actual, &row["expected"], row["name"].as_str().unwrap());
+    }
+
+    for row in fixture["compactionMetrics"].as_array().unwrap() {
+        let policy = policy_from_fixture(&row["policy"]);
+        let actual = compaction_metrics_value(&calculate_compaction_metrics(
+            &policy,
+            row["currentTokens"].as_f64().unwrap(),
+        ));
+        assert_json_string(&actual, &row["expected"], row["name"].as_str().unwrap());
+    }
+
+    for row in fixture["rulesBlocks"].as_array().unwrap() {
+        let actual = Value::Array(
+            rules_blocks_from_system_prompt(row["systemPrompt"].as_str().unwrap())
+                .into_iter()
+                .map(Value::String)
+                .collect(),
+        );
+        assert_eq!(actual, row["expected"], "{}", row["name"]);
+    }
+
+    for row in fixture["projectMemoryBlocks"].as_array().unwrap() {
+        let actual = Value::Array(
+            project_memory_blocks_from_messages(row["messages"].as_array().unwrap())
+                .into_iter()
+                .map(Value::String)
+                .collect(),
+        );
+        assert_eq!(actual, row["expected"], "{}", row["name"]);
+    }
+
+    for row in fixture["piMessageTokens"].as_array().unwrap() {
+        assert_eq!(
+            estimate_pi_message_tokens(&row["message"]) as f64,
+            row["expected"].as_f64().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+
+    for row in fixture["remainingMemoryBudget"].as_array().unwrap() {
+        assert_eq!(
+            remaining_memory_token_budget(
+                row["estimate"]["compactionThresholdTokens"]
+                    .as_f64()
+                    .unwrap(),
+                row["estimate"]["totalTokens"].as_f64().unwrap(),
+                row["requestedMemoryBudgetTokens"].as_f64().unwrap(),
+            ),
+            row["expected"].as_f64().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+
+    for row in fixture["estimateTurnTokenBudget"].as_array().unwrap() {
+        let actual = estimate_turn_token_budget(&row["input"]);
+        assert_json_string(&actual, &row["expected"], row["name"].as_str().unwrap());
+    }
+}
+
+fn tagged_f64(value: &Value) -> f64 {
+    if let Some(tag) = value.get("$number").and_then(Value::as_str) {
+        return match tag {
+            "NaN" => f64::NAN,
+            "Infinity" => f64::INFINITY,
+            "-Infinity" => f64::NEG_INFINITY,
+            "-0" => -0.0,
+            other => panic!("unknown number tag {other}"),
+        };
+    }
+    value.as_f64().unwrap()
+}
+
+fn tagged_optional_f64(value: Option<&Value>) -> Option<f64> {
+    match value {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(tagged_f64(value)),
+    }
+}
+
+fn preserved_evidence(value: &Value) -> PreservedEvidence {
+    PreservedEvidence {
+        id: value["id"].as_str().unwrap_or_default().to_owned(),
+        category: value["category"].as_str().unwrap_or_default().to_owned(),
+        timestamp: tagged_f64(&value["timestamp"]),
+        summary: value["summary"].as_str().unwrap_or_default().to_owned(),
+        details: value.get("details").and_then(Value::as_object).cloned(),
+        tags: value.get("tags").and_then(Value::as_array).map(|tags| {
+            tags.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        }),
+    }
+}
+
+fn evidence_custom_rules(value: &Value) -> Option<HashMap<String, EvidencePreservationRule>> {
+    if value.is_null() {
+        return None;
+    }
+    Some(
+        value
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(category, rule)| {
+                (
+                    category.clone(),
+                    EvidencePreservationRule {
+                        preserve_all: rule["preserveAll"].as_bool().unwrap_or(false),
+                        max_count: tagged_optional_f64(rule.get("maxCount")),
+                    },
+                )
+            })
+            .collect(),
+    )
+}
+
+#[test]
+fn compaction_preservation_matches_typescript() {
+    let fixture = fixture("compaction-preservation.json");
+    for row in fixture["evidenceFilterCases"].as_array().unwrap() {
+        let items = row["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(preserved_evidence)
+            .collect::<Vec<_>>();
+        let allowed_categories = if row["allowedCategories"].is_null() {
+            None
+        } else {
+            Some(string_array(&row["allowedCategories"]))
+        };
+        let custom_rules = evidence_custom_rules(&row["customRules"]);
+        let actual =
+            filter_preserved_evidence(&items, allowed_categories.as_deref(), custom_rules.as_ref());
+        let actual_ids = actual
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect::<Vec<_>>();
+        let expected_ids = row["expectedIds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(Value::as_str)
+            .map(Option::unwrap)
+            .collect::<Vec<_>>();
+        assert_eq!(actual_ids, expected_ids, "{}", row["name"]);
+    }
+
+    for row in fixture["evidenceFormatCases"].as_array().unwrap() {
+        let evidence = row["evidence"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(preserved_evidence)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            format_preserved_evidence_markdown(&evidence),
+            row["expected"].as_str().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+
+    for row in fixture["preservationCases"].as_array().unwrap() {
+        assert_eq!(
+            build_preservation_markdown(&row["input"]),
+            row["expectedMarkdown"].as_str().unwrap(),
+            "{} markdown",
+            row["name"]
+        );
+        assert_eq!(
+            append_preservation_to_summary(row["nativeSummary"].as_str().unwrap(), &row["input"],),
+            row["expectedAppended"].as_str().unwrap(),
+            "{} appended",
+            row["name"]
+        );
+    }
+}
+
+fn string_array(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item.as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn context_candidate(value: &Value) -> ContextUncertaintyCandidate {
+    ContextUncertaintyCandidate {
+        id: value["id"].as_str().unwrap().to_owned(),
+        source_id: value["sourceId"].as_str().unwrap().to_owned(),
+        trust: value["trust"].as_str().unwrap().to_owned(),
+        estimated_tokens: tagged_f64(&value["estimatedTokens"]),
+        addresses_criterion_ids: string_array(&value["addressesCriterionIds"]),
+        addresses_open_question_ids: string_array(&value["addressesOpenQuestionIds"]),
+        freshness_score: tagged_f64(&value["freshnessScore"]),
+        relevance_score: tagged_f64(&value["relevanceScore"]),
+    }
+}
+
+fn context_score(value: &Value) -> ContextUncertaintyScore {
+    ContextUncertaintyScore {
+        id: value["id"].as_str().unwrap().to_owned(),
+        source_id: value["sourceId"].as_str().unwrap().to_owned(),
+        score: tagged_f64(&value["score"]),
+        expected_uncertainty_reduction: tagged_f64(&value["expectedUncertaintyReduction"]),
+        reasons: string_array(&value["reasons"]),
+    }
+}
+
+fn assert_same_f64(actual: f64, expected: f64, label: &str) {
+    if actual.is_nan() && expected.is_nan() {
+        return;
+    }
+    assert_eq!(
+        actual.to_bits(),
+        expected.to_bits(),
+        "{label}: actual {actual:?}, expected {expected:?}"
+    );
+}
+
+fn optional_string(value: &Value, key: &str) -> Option<String> {
+    value.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+fn js_arg_value(value: &Value) -> JsArgValue {
+    if let Some(object) = value.as_object() {
+        if object.len() == 1 {
+            if let Some(tag) = object.get("$arg").and_then(Value::as_str) {
+                return match tag {
+                    "undefined" => JsArgValue::Undefined,
+                    "circular" => JsArgValue::Circular,
+                    other => panic!("unknown argument tag {other}"),
+                };
+            }
+            if let Some(tag) = object.get("$number").and_then(Value::as_str) {
+                return JsArgValue::Number(match tag {
+                    "NaN" => f64::NAN,
+                    "Infinity" => f64::INFINITY,
+                    "-Infinity" => f64::NEG_INFINITY,
+                    "-0" => -0.0,
+                    other => panic!("unknown number tag {other}"),
+                });
+            }
+        }
+        if object.get("$arg").and_then(Value::as_str) == Some("bigint") {
+            return JsArgValue::BigInt(object["value"].as_str().unwrap().to_owned());
+        }
+        return JsArgValue::Object(
+            object
+                .iter()
+                .map(|(key, item)| (key.clone(), js_arg_value(item)))
+                .collect(),
+        );
+    }
+    match value {
+        Value::Null => JsArgValue::Null,
+        Value::Bool(flag) => JsArgValue::Bool(*flag),
+        Value::Number(number) => JsArgValue::Number(number.as_f64().unwrap()),
+        Value::String(text) => JsArgValue::String(text.clone()),
+        Value::Array(items) => JsArgValue::Array(items.iter().map(js_arg_value).collect()),
+        Value::Object(_) => unreachable!(),
+    }
+}
+
+fn repeat_config_overrides(row: &Value) -> RepeatGuardConfigOverrides {
+    let Some(config) = row.get("configOverrides") else {
+        return RepeatGuardConfigOverrides::default();
+    };
+    RepeatGuardConfigOverrides {
+        tool_repeat_window_ms: config.get("toolRepeatWindowMs").map(tagged_f64),
+        tool_repeat_threshold: config.get("toolRepeatThreshold").map(tagged_f64),
+        hypothesis_repeat_ratio: config.get("hypothesisRepeatRatio").map(tagged_f64),
+        max_failure_attempts: config.get("maxFailureAttempts").map(tagged_f64),
+        max_tracked_invocations: config.get("maxTrackedInvocations").map(tagged_f64),
+        whitelisted_tools: config.get("whitelistedTools").map(|tools| {
+            tools
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|tool| tool.as_str().unwrap().to_owned())
+                .collect()
+        }),
+    }
+}
+
+fn repeat_config(row: &Value) -> modus_agent_runtime::repeat_guards::RepeatGuardConfig {
+    repeat_guard_config(&repeat_config_overrides(row))
+}
+
+fn tool_invocation(value: &Value) -> ToolInvocation {
+    ToolInvocation {
+        session_id: optional_string(value, "sessionId"),
+        run_id: optional_string(value, "runId"),
+        tool_name: value["toolName"].as_str().unwrap().to_owned(),
+        args_fingerprint: value["argsFingerprint"].as_str().unwrap().to_owned(),
+        timestamp: tagged_f64(&value["timestamp"]),
+        tool_call_id: optional_string(value, "toolCallId"),
+        outcome: optional_string(value, "outcome"),
+        result_fingerprint: optional_string(value, "resultFingerprint"),
+        progress_fingerprint: optional_string(value, "progressFingerprint"),
+    }
+}
+
+fn repeat_pattern(value: &Value) -> RepeatPattern {
+    RepeatPattern {
+        tool_name: value["toolName"].as_str().unwrap().to_owned(),
+        count: tagged_f64(&value["count"]),
+        window_ms: tagged_f64(&value["windowMs"]),
+        identical: value["identical"].as_bool().unwrap(),
+        args_fingerprint: optional_string(value, "argsFingerprint"),
+        reasons: string_array(&value["reasons"]),
+        pattern_kind: optional_string(value, "patternKind"),
+    }
+}
+
+fn assert_repeat_pattern_eq(actual: &RepeatPattern, expected: &RepeatPattern, label: &str) {
+    assert_eq!(actual.tool_name, expected.tool_name, "{label} toolName");
+    assert_same_f64(actual.count, expected.count, &format!("{label} count"));
+    assert_same_f64(
+        actual.window_ms,
+        expected.window_ms,
+        &format!("{label} windowMs"),
+    );
+    assert_eq!(actual.identical, expected.identical, "{label} identical");
+    assert_eq!(
+        actual.args_fingerprint, expected.args_fingerprint,
+        "{label} argsFingerprint"
+    );
+    assert_eq!(actual.reasons, expected.reasons, "{label} reasons");
+    assert_eq!(
+        actual.pattern_kind, expected.pattern_kind,
+        "{label} patternKind"
+    );
+}
+
+fn failure_attempt(value: &Value) -> FailureAttempt {
+    FailureAttempt {
+        strategy_code: value["strategyCode"].as_str().unwrap().to_owned(),
+        hypothesis_code: optional_string(value, "hypothesisCode"),
+        revision: optional_string(value, "revision"),
+        status: value["status"].as_str().unwrap().to_owned(),
+    }
+}
+
+fn dominant_signature(value: &Value) -> DominantSignature {
+    DominantSignature {
+        signature: value["signature"].as_str().unwrap().to_owned(),
+        count: tagged_f64(&value["count"]),
+        strategy_code: value["strategyCode"].as_str().unwrap().to_owned(),
+    }
+}
+
+fn hypothesis_analysis(value: &Value) -> HypothesisRepeatAnalysis {
+    HypothesisRepeatAnalysis {
+        is_repeating: value["isRepeating"].as_bool().unwrap(),
+        total_attempts: tagged_f64(&value["totalAttempts"]),
+        unique_signatures: tagged_f64(&value["uniqueSignatures"]),
+        ratio: tagged_f64(&value["ratio"]),
+        dominant_signatures: value["dominantSignatures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(dominant_signature)
+            .collect(),
+        reasons: string_array(&value["reasons"]),
+    }
+}
+
+fn assert_hypothesis_eq(
+    actual: &HypothesisRepeatAnalysis,
+    expected: &HypothesisRepeatAnalysis,
+    label: &str,
+) {
+    assert_eq!(
+        actual.is_repeating, expected.is_repeating,
+        "{label} isRepeating"
+    );
+    assert_same_f64(
+        actual.total_attempts,
+        expected.total_attempts,
+        &format!("{label} totalAttempts"),
+    );
+    assert_same_f64(
+        actual.unique_signatures,
+        expected.unique_signatures,
+        &format!("{label} uniqueSignatures"),
+    );
+    assert_same_f64(actual.ratio, expected.ratio, &format!("{label} ratio"));
+    assert_eq!(
+        actual.dominant_signatures.len(),
+        expected.dominant_signatures.len(),
+        "{label} dominant length"
+    );
+    for (index, (actual, expected)) in actual
+        .dominant_signatures
+        .iter()
+        .zip(&expected.dominant_signatures)
+        .enumerate()
+    {
+        assert_eq!(
+            actual.signature, expected.signature,
+            "{label} dominant {index}"
+        );
+        assert_same_f64(
+            actual.count,
+            expected.count,
+            &format!("{label} dominant {index} count"),
+        );
+        assert_eq!(
+            actual.strategy_code, expected.strategy_code,
+            "{label} dominant {index} strategyCode"
+        );
+    }
+    assert_eq!(actual.reasons, expected.reasons, "{label} reasons");
+}
+
+fn failure_loop_action_value(action: &FailureLoopAction) -> Value {
+    let mut object = Map::new();
+    match action {
+        FailureLoopAction::ChangeStrategy {
+            suggestion,
+            reason_codes,
+        } => {
+            object.insert(
+                "action".to_owned(),
+                Value::String("change_strategy".to_owned()),
+            );
+            object.insert("suggestion".to_owned(), Value::String(suggestion.clone()));
+            object.insert(
+                "reasonCodes".to_owned(),
+                Value::Array(reason_codes.iter().cloned().map(Value::String).collect()),
+            );
+        }
+        FailureLoopAction::Delegate {
+            role,
+            task,
+            reason_codes,
+        } => {
+            object.insert("action".to_owned(), Value::String("delegate".to_owned()));
+            object.insert("role".to_owned(), Value::String(role.clone()));
+            object.insert("task".to_owned(), Value::String(task.clone()));
+            object.insert(
+                "reasonCodes".to_owned(),
+                Value::Array(reason_codes.iter().cloned().map(Value::String).collect()),
+            );
+        }
+        FailureLoopAction::ConsultOracle {
+            reason,
+            reason_codes,
+        } => {
+            object.insert(
+                "action".to_owned(),
+                Value::String("consult_oracle".to_owned()),
+            );
+            object.insert("reason".to_owned(), Value::String(reason.clone()));
+            object.insert(
+                "reasonCodes".to_owned(),
+                Value::Array(reason_codes.iter().cloned().map(Value::String).collect()),
+            );
+        }
+        FailureLoopAction::CircuitBreak {
+            reason,
+            reason_codes,
+        } => {
+            object.insert(
+                "action".to_owned(),
+                Value::String("circuit_break".to_owned()),
+            );
+            object.insert("reason".to_owned(), Value::String(reason.clone()));
+            object.insert(
+                "reasonCodes".to_owned(),
+                Value::Array(reason_codes.iter().cloned().map(Value::String).collect()),
+            );
+        }
+    }
+    Value::Object(object)
+}
+
+fn assert_same_scores(
+    actual: &[ContextUncertaintyScore],
+    expected: &[ContextUncertaintyScore],
+    label: &str,
+) {
+    assert_eq!(actual.len(), expected.len(), "{label} length");
+    for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
+        let item = format!("{label}[{index}]");
+        assert_eq!(actual.id, expected.id, "{item} id");
+        assert_eq!(actual.source_id, expected.source_id, "{item} sourceId");
+        assert_same_f64(actual.score, expected.score, &format!("{item} score"));
+        assert_same_f64(
+            actual.expected_uncertainty_reduction,
+            expected.expected_uncertainty_reduction,
+            &format!("{item} expectedUncertaintyReduction"),
+        );
+        assert_eq!(actual.reasons, expected.reasons, "{item} reasons");
+    }
+}
+
+#[test]
+fn context_engine_matches_typescript() {
+    let fixture = fixture("context-engine.json");
+    let collator = formatjs_intl_collator::Collator::new(
+        &["en-US".to_owned()],
+        &formatjs_intl_collator::Options::default(),
+    )
+    .unwrap();
+    let compare_ids = |left: &str, right: &str| {
+        let left_units: Vec<u16> = left.encode_utf16().collect();
+        let right_units: Vec<u16> = right.encode_utf16().collect();
+        match collator.compare(&left_units, &right_units) {
+            -1 => std::cmp::Ordering::Less,
+            1 => std::cmp::Ordering::Greater,
+            _ => std::cmp::Ordering::Equal,
+        }
+    };
+
+    for row in fixture["scoreCases"].as_array().unwrap() {
+        let name = row["name"].as_str().unwrap();
+        let input_value = &row["input"];
+        let input = ScoreContextCandidatesInput {
+            candidates: input_value["candidates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(context_candidate)
+                .collect(),
+            unresolved_criterion_ids: string_array(&input_value["unresolvedCriterionIds"]),
+            open_question_ids: string_array(&input_value["openQuestionIds"]),
+            token_budget: tagged_optional_f64(input_value.get("tokenBudget")),
+            limit: tagged_optional_f64(input_value.get("limit")),
+        };
+        let actual = score_context_candidates(&input, &compare_ids);
+        let expected: Vec<_> = row["expected"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(context_score)
+            .collect();
+        assert_same_scores(&actual, &expected, name);
+    }
+
+    for row in fixture["selectionCases"].as_array().unwrap() {
+        let name = row["name"].as_str().unwrap();
+        let scores: Vec<_> = row["scores"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(context_score)
+            .collect();
+        let candidate_tokens: HashMap<String, f64> = row["candidateTokens"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| (entry[0].as_str().unwrap().to_owned(), tagged_f64(&entry[1])))
+            .collect();
+        let actual = select_uncertainty_reducing_ids(
+            &scores,
+            tagged_f64(&row["tokenBudget"]),
+            &candidate_tokens,
+        );
+        let expected = string_array(&row["expected"]);
+        assert_eq!(actual, expected, "{name}");
+    }
+}
+
+#[test]
+fn qa_output_metadata_matches_typescript() {
+    let fixture = fixture("qa-output-metadata.json");
+
+    for row in fixture["extractionCases"].as_array().unwrap() {
+        let input = &row["input"];
+        let actual = extract_shell_tool_output_for_qa(
+            input["toolName"].as_str().unwrap(),
+            input.get("content"),
+            input.get("details"),
+        );
+        assert_eq!(
+            actual.capture.as_str(),
+            row["expected"]["capture"].as_str().unwrap(),
+            "{} capture",
+            row["name"]
+        );
+        assert_eq!(
+            actual.output.as_deref(),
+            row["expected"].get("output").and_then(Value::as_str),
+            "{} output",
+            row["name"]
+        );
+    }
+
+    for (section, cargo) in [("jsCases", false), ("cargoCases", true)] {
+        for row in fixture[section].as_array().unwrap() {
+            let capture = QACheckOutputCapture::parse(row["capture"].as_str().unwrap()).unwrap();
+            let output = row.get("output").and_then(Value::as_str);
+            let actual = if cargo {
+                create_cargo_test_output_metadata(capture, output)
+            } else {
+                create_js_test_output_metadata(capture, output)
+            };
+            assert_eq!(
+                qa_check_output_metadata_value(&actual),
+                row["expected"],
+                "{}",
+                row["name"]
+            );
+        }
+    }
+
+    for (section, cargo) in [("captureJsCases", false), ("captureCargoCases", true)] {
+        for row in fixture[section].as_array().unwrap() {
+            let input = &row["input"];
+            let actual = if cargo {
+                capture_cargo_test_output_metadata(
+                    input["toolName"].as_str().unwrap(),
+                    input.get("content"),
+                    input.get("details"),
+                )
+            } else {
+                capture_js_test_output_metadata(
+                    input["toolName"].as_str().unwrap(),
+                    input.get("content"),
+                    input.get("details"),
+                )
+            };
+            assert_eq!(
+                qa_check_output_metadata_value(&actual),
+                row["expected"],
+                "{}",
+                row["name"]
+            );
+        }
+    }
+}
+
+#[test]
+fn qa_readonly_inspection_matches_typescript() {
+    let fixture = fixture("qa-readonly-inspection.json");
+    for row in fixture["cases"].as_array().unwrap() {
+        let input = &row["input"];
+        assert_eq!(
+            recognize_readonly_inspection_command(
+                input["toolName"].as_str().unwrap(),
+                input.get("command").and_then(Value::as_str),
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+}
+
+#[test]
+fn rule_scoping_matches_typescript() {
+    let fixture = fixture("rule-scoping.json");
+    for row in fixture["globCases"].as_array().unwrap() {
+        assert_eq!(
+            rule_glob_matches(
+                row["patterns"].as_str().unwrap(),
+                row["path"].as_str().unwrap(),
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+    for row in fixture["intelligentCases"].as_array().unwrap() {
+        assert_eq!(
+            intelligent_rule_applies(
+                row["description"].as_str().unwrap(),
+                row["query"].as_str().unwrap(),
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+    for row in fixture["frontmatterCases"].as_array().unwrap() {
+        let actual = parse_mdc_frontmatter(row["text"].as_str().unwrap());
+        let actual_keys: Vec<&str> = actual.data.keys().map(String::as_str).collect();
+        assert_eq!(
+            Value::Object(actual.data.clone()),
+            row["expected"]["data"],
+            "{} data",
+            row["name"]
+        );
+        assert_eq!(
+            actual.body,
+            row["expected"]["body"].as_str().unwrap(),
+            "{} body",
+            row["name"]
+        );
+        let expected_keys: Vec<&str> = row["expectedKeyOrder"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|key| key.as_str().unwrap())
+            .collect();
+        assert_eq!(actual_keys, expected_keys, "{} key order", row["name"]);
+    }
+}
+
+fn spill_policy_patch(value: &Value) -> Option<ToolResultPolicyPatch> {
+    if value.is_null() {
+        return None;
+    }
+    Some(ToolResultPolicyPatch {
+        spill_threshold_bytes: value["spillThresholdBytes"].as_f64(),
+        max_inline_lines: value["maxInlineLines"].as_f64(),
+        preview_head_lines: value["previewHeadLines"].as_f64(),
+        preview_tail_lines: value["previewTailLines"].as_f64(),
+        preview_head_chars: value["previewHeadChars"].as_f64(),
+        preview_tail_chars: value["previewTailChars"].as_f64(),
+    })
+}
+
+#[test]
+fn tool_result_spill_matches_typescript() {
+    let fixture = fixture("tool-result-spill.json");
+    for row in fixture["evaluationCases"].as_array().unwrap() {
+        let actual = evaluate_tool_spill(
+            row["toolName"].as_str().unwrap(),
+            row["output"].as_str().unwrap(),
+            spill_policy_patch(&row["customPolicy"]),
+        );
+        assert_eq!(
+            actual.should_spill,
+            row["expected"]["shouldSpill"].as_bool().unwrap(),
+            "{} shouldSpill",
+            row["name"]
+        );
+        assert_eq!(
+            actual.reason.map(|reason| reason.as_str()),
+            if row["expected"]["reason"].is_string() {
+                Some(row["expected"]["reason"].as_str().unwrap())
+            } else {
+                None
+            },
+            "{} reason",
+            row["name"]
+        );
+        assert_eq!(
+            actual.size_bytes,
+            row["expected"]["sizeBytes"].as_u64().unwrap() as usize,
+            "{} sizeBytes",
+            row["name"]
+        );
+        assert_eq!(
+            actual.line_count,
+            row["expected"]["lineCount"].as_u64().unwrap() as usize,
+            "{} lineCount",
+            row["name"]
+        );
+        assert_eq!(
+            actual.policy.to_json(),
+            row["expected"]["policy"],
+            "{} policy",
+            row["name"]
+        );
+    }
+    for row in fixture["previewCases"].as_array().unwrap() {
+        let policy_value = spill_policy_patch(&row["policy"]).unwrap();
+        let policy = modus_agent_runtime::tool_result_spill::effective_tool_result_policy(
+            "",
+            Some(policy_value),
+        );
+        let input = SpillPreviewInput {
+            id: row["id"].as_str().unwrap(),
+            size_bytes: row["sizeBytes"].as_u64().unwrap(),
+            full_content: row["fullContent"].as_str().unwrap(),
+        };
+        assert_eq!(
+            generate_spill_preview(&input, &policy),
+            row["expected"].as_str().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+}
+
+#[test]
+fn repeat_guards_match_typescript() {
+    let fixture = fixture("repeat-guards.json");
+
+    for row in fixture["fingerprintCases"].as_array().unwrap() {
+        assert_eq!(
+            fingerprint_tool_args(&js_arg_value(&row["args"])),
+            row["expected"].as_str().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+
+    for row in fixture["repeatToolsCases"].as_array().unwrap() {
+        let invocations = row["invocations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(tool_invocation)
+            .collect::<Vec<_>>();
+        let actual =
+            detect_repeat_tools(&invocations, &repeat_config(row), tagged_f64(&row["now"]));
+        let expected = row["expected"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(repeat_pattern)
+            .collect::<Vec<_>>();
+        assert_eq!(actual.len(), expected.len(), "{} length", row["name"]);
+        for (index, (actual, expected)) in actual.iter().zip(&expected).enumerate() {
+            assert_repeat_pattern_eq(
+                actual,
+                expected,
+                &format!("{} pattern {index}", row["name"].as_str().unwrap()),
+            );
+        }
+    }
+
+    for row in fixture["unproductiveCases"].as_array().unwrap() {
+        let invocations = row["invocations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(tool_invocation)
+            .collect::<Vec<_>>();
+        let actual = detect_unproductive_tool_repeat(
+            &invocations,
+            row["toolName"].as_str().unwrap(),
+            &js_arg_value(&row["args"]),
+            &repeat_config(row),
+            tagged_f64(&row["now"]),
+        );
+        if row["expected"].is_null() {
+            assert!(actual.is_none(), "{}", row["name"]);
+        } else {
+            assert_repeat_pattern_eq(
+                &actual.unwrap(),
+                &repeat_pattern(&row["expected"]),
+                row["name"].as_str().unwrap(),
+            );
+        }
+    }
+
+    for row in fixture["hypothesisCases"].as_array().unwrap() {
+        let attempts = row["attempts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(failure_attempt)
+            .collect::<Vec<_>>();
+        let actual = detect_repeat_hypothesis(&attempts, &repeat_config(row));
+        assert_hypothesis_eq(
+            &actual,
+            &hypothesis_analysis(&row["expected"]),
+            row["name"].as_str().unwrap(),
+        );
+    }
+
+    for row in fixture["failureLoopCases"].as_array().unwrap() {
+        let attempts = row["attempts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(failure_attempt)
+            .collect::<Vec<_>>();
+        let repeat_tools = row["repeatTools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(repeat_pattern)
+            .collect::<Vec<_>>();
+        let hypothesis = row.get("hypothesisAnalysis").map(hypothesis_analysis);
+        let actual = detect_failure_loop(&attempts, &repeat_tools, hypothesis, &repeat_config(row));
+        if row["expected"].is_null() {
+            assert!(actual.is_none(), "{}", row["name"]);
+        } else {
+            assert_eq!(
+                failure_loop_action_value(&actual.unwrap()),
+                row["expected"],
+                "{}",
+                row["name"]
+            );
+        }
+    }
+}
+
+#[test]
+fn compaction_pruner_matches_typescript() {
+    let fixture = fixture("compaction-pruner.json");
+
+    for row in fixture["duplicateCases"].as_array().unwrap() {
+        let allowed_tool_names = row.get("allowedToolNames").map(|names| {
+            names
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|name| name.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        });
+        let actual = prune_duplicate_tool_results(
+            row["messages"].as_array().unwrap(),
+            allowed_tool_names.as_deref(),
+        );
+        assert_eq!(
+            serde_json::to_string(&actual.messages).unwrap(),
+            serde_json::to_string(&row["expected"]["messages"]).unwrap(),
+            "{} messages",
+            row["name"]
+        );
+        assert_eq!(
+            actual.pruned_count as u64,
+            row["expected"]["prunedCount"].as_u64().unwrap(),
+            "{} prunedCount",
+            row["name"]
+        );
+        assert_eq!(
+            actual.measured_context_bytes_removed as u64,
+            row["expected"]["measuredContextBytesRemoved"]
+                .as_u64()
+                .unwrap(),
+            "{} measuredContextBytesRemoved",
+            row["name"]
+        );
+        assert_eq!(
+            actual.estimated_tokens_saved as u64,
+            row["expected"]["estimatedTokensSaved"].as_u64().unwrap(),
+            "{} estimatedTokensSaved",
+            row["name"]
+        );
+    }
+
+    for row in fixture["estimateCases"].as_array().unwrap() {
+        assert_eq!(
+            estimate_tokens(row["text"].as_str().unwrap()) as u64,
+            row["expected"].as_u64().unwrap(),
+            "{:?}",
+            row["text"]
+        );
+    }
+
+    for row in fixture["identifyCases"].as_array().unwrap() {
+        let empty_paths = Vec::new();
+        let never_prune_paths = row
+            .get("neverPrunePaths")
+            .and_then(Value::as_array)
+            .unwrap_or(&empty_paths)
+            .iter()
+            .map(|path| path.as_str().unwrap().to_owned())
+            .collect::<Vec<_>>();
+        let actual = identify_prune_candidates(
+            row["messages"].as_array().unwrap(),
+            row.get("minCandidateBytes").and_then(Value::as_f64),
+            &never_prune_paths,
+            row["nowMs"].as_f64().unwrap(),
+        );
+        let actual_json = Value::Array(actual.iter().map(prune_candidate_value).collect());
+        assert_eq!(
+            serde_json::to_string(&actual_json).unwrap(),
+            serde_json::to_string(&row["expected"]).unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+
+    for row in fixture["pruneCases"].as_array().unwrap() {
+        let candidates = row["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(PruneCandidate::from_json)
+            .collect::<Vec<_>>();
+        let actual = prune_candidates(&candidates, row["targetTokensToSave"].as_f64().unwrap());
+        assert_eq!(
+            actual.pruned_ids,
+            row["expected"]["prunedIds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|id| id.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>(),
+            "{} prunedIds",
+            row["name"]
+        );
+        assert_eq!(
+            actual.saved_bytes as u64,
+            row["expected"]["savedBytes"].as_u64().unwrap(),
+            "{} savedBytes",
+            row["name"]
+        );
+        assert_eq!(
+            actual.saved_tokens as u64,
+            row["expected"]["savedTokens"].as_u64().unwrap(),
+            "{} savedTokens",
+            row["name"]
+        );
+        assert_eq!(
+            actual.replacements,
+            row["expected"]["replacementEntries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| {
+                    (
+                        entry[0].as_str().unwrap().to_owned(),
+                        entry[1].as_str().unwrap().to_owned(),
+                    )
+                })
+                .collect::<Vec<_>>(),
+            "{} replacementEntries",
             row["name"]
         );
     }

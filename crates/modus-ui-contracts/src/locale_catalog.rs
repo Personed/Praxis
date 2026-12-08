@@ -1694,13 +1694,13 @@ pub fn build_plan_message(plan: &serde_json::Value) -> String {
 pub fn approval_mode_meta() -> serde_json::Value {
     serde_json::json!([
         {"id":"request-approval","label":"Request approval","description":"Ask before edits, commands, and other risky actions."},
-        {"id":"auto","label":"Auto","description":"Only ask for high-risk actions like deletes and git pushes."},
+        {"id":"auto","label":"Auto","description":"Only ask for high-risk actions like deletes, git pushes, and REA operations."},
         {"id":"full-access","label":"Full access","description":"Never ask. Unrestricted access to your files."},
     ])
 }
 
 pub fn approval_action_risk(action: &str) -> &'static str {
-    if action == "file.delete" || action == "git.write" {
+    if action == "file.delete" || action == "git.write" || action == "rea.call" {
         "high"
     } else {
         "medium"
