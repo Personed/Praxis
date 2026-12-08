@@ -10,6 +10,8 @@
 //!
 //! - [`compaction_policy`]: model-specific context windows, reserves and
 //!   compaction thresholds (`harness/compaction/compaction-policy.ts`).
+//! - [`compaction_preservation`]: structured task-state and evidence filtering/
+//!   rendering for compaction summaries (`harness/compaction/*-preservation.ts`).
 //! - [`context_engine`]: uncertainty-reducing context scoring and bounded
 //!   selection (`harness/context-engine.ts`).
 //! - [`turn_token_budget`]: aggregated per-turn token/category estimation and
@@ -105,6 +107,7 @@
 pub mod active_tool_resolution;
 pub mod assistant_output;
 pub mod compaction_policy;
+pub mod compaction_preservation;
 pub mod compaction_pruner;
 pub mod context_engine;
 pub mod conversation_suggestions;

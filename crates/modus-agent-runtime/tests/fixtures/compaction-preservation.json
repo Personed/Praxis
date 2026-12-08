@@ -1,0 +1,3920 @@
+{
+  "evidenceFilterCases": [
+    {
+      "name": "default preserve-all qa items are chronologically sorted",
+      "items": [
+        {
+          "id": "ev-2",
+          "category": "qa_check",
+          "timestamp": 30,
+          "summary": "qa new",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-1",
+          "category": "qa_check",
+          "timestamp": 10,
+          "summary": "qa old",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-3",
+          "category": "qa_check",
+          "timestamp": 20,
+          "summary": "qa middle",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": ["ev-1", "ev-3", "ev-2"]
+    },
+    {
+      "name": "default caps keep most recent harness failure and checkpoint items",
+      "items": [
+        {
+          "id": "ev-4",
+          "category": "harness_decision",
+          "timestamp": 100,
+          "summary": "decision 0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-5",
+          "category": "harness_decision",
+          "timestamp": 101,
+          "summary": "decision 1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-6",
+          "category": "harness_decision",
+          "timestamp": 102,
+          "summary": "decision 2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-7",
+          "category": "harness_decision",
+          "timestamp": 103,
+          "summary": "decision 3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-8",
+          "category": "harness_decision",
+          "timestamp": 104,
+          "summary": "decision 4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-9",
+          "category": "harness_decision",
+          "timestamp": 105,
+          "summary": "decision 5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-10",
+          "category": "harness_decision",
+          "timestamp": 106,
+          "summary": "decision 6",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-11",
+          "category": "harness_decision",
+          "timestamp": 107,
+          "summary": "decision 7",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-12",
+          "category": "harness_decision",
+          "timestamp": 108,
+          "summary": "decision 8",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-13",
+          "category": "harness_decision",
+          "timestamp": 109,
+          "summary": "decision 9",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-14",
+          "category": "harness_decision",
+          "timestamp": 110,
+          "summary": "decision 10",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-15",
+          "category": "harness_decision",
+          "timestamp": 111,
+          "summary": "decision 11",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-16",
+          "category": "failure_attempt",
+          "timestamp": 200,
+          "summary": "failure 0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-17",
+          "category": "failure_attempt",
+          "timestamp": 201,
+          "summary": "failure 1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-18",
+          "category": "failure_attempt",
+          "timestamp": 202,
+          "summary": "failure 2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-19",
+          "category": "failure_attempt",
+          "timestamp": 203,
+          "summary": "failure 3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-20",
+          "category": "failure_attempt",
+          "timestamp": 204,
+          "summary": "failure 4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-21",
+          "category": "failure_attempt",
+          "timestamp": 205,
+          "summary": "failure 5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-22",
+          "category": "failure_attempt",
+          "timestamp": 206,
+          "summary": "failure 6",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-23",
+          "category": "failure_attempt",
+          "timestamp": 207,
+          "summary": "failure 7",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-24",
+          "category": "failure_attempt",
+          "timestamp": 208,
+          "summary": "failure 8",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-25",
+          "category": "failure_attempt",
+          "timestamp": 209,
+          "summary": "failure 9",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-26",
+          "category": "failure_attempt",
+          "timestamp": 210,
+          "summary": "failure 10",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-27",
+          "category": "failure_attempt",
+          "timestamp": 211,
+          "summary": "failure 11",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-28",
+          "category": "failure_attempt",
+          "timestamp": 212,
+          "summary": "failure 12",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-29",
+          "category": "failure_attempt",
+          "timestamp": 213,
+          "summary": "failure 13",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-30",
+          "category": "failure_attempt",
+          "timestamp": 214,
+          "summary": "failure 14",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-31",
+          "category": "failure_attempt",
+          "timestamp": 215,
+          "summary": "failure 15",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-32",
+          "category": "checkpoint",
+          "timestamp": 300,
+          "summary": "checkpoint 0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-33",
+          "category": "checkpoint",
+          "timestamp": 301,
+          "summary": "checkpoint 1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-34",
+          "category": "checkpoint",
+          "timestamp": 302,
+          "summary": "checkpoint 2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-35",
+          "category": "checkpoint",
+          "timestamp": 303,
+          "summary": "checkpoint 3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-36",
+          "category": "checkpoint",
+          "timestamp": 304,
+          "summary": "checkpoint 4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-37",
+          "category": "checkpoint",
+          "timestamp": 305,
+          "summary": "checkpoint 5",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-6",
+        "ev-7",
+        "ev-8",
+        "ev-9",
+        "ev-10",
+        "ev-11",
+        "ev-12",
+        "ev-13",
+        "ev-14",
+        "ev-15",
+        "ev-17",
+        "ev-18",
+        "ev-19",
+        "ev-20",
+        "ev-21",
+        "ev-22",
+        "ev-23",
+        "ev-24",
+        "ev-25",
+        "ev-26",
+        "ev-27",
+        "ev-28",
+        "ev-29",
+        "ev-30",
+        "ev-31",
+        "ev-33",
+        "ev-34",
+        "ev-35",
+        "ev-36",
+        "ev-37"
+      ]
+    },
+    {
+      "name": "allowed categories intersect before grouping",
+      "items": [
+        {
+          "id": "ev-1",
+          "category": "qa_check",
+          "timestamp": 10,
+          "summary": "qa old",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-4",
+          "category": "harness_decision",
+          "timestamp": 100,
+          "summary": "decision 0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-16",
+          "category": "failure_attempt",
+          "timestamp": 200,
+          "summary": "failure 0",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": ["qa_check", "failure_attempt"],
+      "customRules": null,
+      "expectedIds": ["ev-1", "ev-16"]
+    },
+    {
+      "name": "empty allowed category list filters everything",
+      "items": [
+        {
+          "id": "ev-1",
+          "category": "qa_check",
+          "timestamp": 10,
+          "summary": "qa old",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-4",
+          "category": "harness_decision",
+          "timestamp": 100,
+          "summary": "decision 0",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": [],
+      "customRules": null,
+      "expectedIds": []
+    },
+    {
+      "name": "custom fractional max count uses JavaScript slice semantics",
+      "items": [
+        {
+          "id": "ev-38",
+          "category": "qa_check",
+          "timestamp": 0,
+          "summary": "fraction 0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-39",
+          "category": "qa_check",
+          "timestamp": 1,
+          "summary": "fraction 1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-40",
+          "category": "qa_check",
+          "timestamp": 2,
+          "summary": "fraction 2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-41",
+          "category": "qa_check",
+          "timestamp": 3,
+          "summary": "fraction 3",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": {
+        "qa_check": {
+          "category": "qa_check",
+          "preserveAll": false,
+          "maxCount": 2.9
+        }
+      },
+      "expectedIds": ["ev-40", "ev-41"]
+    },
+    {
+      "name": "custom negative max count slices from the positive index",
+      "items": [
+        {
+          "id": "ev-42",
+          "category": "qa_check",
+          "timestamp": 0,
+          "summary": "negative 0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-43",
+          "category": "qa_check",
+          "timestamp": 1,
+          "summary": "negative 1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-44",
+          "category": "qa_check",
+          "timestamp": 2,
+          "summary": "negative 2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-45",
+          "category": "qa_check",
+          "timestamp": 3,
+          "summary": "negative 3",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": {
+        "qa_check": {
+          "category": "qa_check",
+          "preserveAll": false,
+          "maxCount": -2
+        }
+      },
+      "expectedIds": ["ev-44", "ev-45"]
+    },
+    {
+      "name": "zero NaN and missing max count preserve all items",
+      "items": [
+        {
+          "id": "ev-46",
+          "category": "qa_check",
+          "timestamp": 0,
+          "summary": "falsy 0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-47",
+          "category": "qa_check",
+          "timestamp": 1,
+          "summary": "falsy 1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-48",
+          "category": "qa_check",
+          "timestamp": 2,
+          "summary": "falsy 2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-49",
+          "category": "qa_check",
+          "timestamp": 3,
+          "summary": "falsy 3",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": {
+        "qa_check": {
+          "category": "qa_check",
+          "preserveAll": false,
+          "maxCount": {
+            "$number": "NaN"
+          }
+        }
+      },
+      "expectedIds": ["ev-46", "ev-47", "ev-48", "ev-49"]
+    },
+    {
+      "name": "positive infinity max count preserves all and negative infinity drops all",
+      "items": [
+        {
+          "id": "ev-50",
+          "category": "qa_check",
+          "timestamp": 0,
+          "summary": "inf qa 0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-51",
+          "category": "qa_check",
+          "timestamp": 1,
+          "summary": "inf qa 1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-52",
+          "category": "plan_acceptance",
+          "timestamp": 0,
+          "summary": "inf plan 0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-53",
+          "category": "plan_acceptance",
+          "timestamp": 1,
+          "summary": "inf plan 1",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": {
+        "qa_check": {
+          "category": "qa_check",
+          "preserveAll": false,
+          "maxCount": {
+            "$number": "Infinity"
+          }
+        },
+        "plan_acceptance": {
+          "category": "plan_acceptance",
+          "preserveAll": false,
+          "maxCount": {
+            "$number": "-Infinity"
+          }
+        }
+      },
+      "expectedIds": ["ev-50", "ev-51"]
+    },
+    {
+      "name": "timestamp ties preserve stable grouped input order after final sort",
+      "items": [
+        {
+          "id": "ev-54",
+          "category": "qa_check",
+          "timestamp": 5,
+          "summary": "tie qa first",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-55",
+          "category": "harness_decision",
+          "timestamp": 5,
+          "summary": "tie decision second",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-56",
+          "category": "qa_check",
+          "timestamp": 5,
+          "summary": "tie qa third",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-57",
+          "category": "failure_attempt",
+          "timestamp": 4,
+          "summary": "earlier failure",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-58",
+          "category": "harness_decision",
+          "timestamp": 5,
+          "summary": "tie decision fourth",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": ["ev-57", "ev-54", "ev-56", "ev-55", "ev-58"]
+    },
+    {
+      "name": "deterministic fuzz filter 0",
+      "items": [
+        {
+          "id": "ev-79",
+          "category": "plan_acceptance",
+          "timestamp": 5,
+          "summary": "fuzz 0.0",
+          "details": {
+            "n": 0,
+            "text": "v4"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-80",
+          "category": "failure_attempt",
+          "timestamp": 0,
+          "summary": "fuzz 0.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-81",
+          "category": "user_confirmation",
+          "timestamp": -0.5,
+          "summary": "fuzz 0.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-82",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 0.3",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": ["ev-81", "ev-80", "ev-79", "ev-82"]
+    },
+    {
+      "name": "deterministic fuzz filter 1",
+      "items": [
+        {
+          "id": "ev-83",
+          "category": "checkpoint",
+          "timestamp": -2,
+          "summary": "fuzz 1.0",
+          "details": {
+            "n": 0,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-84",
+          "category": "harness_decision",
+          "timestamp": -2,
+          "summary": "fuzz 1.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-85",
+          "category": "plan_acceptance",
+          "timestamp": -1,
+          "summary": "fuzz 1.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-86",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 1.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-87",
+          "category": "failure_attempt",
+          "timestamp": 5,
+          "summary": "fuzz 1.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-88",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 1.5",
+          "details": {
+            "n": 5,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": ["ev-83", "ev-84", "ev-88", "ev-85", "ev-86", "ev-87"]
+    },
+    {
+      "name": "deterministic fuzz filter 2",
+      "items": [
+        {
+          "id": "ev-89",
+          "category": "user_confirmation",
+          "timestamp": 999,
+          "summary": "fuzz 2.0",
+          "details": {
+            "n": 0,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-90",
+          "category": "checkpoint",
+          "timestamp": 5,
+          "summary": "fuzz 2.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-91",
+          "category": "failure_attempt",
+          "timestamp": -1,
+          "summary": "fuzz 2.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-92",
+          "category": "harness_decision",
+          "timestamp": 999,
+          "summary": "fuzz 2.3",
+          "details": {
+            "n": 3,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-93",
+          "category": "harness_decision",
+          "timestamp": -2,
+          "summary": "fuzz 2.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-94",
+          "category": "qa_check",
+          "timestamp": 10,
+          "summary": "fuzz 2.5",
+          "details": {
+            "n": 5,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-95",
+          "category": "qa_check",
+          "timestamp": 5,
+          "summary": "fuzz 2.6",
+          "details": {
+            "n": 6,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-96",
+          "category": "failure_attempt",
+          "timestamp": 0,
+          "summary": "fuzz 2.7",
+          "details": {
+            "n": 7,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-97",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 2.8",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-93",
+        "ev-91",
+        "ev-96",
+        "ev-90",
+        "ev-95",
+        "ev-94",
+        "ev-89",
+        "ev-92",
+        "ev-97"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 3",
+      "items": [
+        {
+          "id": "ev-98",
+          "category": "checkpoint",
+          "timestamp": -2,
+          "summary": "fuzz 3.0",
+          "details": {
+            "n": 0,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-99",
+          "category": "checkpoint",
+          "timestamp": 5,
+          "summary": "fuzz 3.1",
+          "details": {
+            "n": 1,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-100",
+          "category": "user_confirmation",
+          "timestamp": 5,
+          "summary": "fuzz 3.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-101",
+          "category": "plan_acceptance",
+          "timestamp": 1000.5,
+          "summary": "fuzz 3.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-102",
+          "category": "user_confirmation",
+          "timestamp": 5,
+          "summary": "fuzz 3.4",
+          "details": {
+            "n": 4,
+            "text": "v3"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-103",
+          "category": "checkpoint",
+          "timestamp": 999,
+          "summary": "fuzz 3.5",
+          "details": {
+            "n": 5,
+            "text": "v3"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": ["ev-98", "ev-99", "ev-100", "ev-102", "ev-103", "ev-101"]
+    },
+    {
+      "name": "deterministic fuzz filter 4",
+      "items": [
+        {
+          "id": "ev-104",
+          "category": "user_confirmation",
+          "timestamp": 999,
+          "summary": "fuzz 4.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-105",
+          "category": "qa_check",
+          "timestamp": 10,
+          "summary": "fuzz 4.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-106",
+          "category": "user_confirmation",
+          "timestamp": 5,
+          "summary": "fuzz 4.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-107",
+          "category": "plan_acceptance",
+          "timestamp": 1000.5,
+          "summary": "fuzz 4.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-108",
+          "category": "harness_decision",
+          "timestamp": 5,
+          "summary": "fuzz 4.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-109",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 4.5",
+          "details": {
+            "n": 5,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": {
+        "failure_attempt": {
+          "category": "failure_attempt",
+          "preserveAll": false,
+          "maxCount": {
+            "$number": "NaN"
+          }
+        }
+      },
+      "expectedIds": ["ev-106", "ev-108", "ev-105", "ev-104", "ev-107", "ev-109"]
+    },
+    {
+      "name": "deterministic fuzz filter 5",
+      "items": [
+        {
+          "id": "ev-110",
+          "category": "qa_check",
+          "timestamp": -1,
+          "summary": "fuzz 5.0",
+          "details": {
+            "n": 0,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-111",
+          "category": "plan_acceptance",
+          "timestamp": 5,
+          "summary": "fuzz 5.1",
+          "details": {
+            "n": 1,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-112",
+          "category": "failure_attempt",
+          "timestamp": 10,
+          "summary": "fuzz 5.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-113",
+          "category": "checkpoint",
+          "timestamp": -0.5,
+          "summary": "fuzz 5.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-114",
+          "category": "plan_acceptance",
+          "timestamp": 0,
+          "summary": "fuzz 5.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-115",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 5.5",
+          "details": {
+            "n": 5,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-116",
+          "category": "harness_decision",
+          "timestamp": 5,
+          "summary": "fuzz 5.6",
+          "details": {
+            "n": 6,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-117",
+          "category": "harness_decision",
+          "timestamp": 999,
+          "summary": "fuzz 5.7",
+          "details": {
+            "n": 7,
+            "text": "v4"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-118",
+          "category": "checkpoint",
+          "timestamp": 1,
+          "summary": "fuzz 5.8",
+          "details": {
+            "n": 8,
+            "text": "v4"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-119",
+          "category": "harness_decision",
+          "timestamp": 1,
+          "summary": "fuzz 5.9",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-120",
+          "category": "plan_acceptance",
+          "timestamp": 5,
+          "summary": "fuzz 5.10",
+          "details": {
+            "n": 10,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-121",
+          "category": "qa_check",
+          "timestamp": 5,
+          "summary": "fuzz 5.11",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-122",
+          "category": "user_confirmation",
+          "timestamp": 5,
+          "summary": "fuzz 5.12",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-123",
+          "category": "failure_attempt",
+          "timestamp": 0,
+          "summary": "fuzz 5.13",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-124",
+          "category": "user_confirmation",
+          "timestamp": -0.5,
+          "summary": "fuzz 5.14",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-125",
+          "category": "failure_attempt",
+          "timestamp": 5,
+          "summary": "fuzz 5.15",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-110",
+        "ev-113",
+        "ev-115",
+        "ev-124",
+        "ev-114",
+        "ev-123",
+        "ev-118",
+        "ev-119",
+        "ev-121",
+        "ev-111",
+        "ev-120",
+        "ev-125",
+        "ev-116",
+        "ev-122",
+        "ev-112",
+        "ev-117"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 6",
+      "items": [
+        {
+          "id": "ev-126",
+          "category": "checkpoint",
+          "timestamp": 5,
+          "summary": "fuzz 6.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-127",
+          "category": "failure_attempt",
+          "timestamp": 0,
+          "summary": "fuzz 6.1",
+          "details": {
+            "n": 1,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-128",
+          "category": "qa_check",
+          "timestamp": 10,
+          "summary": "fuzz 6.2",
+          "details": {
+            "n": 2,
+            "text": "v4"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-129",
+          "category": "qa_check",
+          "timestamp": 5,
+          "summary": "fuzz 6.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-130",
+          "category": "user_confirmation",
+          "timestamp": 5,
+          "summary": "fuzz 6.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-131",
+          "category": "failure_attempt",
+          "timestamp": 5,
+          "summary": "fuzz 6.5",
+          "details": {
+            "n": 5,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-132",
+          "category": "plan_acceptance",
+          "timestamp": 0,
+          "summary": "fuzz 6.6",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-133",
+          "category": "checkpoint",
+          "timestamp": -0.5,
+          "summary": "fuzz 6.7",
+          "details": {
+            "n": 7,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-134",
+          "category": "checkpoint",
+          "timestamp": 5,
+          "summary": "fuzz 6.8",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-135",
+          "category": "qa_check",
+          "timestamp": 10,
+          "summary": "fuzz 6.9",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-133",
+        "ev-127",
+        "ev-132",
+        "ev-126",
+        "ev-134",
+        "ev-131",
+        "ev-129",
+        "ev-130",
+        "ev-128",
+        "ev-135"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 7",
+      "items": [
+        {
+          "id": "ev-136",
+          "category": "harness_decision",
+          "timestamp": 1,
+          "summary": "fuzz 7.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-137",
+          "category": "qa_check",
+          "timestamp": 1000.5,
+          "summary": "fuzz 7.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-138",
+          "category": "checkpoint",
+          "timestamp": -2,
+          "summary": "fuzz 7.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-139",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 7.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-140",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 7.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-141",
+          "category": "failure_attempt",
+          "timestamp": 0,
+          "summary": "fuzz 7.5",
+          "details": {
+            "n": 5,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-142",
+          "category": "plan_acceptance",
+          "timestamp": -1,
+          "summary": "fuzz 7.6",
+          "details": {
+            "n": 6,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": ["harness_decision", "checkpoint", "user_confirmation"],
+      "customRules": {
+        "qa_check": {
+          "category": "qa_check",
+          "preserveAll": false,
+          "maxCount": 0.5
+        }
+      },
+      "expectedIds": ["ev-138", "ev-140", "ev-136"]
+    },
+    {
+      "name": "deterministic fuzz filter 8",
+      "items": [
+        {
+          "id": "ev-143",
+          "category": "failure_attempt",
+          "timestamp": 10,
+          "summary": "fuzz 8.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-144",
+          "category": "user_confirmation",
+          "timestamp": 1,
+          "summary": "fuzz 8.1",
+          "details": {
+            "n": 1,
+            "text": "v4"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-145",
+          "category": "user_confirmation",
+          "timestamp": 1,
+          "summary": "fuzz 8.2",
+          "details": {
+            "n": 2,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-146",
+          "category": "checkpoint",
+          "timestamp": 1,
+          "summary": "fuzz 8.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-147",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 8.4",
+          "details": {
+            "n": 4,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-148",
+          "category": "plan_acceptance",
+          "timestamp": 5,
+          "summary": "fuzz 8.5",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": ["ev-144", "ev-145", "ev-146", "ev-148", "ev-143", "ev-147"]
+    },
+    {
+      "name": "deterministic fuzz filter 9",
+      "items": [
+        {
+          "id": "ev-149",
+          "category": "harness_decision",
+          "timestamp": -2,
+          "summary": "fuzz 9.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-150",
+          "category": "qa_check",
+          "timestamp": -1,
+          "summary": "fuzz 9.1",
+          "details": {
+            "n": 1,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-151",
+          "category": "qa_check",
+          "timestamp": 5,
+          "summary": "fuzz 9.2",
+          "details": {
+            "n": 2,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-152",
+          "category": "qa_check",
+          "timestamp": 1000.5,
+          "summary": "fuzz 9.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-153",
+          "category": "checkpoint",
+          "timestamp": 999,
+          "summary": "fuzz 9.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-154",
+          "category": "qa_check",
+          "timestamp": 0,
+          "summary": "fuzz 9.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-155",
+          "category": "user_confirmation",
+          "timestamp": -0.5,
+          "summary": "fuzz 9.6",
+          "details": {
+            "n": 6,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": ["ev-149", "ev-150", "ev-155", "ev-154", "ev-151", "ev-153", "ev-152"]
+    },
+    {
+      "name": "deterministic fuzz filter 10",
+      "items": [
+        {
+          "id": "ev-156",
+          "category": "checkpoint",
+          "timestamp": 999,
+          "summary": "fuzz 10.0",
+          "details": {
+            "n": 0,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-157",
+          "category": "checkpoint",
+          "timestamp": 999,
+          "summary": "fuzz 10.1",
+          "details": {
+            "n": 1,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-158",
+          "category": "harness_decision",
+          "timestamp": 999,
+          "summary": "fuzz 10.2",
+          "details": {
+            "n": 2,
+            "text": "v4"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-159",
+          "category": "checkpoint",
+          "timestamp": -2,
+          "summary": "fuzz 10.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-160",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 10.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-161",
+          "category": "harness_decision",
+          "timestamp": -2,
+          "summary": "fuzz 10.5",
+          "details": {
+            "n": 5,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-162",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 10.6",
+          "details": {
+            "n": 6,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-163",
+          "category": "harness_decision",
+          "timestamp": 999,
+          "summary": "fuzz 10.7",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-164",
+          "category": "plan_acceptance",
+          "timestamp": 1000.5,
+          "summary": "fuzz 10.8",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-159",
+        "ev-161",
+        "ev-162",
+        "ev-156",
+        "ev-157",
+        "ev-158",
+        "ev-163",
+        "ev-160",
+        "ev-164"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 11",
+      "items": [
+        {
+          "id": "ev-165",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 11.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-166",
+          "category": "plan_acceptance",
+          "timestamp": 1000.5,
+          "summary": "fuzz 11.1",
+          "details": {
+            "n": 1,
+            "text": "v4"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-167",
+          "category": "qa_check",
+          "timestamp": -1,
+          "summary": "fuzz 11.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-168",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 11.3",
+          "details": {
+            "n": 3,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-169",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 11.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-170",
+          "category": "plan_acceptance",
+          "timestamp": 1000.5,
+          "summary": "fuzz 11.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-171",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 11.6",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-172",
+          "category": "failure_attempt",
+          "timestamp": -1,
+          "summary": "fuzz 11.7",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-173",
+          "category": "checkpoint",
+          "timestamp": -2,
+          "summary": "fuzz 11.8",
+          "details": {
+            "n": 8,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-174",
+          "category": "harness_decision",
+          "timestamp": 5,
+          "summary": "fuzz 11.9",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-175",
+          "category": "qa_check",
+          "timestamp": -1,
+          "summary": "fuzz 11.10",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-165",
+        "ev-168",
+        "ev-173",
+        "ev-167",
+        "ev-175",
+        "ev-172",
+        "ev-169",
+        "ev-171",
+        "ev-174",
+        "ev-166",
+        "ev-170"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 12",
+      "items": [
+        {
+          "id": "ev-176",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 12.0",
+          "details": {
+            "n": 0,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-177",
+          "category": "harness_decision",
+          "timestamp": 1,
+          "summary": "fuzz 12.1",
+          "details": {
+            "n": 1,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-178",
+          "category": "checkpoint",
+          "timestamp": -2,
+          "summary": "fuzz 12.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-179",
+          "category": "failure_attempt",
+          "timestamp": -1,
+          "summary": "fuzz 12.3",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": ["ev-178", "ev-179", "ev-176", "ev-177"]
+    },
+    {
+      "name": "deterministic fuzz filter 13",
+      "items": [
+        {
+          "id": "ev-180",
+          "category": "user_confirmation",
+          "timestamp": 5,
+          "summary": "fuzz 13.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-181",
+          "category": "failure_attempt",
+          "timestamp": 10,
+          "summary": "fuzz 13.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-182",
+          "category": "user_confirmation",
+          "timestamp": -0.5,
+          "summary": "fuzz 13.2",
+          "details": {
+            "n": 2,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-183",
+          "category": "user_confirmation",
+          "timestamp": 999,
+          "summary": "fuzz 13.3",
+          "details": {
+            "n": 3,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": ["ev-182", "ev-180", "ev-181", "ev-183"]
+    },
+    {
+      "name": "deterministic fuzz filter 14",
+      "items": [
+        {
+          "id": "ev-184",
+          "category": "user_confirmation",
+          "timestamp": -0.5,
+          "summary": "fuzz 14.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-185",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 14.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-186",
+          "category": "harness_decision",
+          "timestamp": 1,
+          "summary": "fuzz 14.2",
+          "details": {
+            "n": 2,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-187",
+          "category": "harness_decision",
+          "timestamp": 5,
+          "summary": "fuzz 14.3",
+          "details": {
+            "n": 3,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": ["ev-184", "ev-186", "ev-187", "ev-185"]
+    },
+    {
+      "name": "deterministic fuzz filter 15",
+      "items": [
+        {
+          "id": "ev-188",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 15.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-189",
+          "category": "plan_acceptance",
+          "timestamp": 0,
+          "summary": "fuzz 15.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-190",
+          "category": "harness_decision",
+          "timestamp": -2,
+          "summary": "fuzz 15.2",
+          "details": {
+            "n": 2,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-191",
+          "category": "user_confirmation",
+          "timestamp": -0.5,
+          "summary": "fuzz 15.3",
+          "details": {
+            "n": 3,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-192",
+          "category": "user_confirmation",
+          "timestamp": -0.5,
+          "summary": "fuzz 15.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-193",
+          "category": "failure_attempt",
+          "timestamp": 10,
+          "summary": "fuzz 15.5",
+          "details": {
+            "n": 5,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-194",
+          "category": "failure_attempt",
+          "timestamp": 10,
+          "summary": "fuzz 15.6",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-195",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 15.7",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-196",
+          "category": "qa_check",
+          "timestamp": -1,
+          "summary": "fuzz 15.8",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-197",
+          "category": "checkpoint",
+          "timestamp": 5,
+          "summary": "fuzz 15.9",
+          "details": {
+            "n": 9,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-198",
+          "category": "checkpoint",
+          "timestamp": -2,
+          "summary": "fuzz 15.10",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-199",
+          "category": "plan_acceptance",
+          "timestamp": 10,
+          "summary": "fuzz 15.11",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-190",
+        "ev-195",
+        "ev-198",
+        "ev-196",
+        "ev-188",
+        "ev-191",
+        "ev-192",
+        "ev-189",
+        "ev-197",
+        "ev-199",
+        "ev-193",
+        "ev-194"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 16",
+      "items": [
+        {
+          "id": "ev-200",
+          "category": "checkpoint",
+          "timestamp": 1,
+          "summary": "fuzz 16.0",
+          "details": {
+            "n": 0,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-201",
+          "category": "harness_decision",
+          "timestamp": -2,
+          "summary": "fuzz 16.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-202",
+          "category": "plan_acceptance",
+          "timestamp": 1000.5,
+          "summary": "fuzz 16.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-203",
+          "category": "checkpoint",
+          "timestamp": 1,
+          "summary": "fuzz 16.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-204",
+          "category": "plan_acceptance",
+          "timestamp": -1,
+          "summary": "fuzz 16.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-205",
+          "category": "checkpoint",
+          "timestamp": -2,
+          "summary": "fuzz 16.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-206",
+          "category": "failure_attempt",
+          "timestamp": 10,
+          "summary": "fuzz 16.6",
+          "details": {
+            "n": 6,
+            "text": "v3"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-207",
+          "category": "qa_check",
+          "timestamp": 1000.5,
+          "summary": "fuzz 16.7",
+          "details": {
+            "n": 7,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": {
+        "failure_attempt": {
+          "category": "failure_attempt",
+          "preserveAll": false,
+          "maxCount": -3
+        }
+      },
+      "expectedIds": ["ev-205", "ev-201", "ev-204", "ev-200", "ev-203", "ev-202", "ev-207"]
+    },
+    {
+      "name": "deterministic fuzz filter 17",
+      "items": [
+        {
+          "id": "ev-208",
+          "category": "qa_check",
+          "timestamp": -1,
+          "summary": "fuzz 17.0",
+          "details": {
+            "n": 0,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-209",
+          "category": "plan_acceptance",
+          "timestamp": 0,
+          "summary": "fuzz 17.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-210",
+          "category": "harness_decision",
+          "timestamp": 1,
+          "summary": "fuzz 17.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-211",
+          "category": "failure_attempt",
+          "timestamp": -1,
+          "summary": "fuzz 17.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-212",
+          "category": "harness_decision",
+          "timestamp": 1,
+          "summary": "fuzz 17.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-213",
+          "category": "qa_check",
+          "timestamp": 5,
+          "summary": "fuzz 17.5",
+          "details": {
+            "n": 5,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-214",
+          "category": "qa_check",
+          "timestamp": 1000.5,
+          "summary": "fuzz 17.6",
+          "details": {
+            "n": 6,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": ["harness_decision", "checkpoint", "user_confirmation"],
+      "customRules": {
+        "plan_acceptance": {
+          "category": "plan_acceptance",
+          "preserveAll": false,
+          "maxCount": {
+            "$number": "Infinity"
+          }
+        }
+      },
+      "expectedIds": ["ev-210", "ev-212"]
+    },
+    {
+      "name": "deterministic fuzz filter 18",
+      "items": [
+        {
+          "id": "ev-215",
+          "category": "plan_acceptance",
+          "timestamp": 10,
+          "summary": "fuzz 18.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-216",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 18.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-217",
+          "category": "qa_check",
+          "timestamp": -1,
+          "summary": "fuzz 18.2",
+          "details": {
+            "n": 2,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-218",
+          "category": "qa_check",
+          "timestamp": 10,
+          "summary": "fuzz 18.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-219",
+          "category": "checkpoint",
+          "timestamp": 999,
+          "summary": "fuzz 18.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-220",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 18.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-221",
+          "category": "checkpoint",
+          "timestamp": -2,
+          "summary": "fuzz 18.6",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-222",
+          "category": "failure_attempt",
+          "timestamp": -1,
+          "summary": "fuzz 18.7",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-223",
+          "category": "checkpoint",
+          "timestamp": 999,
+          "summary": "fuzz 18.8",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-224",
+          "category": "failure_attempt",
+          "timestamp": -1,
+          "summary": "fuzz 18.9",
+          "details": {
+            "n": 9,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-225",
+          "category": "qa_check",
+          "timestamp": -1,
+          "summary": "fuzz 18.10",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-226",
+          "category": "harness_decision",
+          "timestamp": -2,
+          "summary": "fuzz 18.11",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-227",
+          "category": "plan_acceptance",
+          "timestamp": -1,
+          "summary": "fuzz 18.12",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-216",
+        "ev-221",
+        "ev-226",
+        "ev-227",
+        "ev-217",
+        "ev-225",
+        "ev-222",
+        "ev-224",
+        "ev-215",
+        "ev-218",
+        "ev-219",
+        "ev-223",
+        "ev-220"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 19",
+      "items": [
+        {
+          "id": "ev-228",
+          "category": "harness_decision",
+          "timestamp": 5,
+          "summary": "fuzz 19.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-229",
+          "category": "qa_check",
+          "timestamp": 1000.5,
+          "summary": "fuzz 19.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-230",
+          "category": "checkpoint",
+          "timestamp": 5,
+          "summary": "fuzz 19.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-231",
+          "category": "plan_acceptance",
+          "timestamp": 1000.5,
+          "summary": "fuzz 19.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-232",
+          "category": "harness_decision",
+          "timestamp": -2,
+          "summary": "fuzz 19.4",
+          "details": {
+            "n": 4,
+            "text": "v3"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-233",
+          "category": "checkpoint",
+          "timestamp": 5,
+          "summary": "fuzz 19.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-234",
+          "category": "failure_attempt",
+          "timestamp": 10,
+          "summary": "fuzz 19.6",
+          "details": {
+            "n": 6,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": ["harness_decision", "checkpoint", "user_confirmation"],
+      "customRules": {
+        "qa_check": {
+          "category": "qa_check",
+          "preserveAll": true,
+          "maxCount": 2.7
+        }
+      },
+      "expectedIds": ["ev-232", "ev-228", "ev-230", "ev-233"]
+    },
+    {
+      "name": "deterministic fuzz filter 20",
+      "items": [
+        {
+          "id": "ev-235",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 20.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-236",
+          "category": "checkpoint",
+          "timestamp": 1,
+          "summary": "fuzz 20.1",
+          "details": {
+            "n": 1,
+            "text": "v3"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-237",
+          "category": "checkpoint",
+          "timestamp": -2,
+          "summary": "fuzz 20.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-238",
+          "category": "failure_attempt",
+          "timestamp": 10,
+          "summary": "fuzz 20.3",
+          "details": {
+            "n": 3,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-239",
+          "category": "plan_acceptance",
+          "timestamp": 0,
+          "summary": "fuzz 20.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-240",
+          "category": "user_confirmation",
+          "timestamp": 5,
+          "summary": "fuzz 20.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-241",
+          "category": "qa_check",
+          "timestamp": 1000.5,
+          "summary": "fuzz 20.6",
+          "details": {
+            "n": 6,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-242",
+          "category": "plan_acceptance",
+          "timestamp": -1,
+          "summary": "fuzz 20.7",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-243",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 20.8",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-244",
+          "category": "qa_check",
+          "timestamp": 1000.5,
+          "summary": "fuzz 20.9",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-245",
+          "category": "harness_decision",
+          "timestamp": 999,
+          "summary": "fuzz 20.10",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-246",
+          "category": "qa_check",
+          "timestamp": 1000.5,
+          "summary": "fuzz 20.11",
+          "details": {
+            "n": 11,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-247",
+          "category": "failure_attempt",
+          "timestamp": 0,
+          "summary": "fuzz 20.12",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-248",
+          "category": "harness_decision",
+          "timestamp": 1,
+          "summary": "fuzz 20.13",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": {
+        "qa_check": {
+          "category": "qa_check",
+          "preserveAll": false,
+          "maxCount": {
+            "$number": "Infinity"
+          }
+        }
+      },
+      "expectedIds": [
+        "ev-237",
+        "ev-243",
+        "ev-242",
+        "ev-247",
+        "ev-239",
+        "ev-236",
+        "ev-248",
+        "ev-240",
+        "ev-238",
+        "ev-245",
+        "ev-235",
+        "ev-241",
+        "ev-244",
+        "ev-246"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 21",
+      "items": [
+        {
+          "id": "ev-249",
+          "category": "qa_check",
+          "timestamp": 5,
+          "summary": "fuzz 21.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-250",
+          "category": "harness_decision",
+          "timestamp": 999,
+          "summary": "fuzz 21.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-251",
+          "category": "qa_check",
+          "timestamp": 0,
+          "summary": "fuzz 21.2",
+          "details": {
+            "n": 2,
+            "text": "v3"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-252",
+          "category": "failure_attempt",
+          "timestamp": 5,
+          "summary": "fuzz 21.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-253",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 21.4",
+          "details": {
+            "n": 4,
+            "text": "v4"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-254",
+          "category": "checkpoint",
+          "timestamp": 5,
+          "summary": "fuzz 21.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-255",
+          "category": "qa_check",
+          "timestamp": 10,
+          "summary": "fuzz 21.6",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-256",
+          "category": "user_confirmation",
+          "timestamp": 5,
+          "summary": "fuzz 21.7",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-257",
+          "category": "failure_attempt",
+          "timestamp": -1,
+          "summary": "fuzz 21.8",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-258",
+          "category": "harness_decision",
+          "timestamp": -2,
+          "summary": "fuzz 21.9",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-259",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 21.10",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-258",
+        "ev-257",
+        "ev-253",
+        "ev-251",
+        "ev-249",
+        "ev-252",
+        "ev-254",
+        "ev-256",
+        "ev-255",
+        "ev-250",
+        "ev-259"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 22",
+      "items": [
+        {
+          "id": "ev-260",
+          "category": "harness_decision",
+          "timestamp": -2,
+          "summary": "fuzz 22.0",
+          "details": {
+            "n": 0,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-261",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 22.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-262",
+          "category": "plan_acceptance",
+          "timestamp": 10,
+          "summary": "fuzz 22.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-263",
+          "category": "user_confirmation",
+          "timestamp": 5,
+          "summary": "fuzz 22.3",
+          "details": {
+            "n": 3,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-264",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 22.4",
+          "details": {
+            "n": 4,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-265",
+          "category": "checkpoint",
+          "timestamp": -2,
+          "summary": "fuzz 22.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-266",
+          "category": "failure_attempt",
+          "timestamp": 0,
+          "summary": "fuzz 22.6",
+          "details": {
+            "n": 6,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-267",
+          "category": "plan_acceptance",
+          "timestamp": -1,
+          "summary": "fuzz 22.7",
+          "details": {
+            "n": 7,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-268",
+          "category": "failure_attempt",
+          "timestamp": 5,
+          "summary": "fuzz 22.8",
+          "details": {
+            "n": 8,
+            "text": "v3"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-269",
+          "category": "failure_attempt",
+          "timestamp": -1,
+          "summary": "fuzz 22.9",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-270",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 22.10",
+          "details": {
+            "n": 10,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-271",
+          "category": "checkpoint",
+          "timestamp": 5,
+          "summary": "fuzz 22.11",
+          "details": {
+            "n": 11,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-272",
+          "category": "harness_decision",
+          "timestamp": 1,
+          "summary": "fuzz 22.12",
+          "details": {
+            "n": 12,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-273",
+          "category": "harness_decision",
+          "timestamp": 5,
+          "summary": "fuzz 22.13",
+          "details": {
+            "n": 13,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-274",
+          "category": "harness_decision",
+          "timestamp": 999,
+          "summary": "fuzz 22.14",
+          "details": {
+            "n": 14,
+            "text": "v4"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-275",
+          "category": "checkpoint",
+          "timestamp": 999,
+          "summary": "fuzz 22.15",
+          "details": {
+            "n": 15,
+            "text": "v4"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-260",
+        "ev-261",
+        "ev-264",
+        "ev-270",
+        "ev-265",
+        "ev-267",
+        "ev-269",
+        "ev-266",
+        "ev-272",
+        "ev-273",
+        "ev-263",
+        "ev-271",
+        "ev-268",
+        "ev-262",
+        "ev-274",
+        "ev-275"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 23",
+      "items": [
+        {
+          "id": "ev-276",
+          "category": "checkpoint",
+          "timestamp": 999,
+          "summary": "fuzz 23.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-277",
+          "category": "failure_attempt",
+          "timestamp": 5,
+          "summary": "fuzz 23.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-278",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 23.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-279",
+          "category": "failure_attempt",
+          "timestamp": 5,
+          "summary": "fuzz 23.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-280",
+          "category": "checkpoint",
+          "timestamp": -0.5,
+          "summary": "fuzz 23.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-281",
+          "category": "plan_acceptance",
+          "timestamp": 5,
+          "summary": "fuzz 23.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-282",
+          "category": "harness_decision",
+          "timestamp": 5,
+          "summary": "fuzz 23.6",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-283",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 23.7",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-284",
+          "category": "checkpoint",
+          "timestamp": -2,
+          "summary": "fuzz 23.8",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": {
+        "failure_attempt": {
+          "category": "failure_attempt",
+          "preserveAll": true,
+          "maxCount": -3
+        }
+      },
+      "expectedIds": [
+        "ev-284",
+        "ev-278",
+        "ev-280",
+        "ev-277",
+        "ev-279",
+        "ev-281",
+        "ev-282",
+        "ev-276",
+        "ev-283"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 24",
+      "items": [
+        {
+          "id": "ev-285",
+          "category": "qa_check",
+          "timestamp": -1,
+          "summary": "fuzz 24.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-286",
+          "category": "harness_decision",
+          "timestamp": 999,
+          "summary": "fuzz 24.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-287",
+          "category": "qa_check",
+          "timestamp": 10,
+          "summary": "fuzz 24.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-288",
+          "category": "user_confirmation",
+          "timestamp": 999,
+          "summary": "fuzz 24.3",
+          "details": {
+            "n": 3,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-289",
+          "category": "harness_decision",
+          "timestamp": 999,
+          "summary": "fuzz 24.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-290",
+          "category": "qa_check",
+          "timestamp": -1,
+          "summary": "fuzz 24.5",
+          "details": {
+            "n": 5,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-291",
+          "category": "plan_acceptance",
+          "timestamp": 5,
+          "summary": "fuzz 24.6",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-292",
+          "category": "checkpoint",
+          "timestamp": 1,
+          "summary": "fuzz 24.7",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-293",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 24.8",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-285",
+        "ev-290",
+        "ev-292",
+        "ev-291",
+        "ev-287",
+        "ev-286",
+        "ev-289",
+        "ev-288",
+        "ev-293"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 25",
+      "items": [
+        {
+          "id": "ev-294",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 25.0",
+          "details": {
+            "n": 0,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-295",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 25.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-296",
+          "category": "qa_check",
+          "timestamp": 5,
+          "summary": "fuzz 25.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-297",
+          "category": "harness_decision",
+          "timestamp": 999,
+          "summary": "fuzz 25.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-298",
+          "category": "failure_attempt",
+          "timestamp": 10,
+          "summary": "fuzz 25.4",
+          "details": {
+            "n": 4,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-299",
+          "category": "failure_attempt",
+          "timestamp": 0,
+          "summary": "fuzz 25.5",
+          "details": {
+            "n": 5,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-300",
+          "category": "qa_check",
+          "timestamp": 5,
+          "summary": "fuzz 25.6",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-301",
+          "category": "user_confirmation",
+          "timestamp": 999,
+          "summary": "fuzz 25.7",
+          "details": {
+            "n": 7,
+            "text": "v3"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-294",
+        "ev-295",
+        "ev-299",
+        "ev-296",
+        "ev-300",
+        "ev-298",
+        "ev-301",
+        "ev-297"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 26",
+      "items": [
+        {
+          "id": "ev-302",
+          "category": "user_confirmation",
+          "timestamp": -0.5,
+          "summary": "fuzz 26.0",
+          "details": {
+            "n": 0,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-303",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 26.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-304",
+          "category": "plan_acceptance",
+          "timestamp": 10,
+          "summary": "fuzz 26.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-305",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 26.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-306",
+          "category": "plan_acceptance",
+          "timestamp": 10,
+          "summary": "fuzz 26.4",
+          "details": {
+            "n": 4,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-307",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 26.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-308",
+          "category": "harness_decision",
+          "timestamp": 999,
+          "summary": "fuzz 26.6",
+          "details": {
+            "n": 6,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-309",
+          "category": "harness_decision",
+          "timestamp": 999,
+          "summary": "fuzz 26.7",
+          "details": {
+            "n": 7,
+            "text": "v1"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-310",
+          "category": "checkpoint",
+          "timestamp": 999,
+          "summary": "fuzz 26.8",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-311",
+          "category": "failure_attempt",
+          "timestamp": 0,
+          "summary": "fuzz 26.9",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-312",
+          "category": "checkpoint",
+          "timestamp": -0.5,
+          "summary": "fuzz 26.10",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-313",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 26.11",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-314",
+          "category": "harness_decision",
+          "timestamp": -2,
+          "summary": "fuzz 26.12",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-315",
+          "category": "qa_check",
+          "timestamp": 10,
+          "summary": "fuzz 26.13",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-305",
+        "ev-314",
+        "ev-302",
+        "ev-303",
+        "ev-312",
+        "ev-311",
+        "ev-304",
+        "ev-306",
+        "ev-315",
+        "ev-308",
+        "ev-309",
+        "ev-310",
+        "ev-307",
+        "ev-313"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 27",
+      "items": [
+        {
+          "id": "ev-316",
+          "category": "checkpoint",
+          "timestamp": 999,
+          "summary": "fuzz 27.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-317",
+          "category": "failure_attempt",
+          "timestamp": 10,
+          "summary": "fuzz 27.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-318",
+          "category": "user_confirmation",
+          "timestamp": 999,
+          "summary": "fuzz 27.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-319",
+          "category": "failure_attempt",
+          "timestamp": 5,
+          "summary": "fuzz 27.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-320",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 27.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-321",
+          "category": "failure_attempt",
+          "timestamp": 10,
+          "summary": "fuzz 27.5",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": ["ev-320", "ev-319", "ev-317", "ev-321", "ev-316", "ev-318"]
+    },
+    {
+      "name": "deterministic fuzz filter 28",
+      "items": [
+        {
+          "id": "ev-322",
+          "category": "checkpoint",
+          "timestamp": -0.5,
+          "summary": "fuzz 28.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-323",
+          "category": "failure_attempt",
+          "timestamp": -1,
+          "summary": "fuzz 28.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-324",
+          "category": "user_confirmation",
+          "timestamp": 1,
+          "summary": "fuzz 28.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-325",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 28.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-326",
+          "category": "user_confirmation",
+          "timestamp": 999,
+          "summary": "fuzz 28.4",
+          "details": {
+            "n": 4,
+            "text": "v5"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-327",
+          "category": "harness_decision",
+          "timestamp": -2,
+          "summary": "fuzz 28.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-328",
+          "category": "failure_attempt",
+          "timestamp": 5,
+          "summary": "fuzz 28.6",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-329",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 28.7",
+          "details": {
+            "n": 7,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-327",
+        "ev-323",
+        "ev-322",
+        "ev-329",
+        "ev-324",
+        "ev-328",
+        "ev-326",
+        "ev-325"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 29",
+      "items": [
+        {
+          "id": "ev-330",
+          "category": "user_confirmation",
+          "timestamp": 999,
+          "summary": "fuzz 29.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-331",
+          "category": "failure_attempt",
+          "timestamp": 0,
+          "summary": "fuzz 29.1",
+          "details": {
+            "n": 1,
+            "text": "v0"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-332",
+          "category": "failure_attempt",
+          "timestamp": 5,
+          "summary": "fuzz 29.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-333",
+          "category": "user_confirmation",
+          "timestamp": 1,
+          "summary": "fuzz 29.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-334",
+          "category": "plan_acceptance",
+          "timestamp": 10,
+          "summary": "fuzz 29.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-335",
+          "category": "harness_decision",
+          "timestamp": 5,
+          "summary": "fuzz 29.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-336",
+          "category": "qa_check",
+          "timestamp": 1000.5,
+          "summary": "fuzz 29.6",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-337",
+          "category": "checkpoint",
+          "timestamp": -0.5,
+          "summary": "fuzz 29.7",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-338",
+          "category": "failure_attempt",
+          "timestamp": 5,
+          "summary": "fuzz 29.8",
+          "details": {
+            "n": 8,
+            "text": "v4"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-339",
+          "category": "plan_acceptance",
+          "timestamp": 10,
+          "summary": "fuzz 29.9",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-340",
+          "category": "checkpoint",
+          "timestamp": 1,
+          "summary": "fuzz 29.10",
+          "details": {
+            "n": 10,
+            "text": "v4"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-341",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 29.11",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-342",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 29.12",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": null,
+      "expectedIds": [
+        "ev-341",
+        "ev-337",
+        "ev-331",
+        "ev-333",
+        "ev-340",
+        "ev-332",
+        "ev-338",
+        "ev-335",
+        "ev-334",
+        "ev-339",
+        "ev-330",
+        "ev-342",
+        "ev-336"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 30",
+      "items": [
+        {
+          "id": "ev-343",
+          "category": "harness_decision",
+          "timestamp": 999,
+          "summary": "fuzz 30.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-344",
+          "category": "failure_attempt",
+          "timestamp": 5,
+          "summary": "fuzz 30.1",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-345",
+          "category": "checkpoint",
+          "timestamp": 1,
+          "summary": "fuzz 30.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-346",
+          "category": "qa_check",
+          "timestamp": 5,
+          "summary": "fuzz 30.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-347",
+          "category": "user_confirmation",
+          "timestamp": -2,
+          "summary": "fuzz 30.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-348",
+          "category": "plan_acceptance",
+          "timestamp": 5,
+          "summary": "fuzz 30.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-349",
+          "category": "checkpoint",
+          "timestamp": -0.5,
+          "summary": "fuzz 30.6",
+          "details": {
+            "n": 6,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-350",
+          "category": "harness_decision",
+          "timestamp": 5,
+          "summary": "fuzz 30.7",
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": null,
+      "customRules": {
+        "qa_check": {
+          "category": "qa_check",
+          "preserveAll": false,
+          "maxCount": 2.7
+        }
+      },
+      "expectedIds": [
+        "ev-347",
+        "ev-349",
+        "ev-345",
+        "ev-350",
+        "ev-344",
+        "ev-346",
+        "ev-348",
+        "ev-343"
+      ]
+    },
+    {
+      "name": "deterministic fuzz filter 31",
+      "items": [
+        {
+          "id": "ev-351",
+          "category": "plan_acceptance",
+          "timestamp": -1,
+          "summary": "fuzz 31.0",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-352",
+          "category": "user_confirmation",
+          "timestamp": 999,
+          "summary": "fuzz 31.1",
+          "details": {
+            "n": 1,
+            "text": "v2"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-353",
+          "category": "user_confirmation",
+          "timestamp": 5,
+          "summary": "fuzz 31.2",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-354",
+          "category": "qa_check",
+          "timestamp": 10,
+          "summary": "fuzz 31.3",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-355",
+          "category": "harness_decision",
+          "timestamp": -0.5,
+          "summary": "fuzz 31.4",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-356",
+          "category": "failure_attempt",
+          "timestamp": 1000.5,
+          "summary": "fuzz 31.5",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-357",
+          "category": "harness_decision",
+          "timestamp": -2,
+          "summary": "fuzz 31.6",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-358",
+          "category": "qa_check",
+          "timestamp": 1000.5,
+          "summary": "fuzz 31.7",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-359",
+          "category": "user_confirmation",
+          "timestamp": -0.5,
+          "summary": "fuzz 31.8",
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-360",
+          "category": "plan_acceptance",
+          "timestamp": 10,
+          "summary": "fuzz 31.9",
+          "details": {
+            "n": 9,
+            "text": "v6"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-361",
+          "category": "failure_attempt",
+          "timestamp": 10,
+          "summary": "fuzz 31.10",
+          "details": {
+            "n": 10,
+            "text": "v3"
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "allowedCategories": ["harness_decision", "checkpoint", "user_confirmation"],
+      "customRules": {
+        "qa_check": {
+          "category": "qa_check",
+          "preserveAll": false,
+          "maxCount": {
+            "$number": "NaN"
+          }
+        }
+      },
+      "expectedIds": ["ev-357", "ev-359", "ev-355", "ev-353", "ev-352"]
+    }
+  ],
+  "evidenceFormatCases": [
+    {
+      "name": "all sections use fixed category order and blank-line joining",
+      "evidence": [
+        {
+          "id": "ev-59",
+          "category": "harness_decision",
+          "timestamp": 1700000001900,
+          "summary": "decision unicode π 😀",
+          "details": {
+            "2": "numeric key first",
+            "z": "last",
+            "nested": {
+              "b": 2,
+              "a": [1, null, "x"]
+            }
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-60",
+          "category": "qa_check",
+          "timestamp": -1,
+          "summary": "negative timestamp",
+          "details": {
+            "pass": true,
+            "count": 3.5
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-61",
+          "category": "plan_acceptance",
+          "timestamp": 1.9,
+          "summary": "fractional timestamp",
+          "details": {
+            "empty": {},
+            "list": []
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-62",
+          "category": "user_confirmation",
+          "timestamp": 86399999,
+          "summary": "day end",
+          "details": {
+            "note": "direct string"
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-63",
+          "category": "failure_attempt",
+          "timestamp": 86400000,
+          "summary": "next day",
+          "details": {
+            "value": null
+          },
+          "tags": ["fixture"]
+        },
+        {
+          "id": "ev-64",
+          "category": "checkpoint",
+          "timestamp": 8639999999999999,
+          "summary": "maximum date time of day",
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### Plan & Specifications Accepted:\n\n- [00:00:00] fractional timestamp (empty={}, list=[])\n\n#### QA Checks & Verification Results:\n\n- [23:59:59] negative timestamp (pass=true, count=3.5)\n\n#### User Confirmations & Clearances:\n\n- [23:59:59] day end (note=direct string)\n\n#### Key Architectural & Harness Decisions:\n\n- [22:13:21] decision unicode π 😀 (2=numeric key first, z=last, nested={\"b\":2,\"a\":[1,null,\"x\"]})\n\n#### Known Failures & Guard Warnings:\n\n- [00:00:00] next day (value=null)\n\n#### Checkpoints:\n\n- [12T23:59] maximum date time of day"
+    },
+    {
+      "name": "empty evidence renders empty string",
+      "evidence": [],
+      "expected": ""
+    },
+    {
+      "name": "empty details object is omitted",
+      "evidence": [
+        {
+          "id": "ev-65",
+          "category": "qa_check",
+          "timestamp": 0,
+          "summary": "no details",
+          "details": {},
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### QA Checks & Verification Results:\n\n- [00:00:00] no details"
+    },
+    {
+      "name": "deterministic fuzz format timestamp 0",
+      "evidence": [
+        {
+          "id": "ev-67",
+          "category": "qa_check",
+          "timestamp": 7891995732759125,
+          "summary": "format fuzz 0",
+          "details": {
+            "index": 0,
+            "bucket": 9
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### QA Checks & Verification Results:\n\n- [22T04:52] format fuzz 0 (index=0, bucket=9)"
+    },
+    {
+      "name": "deterministic fuzz format timestamp 1",
+      "evidence": [
+        {
+          "id": "ev-68",
+          "category": "harness_decision",
+          "timestamp": -6073639606459448,
+          "summary": "format fuzz 1",
+          "details": {
+            "index": 1,
+            "bucket": 7
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### Key Architectural & Harness Decisions:\n\n- [10T07:05] format fuzz 1 (index=1, bucket=7)"
+    },
+    {
+      "name": "deterministic fuzz format timestamp 2",
+      "evidence": [
+        {
+          "id": "ev-69",
+          "category": "plan_acceptance",
+          "timestamp": 2523215344912190.5,
+          "summary": "format fuzz 2",
+          "details": {
+            "index": 2,
+            "bucket": 2
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### Plan & Specifications Accepted:\n\n- [07T07:21] format fuzz 2 (index=2, bucket=2)"
+    },
+    {
+      "name": "deterministic fuzz format timestamp 3",
+      "evidence": [
+        {
+          "id": "ev-70",
+          "category": "checkpoint",
+          "timestamp": -1220639370218999,
+          "summary": "format fuzz 3",
+          "details": {
+            "index": 3,
+            "bucket": 1
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### Checkpoints:\n\n- [23T12:16] format fuzz 3 (index=3, bucket=1)"
+    },
+    {
+      "name": "deterministic fuzz format timestamp 4",
+      "evidence": [
+        {
+          "id": "ev-71",
+          "category": "failure_attempt",
+          "timestamp": 4386868004851711,
+          "summary": "format fuzz 4",
+          "details": {
+            "index": 4,
+            "bucket": 5
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### Known Failures & Guard Warnings:\n\n- [24T05:47] format fuzz 4 (index=4, bucket=5)"
+    },
+    {
+      "name": "deterministic fuzz format timestamp 5",
+      "evidence": [
+        {
+          "id": "ev-72",
+          "category": "user_confirmation",
+          "timestamp": -703702938422490.5,
+          "summary": "format fuzz 5",
+          "details": {
+            "index": 5,
+            "bucket": 0
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### User Confirmations & Clearances:\n\n- [17T01:32] format fuzz 5 (index=5, bucket=0)"
+    },
+    {
+      "name": "deterministic fuzz format timestamp 6",
+      "evidence": [
+        {
+          "id": "ev-73",
+          "category": "qa_check",
+          "timestamp": 8372932263252543,
+          "summary": "format fuzz 6",
+          "details": {
+            "index": 6,
+            "bucket": 9
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### QA Checks & Verification Results:\n\n- [29T05:34] format fuzz 6 (index=6, bucket=9)"
+    },
+    {
+      "name": "deterministic fuzz format timestamp 7",
+      "evidence": [
+        {
+          "id": "ev-74",
+          "category": "harness_decision",
+          "timestamp": -6391872774807706,
+          "summary": "format fuzz 7",
+          "details": {
+            "index": 7,
+            "bucket": 7
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### Key Architectural & Harness Decisions:\n\n- [14T00:46] format fuzz 7 (index=7, bucket=7)"
+    },
+    {
+      "name": "deterministic fuzz format timestamp 8",
+      "evidence": [
+        {
+          "id": "ev-75",
+          "category": "plan_acceptance",
+          "timestamp": 8467636899460954,
+          "summary": "format fuzz 8",
+          "details": {
+            "index": 8,
+            "bucket": 9
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### Plan & Specifications Accepted:\n\n- [24T16:57] format fuzz 8 (index=8, bucket=9)"
+    },
+    {
+      "name": "deterministic fuzz format timestamp 9",
+      "evidence": [
+        {
+          "id": "ev-76",
+          "category": "checkpoint",
+          "timestamp": -7826420878206012,
+          "summary": "format fuzz 9",
+          "details": {
+            "index": 9,
+            "bucket": 9
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### Checkpoints:\n\n- [06T00:29] format fuzz 9 (index=9, bucket=9)"
+    },
+    {
+      "name": "deterministic fuzz format timestamp 10",
+      "evidence": [
+        {
+          "id": "ev-77",
+          "category": "failure_attempt",
+          "timestamp": 4208890000146089,
+          "summary": "format fuzz 10",
+          "details": {
+            "index": 10,
+            "bucket": 4
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### Known Failures & Guard Warnings:\n\n- [31T15:09] format fuzz 10 (index=10, bucket=4)"
+    },
+    {
+      "name": "deterministic fuzz format timestamp 11",
+      "evidence": [
+        {
+          "id": "ev-78",
+          "category": "user_confirmation",
+          "timestamp": -185489289654764.5,
+          "summary": "format fuzz 11",
+          "details": {
+            "index": 11,
+            "bucket": 0
+          },
+          "tags": ["fixture"]
+        }
+      ],
+      "expected": "### Preserved Harness Evidence (Pre-Compaction Integrity)\n\n#### User Confirmations & Clearances:\n\n- [29T05:19] format fuzz 11 (index=11, bucket=0)"
+    }
+  ],
+  "preservationCases": [
+    {
+      "name": "empty input renders no block",
+      "input": {},
+      "nativeSummary": "Resumo nativo do Pi.\n",
+      "expectedMarkdown": "",
+      "expectedAppended": "Resumo nativo do Pi.\n"
+    },
+    {
+      "name": "objective only",
+      "input": {
+        "objective": "Migrar compaction preservation para Rust"
+      },
+      "nativeSummary": "Resumo nativo do Pi.\n",
+      "expectedMarkdown": "\n---\n\n## Estado estruturado preservado (Modus harness — não descartar)\n\n### Objetivo e estado da tarefa\n- Objetivo: Migrar compaction preservation para Rust\n\nEstas informações são o estado autoritativo da tarefa em andamento e devem orientar a continuação do trabalho após a compactação.\n",
+      "expectedAppended": "Resumo nativo do Pi.\n\n---\n\n## Estado estruturado preservado (Modus harness — não descartar)\n\n### Objetivo e estado da tarefa\n- Objetivo: Migrar compaction preservation para Rust\n\nEstas informações são o estado autoritativo da tarefa em andamento e devem orientar a continuação do trabalho após a compactação.\n"
+    },
+    {
+      "name": "empty objective is omitted",
+      "input": {
+        "objective": ""
+      },
+      "nativeSummary": "Resumo nativo do Pi.\n",
+      "expectedMarkdown": "",
+      "expectedAppended": "Resumo nativo do Pi.\n"
+    },
+    {
+      "name": "full task state criteria evidence decisions failures and spills",
+      "input": {
+        "taskState": {
+          "version": 1,
+          "sessionId": "session-1",
+          "runId": "run-1",
+          "workspaceId": "workspace-1",
+          "goalMessageId": "goal-1",
+          "classification": {
+            "taskType": "implementation",
+            "complexity": "moderate",
+            "risk": "medium",
+            "confidence": "high",
+            "reasons": ["fixture"]
+          },
+          "phase": "verifying",
+          "verificationStatus": "blocked",
+          "criteria": [
+            {
+              "criterionId": "criterion-1",
+              "source": "plan",
+              "status": "pending",
+              "evidenceEventIds": []
+            },
+            {
+              "criterionId": "criterion-2",
+              "source": "check",
+              "status": "user_confirmed",
+              "evidenceEventIds": ["evidence-1"]
+            },
+            {
+              "criterionId": "criterion-3",
+              "source": "plan",
+              "status": "unknown",
+              "evidenceEventIds": []
+            }
+          ],
+          "constraintRefs": [],
+          "openQuestionRefs": [],
+          "todoIds": [],
+          "hypothesisRefs": [],
+          "evidenceRefs": [
+            {
+              "eventId": "event-1",
+              "kind": "check",
+              "status": "passed",
+              "revision": "abc123"
+            },
+            {
+              "eventId": "event-2",
+              "kind": "user_confirmation",
+              "status": "user_confirmed",
+              "criterionId": "criterion-2"
+            }
+          ],
+          "updatedAt": "2026-01-01T00:00:00.000Z",
+          "revision": "abc123"
+        },
+        "objective": "Preservar estado estruturado na compactação",
+        "criterionDescriptions": {
+          "criterion-1": "Critério ligado ao plano",
+          "criterion-2": "Critério confirmado",
+          "criterion-3": ""
+        },
+        "decisions": ["Escolher recorte pure/unrouted", "Não ativar routing"],
+        "activeErrors": ["falha recente: typecheck quebrou"],
+        "evidence": ["QA tests passed", "confirmação do usuário"],
+        "spillIds": ["spill-1", "spill-unicode-😀"]
+      },
+      "nativeSummary": "Resumo nativo do Pi.\n",
+      "expectedMarkdown": "\n---\n\n## Estado estruturado preservado (Modus harness — não descartar)\n\n### Objetivo e estado da tarefa\n- Objetivo: Preservar estado estruturado na compactação\n- Fase: verifying; verificação: blocked; classificação: implementation\n- Revisão do workspace: abc123\n- Referências de evidência (eventos duráveis resolvíveis por id):\n  - event-1 · check · passed · rev abc123\n  - event-2 · user_confirmation · user_confirmed · critério criterion-2\n\n### Critérios de aceitação\n- [pendente] criterion-1 (plan) — Critério ligado ao plano\n- [confirmado pelo usuário] criterion-2 (check) — Critério confirmado\n- [desconhecido] criterion-3 (plan)\n\n### Decisões tomadas\n- Escolher recorte pure/unrouted\n- Não ativar routing\n\n### Falhas recentes do run\n- falha recente: typecheck quebrou\n\n### Evidências\n- QA tests passed\n- confirmação do usuário\n\n### Referências spill recuperáveis\n- Outputs grandes foram vertidos para armazenamento e continuam recuperáveis com retrieve_spilled_tool_result (argumento spill_id) usando estes IDs:\n- spill-1\n- spill-unicode-😀\n\nEstas informações são o estado autoritativo da tarefa em andamento e devem orientar a continuação do trabalho após a compactação.\n",
+      "expectedAppended": "Resumo nativo do Pi.\n\n---\n\n## Estado estruturado preservado (Modus harness — não descartar)\n\n### Objetivo e estado da tarefa\n- Objetivo: Preservar estado estruturado na compactação\n- Fase: verifying; verificação: blocked; classificação: implementation\n- Revisão do workspace: abc123\n- Referências de evidência (eventos duráveis resolvíveis por id):\n  - event-1 · check · passed · rev abc123\n  - event-2 · user_confirmation · user_confirmed · critério criterion-2\n\n### Critérios de aceitação\n- [pendente] criterion-1 (plan) — Critério ligado ao plano\n- [confirmado pelo usuário] criterion-2 (check) — Critério confirmado\n- [desconhecido] criterion-3 (plan)\n\n### Decisões tomadas\n- Escolher recorte pure/unrouted\n- Não ativar routing\n\n### Falhas recentes do run\n- falha recente: typecheck quebrou\n\n### Evidências\n- QA tests passed\n- confirmação do usuário\n\n### Referências spill recuperáveis\n- Outputs grandes foram vertidos para armazenamento e continuam recuperáveis com retrieve_spilled_tool_result (argumento spill_id) usando estes IDs:\n- spill-1\n- spill-unicode-😀\n\nEstas informações são o estado autoritativo da tarefa em andamento e devem orientar a continuação do trabalho após a compactação.\n"
+    },
+    {
+      "name": "empty arrays and missing optional task state fields render nothing extra",
+      "input": {
+        "taskState": {
+          "version": 1,
+          "sessionId": "session-1",
+          "runId": "run-1",
+          "workspaceId": "workspace-1",
+          "goalMessageId": "goal-1",
+          "classification": {
+            "taskType": "implementation",
+            "complexity": "moderate",
+            "risk": "medium",
+            "confidence": "high",
+            "reasons": ["fixture"]
+          },
+          "phase": "executing",
+          "verificationStatus": "pending",
+          "criteria": [],
+          "constraintRefs": [],
+          "openQuestionRefs": [],
+          "todoIds": [],
+          "hypothesisRefs": [],
+          "evidenceRefs": [],
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "decisions": [],
+        "activeErrors": [],
+        "evidence": [],
+        "spillIds": []
+      },
+      "nativeSummary": "Resumo nativo do Pi.\n",
+      "expectedMarkdown": "\n---\n\n## Estado estruturado preservado (Modus harness — não descartar)\n\n### Objetivo e estado da tarefa\n- Fase: executing; verificação: pending; classificação: implementation\n\nEstas informações são o estado autoritativo da tarefa em andamento e devem orientar a continuação do trabalho após a compactação.\n",
+      "expectedAppended": "Resumo nativo do Pi.\n\n---\n\n## Estado estruturado preservado (Modus harness — não descartar)\n\n### Objetivo e estado da tarefa\n- Fase: executing; verificação: pending; classificação: implementation\n\nEstas informações são o estado autoritativo da tarefa em andamento e devem orientar a continuação do trabalho após a compactação.\n"
+    },
+    {
+      "name": "multiline unicode and control punctuation is preserved verbatim",
+      "input": {
+        "objective": "Linha 1\nLinha 2 — π 😀\tcom tab",
+        "decisions": ["decisão com\nquebra", "comando `x` e --flag"],
+        "activeErrors": ["erro com *markdown*"],
+        "evidence": ["evidência com [link](x)"]
+      },
+      "nativeSummary": "Resumo nativo do Pi.\n",
+      "expectedMarkdown": "\n---\n\n## Estado estruturado preservado (Modus harness — não descartar)\n\n### Objetivo e estado da tarefa\n- Objetivo: Linha 1\nLinha 2 — π 😀\tcom tab\n\n### Decisões tomadas\n- decisão com\nquebra\n- comando `x` e --flag\n\n### Falhas recentes do run\n- erro com *markdown*\n\n### Evidências\n- evidência com [link](x)\n\nEstas informações são o estado autoritativo da tarefa em andamento e devem orientar a continuação do trabalho após a compactação.\n",
+      "expectedAppended": "Resumo nativo do Pi.\n\n---\n\n## Estado estruturado preservado (Modus harness — não descartar)\n\n### Objetivo e estado da tarefa\n- Objetivo: Linha 1\nLinha 2 — π 😀\tcom tab\n\n### Decisões tomadas\n- decisão com\nquebra\n- comando `x` e --flag\n\n### Falhas recentes do run\n- erro com *markdown*\n\n### Evidências\n- evidência com [link](x)\n\nEstas informações são o estado autoritativo da tarefa em andamento e devem orientar a continuação do trabalho após a compactação.\n"
+    }
+  ]
+}
