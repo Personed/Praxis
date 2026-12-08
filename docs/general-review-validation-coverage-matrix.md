@@ -326,12 +326,22 @@ Reconciliação de nomenclatura sem alterar o total de unidades: C6/C7 passam a 
 | Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
 |---|---|---|---|
 | Q1 descoberta workspace/ecossistemas | QA-01 | Não iniciado | repo-centric hardcoded segue |
-| Q2 suporte Rust/Go/Python/JS/TS | QA-02 | Parcial | cargo test/check reconhecidos + parser cargo-test-summary-v1 com evidência real (#854); `yarn exec --` certificado (#844); pytest bloqueado (fixture/infra), Go bloqueado (evidência JSON), npm/npx/bunx fail-closed residual reproduzido |
+| Q2 suporte Rust/Go/Python/JS/TS | QA-02 | Validado | Linux x86_64 possui contrato documentado abaixo para Rust (`cargo`), Go (`go test -json -count=1`), Python (`pytest`/`mypy`) e JS/TS; `pytest` usa `pytest-test-summary-v1` (#1229), Go usa `go-test-json-v1`, e wrappers de download/inseguros permanecem fail-closed sem ampliação |
 | Q3 Windows/plataformas | QA-02 (npm terminal Windows) | Não iniciado | reproduzido; probes Windows pendentes |
 | Q4 args/config/escopo + read-only preservation + zero-test | QA-03, QA-04, QA-05 | Validado | QA-03 corrigido #828/#830 (não reproduzido `66c554a`); QA-04 #825; QA-05 #832 com bordas ANSI/skipped-only/absent + metadata fail-closed obrigatória #852/#854 — todos subcritérios com evidência diferencial em main |
 | Q5 alinhamento bash/terminal_run + propagação evidência + revisão vinculada | QA-06 | Parcial | output metadata end-to-end e binding workspace revision existem (#837/#852/#854); lacuna `terminal_run` no filtro reproduzida (QA-06); auditoria recomendou não ampliar bash certification agora |
 
-**P3: 1/5 validada (Q4); 2 parciais; 2 não iniciadas.**
+**P3: 2/5 validadas (Q2, Q4); 1 parcial; 2 não iniciadas.**
+
+#### Contrato Linux x86_64 de checks por linguagem (Q2)
+
+O suporte certificado em Linux x86_64 é intencionalmente conservador. Ele exige que a toolchain da linguagem já esteja instalada no projeto/ambiente do usuário e não adiciona wrappers novos ao modelo de ameaça.
+
+- **Rust**: `cargo test`, `cargo check`, `cargo clippy` e `cargo build` diretos, com cobertura full-project somente em invocações workspace-wide reconhecidas; evidência de teste usa `cargo-test-summary-v1`.
+- **Go**: somente `go test` direto com `-json` e `-count=1` (ou `-count 1`), porque output plain não é evidência estrutural suficiente e JSON cacheado pode repetir eventos sem reexecutar testes. `./...` é full-project; padrões locais recursivos `./pkg/...` são escopados, enquanto pacotes exatos `./pkg` não certificam cobertura porque o escopo de diretório não pode distinguir subpacotes. Flags adicionais, padrões de import não locais e invocações sem um dos dois requisitos não certificam. `go-test-json-v1` exige linhas JSON íntegras, fechamento dos pacotes e terminal `pass`/`fail`/`skip` para cada teste iniciado.
+- **Python**: `pytest` direto somente com argumentos posicionais seguros; `pytest .` é full-project, caminhos concretos são escopados e `pytest` bare não prova cobertura full-project. Flags, nodeids, `python -m pytest` e runners como `uv` não certificam. `pytest-test-summary-v1` marca skipped-only, zero testes, ausência de sumário final e capturas incompletas como indisponíveis. `mypy` direto permanece o tipo check Python reconhecido em escopo explícito.
+- **JS/TS**: executáveis locais diretos `vitest`, `jest`, `mocha`, `tsc`, `eslint`, `biome` e `vite`; `pnpm exec` e `yarn exec --` somente quando resolvem diretamente um desses executáveis locais. Scripts npm controlados pelo contrato de ownership/policy existente também certificam quando seu corpo é uma invocação já reconhecida neste contrato.
+- **Fail-closed residual**: `npx`, `bunx`/executores com download, composição shell, expansões, wrappers de linguagem não pinados e formulários fora da lista acima não são ampliados nem contam como evidência.
 
 ### P4 — Gestão de contexto (X1-X4)
 
@@ -378,8 +388,8 @@ Reconciliação de nomenclatura sem alterar o total de unidades: C6/C7 passam a 
 
 | Estado | Unidades | Total |
 |---|---|---|
-| Validado | S1, S2, S3, S4, S5, S6, S7, S8, R1, R2, R3, R4, R5, R6, R7, Q4 | **16/40** |
-| Parcial | C1, Q2, Q5, X2, X3, X4, A1, A3, P1, M2, E1 | 11/40 |
+| Validado | S1, S2, S3, S4, S5, S6, S7, S8, R1, R2, R3, R4, R5, R6, R7, Q2, Q4 | **17/40** |
+| Parcial | C1, Q5, X2, X3, X4, A1, A3, P1, M2, E1 | 10/40 |
 | Não iniciado | Q1, Q3, A2, M1 | 4/40 |
 | Bloqueado | P2, E2 | 2/40 |
 | Implementado sem evidência | C2, C3, C4, C5, C6, C7, X1 | 7/40 |

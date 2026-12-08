@@ -41,8 +41,9 @@ use modus_agent_runtime::plan_build_finalization::{
 use modus_agent_runtime::plan_evidence::plan_evidence_from_qa;
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
 use modus_agent_runtime::qa_output_metadata::{
-    QACheckOutputCapture, capture_cargo_test_output_metadata, capture_js_test_output_metadata,
-    capture_pytest_test_output_metadata, create_cargo_test_output_metadata,
+    QACheckOutputCapture, capture_cargo_test_output_metadata, capture_go_test_output_metadata,
+    capture_js_test_output_metadata, capture_pytest_test_output_metadata,
+    create_cargo_test_output_metadata, create_go_test_output_metadata,
     create_js_test_output_metadata, create_pytest_test_output_metadata,
     extract_shell_tool_output_for_qa, qa_check_output_metadata_value,
 };
@@ -2660,6 +2661,7 @@ fn qa_output_metadata_matches_typescript() {
         ("jsCases", "js-test-summary-v1"),
         ("cargoCases", "cargo-test-summary-v1"),
         ("pytestCases", "pytest-test-summary-v1"),
+        ("goCases", "go-test-json-v1"),
     ] {
         for row in fixture[section].as_array().unwrap() {
             let capture = QACheckOutputCapture::parse(row["capture"].as_str().unwrap()).unwrap();
@@ -2667,6 +2669,7 @@ fn qa_output_metadata_matches_typescript() {
             let actual = match parser {
                 "cargo-test-summary-v1" => create_cargo_test_output_metadata(capture, output),
                 "pytest-test-summary-v1" => create_pytest_test_output_metadata(capture, output),
+                "go-test-json-v1" => create_go_test_output_metadata(capture, output),
                 _ => create_js_test_output_metadata(capture, output),
             };
             assert_eq!(
@@ -2682,6 +2685,7 @@ fn qa_output_metadata_matches_typescript() {
         ("captureJsCases", "js-test-summary-v1"),
         ("captureCargoCases", "cargo-test-summary-v1"),
         ("capturePytestCases", "pytest-test-summary-v1"),
+        ("captureGoCases", "go-test-json-v1"),
     ] {
         for row in fixture[section].as_array().unwrap() {
             let input = &row["input"];
@@ -2692,6 +2696,11 @@ fn qa_output_metadata_matches_typescript() {
                     input.get("details"),
                 ),
                 "pytest-test-summary-v1" => capture_pytest_test_output_metadata(
+                    input["toolName"].as_str().unwrap(),
+                    input.get("content"),
+                    input.get("details"),
+                ),
+                "go-test-json-v1" => capture_go_test_output_metadata(
                     input["toolName"].as_str().unwrap(),
                     input.get("content"),
                     input.get("details"),

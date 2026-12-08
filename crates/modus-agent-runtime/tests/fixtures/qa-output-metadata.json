@@ -906,5 +906,198 @@
         "capture": "truncated"
       }
     }
+  ],
+  "goCases": [
+    {
+      "name": "go test pass and skip events are positive execution",
+      "capture": "complete",
+      "output": "{\"Time\":\"2026-12-08T12:12:10.291778-08:00\",\"Action\":\"start\",\"Package\":\"example.com/q2fixture\"}\n{\"Time\":\"2026-12-08T12:12:10.296989-08:00\",\"Action\":\"run\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestPasses\"}\n{\"Time\":\"2026-12-08T12:12:10.297072-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestPasses\",\"Output\":\"=== RUN   TestPasses\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.297111-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestPasses\",\"Output\":\"--- PASS: TestPasses (0.00s)\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.297126-08:00\",\"Action\":\"pass\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestPasses\",\"Elapsed\":0}\n{\"Time\":\"2026-12-08T12:12:10.297135-08:00\",\"Action\":\"run\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\"}\n{\"Time\":\"2026-12-08T12:12:10.297138-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"=== RUN   TestSkips\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.29714-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"    sample_test.go:6: fixture skip\\n\"}\n{\"Time\":\"2026-12-08T12:12:10.297144-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"--- SKIP: TestSkips (0.00s)\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.297149-08:00\",\"Action\":\"skip\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Elapsed\":0}\n{\"Time\":\"2026-12-08T12:12:10.297151-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Output\":\"PASS\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.297435-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Output\":\"ok  \\texample.com/q2fixture\\t0.005s\\n\"}\n{\"Time\":\"2026-12-08T12:12:10.297454-08:00\",\"Action\":\"pass\",\"Package\":\"example.com/q2fixture\",\"Elapsed\":0.006}\n",
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "go test skipped-only events are not success evidence",
+      "capture": "complete",
+      "output": "{\"Time\":\"2026-12-08T12:12:10.464509-08:00\",\"Action\":\"start\",\"Package\":\"example.com/q2fixture\"}\n{\"Time\":\"2026-12-08T12:12:10.468937-08:00\",\"Action\":\"run\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\"}\n{\"Time\":\"2026-12-08T12:12:10.468995-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"=== RUN   TestSkips\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.469029-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"    sample_test.go:5: fixture skip\\n\"}\n{\"Time\":\"2026-12-08T12:12:10.469035-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"--- SKIP: TestSkips (0.00s)\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.469041-08:00\",\"Action\":\"skip\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Elapsed\":0}\n{\"Time\":\"2026-12-08T12:12:10.469044-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Output\":\"PASS\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.469228-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Output\":\"ok  \\texample.com/q2fixture\\t0.004s\\n\"}\n{\"Time\":\"2026-12-08T12:12:10.469263-08:00\",\"Action\":\"pass\",\"Package\":\"example.com/q2fixture\",\"Elapsed\":0.005}\n",
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "complete",
+        "facts": {
+          "skippedOnlyIndicator": true
+        }
+      }
+    },
+    {
+      "name": "go test failing test events are positive execution",
+      "capture": "complete",
+      "output": "{\"Time\":\"2026-12-08T12:12:10.639656-08:00\",\"Action\":\"start\",\"Package\":\"example.com/q2fixture\"}\n{\"Time\":\"2026-12-08T12:12:10.645219-08:00\",\"Action\":\"run\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestFails\"}\n{\"Time\":\"2026-12-08T12:12:10.64529-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestFails\",\"Output\":\"=== RUN   TestFails\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.645341-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestFails\",\"Output\":\"    sample_test.go:5: fixture failure\\n\",\"OutputType\":\"error\"}\n{\"Time\":\"2026-12-08T12:12:10.645355-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestFails\",\"Output\":\"--- FAIL: TestFails (0.00s)\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.645365-08:00\",\"Action\":\"fail\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestFails\",\"Elapsed\":0}\n{\"Time\":\"2026-12-08T12:12:10.645369-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Output\":\"FAIL\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.645532-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Output\":\"FAIL\\texample.com/q2fixture\\t0.005s\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.645558-08:00\",\"Action\":\"fail\",\"Package\":\"example.com/q2fixture\",\"Elapsed\":0.006}\n",
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "go test package no-test-files skip is zero evidence",
+      "capture": "complete",
+      "output": "{\"Time\":\"2026-12-08T12:12:10.685575-08:00\",\"Action\":\"start\",\"Package\":\"example.com/q2fixture\"}\n{\"Time\":\"2026-12-08T12:12:10.685729-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Output\":\"?   \\texample.com/q2fixture\\t[no test files]\\n\"}\n{\"Time\":\"2026-12-08T12:12:10.68574-08:00\",\"Action\":\"skip\",\"Package\":\"example.com/q2fixture\",\"Elapsed\":0}\n",
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "go test malformed JSON line fails closed as zero evidence",
+      "capture": "complete",
+      "output": "{\"Action\":\"start\",\"Package\":\"example.com/project\"}\n{\"Action\":\"run\",\"Package\":\"example.com/project\",\"Test\":\"TestPasses\"}\n{\"Action\":\"pass\",\"Package\":\"example.com/project\",\"Test\":\"TestPasses\"}\n{\"Action\":\"pass\",\"Package\":\"example.com/project\"}\nnot-json\n",
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "go test terminal without run fails closed as zero evidence",
+      "capture": "complete",
+      "output": "{\"Action\":\"start\",\"Package\":\"example.com/project\"}\n{\"Action\":\"pass\",\"Package\":\"example.com/project\",\"Test\":\"TestPasses\"}\n{\"Action\":\"pass\",\"Package\":\"example.com/project\"}\n",
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "go test missing package terminal fails closed as zero evidence",
+      "capture": "complete",
+      "output": "{\"Action\":\"start\",\"Package\":\"example.com/project\"}\n{\"Action\":\"run\",\"Package\":\"example.com/project\",\"Test\":\"TestPasses\"}\n{\"Action\":\"pass\",\"Package\":\"example.com/project\",\"Test\":\"TestPasses\"}\n",
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "go test running test without terminal fails closed as zero evidence",
+      "capture": "complete",
+      "output": "{\"Action\":\"start\",\"Package\":\"example.com/project\"}\n{\"Action\":\"run\",\"Package\":\"example.com/project\",\"Test\":\"TestPasses\"}\n{\"Action\":\"pass\",\"Package\":\"example.com/project\"}\n",
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "go test package terminal without start fails closed as zero evidence",
+      "capture": "complete",
+      "output": "{\"Action\":\"pass\",\"Package\":\"example.com/project\"}\n",
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "complete",
+        "facts": {
+          "zeroTestsIndicator": true
+        }
+      }
+    },
+    {
+      "name": "go test truncated capture has no facts",
+      "capture": "truncated",
+      "output": "{\"Time\":\"2026-12-08T12:12:10.291778-08:00\",\"Action\":\"start\",\"Package\":\"example.com/q2fixture\"}\n{\"Time\":\"2026-12-08T12:12:10.296989-08:00\",\"Action\":\"run\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestPasses\"}\n{\"Time\":\"2026-12-08T12:12:10.297072-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestPasses\",\"Output\":\"=== RUN   TestPasses\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.297111-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestPasses\",\"Output\":\"--- PASS: TestPasses (0.00s)\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.297126-08:00\",\"Action\":\"pass\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestPasses\",\"Elapsed\":0}\n{\"Time\":\"2026-12-08T12:12:10.297135-08:00\",\"Action\":\"run\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\"}\n{\"Time\":\"2026-12-08T12:12:10.297138-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"=== RUN   TestSkips\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.29714-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"    sample_test.go:6: fixture skip\\n\"}\n{\"Time\":\"2026-12-08T12:12:10.297144-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"--- SKIP: TestSkips (0.00s)\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.297149-08:00\",\"Action\":\"skip\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Elapsed\":0}\n{\"Time\":\"2026-12-08T12:12:10.297151-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Output\":\"PASS\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.297435-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Output\":\"ok  \\texample.com/q2fixture\\t0.005s\\n\"}\n{\"Time\":\"2026-12-08T12:12:10.297454-08:00\",\"Action\":\"pass\",\"Package\":\"example.com/q2fixture\",\"Elapsed\":0.006}\n",
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "truncated"
+      }
+    },
+    {
+      "name": "go test absent capture has no facts",
+      "capture": "absent",
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "absent"
+      }
+    }
+  ],
+  "captureGoCases": [
+    {
+      "name": "terminal go test metadata composition",
+      "input": {
+        "toolName": "terminal_run",
+        "content": [],
+        "details": {
+          "output": "{\"Time\":\"2026-12-08T12:12:10.291778-08:00\",\"Action\":\"start\",\"Package\":\"example.com/q2fixture\"}\n{\"Time\":\"2026-12-08T12:12:10.296989-08:00\",\"Action\":\"run\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestPasses\"}\n{\"Time\":\"2026-12-08T12:12:10.297072-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestPasses\",\"Output\":\"=== RUN   TestPasses\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.297111-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestPasses\",\"Output\":\"--- PASS: TestPasses (0.00s)\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.297126-08:00\",\"Action\":\"pass\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestPasses\",\"Elapsed\":0}\n{\"Time\":\"2026-12-08T12:12:10.297135-08:00\",\"Action\":\"run\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\"}\n{\"Time\":\"2026-12-08T12:12:10.297138-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"=== RUN   TestSkips\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.29714-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"    sample_test.go:6: fixture skip\\n\"}\n{\"Time\":\"2026-12-08T12:12:10.297144-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"--- SKIP: TestSkips (0.00s)\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.297149-08:00\",\"Action\":\"skip\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Elapsed\":0}\n{\"Time\":\"2026-12-08T12:12:10.297151-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Output\":\"PASS\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.297435-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Output\":\"ok  \\texample.com/q2fixture\\t0.005s\\n\"}\n{\"Time\":\"2026-12-08T12:12:10.297454-08:00\",\"Action\":\"pass\",\"Package\":\"example.com/q2fixture\",\"Elapsed\":0.006}\n"
+        }
+      },
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "complete",
+        "facts": {
+          "positiveExecution": true
+        }
+      }
+    },
+    {
+      "name": "bash go test metadata composition",
+      "input": {
+        "toolName": "bash",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"Time\":\"2026-12-08T12:12:10.464509-08:00\",\"Action\":\"start\",\"Package\":\"example.com/q2fixture\"}\n{\"Time\":\"2026-12-08T12:12:10.468937-08:00\",\"Action\":\"run\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\"}\n{\"Time\":\"2026-12-08T12:12:10.468995-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"=== RUN   TestSkips\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.469029-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"    sample_test.go:5: fixture skip\\n\"}\n{\"Time\":\"2026-12-08T12:12:10.469035-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Output\":\"--- SKIP: TestSkips (0.00s)\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.469041-08:00\",\"Action\":\"skip\",\"Package\":\"example.com/q2fixture\",\"Test\":\"TestSkips\",\"Elapsed\":0}\n{\"Time\":\"2026-12-08T12:12:10.469044-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Output\":\"PASS\\n\",\"OutputType\":\"frame\"}\n{\"Time\":\"2026-12-08T12:12:10.469228-08:00\",\"Action\":\"output\",\"Package\":\"example.com/q2fixture\",\"Output\":\"ok  \\texample.com/q2fixture\\t0.004s\\n\"}\n{\"Time\":\"2026-12-08T12:12:10.469263-08:00\",\"Action\":\"pass\",\"Package\":\"example.com/q2fixture\",\"Elapsed\":0.005}\n"
+          }
+        ]
+      },
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "complete",
+        "facts": {
+          "skippedOnlyIndicator": true
+        }
+      }
+    },
+    {
+      "name": "terminal truncated go test metadata composition",
+      "input": {
+        "toolName": "terminal_run",
+        "details": {
+          "output": "partial",
+          "truncated": true
+        }
+      },
+      "expected": {
+        "version": 1,
+        "parser": "go-test-json-v1",
+        "capture": "truncated"
+      }
+    }
   ]
 }

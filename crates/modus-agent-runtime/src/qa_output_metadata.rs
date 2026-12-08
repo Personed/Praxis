@@ -1,5 +1,6 @@
 //! Pure QA output extraction and test-count metadata decisions.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -533,4 +534,128 @@ pub fn capture_pytest_test_output_metadata(
 ) -> QACheckOutputMetadata {
     let extracted = extract_shell_tool_output_for_qa(tool_name, content, details);
     create_pytest_test_output_metadata(extracted.capture, extracted.output.as_deref())
+}
+
+fn zero_test_facts() -> QACheckOutputFacts {
+    QACheckOutputFacts {
+        zero_tests_indicator: true,
+        ..QACheckOutputFacts::default()
+    }
+}
+
+/// Validate Go test JSON lines exactly like the TypeScript metadata parser.
+pub fn create_go_test_output_metadata(
+    capture: QACheckOutputCapture,
+    output: Option<&str>,
+) -> QACheckOutputMetadata {
+    let mut metadata = QACheckOutputMetadata {
+        parser: "go-test-json-v1",
+        capture,
+        facts: None,
+    };
+    if capture != QACheckOutputCapture::Complete || output.is_none() {
+        return metadata;
+    }
+    let stripped = strip_ansi(output).unwrap_or_default().replace('\r', "\n");
+    let lines: Vec<&str> = stripped
+        .split('\n')
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    if lines.is_empty() {
+        metadata.facts = Some(zero_test_facts());
+        return metadata;
+    }
+    let mut package_states: HashMap<String, bool> = HashMap::new();
+    let mut test_states: HashMap<String, bool> = HashMap::new();
+    let mut executed = 0_u32;
+    let mut skipped = 0_u32;
+    let mut valid = true;
+    for line in lines {
+        let Ok(event) = serde_json::from_str::<Value>(line.trim()) else {
+            valid = false;
+            break;
+        };
+        if !event.is_object() || event.get("Action").and_then(Value::as_str).is_none() {
+            valid = false;
+            break;
+        }
+        let action = event["Action"].as_str().unwrap();
+        let package_name = event
+            .get("Package")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty());
+        let test_name = event
+            .get("Test")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty());
+        let Some(package_name) = package_name else {
+            continue;
+        };
+        if test_name.is_none() {
+            if action == "start" {
+                if package_states.contains_key(package_name) {
+                    valid = false;
+                    break;
+                }
+                package_states.insert(package_name.to_owned(), false);
+            } else if action == "pass" || action == "fail" || action == "skip" {
+                if package_states.get(package_name) != Some(&false) {
+                    valid = false;
+                    break;
+                }
+                package_states.insert(package_name.to_owned(), true);
+            }
+            continue;
+        }
+        let key = format!("{package_name}\0{}", test_name.unwrap());
+        if action == "run" {
+            if test_states.contains_key(&key) {
+                valid = false;
+                break;
+            }
+            test_states.insert(key, false);
+        } else if action == "pass" || action == "fail" || action == "skip" {
+            if test_states.get(&key) != Some(&false) {
+                valid = false;
+                break;
+            }
+            test_states.insert(key, true);
+            if action == "skip" {
+                skipped += 1;
+            } else {
+                executed += 1;
+            }
+        }
+    }
+    if !valid
+        || package_states.is_empty()
+        || package_states.values().any(|finished| !finished)
+        || test_states.values().any(|finished| !finished)
+    {
+        metadata.facts = Some(zero_test_facts());
+        return metadata;
+    }
+    if executed > 0 {
+        metadata.facts = Some(QACheckOutputFacts {
+            positive_execution: true,
+            ..QACheckOutputFacts::default()
+        });
+    } else if skipped > 0 {
+        metadata.facts = Some(QACheckOutputFacts {
+            skipped_only_indicator: true,
+            ..QACheckOutputFacts::default()
+        });
+    } else {
+        metadata.facts = Some(zero_test_facts());
+    }
+    metadata
+}
+
+pub fn capture_go_test_output_metadata(
+    tool_name: &str,
+    content: Option<&Value>,
+    details: Option<&Value>,
+) -> QACheckOutputMetadata {
+    let extracted = extract_shell_tool_output_for_qa(tool_name, content, details);
+    create_go_test_output_metadata(extracted.capture, extracted.output.as_deref())
 }

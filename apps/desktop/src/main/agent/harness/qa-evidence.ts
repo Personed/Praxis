@@ -74,7 +74,8 @@ export type QACheckOutputCapture =
 export type QATestOutputParser =
   | "js-test-summary-v1"
   | "cargo-test-summary-v1"
-  | "pytest-test-summary-v1";
+  | "pytest-test-summary-v1"
+  | "go-test-json-v1";
 export type QACheckOutputMetadata = {
   version: 1;
   parser: QATestOutputParser;
@@ -414,6 +415,111 @@ export function capturePytestTestOutputMetadata(input: {
   return createPytestTestOutputMetadata(extracted.capture, extracted.output);
 }
 
+function goTestJsonEvent(line: string): Record<string, unknown> | undefined {
+  try {
+    const event: unknown = JSON.parse(line);
+    if (!event || typeof event !== "object" || Array.isArray(event)) return undefined;
+    const record = event as Record<string, unknown>;
+    return typeof record.Action === "string" ? record : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Validate Go test JSON lines and count terminal test facts without retaining raw output. */
+export function createGoTestOutputMetadata(
+  capture: QACheckOutputCapture,
+  output: string | undefined,
+): QACheckOutputMetadata {
+  const metadata: QACheckOutputMetadata = {
+    version: 1,
+    parser: "go-test-json-v1",
+    capture,
+  };
+  if (capture !== "complete" || output === undefined) return metadata;
+  const zeroFacts = (): NonNullable<QACheckOutputMetadata["facts"]> => ({
+    zeroTestsIndicator: true,
+  });
+  const lines = (stripAnsi(output) ?? "")
+    .replace(/\r/g, "\n")
+    .split("\n")
+    .filter((line) => line.trim().length > 0);
+  if (lines.length === 0) {
+    metadata.facts = zeroFacts();
+    return metadata;
+  }
+  const packageStates = new Map<string, "started" | "finished">();
+  const testStates = new Map<string, "running" | "finished">();
+  let executed = 0;
+  let skipped = 0;
+  let valid = true;
+  for (const line of lines) {
+    const event = goTestJsonEvent(line.trim());
+    if (!event) {
+      valid = false;
+      break;
+    }
+    const action = event.Action;
+    const packageName = typeof event.Package === "string" ? event.Package : undefined;
+    const testName = typeof event.Test === "string" && event.Test ? event.Test : undefined;
+    if (!packageName) continue;
+    if (!testName) {
+      if (action === "start") {
+        if (packageStates.has(packageName)) {
+          valid = false;
+          break;
+        }
+        packageStates.set(packageName, "started");
+      } else if (action === "pass" || action === "fail" || action === "skip") {
+        if (packageStates.get(packageName) !== "started") {
+          valid = false;
+          break;
+        }
+        packageStates.set(packageName, "finished");
+      }
+      continue;
+    }
+    const key = `${packageName}\0${testName}`;
+    if (action === "run") {
+      if (testStates.has(key)) {
+        valid = false;
+        break;
+      }
+      testStates.set(key, "running");
+    } else if (action === "pass" || action === "fail" || action === "skip") {
+      if (testStates.get(key) !== "running") {
+        valid = false;
+        break;
+      }
+      testStates.set(key, "finished");
+      if (action === "skip") skipped += 1;
+      else executed += 1;
+    }
+  }
+  if (
+    !valid ||
+    packageStates.size === 0 ||
+    [...packageStates.values()].some((state) => state !== "finished") ||
+    [...testStates.values()].some((state) => state !== "finished")
+  ) {
+    metadata.facts = zeroFacts();
+    return metadata;
+  }
+  if (executed > 0) metadata.facts = { positiveExecution: true };
+  else if (skipped > 0) metadata.facts = { skippedOnlyIndicator: true };
+  else metadata.facts = zeroFacts();
+  return metadata;
+}
+
+export function captureGoTestOutputMetadata(input: {
+  toolName: string;
+  content?: readonly unknown[];
+  details?: unknown;
+}): QACheckOutputMetadata {
+  const extracted = extractShellToolOutputForQA(input);
+  return createGoTestOutputMetadata(extracted.capture, extracted.output);
+}
+
 export function captureTestOutputMetadata(
   parser: QATestOutputParser,
   input: {
@@ -424,6 +530,7 @@ export function captureTestOutputMetadata(
 ): QACheckOutputMetadata {
   if (parser === "cargo-test-summary-v1") return captureCargoTestOutputMetadata(input);
   if (parser === "pytest-test-summary-v1") return capturePytestTestOutputMetadata(input);
+  if (parser === "go-test-json-v1") return captureGoTestOutputMetadata(input);
   return captureJsTestOutputMetadata(input);
 }
 
@@ -795,6 +902,77 @@ function recognizePythonCheckInvocation(tokens: string[]): RecognizedCheckInvoca
     paths.push(path);
   }
   return { checkName, fullProject: false, paths: [...new Set(paths)].slice(0, 20) };
+}
+
+function goPackageScope(argument: string): string | undefined {
+  if (argument === ".") return undefined;
+  if (!argument.startsWith("./")) return undefined;
+  let value = argument.slice(2);
+  if (!value.endsWith("/...")) return undefined;
+  value = value.slice(0, -4);
+  if (!value || value.includes("...")) return undefined;
+  const path = safePath(value);
+  if (!path || path.split("/").some((segment) => !segment || segment === "." || segment === "..")) {
+    return undefined;
+  }
+  return path;
+}
+
+/** Go test evidence is certified only for uncached JSON event streams. */
+function recognizeGoCheckInvocation(tokens: string[]): RecognizedCheckInvocation | undefined {
+  if (tokens[0]?.toLowerCase() !== "go" || tokens[1]?.toLowerCase() !== "test") return undefined;
+  const outputParser = "go-test-json-v1" as const;
+  const arguments_ = tokens.slice(2);
+  let json = false;
+  let uncached = false;
+  const packages: string[] = [];
+  for (let index = 0; index < arguments_.length; index += 1) {
+    const argument = arguments_[index];
+    if (!argument) return undefined;
+    if (argument === "-json") {
+      if (json) return undefined;
+      json = true;
+      continue;
+    }
+    if (argument === "-count=1") {
+      if (uncached) return undefined;
+      uncached = true;
+      continue;
+    }
+    if (argument === "-count" && arguments_[index + 1] === "1") {
+      if (uncached) return undefined;
+      uncached = true;
+      index += 1;
+      continue;
+    }
+    if (argument.startsWith("-")) return undefined;
+    packages.push(argument);
+  }
+  if (!json || !uncached || packages.length > 20) return undefined;
+  if (packages.includes("./...")) {
+    if (
+      packages.some(
+        (argument) =>
+          argument !== "./..." && argument !== "." && goPackageScope(argument) === undefined,
+      )
+    ) {
+      return undefined;
+    }
+    return { checkName: "tests", fullProject: true, outputParser };
+  }
+  const paths: string[] = [];
+  for (const argument of packages) {
+    if (argument === ".") continue;
+    const path = goPackageScope(argument);
+    if (!path) return undefined;
+    paths.push(path);
+  }
+  return {
+    checkName: "tests",
+    fullProject: false,
+    ...(paths.length > 0 ? { paths: [...new Set(paths)] } : {}),
+    outputParser,
+  };
 }
 
 const CARGO_CHECK_KINDS: Record<string, RecognizedCheckName> = {
@@ -1367,6 +1545,8 @@ export function recognizeCheckInvocation(
     argumentStart = 2;
   } else if (!wrapperLike && (effectiveExecutable === "mypy" || effectiveExecutable === "pytest")) {
     return recognizePythonCheckInvocation(effectiveTokens);
+  } else if (!wrapperLike && effectiveExecutable === "go") {
+    return recognizeGoCheckInvocation(effectiveTokens);
   } else if (!wrapperLike && effectiveExecutable === "cargo") {
     const cargoInvocation = recognizeCargoCheckInvocation(effectiveTokens);
     return cargoInvocation

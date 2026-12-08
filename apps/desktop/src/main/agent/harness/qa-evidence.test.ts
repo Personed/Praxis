@@ -21,6 +21,7 @@ import {
 import {
   bindRunQAtoWorkspaceRevision,
   captureCargoTestOutputMetadata,
+  captureGoTestOutputMetadata,
   captureJsTestOutputMetadata,
   capturePytestTestOutputMetadata,
   extractShellToolOutputForQA,
@@ -2205,6 +2206,206 @@ describe("pytest recognition and output metadata", () => {
       capture: state,
     };
     expect(summarize(events)).toMatchObject({
+      status: "unavailable",
+      reasonCode: "required_check_unavailable",
+    });
+  });
+});
+
+describe("go test recognition and JSON output metadata", () => {
+  const event = (
+    action: string,
+    packageName: string,
+    testName?: string,
+    extra: Record<string, unknown> = {},
+  ) =>
+    JSON.stringify({
+      Time: "2026-12-08T12:00:00Z",
+      Action: action,
+      Package: packageName,
+      ...(testName ? { Test: testName } : {}),
+      ...extra,
+    });
+  const goOutput = (
+    events: Array<{ action: string; test?: string; packageName?: string }>,
+  ): string =>
+    `${events
+      .map(({ action, test, packageName = "example.com/project" }) =>
+        event(action, packageName, test),
+      )
+      .join("\n")}\n`;
+  const passingOutput = goOutput([
+    { action: "start" },
+    { action: "run", test: "TestPasses" },
+    { action: "pass", test: "TestPasses" },
+    { action: "pass" },
+  ]);
+  const capture = (output: string) =>
+    captureGoTestOutputMetadata({
+      toolName: "terminal_run",
+      content: [],
+      details: { output },
+    });
+  const goEvents = (command: string, output: string): RunQAEvent[] => {
+    const events = commandPair(command, "terminal_run");
+    const ended = events[1];
+    if (!ended || ended.type !== "tool.ended") throw new Error("expected ended event");
+    ended.outputMetadata = capture(output);
+    return events;
+  };
+
+  it("recognizes uncached full-project go test JSON evidence", () => {
+    expect(recognizeCheckInvocation("terminal_run", "go test -json -count=1 ./...")).toMatchObject({
+      checkName: "tests",
+      fullProject: true,
+      outputParser: "go-test-json-v1",
+    });
+  });
+
+  it("recognizes split count flags and trailing go test flags", () => {
+    expect(recognizeCheckInvocation("terminal_run", "go test ./... -json -count 1")).toMatchObject({
+      checkName: "tests",
+      fullProject: true,
+      outputParser: "go-test-json-v1",
+    });
+  });
+
+  it("keeps scoped go test package patterns explicit", () => {
+    expect(
+      recognizeCheckInvocation(
+        "terminal_run",
+        "go test -json -count=1 ./pkg/foo/... ./pkg/bar/...",
+      ),
+    ).toMatchObject({
+      checkName: "tests",
+      fullProject: false,
+      paths: ["pkg/foo", "pkg/bar"],
+      outputParser: "go-test-json-v1",
+    });
+  });
+
+  it.each([
+    "go test -json -count=1",
+    "go test -json -count=1 .",
+  ])("classifies current-package go test invocation %s without full-project coverage", (command) => {
+    expect(recognizeCheckInvocation("terminal_run", command)).toMatchObject({
+      checkName: "tests",
+      fullProject: false,
+      outputParser: "go-test-json-v1",
+    });
+    expect(recognizeCheckInvocation("terminal_run", command)?.paths).toBeUndefined();
+  });
+
+  it.each([
+    "go test ./...",
+    "go test -json ./...",
+    "go test -count=1 ./...",
+    "go test -json -count=0 ./...",
+    "go test -json -count=2 ./...",
+    "go test -json -count ./...",
+    "go test -json -count=1 -run TestPasses ./...",
+    "go test -json -count=1 -v ./...",
+    "go test -json -count=1 example.com/project/...",
+    "go test -json -count=1 ./pkg/foo",
+    "go test -json -count=1 ./pkg/../other",
+    "go test -json -count=1 ./pkg/.../other",
+    "go test -json -json -count=1 ./...",
+    "go test -json -count=1 -count=1 ./...",
+  ])("fails closed for unsupported go test invocation %s", (command) => {
+    expect(recognizeCheckInvocation("terminal_run", command)).toBeUndefined();
+  });
+
+  it("parses passing go test JSON as positive execution", () => {
+    expect(capture(passingOutput)).toMatchObject({
+      parser: "go-test-json-v1",
+      capture: "complete",
+      facts: { positiveExecution: true },
+    });
+  });
+
+  it("parses failing go test JSON as executed evidence", () => {
+    const output = goOutput([
+      { action: "start" },
+      { action: "run", test: "TestFails" },
+      { action: "fail", test: "TestFails" },
+      { action: "fail" },
+    ]);
+    expect(capture(output).facts).toEqual({ positiveExecution: true });
+  });
+
+  it("parses skipped-only go test JSON as unavailable evidence", () => {
+    const output = goOutput([
+      { action: "start" },
+      { action: "run", test: "TestSkips" },
+      { action: "skip", test: "TestSkips" },
+      { action: "pass" },
+    ]);
+    expect(capture(output).facts).toEqual({ skippedOnlyIndicator: true });
+  });
+
+  it("parses package-level no-test-files skip as zero evidence", () => {
+    const output = goOutput([{ action: "start" }, { action: "skip" }]);
+    expect(capture(output).facts).toEqual({ zeroTestsIndicator: true });
+  });
+
+  it("keeps positive execution when another go test package has no test files", () => {
+    const output = goOutput([
+      { action: "start", packageName: "example.com/project" },
+      { action: "start", packageName: "example.com/project/empty" },
+      { action: "skip", packageName: "example.com/project/empty" },
+      { action: "run", packageName: "example.com/project", test: "TestPasses" },
+      { action: "pass", packageName: "example.com/project", test: "TestPasses" },
+      { action: "pass", packageName: "example.com/project" },
+    ]);
+    expect(capture(output).facts).toEqual({ positiveExecution: true });
+  });
+
+  it.each([
+    ["invalid JSON line", `${passingOutput}not-json\n`],
+    [
+      "test terminal without run",
+      goOutput([{ action: "start" }, { action: "pass", test: "TestPasses" }, { action: "pass" }]),
+    ],
+    [
+      "missing package terminal",
+      goOutput([
+        { action: "start" },
+        { action: "run", test: "TestPasses" },
+        { action: "pass", test: "TestPasses" },
+      ]),
+    ],
+    [
+      "running test without terminal",
+      goOutput([{ action: "start" }, { action: "run", test: "TestPasses" }, { action: "pass" }]),
+    ],
+    ["package terminal without start", goOutput([{ action: "pass" }])],
+  ])("fails closed as zero evidence for %s", (_name, output) => {
+    expect(capture(output).facts).toEqual({ zeroTestsIndicator: true });
+  });
+
+  it("passes uncached full-project go test evidence through summarizeRunQA", () => {
+    expect(summarize(goEvents("go test -json -count=1 ./...", passingOutput))).toMatchObject({
+      status: "passed",
+      evidence: [expect.objectContaining({ checkName: "tests", status: "passed" })],
+    });
+  });
+
+  it("covers changed files under scoped go test package patterns", () => {
+    const events = goEvents("go test -json -count=1 ./pkg/foo/...", passingOutput);
+    expect(summarize(events, ["pkg/foo/bar/sample_test.go"])).toMatchObject({ status: "passed" });
+    expect(summarize(events, ["pkg/other/sample_test.go"])).toMatchObject({
+      status: "unavailable",
+    });
+  });
+
+  it("does not pass skipped-only go test evidence through summarizeRunQA", () => {
+    const output = goOutput([
+      { action: "start" },
+      { action: "run", test: "TestSkips" },
+      { action: "skip", test: "TestSkips" },
+      { action: "pass" },
+    ]);
+    expect(summarize(goEvents("go test -json -count=1 ./...", output))).toMatchObject({
       status: "unavailable",
       reasonCode: "required_check_unavailable",
     });

@@ -43,8 +43,8 @@ Contagem viva reconciliada em 2026-12-08 contra a linha M1 até `de1f3bbf`, incl
 
 | Estado | Unidades | Total |
 |---|---|---|
-| Validado | S1, S2, S3, S4, S5, S6, S7, S8, R1, R2, R3, R4, R5, R6, R7, Q4 | 16/40 |
-| Parcial | C1, Q2, Q5, X2, X3, X4, A1, A3, P1, M2, E1 | 11/40 |
+| Validado | S1, S2, S3, S4, S5, S6, S7, S8, R1, R2, R3, R4, R5, R6, R7, Q2, Q4 | 17/40 |
+| Parcial | C1, Q5, X2, X3, X4, A1, A3, P1, M2, E1 | 10/40 |
 | Não iniciado | Q1, Q3, A2, M1 | 4/40 |
 | Bloqueado | P2, E2 | 2/40 |
 | Implementado sem evidência | C2, C3, C4, C5, C6, C7, X1 | 7/40 |
@@ -88,7 +88,7 @@ C1-C7 permanecem prioritárias após P0/P1. Estado reconciliado: C1 segue Parcia
 | Unidade | Estado inicial | Próximo marco |
 |---|---|---|
 | Q1 descoberta de workspaces/ecossistemas | Não iniciado | fixtures TS/Rust/Python/Go fora do monorepo |
-| Q2 suporte Rust/Go/Python/JS/TS | Parcial | pytest/Go permanecem bloqueados até fixtures/evidência adequados; não alargar wrappers inseguros |
+| Q2 suporte Rust/Go/Python/JS/TS | Validado | contrato Linux x86_64 documentado na matriz de cobertura; preservar parsers Cargo/pytest/Go e não alargar wrappers inseguros |
 | Q3 Windows/plataformas | Não iniciado | probes e certificação Windows/macOS/Linux |
 | Q4 args/escopo/read-only/zero-test | Validado | preservar regressões #828/#830/#832/#852/#854 |
 | Q5 bash/terminal/evidência/revisão | Parcial | resolver lacuna `terminal_run`/filtro e completar propagação vinculada à revisão testada |

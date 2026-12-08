@@ -3893,7 +3893,7 @@ describe("PiSdkRuntime", () => {
     expect(prompts[1]).not.toContain(prohibited);
   });
 
-  it("dispatches pytest and npm-script cargo checks to their typed output parsers", async () => {
+  it("dispatches pytest, go test and npm-script cargo checks to their typed output parsers", async () => {
     const sessionId = `session-${crypto.randomUUID()}`;
     insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
     await writeFile(
@@ -3904,10 +3904,17 @@ describe("PiSdkRuntime", () => {
       "running 1 test\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
     const pytestOutput =
       "============================== 1 passed in 0.00s ===============================\n";
+    const goOutput = [
+      '{"Action":"start","Package":"example.com/project"}',
+      '{"Action":"run","Package":"example.com/project","Test":"TestPasses"}',
+      '{"Action":"pass","Package":"example.com/project","Test":"TestPasses"}',
+      '{"Action":"pass","Package":"example.com/project"}',
+    ].join("\n");
     const session = createMockPiSession({
       prompt: vi.fn(() => {
         for (const [toolCallId, command, output] of [
           ["pytest-call", "pytest .", pytestOutput],
+          ["go-call", "go test -json -count=1 ./...", `${goOutput}\n`],
           ["cargo-npm-call", "npm test", cargoOutput],
         ] as const) {
           mocks.emitPiEvent({
@@ -3956,6 +3963,11 @@ describe("PiSdkRuntime", () => {
       capture: "complete",
       facts: { positiveExecution: true },
     });
+    expect(payloads.get("go-call")?.__qaCheckOutputMetadata).toMatchObject({
+      parser: "go-test-json-v1",
+      capture: "complete",
+      facts: { positiveExecution: true },
+    });
     expect(payloads.get("cargo-npm-call")?.__qaCheckOutputMetadata).toMatchObject({
       parser: "cargo-test-summary-v1",
       capture: "complete",
@@ -3967,6 +3979,11 @@ describe("PiSdkRuntime", () => {
       evidence.find((event) => event.type === "tool.ended" && event.toolCallId === "pytest-call"),
     ).toMatchObject({
       outputMetadata: { parser: "pytest-test-summary-v1" },
+    });
+    expect(
+      evidence.find((event) => event.type === "tool.ended" && event.toolCallId === "go-call"),
+    ).toMatchObject({
+      outputMetadata: { parser: "go-test-json-v1" },
     });
     expect(
       evidence.find(
