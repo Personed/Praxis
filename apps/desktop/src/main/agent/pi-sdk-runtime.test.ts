@@ -6982,6 +6982,62 @@ describe("PiSdkRuntime", () => {
     }
   });
 
+  it("requires browser.control approval in auto mode before dispatching browser_cdp", async () => {
+    const { sessionAt, requestTool } = await useOfflinePiToolSessions();
+    const { clearProjectApprovalMode, setProjectApprovalMode } = await import(
+      "../permissions/permission-store"
+    );
+    const { resolvePermissionRequest } = await import("../permissions/permission-broker");
+    const sessionId = `session-${crypto.randomUUID()}`;
+    insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
+    setProjectApprovalMode(cwd, "auto");
+    const runtime = new PiSdkRuntime();
+    const window = createWindowStub();
+    const events: AgentEvent[] = [];
+    runtime.onEvent((event) => events.push(event));
+    const turn = () => runtime.prompt(window, { context: [], message: "hello", sessionId });
+    let pendingTurn: ReturnType<typeof turn> | undefined;
+    try {
+      await turn();
+      requestTool("browser_cdp", {
+        method: "Runtime.evaluate",
+        params: { expression: "document.title" },
+        viewId: "tab-auto",
+      });
+
+      pendingTurn = turn();
+      await vi.waitFor(() => {
+        expect(events.some((event) => event.type === "permission.requested")).toBe(true);
+      });
+      const requested = events.find((event) => event.type === "permission.requested");
+      if (!requested) throw new Error("Expected a browser.control approval request.");
+      const request = requested.request;
+      expect(request.action).toBe("browser.control");
+      expect(request.summary).toBe("Run JavaScript in tab tab-auto");
+      resolvePermissionRequest(request.id, "deny");
+      await pendingTurn;
+
+      expect(sessionAt().state.messages.filter((message) => message.role === "toolResult")).toEqual(
+        [
+          expect.objectContaining({
+            toolName: "browser_cdp",
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: 'Denied by user: {"method":"Runtime.evaluate","params":{"expression":"document.title"},"viewId":"tab-auto"}',
+              },
+            ],
+          }),
+        ],
+      );
+    } finally {
+      clearProjectApprovalMode(cwd);
+      await runtime.releaseRuntime(sessionId);
+      await pendingTurn?.catch(() => undefined);
+    }
+  });
+
   it("rebuilds an idle cached SDK session in the moved cwd (member worktree), keeping to-dos", async () => {
     const sessionId = `session-${crypto.randomUUID()}`;
     const workspaceId = `workspace-${crypto.randomUUID()}`;

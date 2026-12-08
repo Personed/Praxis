@@ -56,6 +56,7 @@ const HIGH_RISK_ACTIONS: ReadonlySet<PermissionAction> = new Set<PermissionActio
   "file.delete",
   "git.write",
   "rea.call",
+  "browser.control",
 ]);
 
 export function actionRisk(action: PermissionAction): "high" | "medium" {

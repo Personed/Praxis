@@ -19,7 +19,7 @@ fn approval_model_matches_shared_typescript_fixture() {
         "../../../apps/desktop/ui-contracts/agent/approval-model.cases.json"
     ))
     .unwrap();
-    assert_eq!(fixture.cases.len(), 24);
+    assert_eq!(fixture.cases.len(), 27);
     for case in fixture.cases {
         let input = &case.input;
         let actual = match case.operation.as_str() {
