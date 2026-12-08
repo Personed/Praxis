@@ -26,6 +26,7 @@ import qaScopeFixture from "../../../../../crates/modus-agent-runtime/tests/fixt
 import repeatGuardsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/repeat-guards.json";
 import requiredChecksFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/required-checks.json";
 import reverseRuntimeContractFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/reverse-runtime-contract.json";
+import ruleScopingFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/rule-scoping.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
 import runFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-finalization.json";
 import runtimeLifecycleSupportFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/runtime-lifecycle-support.json";
@@ -46,6 +47,11 @@ import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fix
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import turnTokenBudgetFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-token-budget.json";
 import type { AdaptiveFailureAttempt, ContextUncertaintyScore } from "../../shared/contracts";
+import {
+  intelligentRuleApplies,
+  parseMdcFrontmatter,
+  ruleGlobMatches,
+} from "../rules/rules-service";
 import { resolveActiveToolNames } from "./active-tool-resolution";
 import { assistantOutputFromEventPages } from "./assistant-output";
 import {
@@ -1319,6 +1325,26 @@ describe("agent runtime Rust parity fixtures", () => {
         recognizeReadOnlyInspectionCommand(row.input.toolName, row.input.command),
         row.name,
       ).toBe(row.expected);
+    }
+  });
+
+  it("matches rule globs exactly like the fixtures", () => {
+    for (const row of ruleScopingFixture.globCases as Row[]) {
+      expect(ruleGlobMatches(row.patterns, row.path), row.name).toBe(row.expected);
+    }
+  });
+
+  it("applies intelligent rule descriptions exactly like the fixtures", () => {
+    for (const row of ruleScopingFixture.intelligentCases as Row[]) {
+      expect(intelligentRuleApplies(row.description, row.query), row.name).toBe(row.expected);
+    }
+  });
+
+  it("parses mdc frontmatter exactly like the fixtures", () => {
+    for (const row of ruleScopingFixture.frontmatterCases as Row[]) {
+      const parsed = parseMdcFrontmatter(row.text);
+      expect(parsed, row.name).toEqual(row.expected);
+      expect(Object.keys(parsed.data), `${row.name} key order`).toEqual(row.expectedKeyOrder);
     }
   });
 

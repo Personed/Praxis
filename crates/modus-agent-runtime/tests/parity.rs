@@ -53,6 +53,9 @@ use modus_agent_runtime::reverse_runtime::{
     RuntimeOperation, automation_runtime_request, parse_automation_runtime_request,
     parse_runtime_event, parse_runtime_request, runtime_request, validate_operation_result,
 };
+use modus_agent_runtime::rule_scoping::{
+    intelligent_rule_applies, parse_mdc_frontmatter, rule_glob_matches,
+};
 use modus_agent_runtime::run_cancellation::{
     RunFailureResolution, is_run_cancellation_requested, resolve_run_failure,
     should_cleanup_run_processes_after_abort, should_mark_session_idle_after_turn,
@@ -2602,6 +2605,56 @@ fn qa_readonly_inspection_matches_typescript() {
             "{}",
             row["name"]
         );
+    }
+}
+
+#[test]
+fn rule_scoping_matches_typescript() {
+    let fixture = fixture("rule-scoping.json");
+    for row in fixture["globCases"].as_array().unwrap() {
+        assert_eq!(
+            rule_glob_matches(
+                row["patterns"].as_str().unwrap(),
+                row["path"].as_str().unwrap(),
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+    for row in fixture["intelligentCases"].as_array().unwrap() {
+        assert_eq!(
+            intelligent_rule_applies(
+                row["description"].as_str().unwrap(),
+                row["query"].as_str().unwrap(),
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+    for row in fixture["frontmatterCases"].as_array().unwrap() {
+        let actual = parse_mdc_frontmatter(row["text"].as_str().unwrap());
+        let actual_keys: Vec<&str> = actual.data.keys().map(String::as_str).collect();
+        assert_eq!(
+            Value::Object(actual.data.clone()),
+            row["expected"]["data"],
+            "{} data",
+            row["name"]
+        );
+        assert_eq!(
+            actual.body,
+            row["expected"]["body"].as_str().unwrap(),
+            "{} body",
+            row["name"]
+        );
+        let expected_keys: Vec<&str> = row["expectedKeyOrder"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|key| key.as_str().unwrap())
+            .collect();
+        assert_eq!(actual_keys, expected_keys, "{} key order", row["name"]);
     }
 }
 

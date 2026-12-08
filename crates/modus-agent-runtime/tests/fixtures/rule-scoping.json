@@ -1,0 +1,1277 @@
+{
+  "globCases": [
+    {
+      "name": "bare star matches nested suffix",
+      "patterns": "*.ts",
+      "path": "src/a.ts",
+      "expected": true
+    },
+    {
+      "name": "bare star matches root file",
+      "patterns": "*.ts",
+      "path": "a.ts",
+      "expected": true
+    },
+    {
+      "name": "bare star rejects different extension",
+      "patterns": "*.ts",
+      "path": "src/a.tsx",
+      "expected": false
+    },
+    {
+      "name": "single segment star matches direct child",
+      "patterns": "src/*.ts",
+      "path": "src/a.ts",
+      "expected": true
+    },
+    {
+      "name": "single segment star rejects nested child",
+      "patterns": "src/*.ts",
+      "path": "src/nested/a.ts",
+      "expected": false
+    },
+    {
+      "name": "globstar matches nested test",
+      "patterns": "**/*.test.ts",
+      "path": "src/deep/a.test.ts",
+      "expected": true
+    },
+    {
+      "name": "globstar alone matches ordinary path",
+      "patterns": "**",
+      "path": "src/a.ts",
+      "expected": true
+    },
+    {
+      "name": "globstar dot does not cross newline",
+      "patterns": "**",
+      "path": "src/a\nb.ts",
+      "expected": false
+    },
+    {
+      "name": "single star negated class crosses newline",
+      "patterns": "*",
+      "path": "a\nb",
+      "expected": true
+    },
+    {
+      "name": "question matches one ascii unit",
+      "patterns": "?",
+      "path": "a",
+      "expected": true
+    },
+    {
+      "name": "question rejects two ascii units",
+      "patterns": "?",
+      "path": "ab",
+      "expected": false
+    },
+    {
+      "name": "question does not count astral character as one unit",
+      "patterns": "?",
+      "path": "😀",
+      "expected": false
+    },
+    {
+      "name": "two questions count astral character as two units",
+      "patterns": "??",
+      "path": "😀",
+      "expected": true
+    },
+    {
+      "name": "question matches bmp nonascii as one unit",
+      "patterns": "src/?.ts",
+      "path": "src/é.ts",
+      "expected": true
+    },
+    {
+      "name": "question matches newline as non-slash",
+      "patterns": "?",
+      "path": "\n",
+      "expected": true
+    },
+    {
+      "name": "ascii case folding applies",
+      "patterns": "*.TS",
+      "path": "src/a.ts",
+      "expected": true
+    },
+    {
+      "name": "unicode uppercase pair folds",
+      "patterns": "é.ts",
+      "path": "É.ts",
+      "expected": true
+    },
+    {
+      "name": "unicode lowercase pair folds",
+      "patterns": "É.ts",
+      "path": "é.ts",
+      "expected": true
+    },
+    {
+      "name": "kelvin sign does not fold to ascii k",
+      "patterns": "K.ts",
+      "path": "k.ts",
+      "expected": false
+    },
+    {
+      "name": "ascii k does not fold to kelvin sign",
+      "patterns": "k.ts",
+      "path": "K.ts",
+      "expected": false
+    },
+    {
+      "name": "identical kelvin literal matches",
+      "patterns": "K.ts",
+      "path": "K.ts",
+      "expected": true
+    },
+    {
+      "name": "greek pi case pair folds",
+      "patterns": "π.ts",
+      "path": "Π.ts",
+      "expected": true
+    },
+    {
+      "name": "greek sigma matches lowercase sigma",
+      "patterns": "Σ.ts",
+      "path": "σ.ts",
+      "expected": true
+    },
+    {
+      "name": "greek sigma matches final sigma",
+      "patterns": "Σ.ts",
+      "path": "ς.ts",
+      "expected": true
+    },
+    {
+      "name": "long s does not fold to ascii s",
+      "patterns": "ſ.ts",
+      "path": "s.ts",
+      "expected": false
+    },
+    {
+      "name": "ascii s does not fold to long s",
+      "patterns": "s.ts",
+      "path": "ſ.ts",
+      "expected": false
+    },
+    {
+      "name": "turkish dotted i does not fold to ascii i",
+      "patterns": "İ.ts",
+      "path": "i.ts",
+      "expected": false
+    },
+    {
+      "name": "latin ligature does not fold to expanded ascii",
+      "patterns": "ﬀ.ts",
+      "path": "FF.ts",
+      "expected": false
+    },
+    {
+      "name": "astral literal matches exactly",
+      "patterns": "😀.ts",
+      "path": "😀.ts",
+      "expected": true
+    },
+    {
+      "name": "astral literal rejects different astral character",
+      "patterns": "😀.ts",
+      "path": "😃.ts",
+      "expected": false
+    },
+    {
+      "name": "sharp s does not fold to uppercase sharp s",
+      "patterns": "ß.ts",
+      "path": "ẞ.ts",
+      "expected": false
+    },
+    {
+      "name": "dot is literal",
+      "patterns": "foo.bar",
+      "path": "fooXbar",
+      "expected": false
+    },
+    {
+      "name": "backslashes normalize to slashes in pattern",
+      "patterns": "src\\*.ts",
+      "path": "src/a.ts",
+      "expected": true
+    },
+    {
+      "name": "leading slash is stripped from pattern",
+      "patterns": "/src/*.ts",
+      "path": "src/a.ts",
+      "expected": true
+    },
+    {
+      "name": "leading slash is stripped from path",
+      "patterns": "src/*.ts",
+      "path": "/src/a.ts",
+      "expected": true
+    },
+    {
+      "name": "brace expansion matches first alternative",
+      "patterns": "src/*.{ts,tsx}",
+      "path": "src/a.ts",
+      "expected": true
+    },
+    {
+      "name": "brace expansion matches second alternative",
+      "patterns": "src/*.{ts,tsx}",
+      "path": "src/a.tsx",
+      "expected": true
+    },
+    {
+      "name": "brace commas do not split outer pattern list",
+      "patterns": "*.{ts,tsx},*.js",
+      "path": "a.tsx",
+      "expected": true
+    },
+    {
+      "name": "second comma-separated pattern matches",
+      "patterns": "*.{ts,tsx},*.js",
+      "path": "a.js",
+      "expected": true
+    },
+    {
+      "name": "newline separates pattern list",
+      "patterns": "*.ts\n*.js",
+      "path": "a.js",
+      "expected": true
+    },
+    {
+      "name": "quoted pattern strips one edge pair",
+      "patterns": "\"*.ts\"",
+      "path": "a.ts",
+      "expected": true
+    },
+    {
+      "name": "double quoted edge strips only one pair",
+      "patterns": "\"\"*.ts\"\"",
+      "path": "a.ts",
+      "expected": false
+    },
+    {
+      "name": "pattern whitespace is trimmed",
+      "patterns": "  *.ts  ",
+      "path": "a.ts",
+      "expected": true
+    },
+    {
+      "name": "empty pattern does not match",
+      "patterns": "",
+      "path": "a.ts",
+      "expected": false
+    },
+    {
+      "name": "nul pattern is invalid",
+      "patterns": "*.t\u0000s",
+      "path": "a.ts",
+      "expected": false
+    },
+    {
+      "name": "globstar slash can be zero directories",
+      "patterns": "**/a.ts",
+      "path": "a.ts",
+      "expected": true
+    },
+    {
+      "name": "globstar slash crosses directories",
+      "patterns": "src/**/a.ts",
+      "path": "src/x/y/a.ts",
+      "expected": true
+    },
+    {
+      "name": "globstar slash can stop before direct child",
+      "patterns": "src/**/a.ts",
+      "path": "src/a.ts",
+      "expected": true
+    },
+    {
+      "name": "globstar dot does not cross newline before slash",
+      "patterns": "**/a.ts",
+      "path": "x\n/a.ts",
+      "expected": false
+    },
+    {
+      "name": "single star crosses newline before slash",
+      "patterns": "*/a.ts",
+      "path": "x\n/a.ts",
+      "expected": true
+    },
+    {
+      "name": "globstar dot does not cross unicode line separator",
+      "patterns": "**/a.ts",
+      "path": "x /a.ts",
+      "expected": false
+    },
+    {
+      "name": "globstar matches astral characters",
+      "patterns": "**",
+      "path": "😀/a.ts",
+      "expected": true
+    },
+    {
+      "name": "brace expansion cap keeps first thirty-two",
+      "patterns": "x/{a,b}{c,d}{e,f}{g,h}{i,j}{k,l}",
+      "path": "x/aaaaaa",
+      "expected": false
+    },
+    {
+      "name": "brace expansion cap drops later first alternative",
+      "patterns": "x/{a,b}{c,d}{e,f}{g,h}{i,j}{k,l}",
+      "path": "x/baaaaa",
+      "expected": false
+    },
+    {
+      "name": "single-alternative braces remain literal",
+      "patterns": "x/{ts}",
+      "path": "x/{ts}",
+      "expected": true
+    },
+    {
+      "name": "single-alternative braces do not expand",
+      "patterns": "x/{ts}",
+      "path": "x/ts",
+      "expected": false
+    },
+    {
+      "name": "nested braces incomplete first expansion",
+      "patterns": "x/{{ts,tsx}}",
+      "path": "x/{ts",
+      "expected": false
+    },
+    {
+      "name": "nested braces incomplete second expansion",
+      "patterns": "x/{{ts,tsx}}",
+      "path": "x/{tsx",
+      "expected": false
+    },
+    {
+      "name": "nested braces first expansion",
+      "patterns": "x/{{ts,tsx}}",
+      "path": "x/{ts}",
+      "expected": true
+    },
+    {
+      "name": "nested braces second expansion",
+      "patterns": "x/{{ts,tsx}}",
+      "path": "x/{tsx}",
+      "expected": true
+    },
+    {
+      "name": "remaining quoted glob literal matches quoted path",
+      "patterns": "\"\"*.ts\"\"",
+      "path": "\"a.ts\"",
+      "expected": true
+    },
+    {
+      "name": "trailing empty pattern is ignored",
+      "patterns": "*.ts,",
+      "path": "a.ts",
+      "expected": true
+    },
+    {
+      "name": "star can be empty before extension",
+      "patterns": "**/*.ts",
+      "path": ".ts",
+      "expected": true
+    },
+    {
+      "name": "trailing globstar requires parent slash",
+      "patterns": "foo/**",
+      "path": "foo",
+      "expected": false
+    },
+    {
+      "name": "trailing globstar matches trailing slash",
+      "patterns": "foo/**",
+      "path": "foo/",
+      "expected": true
+    },
+    {
+      "name": "trailing globstar does not cross newline",
+      "patterns": "foo/**",
+      "path": "foo/a\nb",
+      "expected": false
+    },
+    {
+      "name": "single star after slash crosses newline",
+      "patterns": "foo/*",
+      "path": "foo/a\nb",
+      "expected": true
+    },
+    {
+      "name": "plus is literal not regex quantifier",
+      "patterns": "x/foo+bar",
+      "path": "x/foo+bar",
+      "expected": true
+    },
+    {
+      "name": "plus literal does not repeat previous character",
+      "patterns": "x/foo+bar",
+      "path": "x/foooooobar",
+      "expected": false
+    },
+    {
+      "name": "bracket text is literal not character class",
+      "patterns": "x/[abc].ts",
+      "path": "x/[abc].ts",
+      "expected": true
+    },
+    {
+      "name": "bracket text does not match class member",
+      "patterns": "x/[abc].ts",
+      "path": "x/a.ts",
+      "expected": false
+    },
+    {
+      "name": "parentheses are literal",
+      "patterns": "x/(a).ts",
+      "path": "x/(a).ts",
+      "expected": true
+    },
+    {
+      "name": "dollar is literal",
+      "patterns": "x/$a.ts",
+      "path": "x/$a.ts",
+      "expected": true
+    },
+    {
+      "name": "path backslashes normalize to slashes",
+      "patterns": "src/*.ts",
+      "path": "src\\a.ts",
+      "expected": true
+    },
+    {
+      "name": "nul in path is matched by negated star",
+      "patterns": "*",
+      "path": "a\u0000b",
+      "expected": true
+    },
+    {
+      "name": "brace empty first alternative matches",
+      "patterns": "x/{,ts}",
+      "path": "x/",
+      "expected": true
+    },
+    {
+      "name": "brace empty alternative does not erase later text",
+      "patterns": "x/{,ts}",
+      "path": "x/ts",
+      "expected": true
+    },
+    {
+      "name": "brace alternative whitespace is trimmed",
+      "patterns": "x/{ ts ,tsx}",
+      "path": "x/ts",
+      "expected": true
+    },
+    {
+      "name": "deterministic fuzz glob 0",
+      "patterns": "é",
+      "path": "B$πé",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 1",
+      "patterns": "πé",
+      "path": "π",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 2",
+      "patterns": "?",
+      "path": "+😀B*",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 3",
+      "patterns": "B{x,y}",
+      "path": "π",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 4",
+      "patterns": "é",
+      "path": "+😀}x{{x,y}",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 5",
+      "patterns": "**{x,y}",
+      "path": "+",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 6",
+      "patterns": "?",
+      "path": "/a+é",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 7",
+      "patterns": "/😀",
+      "path": "B",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 8",
+      "patterns": "😀",
+      "path": "+$\\$",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 9",
+      "patterns": "B\n",
+      "path": "/",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 10",
+      "patterns": "😀",
+      "path": "+\nπ{x,y}",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 11",
+      "patterns": "**a",
+      "path": "/",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 12",
+      "patterns": "a",
+      "path": "{,z}a}x{é",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 13",
+      "patterns": "{,z}😀",
+      "path": "B",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 14",
+      "patterns": "?",
+      "path": "{,z}a{,z}*",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 15",
+      "patterns": "}x{{x,y}",
+      "path": "{,z}",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 16",
+      "patterns": "*",
+      "path": "**$**😀",
+      "expected": true
+    },
+    {
+      "name": "deterministic fuzz glob 17",
+      "patterns": " \n",
+      "path": "+",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 18",
+      "patterns": "[ab]",
+      "path": "{,z}éB*",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 19",
+      "patterns": "**a",
+      "path": "}x{",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 20",
+      "patterns": "$",
+      "path": "\\a+\n",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 21",
+      "patterns": "{,z}\n",
+      "path": "}x{",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 22",
+      "patterns": "😀",
+      "path": "}x{[ab]}x{a",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 23",
+      "patterns": "/é",
+      "path": "π",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 24",
+      "patterns": "[ab]",
+      "path": "}x{😀B😀",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 25",
+      "patterns": " 😀",
+      "path": "**",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 26",
+      "patterns": "$",
+      "path": "{,z}*B$",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 27",
+      "patterns": "/\n",
+      "path": "π",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 28",
+      "patterns": "a",
+      "path": "\\$}x{é",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 29",
+      "patterns": "\\?",
+      "path": "+",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 30",
+      "patterns": "?",
+      "path": "}x{a/*",
+      "expected": true
+    },
+    {
+      "name": "deterministic fuzz glob 31",
+      "patterns": "B?",
+      "path": "**",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 32",
+      "patterns": "\n",
+      "path": "+a{,z}\n",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 33",
+      "patterns": "**\n",
+      "path": "B",
+      "expected": true
+    },
+    {
+      "name": "deterministic fuzz glob 34",
+      "patterns": "a",
+      "path": "/a}x{$",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 35",
+      "patterns": "/$",
+      "path": "**",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 36",
+      "patterns": "?",
+      "path": "/\nBé",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 37",
+      "patterns": "/[ab]",
+      "path": "B",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 38",
+      "patterns": "$",
+      "path": " é ?",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 39",
+      "patterns": "/é",
+      "path": "}x{",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 40",
+      "patterns": "😀",
+      "path": "+[ab]/*",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 41",
+      "patterns": "+\n",
+      "path": "B",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 42",
+      "patterns": "*",
+      "path": "B😀\\é",
+      "expected": true
+    },
+    {
+      "name": "deterministic fuzz glob 43",
+      "patterns": "}x{a",
+      "path": "}x{",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 44",
+      "patterns": "?",
+      "path": "BéB*",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 45",
+      "patterns": "}x{\n",
+      "path": " ",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 46",
+      "patterns": "?",
+      "path": "\\$}x{$",
+      "expected": false
+    },
+    {
+      "name": "deterministic fuzz glob 47",
+      "patterns": "}x{?",
+      "path": "B",
+      "expected": false
+    }
+  ],
+  "intelligentCases": [
+    {
+      "name": "one short overlap does not apply",
+      "description": "alpha beta",
+      "query": "alpha gamma",
+      "expected": false
+    },
+    {
+      "name": "two short overlaps apply",
+      "description": "alpha beta",
+      "query": "alpha beta gamma",
+      "expected": true
+    },
+    {
+      "name": "one long overlap applies",
+      "description": "typescript strictness",
+      "query": "typescript",
+      "expected": true
+    },
+    {
+      "name": "stopwords do not count",
+      "description": "use this with that",
+      "query": "use this with that",
+      "expected": false
+    },
+    {
+      "name": "portuguese accents overlap",
+      "description": "configuração estrita",
+      "query": "configuração",
+      "expected": true
+    },
+    {
+      "name": "ascii case does not matter",
+      "description": "TypeScript Rules",
+      "query": "typescript rules",
+      "expected": true
+    },
+    {
+      "name": "nfkc fullwidth term overlaps",
+      "description": "Ｔｙｐｅｓｃｒｉｐｔ strictness",
+      "query": "typescript",
+      "expected": true
+    },
+    {
+      "name": "nfkc ligature term overlaps",
+      "description": "ﬁle handling",
+      "query": "file handling",
+      "expected": true
+    },
+    {
+      "name": "two-letter terms are ignored",
+      "description": "ab cd",
+      "query": "ab cd",
+      "expected": false
+    },
+    {
+      "name": "hyphen and underscore stay in terms",
+      "description": "alpha-beta gamma_delta",
+      "query": "alpha-beta gamma_delta",
+      "expected": true
+    },
+    {
+      "name": "numbers stay in terms",
+      "description": "alpha123 beta",
+      "query": "alpha123",
+      "expected": true
+    },
+    {
+      "name": "one long numeric overlap applies",
+      "description": "abcdefgh123",
+      "query": "abcdefgh123",
+      "expected": true
+    },
+    {
+      "name": "four astral letters count as eight utf16 units",
+      "description": "𐐀𐐁𐐂𐐃",
+      "query": "𐐀𐐁𐐂𐐃",
+      "expected": true
+    },
+    {
+      "name": "three astral letters stay below utf16 threshold",
+      "description": "𐐀𐐁𐐂",
+      "query": "𐐀𐐁𐐂",
+      "expected": false
+    },
+    {
+      "name": "punctuation splits terms",
+      "description": "alpha,beta.gamma",
+      "query": "alpha beta",
+      "expected": true
+    },
+    {
+      "name": "greek uppercase and lowercase terms overlap",
+      "description": "Σίσυφος alpha",
+      "query": "σίσυφος alpha",
+      "expected": true
+    },
+    {
+      "name": "nfkc kelvin sign overlaps ascii kappa",
+      "description": "Kappa alpha",
+      "query": "kappa alpha",
+      "expected": true
+    },
+    {
+      "name": "fullwidth digits count as number terms",
+      "description": "alpha１２３ beta",
+      "query": "alpha123",
+      "expected": true
+    },
+    {
+      "name": "no overlap does not apply",
+      "description": "alpha beta",
+      "query": "gamma delta",
+      "expected": false
+    }
+  ],
+  "frontmatterCases": [
+    {
+      "name": "plain text has empty data",
+      "text": "body only",
+      "expected": {
+        "data": {},
+        "body": "body only"
+      },
+      "expectedKeyOrder": []
+    },
+    {
+      "name": "basic lf frontmatter",
+      "text": "---\nalwaysApply: true\ndescription: Alpha rules\n---\nbody",
+      "expected": {
+        "data": {
+          "alwaysApply": "true",
+          "description": "Alpha rules"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["alwaysApply", "description"]
+    },
+    {
+      "name": "crlf frontmatter",
+      "text": "---\r\nalwaysApply: true\r\nglobs: **/*.ts\r\n---\r\nbody",
+      "expected": {
+        "data": {
+          "alwaysApply": "true",
+          "globs": "**/*.ts"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["alwaysApply", "globs"]
+    },
+    {
+      "name": "closing delimiter without trailing newline",
+      "text": "---\na: 1\n---body",
+      "expected": {
+        "data": {
+          "a": "1"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["a"]
+    },
+    {
+      "name": "closing delimiter consumes lone carriage return",
+      "text": "---\na: 1\n---\rbody",
+      "expected": {
+        "data": {
+          "a": "1"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["a"]
+    },
+    {
+      "name": "closing delimiter consumes crlf",
+      "text": "---\na: 1\n---\r\nbody",
+      "expected": {
+        "data": {
+          "a": "1"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["a"]
+    },
+    {
+      "name": "quoted values strip one edge pair",
+      "text": "---\na: \"alpha\"\nb: 'beta'\n---\nbody",
+      "expected": {
+        "data": {
+          "a": "alpha",
+          "b": "beta"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["a", "b"]
+    },
+    {
+      "name": "double quoted values strip only one edge pair",
+      "text": "---\na: \"\"alpha\"\"\n---\nbody",
+      "expected": {
+        "data": {
+          "a": "\"alpha\""
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["a"]
+    },
+    {
+      "name": "inline array strips brackets without trimming inside",
+      "text": "---\nglobs: [ **/*.ts, **/*.tsx ]\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": " **/*.ts, **/*.tsx "
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs"]
+    },
+    {
+      "name": "empty inline array becomes empty value",
+      "text": "---\nglobs: []\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": ""
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs"]
+    },
+    {
+      "name": "list items append to pending key",
+      "text": "---\nglobs:\n  - **/*.ts\n  - **/*.tsx\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": "**/*.ts,**/*.tsx"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs"]
+    },
+    {
+      "name": "single list item becomes scalar",
+      "text": "---\nglobs:\n- **/*.ts\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": "**/*.ts"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs"]
+    },
+    {
+      "name": "list after valued key is not pending",
+      "text": "---\nglobs: **/*.js\n- **/*.ts\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": "**/*.js"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs"]
+    },
+    {
+      "name": "valued key ends pending key",
+      "text": "---\nglobs:\n  - **/*.ts\ndescription: Alpha\n  - **/*.tsx\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": "**/*.ts",
+          "description": "Alpha"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs", "description"]
+    },
+    {
+      "name": "malformed line resets pending key",
+      "text": "---\nglobs:\nmalformed\n  - **/*.ts\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": ""
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs"]
+    },
+    {
+      "name": "line starting colon resets pending key",
+      "text": "---\nglobs:\n: bad\n  - **/*.ts\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": ""
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs"]
+    },
+    {
+      "name": "duplicate keys overwrite value",
+      "text": "---\na: one\na: two\n---\nbody",
+      "expected": {
+        "data": {
+          "a": "two"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["a"]
+    },
+    {
+      "name": "keys are trimmed",
+      "text": "---\n  alwaysApply  : true\n---\nbody",
+      "expected": {
+        "data": {
+          "alwaysApply": "true"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["alwaysApply"]
+    },
+    {
+      "name": "value keeps additional colons",
+      "text": "---\ndescription: alpha: beta\n---\nbody",
+      "expected": {
+        "data": {
+          "description": "alpha: beta"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["description"]
+    },
+    {
+      "name": "empty whitespace key is not assigned",
+      "text": "---\n   : value\na: one\n---\nbody",
+      "expected": {
+        "data": {
+          "a": "one"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["a"]
+    },
+    {
+      "name": "feff whitespace is list indentation",
+      "text": "---\nglobs:\n﻿- **/*.ts\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": "**/*.ts"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs"]
+    },
+    {
+      "name": "nel is not list indentation whitespace",
+      "text": "---\nglobs:\n- **/*.ts\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": ""
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs"]
+    },
+    {
+      "name": "lone carriage return blocks list item regex",
+      "text": "---\nglobs:\n- a\rb\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": ""
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs"]
+    },
+    {
+      "name": "opening delimiter requires newline",
+      "text": "--- x\na: 1\n---\nbody",
+      "expected": {
+        "data": {},
+        "body": "--- x\na: 1\n---\nbody"
+      },
+      "expectedKeyOrder": []
+    },
+    {
+      "name": "leading whitespace prevents frontmatter",
+      "text": " ---\na: 1\n---\nbody",
+      "expected": {
+        "data": {},
+        "body": " ---\na: 1\n---\nbody"
+      },
+      "expectedKeyOrder": []
+    },
+    {
+      "name": "first closing delimiter wins",
+      "text": "---\na: 1\n---\nbody\n---\nb: 2\n---\n",
+      "expected": {
+        "data": {
+          "a": "1"
+        },
+        "body": "body\n---\nb: 2\n---\n"
+      },
+      "expectedKeyOrder": ["a"]
+    },
+    {
+      "name": "unterminated frontmatter is plain body",
+      "text": "---\na: 1\nbody",
+      "expected": {
+        "data": {},
+        "body": "---\na: 1\nbody"
+      },
+      "expectedKeyOrder": []
+    },
+    {
+      "name": "unicode keys and values are preserved",
+      "text": "---\nchave: valor é\n---\nbody",
+      "expected": {
+        "data": {
+          "chave": "valor é"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["chave"]
+    },
+    {
+      "name": "empty scalar key becomes pending",
+      "text": "---\nglobs:\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": ""
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs"]
+    },
+    {
+      "name": "closing delimiter extra dash enters body",
+      "text": "---\na: 1\n----\nbody",
+      "expected": {
+        "data": {
+          "a": "1"
+        },
+        "body": "-\nbody"
+      },
+      "expectedKeyOrder": ["a"]
+    },
+    {
+      "name": "empty frontmatter body section",
+      "text": "---\n\n---\nbody",
+      "expected": {
+        "data": {},
+        "body": "body"
+      },
+      "expectedKeyOrder": []
+    },
+    {
+      "name": "closing delimiter consumes only first newline",
+      "text": "---\na: 1\n---\n\nbody",
+      "expected": {
+        "data": {
+          "a": "1"
+        },
+        "body": "\nbody"
+      },
+      "expectedKeyOrder": ["a"]
+    },
+    {
+      "name": "unicode line separator blocks list item regex",
+      "text": "---\nglobs:\n- a b\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": ""
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs"]
+    },
+    {
+      "name": "list values are quote stripped",
+      "text": "---\nglobs:\n- '**/*.ts'\n---\nbody",
+      "expected": {
+        "data": {
+          "globs": "**/*.ts"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["globs"]
+    },
+    {
+      "name": "numeric keys use javascript object ordering",
+      "text": "---\nb: one\n10: ten\n2: two\n01: leading\n4294967295: max\n4294967294: array max\na: alpha\n0: zero\n---\nbody",
+      "expected": {
+        "data": {
+          "0": "zero",
+          "2": "two",
+          "10": "ten",
+          "4294967294": "array max",
+          "b": "one",
+          "01": "leading",
+          "4294967295": "max",
+          "a": "alpha"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["0", "2", "10", "4294967294", "b", "01", "4294967295", "a"]
+    },
+    {
+      "name": "duplicate numeric keys retain array index ordering",
+      "text": "---\n10: ten\n2: two\n10: TEN\n-1: negative\n---\nbody",
+      "expected": {
+        "data": {
+          "2": "two",
+          "10": "TEN",
+          "-1": "negative"
+        },
+        "body": "body"
+      },
+      "expectedKeyOrder": ["2", "10", "-1"]
+    }
+  ]
+}
