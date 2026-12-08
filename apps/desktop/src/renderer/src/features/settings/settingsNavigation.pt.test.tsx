@@ -54,7 +54,9 @@ describe("Settings navigation in Portuguese (<html lang=pt-BR>)", () => {
     expect(navLabels(inPortuguese(() => renderSidebar("aparência")))).toEqual(["Aparência"]);
     expect(navLabels(inPortuguese(() => renderSidebar("aparencia")))).toEqual(["Aparência"]);
     expect(navLabels(inPortuguese(() => renderSidebar("appear")))).toEqual([]);
-    expect(navLabels(inPortuguese(() => renderSidebar("blacklist")))).toEqual(["Blacklist de falhas"]);
+    expect(navLabels(inPortuguese(() => renderSidebar("blacklist")))).toEqual([
+      "Blacklist de falhas",
+    ]);
     expect(inPortuguese(() => renderSidebar("zzz"))).toContain("Nenhuma configuração encontrada");
   });
 });
