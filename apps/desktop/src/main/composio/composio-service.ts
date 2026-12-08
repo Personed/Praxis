@@ -14,6 +14,10 @@ import type {
   ComposioUserError,
   McpToolInfo,
 } from "../../shared/contracts";
+import {
+  isKeychainUnavailableError,
+  KEYCHAIN_UNAVAILABLE_MESSAGE,
+} from "../../shared/keychain-error";
 import type { ComposioMcpBridge } from "../mcp/mcp-service";
 import type {
   ComposioAccountRecord,
@@ -169,6 +173,14 @@ export function safeError(error: unknown, context: ErrorContext): ComposioUserEr
   if (error instanceof ComposioServiceError) return error.userError;
   const { code, message, status } = errorFields(error);
   const markers = `${code} ${message}`;
+
+  if (isKeychainUnavailableError(error)) {
+    return {
+      code: "keychain_unavailable",
+      message: KEYCHAIN_UNAVAILABLE_MESSAGE,
+      retryable: true,
+    };
+  }
 
   if (/cancel(?:ed|led)|user_cancel|authorization_canceled|connection_canceled/.test(markers)) {
     return {

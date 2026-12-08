@@ -2,6 +2,7 @@ import { ComposioToolkitFetchError } from "@composio/core";
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { KeychainUnavailableError } from "../../shared/keychain-error";
 import type { ComposioMcpBridge } from "../mcp/mcp-service";
 import type { ComposioApi, ComposioConnectionRequest, ComposioSession } from "./composio-api";
 import type { ComposioProfileConfig, ComposioProfileStore } from "./composio-profile-store";
@@ -579,6 +580,23 @@ describe("Composio service", () => {
 
     expect(state.status).toBe("error");
     expect(state.apiKeyConfigured).toBe(false);
+    expect(harness.createApi).not.toHaveBeenCalled();
+    expect(harness.mcp.registerComposioMcpSession).not.toHaveBeenCalled();
+  });
+
+  it("surfaces keychain-unavailable storage failures as a visible actionable error", async () => {
+    const harness = startHarness();
+    vi.mocked(harness.secretStore.load).mockRejectedValue(new KeychainUnavailableError());
+
+    const state = await harness.service.initialize();
+
+    expect(state.status).toBe("error");
+    expect(state.error).toMatchObject({
+      code: "keychain_unavailable",
+      retryable: true,
+    });
+    expect(state.error?.message).toMatch(/start or unlock the Secret Service keyring/i);
+    expect(state.error?.message).toMatch(/did not fall back to plaintext/i);
     expect(harness.createApi).not.toHaveBeenCalled();
     expect(harness.mcp.registerComposioMcpSession).not.toHaveBeenCalled();
   });

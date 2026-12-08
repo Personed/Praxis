@@ -1,10 +1,14 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import type { AddressInfo, Server, Socket } from "node:net";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   createInMemoryKeychainBackend,
+  createReverseKeychainBackend,
+  probeKeychainAvailability,
   resolveStorageKeyHex,
   STORAGE_KEY_FILE_NAME,
   writePlaintextKeyForTest,
@@ -26,6 +30,36 @@ function dec(key: Buffer, buf: Buffer): string {
   const d = createDecipheriv("aes-256-gcm", key, iv);
   d.setAuthTag(tag);
   return Buffer.concat([d.update(buf.subarray(12, buf.length - 16)), d.final()]).toString("utf8");
+}
+
+async function startReverseRpcFixture(
+  respond: (frame: { id: string }, socket: Socket) => void,
+): Promise<{ port: number; close(): Promise<void> }> {
+  const sockets = new Set<Socket>();
+  const server: Server = createServer((socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+    let buffer = "";
+    socket.on("data", (chunk) => {
+      buffer += chunk.toString("utf8");
+      for (;;) {
+        const newline = buffer.indexOf("\n");
+        if (newline < 0) break;
+        const line = buffer.slice(0, newline);
+        buffer = buffer.slice(newline + 1);
+        const frame = JSON.parse(line) as { id: string; type: string };
+        if (frame.type === "invoke") respond(frame, socket);
+      }
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    port: (server.address() as AddressInfo).port,
+    async close() {
+      for (const socket of sockets) socket.destroy();
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
 }
 
 describe("resolveStorageKeyHex", () => {
@@ -105,10 +139,100 @@ describe("resolveStorageKeyHex", () => {
       },
     };
 
-    await expect(resolveStorageKeyHex({ userDataPath, backend, derive })).rejects.toThrow(
-      "secret service is not running",
-    );
+    await expect(resolveStorageKeyHex({ userDataPath, backend, derive })).rejects.toMatchObject({
+      code: "keychain_unavailable",
+      name: "KeychainUnavailable",
+    });
     expect(existsSync(keyFilePath())).toBe(true);
+  });
+
+  it("probes keychain availability without creating or deleting key material", async () => {
+    await writePlaintextKeyForTest(userDataPath, randomBytes(32).toString("hex"));
+    const empty = createInMemoryKeychainBackend(undefined, { volatile: false });
+    await expect(probeKeychainAvailability(empty)).resolves.toEqual({
+      available: true,
+      state: "available-empty",
+    });
+    const configured = createInMemoryKeychainBackend(randomBytes(32).toString("hex"), {
+      volatile: false,
+    });
+    await expect(probeKeychainAvailability(configured)).resolves.toEqual({
+      available: true,
+      state: "available-configured",
+    });
+    const unavailable = {
+      async get(): Promise<string | undefined> {
+        throw Object.assign(new Error("secret service unreachable"), {
+          name: "KeychainUnavailable",
+        });
+      },
+      async set(): Promise<void> {},
+    };
+    await expect(probeKeychainAvailability(unavailable)).resolves.toEqual({
+      available: false,
+      state: "unavailable",
+    });
+    await expect(probeKeychainAvailability(undefined)).resolves.toEqual({
+      available: false,
+      state: "unavailable",
+    });
+    let backendDown = true;
+    const recovering = {
+      async get(): Promise<string | undefined> {
+        if (backendDown) throw new Error("secret service unavailable");
+        return randomBytes(32).toString("hex");
+      },
+      async set(): Promise<void> {},
+    };
+    await expect(probeKeychainAvailability(recovering)).resolves.toEqual({
+      available: false,
+      state: "unavailable",
+    });
+    backendDown = false;
+    await expect(probeKeychainAvailability(recovering)).resolves.toMatchObject({
+      available: true,
+    });
+    // The probe is read-only: the pre-existing plaintext remnant is untouched.
+    expect(existsSync(keyFilePath())).toBe(true);
+  });
+
+  it("treats a reverse-RPC NoEntry response as an available empty keychain", async () => {
+    const fixture = await startReverseRpcFixture((frame, socket) => {
+      socket.write(
+        `${JSON.stringify({
+          type: "error",
+          id: frame.id,
+          error: { name: "NoEntry", message: "no keychain entry exists" },
+        })}\n`,
+      );
+    });
+    try {
+      const backend = createReverseKeychainBackend({ port: fixture.port, token: "test-token" });
+
+      await expect(backend.get()).resolves.toBeUndefined();
+      await expect(probeKeychainAvailability(backend)).resolves.toEqual({
+        available: true,
+        state: "available-empty",
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("classifies keychain write and verification transport failures as keychain-unavailable", async () => {
+    const backend = {
+      async get(): Promise<string | undefined> {
+        return undefined;
+      },
+      async set(): Promise<void> {
+        throw new Error("reverse bridge refused connection");
+      },
+    };
+
+    await expect(resolveStorageKeyHex({ userDataPath, backend, derive })).rejects.toMatchObject({
+      code: "keychain_unavailable",
+      name: "KeychainUnavailable",
+    });
   });
 
   it("keeps the plaintext file when the keychain write cannot be verified", async () => {

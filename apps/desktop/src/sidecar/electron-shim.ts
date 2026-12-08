@@ -24,6 +24,7 @@ import { darkFromDarwinAppleInterfaceProbe } from "./native-theme-probe";
 import {
   createInMemoryKeychainBackend,
   createReverseKeychainBackend,
+  probeKeychainAvailability,
   resolveStorageKeyHex,
 } from "./storage-key";
 
@@ -952,7 +953,8 @@ function decWithKey(key: Buffer, buf: Buffer): string {
 export const safeStorage = {
   isEncryptionAvailable: () =>
     cachedKeyHex !== undefined || existsSync(join(dataRoot, ".storage-key")),
-  isAsyncEncryptionAvailable: async () => keychainBackend() !== undefined,
+  isAsyncEncryptionAvailable: async () =>
+    (await probeKeychainAvailability(keychainBackend())).available,
   encryptString: (t: string) => encWithKey(storageKeySync(), t),
   decryptString: (b: Buffer) => decWithKey(storageKeySync(), b),
   encryptStringAsync: async (t: string) =>

@@ -18,6 +18,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isKeychainUnavailableError, KeychainUnavailableError } from "../shared/keychain-error";
 import { ReverseRpcClient } from "./reverse-rpc";
 
 export const STORAGE_KEY_FILE_NAME = ".storage-key";
@@ -77,6 +78,36 @@ export function createInMemoryKeychainBackend(
   };
 }
 
+export type KeychainAvailability =
+  | { available: true; state: "available-empty" | "available-configured" }
+  | { available: false; state: "unavailable" };
+
+/**
+ * Non-destructive availability probe. `get` is deliberately the probe: it
+ * proves the Secret Service path answers without creating, rotating or
+ * deleting key material. `NoEntry` is normalized to `undefined` by production
+ * backends and therefore means available-but-empty.
+ */
+export async function probeKeychainAvailability(
+  backend: StorageKeychainBackend | undefined,
+): Promise<KeychainAvailability> {
+  if (!backend) return { available: false, state: "unavailable" };
+  try {
+    const value = await backend.get();
+    return {
+      available: true,
+      state: value === undefined ? "available-empty" : "available-configured",
+    };
+  } catch {
+    return { available: false, state: "unavailable" };
+  }
+}
+
+function asKeychainUnavailable(error: unknown): never {
+  if (isKeychainUnavailableError(error)) throw error;
+  throw new KeychainUnavailableError(undefined, { cause: error });
+}
+
 function isValidKeyHex(hex: string): boolean {
   return /^[0-9a-f]+$/i.test(hex) && hex.length === KEY_HEX_LENGTH;
 }
@@ -94,8 +125,17 @@ async function readPlaintextKey(keyFilePath: string): Promise<string | undefined
 }
 
 async function writeKeychainVerified(backend: StorageKeychainBackend, hex: string): Promise<void> {
-  await backend.set(hex);
-  const reread = await backend.get();
+  try {
+    await backend.set(hex);
+  } catch (error) {
+    asKeychainUnavailable(error);
+  }
+  let reread: string | undefined;
+  try {
+    reread = await backend.get();
+  } catch (error) {
+    asKeychainUnavailable(error);
+  }
   if (reread !== hex) {
     throw new Error("The OS keychain storage-key write could not be verified byte-for-byte.");
   }
@@ -137,7 +177,12 @@ export async function resolveStorageKeyHex(input: {
   derive: (hex: string) => Buffer;
 }): Promise<string> {
   const keyFilePath = join(input.userDataPath, STORAGE_KEY_FILE_NAME);
-  const keychainHex = await input.backend.get();
+  let keychainHex: string | undefined;
+  try {
+    keychainHex = await input.backend.get();
+  } catch (error) {
+    asKeychainUnavailable(error);
+  }
   const plaintextHex = await readPlaintextKey(keyFilePath);
 
   if (input.backend.volatile === true && plaintextHex !== undefined) {

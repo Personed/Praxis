@@ -52,13 +52,16 @@ describe("Composio secret store", () => {
     await expect(reloaded.load()).resolves.toBe(apiKey);
   });
 
-  it("rejects saving when operating-system encryption is unavailable", async () => {
+  it("rejects saving with visible keychain-unavailable classification when secure storage is down", async () => {
     const store = createComposioSecretStore({
       userDataPath,
       safeStorage: createSafeStorage(false),
     });
 
-    await expect(store.save("cmp_project_key")).rejects.toThrow(/encryption/i);
+    await expect(store.save("cmp_project_key")).rejects.toMatchObject({
+      code: "keychain_unavailable",
+      name: "KeychainUnavailable",
+    });
     await expect(
       readFile(join(userDataPath, "composio", "project-api-key.enc")),
     ).rejects.toMatchObject({
@@ -74,6 +77,34 @@ describe("Composio secret store", () => {
     const store = createComposioSecretStore({ userDataPath, safeStorage: createSafeStorage() });
 
     await expect(store.load()).rejects.toThrow(/could not be decrypted/i);
+  });
+
+  it("preserves keychain-unavailable classification instead of erasing it as a decrypt failure", async () => {
+    const safeStorage = createSafeStorage();
+    safeStorage.decryptStringAsync.mockRejectedValue(
+      Object.assign(new Error("secret service unavailable"), { name: "KeychainUnavailable" }),
+    );
+    const secretDirectory = join(userDataPath, "composio");
+    await mkdir(secretDirectory, { recursive: true });
+    await writeFile(join(secretDirectory, "project-api-key.enc"), Buffer.from("encrypted payload"));
+    const store = createComposioSecretStore({ userDataPath, safeStorage });
+
+    await expect(store.load()).rejects.toMatchObject({ name: "KeychainUnavailable" });
+  });
+
+  it("preserves keychain-unavailable classification instead of erasing it as an encrypt failure", async () => {
+    const safeStorage = createSafeStorage();
+    safeStorage.encryptStringAsync.mockRejectedValue(
+      Object.assign(new Error("secret service unavailable"), { name: "KeychainUnavailable" }),
+    );
+    const store = createComposioSecretStore({ userDataPath, safeStorage });
+
+    await expect(store.save("cmp_project_key")).rejects.toMatchObject({
+      name: "KeychainUnavailable",
+    });
+    await expect(
+      readFile(join(userDataPath, "composio", "project-api-key.enc")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("retries decryption when Electron requests key re-encryption", async () => {

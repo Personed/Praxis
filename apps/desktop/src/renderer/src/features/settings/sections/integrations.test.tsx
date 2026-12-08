@@ -104,6 +104,27 @@ describe("IntegrationsSettingsPanel", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows keychain-unavailable guidance in the visible settings alert", async () => {
+    const api = installComposioApi();
+    api.getState.mockResolvedValue({
+      apiKeyConfigured: false,
+      status: "error",
+      toolkits: [],
+      error: {
+        code: "keychain_unavailable",
+        message:
+          "Praxis cannot access the OS keychain/secure storage. On Linux, start or unlock the Secret Service keyring (for example GNOME Keyring), then try again. Praxis did not fall back to plaintext secret storage.",
+        retryable: true,
+      },
+    });
+
+    render(<IntegrationsSettingsPanel />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("start or unlock the Secret Service keyring");
+    expect(alert.textContent).toContain("did not fall back to plaintext");
+  });
+
   it("shows the unconfigured profile state with a password-masked Composio API Key field", async () => {
     const api = installComposioApi();
     api.getState.mockResolvedValue({

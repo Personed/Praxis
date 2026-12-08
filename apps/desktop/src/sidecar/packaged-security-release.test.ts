@@ -83,6 +83,22 @@ describe("packaged keychain/CSP release evidence", () => {
     expect(keyringFixture).toContain("mktemp -d");
   });
 
+  it("requires the Linux negative control to prove visible keychain classification and guidance", () => {
+    const negative = source("../../scripts/verify-packaged-security-probe-negative.mjs");
+    const probe = source("./packaged-security-probe.ts");
+    const shim = source("./electron-shim.ts");
+    expect(shim).toContain("(await probeKeychainAvailability(keychainBackend())).available");
+    expect(probe).toContain("KeychainUnavailableError");
+    expect(probe).toContain(
+      'failureCode: isKeychainUnavailableError(error) ? "keychain_unavailable" : undefined',
+    );
+    expect(negative).toContain('report.failureCode !== "keychain_unavailable"');
+    expect(negative).toContain("start or unlock the Secret Service keyring");
+    expect(negative).toContain("did not fall back to plaintext");
+    expect(negative).toContain('DBUS_SESSION_BUS_ADDRESS = "disabled:"');
+    expect(negative).toContain("encryption reported available without a secret service");
+  });
+
   it("has explicit exact-SHA desktop probe lanes for macOS and Windows", () => {
     const workflow = source("../../../../.github/workflows/packaged-security-probe-linux.yml");
     expect(workflow).toContain("desktopAuthorization");

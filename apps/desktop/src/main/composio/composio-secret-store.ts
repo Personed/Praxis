@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { isKeychainUnavailableError, KeychainUnavailableError } from "../../shared/keychain-error";
+
 export interface ComposioSafeStorage {
   isAsyncEncryptionAvailable(): Promise<boolean>;
   encryptStringAsync(plainText: string): Promise<Buffer>;
@@ -36,7 +38,7 @@ export function createComposioSecretStore({
 
   async function assertAsyncEncryptionAvailable(): Promise<void> {
     if (!(await safeStorage.isAsyncEncryptionAvailable())) {
-      throw new Error("OS-backed asynchronous encryption is not available.");
+      throw new KeychainUnavailableError();
     }
   }
 
@@ -75,7 +77,8 @@ export function createComposioSecretStore({
         if (decrypted.shouldReEncrypt) {
           decrypted = await safeStorage.decryptStringAsync(ciphertext);
         }
-      } catch {
+      } catch (error) {
+        if (isKeychainUnavailableError(error)) throw error;
         throw new Error("The stored Composio API key could not be decrypted.");
       }
 
@@ -94,7 +97,8 @@ export function createComposioSecretStore({
       let ciphertext: Buffer;
       try {
         ciphertext = await safeStorage.encryptStringAsync(apiKey);
-      } catch {
+      } catch (error) {
+        if (isKeychainUnavailableError(error)) throw error;
         throw new Error("The Composio API key could not be encrypted.");
       }
       if (!Buffer.isBuffer(ciphertext) || ciphertext.length === 0) {

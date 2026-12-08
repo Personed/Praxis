@@ -185,6 +185,12 @@ try {
   if (report.roundTrip === true) {
     fail("encryption round-trip succeeded without a secret service", output);
   }
+  if (report.failureCode !== "keychain_unavailable") {
+    fail(
+      `failureCode=${String(report.failureCode)}, expected keychain_unavailable — classification did not survive to the probe report`,
+      output,
+    );
+  }
   const plaintextKeys = findPlaintextKeys(home);
   if (report.plaintextKeyAbsent !== true || plaintextKeys.length > 0) {
     fail(
@@ -216,6 +222,15 @@ try {
   const isKeychainLogLine = (line) =>
     keychainPattern.test(line) ||
     (secureStorageDbusPattern.test(line) && dbusTransportPattern.test(line));
+  if (
+    !/start or unlock the Secret Service keyring/i.test(reportFailure) ||
+    !/did not fall back to plaintext/i.test(reportFailure)
+  ) {
+    fail(
+      `keychain failure lacks actionable user guidance/no-plaintext assurance — report.failure=${JSON.stringify(reportFailure)}`,
+      output,
+    );
+  }
   const reportKeychain = isKeychainSpecific(reportFailure);
   const logKeychain = output.split("\n").some(isKeychainLogLine);
   if (!reportKeychain && !logKeychain) {

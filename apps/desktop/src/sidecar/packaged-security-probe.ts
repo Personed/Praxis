@@ -1,6 +1,11 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import {
+  isKeychainUnavailableError,
+  KEYCHAIN_UNAVAILABLE_MESSAGE,
+  KeychainUnavailableError,
+} from "../shared/keychain-error";
 import { app, safeStorage } from "./electron-shim";
 
 const REPORT_FILE = "packaged-security-probe.json";
@@ -129,7 +134,7 @@ export async function runPackagedSecurityProbe(log: (line: string) => void = con
     const csp = evaluatePackagedCsp(html);
     const encryptionAvailable = await safeStorage.isAsyncEncryptionAvailable();
     if (!encryptionAvailable) {
-      throw new Error("OS keychain reverse-RPC backend is unavailable");
+      throw new KeychainUnavailableError();
     }
     const ciphertext = await safeStorage.encryptStringAsync(PROBE_TEXT);
     const decrypted = await safeStorage.decryptStringAsync(ciphertext);
@@ -182,7 +187,12 @@ export async function runPackagedSecurityProbe(log: (line: string) => void = con
       platform: process.platform,
       arch: process.arch,
       keychainBackend: "reverse-rpc",
-      failure: error instanceof Error ? error.message : String(error),
+      failure: isKeychainUnavailableError(error)
+        ? KEYCHAIN_UNAVAILABLE_MESSAGE
+        : error instanceof Error
+          ? error.message
+          : String(error),
+      failureCode: isKeychainUnavailableError(error) ? "keychain_unavailable" : undefined,
       plaintextKeyAbsent: !existsSync(plaintextKeyPath),
       migrationEvidence,
       probeEpoch: Math.floor(Date.now() / 1000),
