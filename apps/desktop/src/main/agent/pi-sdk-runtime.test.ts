@@ -3236,8 +3236,13 @@ describe("PiSdkRuntime", () => {
     mocks.createAgentSession.mockResolvedValueOnce({ session });
     await runtime.prompt(createWindowStub(), {
       sessionId,
-      message: "Fix the security permission regression in src/calc.ts and run tests",
-      context: [],
+      message: "explore the caching layer and map the invalidation flow",
+      context: [
+        { type: "file", path: join(cwd, "src", "cache", "index.ts") },
+        { type: "file", path: join(cwd, "src", "cache", "invalidation.ts") },
+        { type: "file", path: join(cwd, "src", "store", "memory.ts") },
+        { type: "file", path: join(cwd, "src", "store", "disk.ts") },
+      ],
     });
     expect(prompts).toHaveLength(2);
     expect(prompts[1]).toContain("failed");
@@ -3249,6 +3254,134 @@ describe("PiSdkRuntime", () => {
       delivery: { status: "verification_failed" },
     });
     permissionStore.setAdaptiveAutoSpawn(false);
+  });
+
+  it("emits the full auditable autoSpawn payload when opt-in spawns a read-only specialist", async () => {
+    permissionStore.setAdaptiveAutoSpawn(true);
+    const sessionId = `r3-autospawn-${crypto.randomUUID()}`;
+    insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
+    await initGitRepoWithKnownEmptyScope();
+    const runtime = new PiSdkRuntime();
+    vi.spyOn(runtime, "runSubagent").mockResolvedValue({
+      session: { id: "synthetic-oracle" },
+    } as never);
+    const session = createMockPiSession({
+      prompt: vi.fn(async () => {
+        mocks.emitPiEvent({
+          type: "message_update",
+          message: { role: "assistant" },
+          assistantMessageEvent: { type: "text_delta", delta: "Done." },
+        });
+      }),
+    });
+    mocks.createAgentSession.mockResolvedValueOnce({ session });
+    // Mixed specialist+implementation intent (explore + fix) keeps classification
+    // confidence low, and four in-scope files make it complex — the controller's
+    // pre_prompt low-confidence-complex branch decides spawn_readonly_specialist.
+    await runtime.prompt(createWindowStub(), {
+      sessionId,
+      message: "explore the caching layer and map the invalidation flow",
+      context: [
+        { type: "file", path: join(cwd, "src", "cache", "index.ts") },
+        { type: "file", path: join(cwd, "src", "cache", "invalidation.ts") },
+        { type: "file", path: join(cwd, "src", "store", "memory.ts") },
+        { type: "file", path: join(cwd, "src", "store", "disk.ts") },
+      ],
+    });
+
+    // Model preservation: the adaptive child never exchanges the user-selected
+    // parent model; only explicit user-initiated dispatch may use subagent config.
+    expect(runtime.runSubagent).toHaveBeenCalledTimes(1);
+    const spawnArgs = vi.mocked(runtime.runSubagent).mock.calls[0]?.[1];
+    expect(spawnArgs).toMatchObject({
+      subagent: { model: "inherit", readOnly: true },
+    });
+
+    const events = listAgentEvents(sessionId).map(({ event }) => event);
+    const route = events.find((event) => event.type === "harness.route") as
+      | {
+          type: "harness.route";
+          taskType?: string;
+          selectedRole?: string;
+          reasonCodes?: string[];
+          autoSpawn?: Record<string, unknown>;
+        }
+      | undefined;
+    expect(route).toBeTruthy();
+    expect(route?.selectedRole).toBe("explore");
+    expect(route?.reasonCodes).toContain("adaptive_readonly_spawn");
+
+    // Full auditable payload: threshold binding, decision provenance, zero-cost
+    // classifier, latency observability, model preservation.
+    const autoSpawn = route?.autoSpawn as {
+      optIn: boolean;
+      threshold: number;
+      expectedUncertaintyReduction: number;
+      decisionConfidence: string;
+      classificationConfidence: string;
+      selectedModelPreserved: boolean;
+      childModel: string;
+      cost: Record<string, unknown>;
+      latencyMs: Record<string, number>;
+    };
+    expect(autoSpawn.optIn).toBe(true);
+    expect(autoSpawn.threshold).toBe(10);
+    // The pre_prompt uncertain-complex explore decision carries EUR 11 — above
+    // the threshold 10; the unit gate refuses EUR 9 (safe-dispatch.test.ts).
+    expect(autoSpawn.expectedUncertaintyReduction).toBe(11);
+    expect(autoSpawn.expectedUncertaintyReduction).toBeGreaterThanOrEqual(autoSpawn.threshold);
+    expect(autoSpawn.decisionConfidence).toBe("medium");
+    expect(autoSpawn.classificationConfidence).toBe("high");
+    expect(autoSpawn.selectedModelPreserved).toBe(true);
+    expect(autoSpawn.childModel).toBe("inherit");
+    // Cost contract: the classifier is deterministic-local — zero model inference
+    // calls, zero estimated tokens in the full cycle.
+    expect(autoSpawn.cost).toEqual({
+      classifier: "deterministic-local",
+      modelInferenceCalls: 0,
+      estimatedTokens: 0,
+    });
+    expect(typeof autoSpawn.latencyMs.decision).toBe("number");
+    expect(autoSpawn.latencyMs.decision).toBeGreaterThanOrEqual(0);
+    expect(typeof autoSpawn.latencyMs.dispatch).toBe("number");
+    expect(autoSpawn.latencyMs.dispatch).toBeGreaterThanOrEqual(0);
+    permissionStore.setAdaptiveAutoSpawn(false);
+  });
+
+  it("never spawns a specialist nor emits route events when adaptive auto-spawn is default-off", async () => {
+    permissionStore.setAdaptiveAutoSpawn(false);
+    const sessionId = `r3-defaultoff-${crypto.randomUUID()}`;
+    insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
+    const runtime = new PiSdkRuntime();
+    const spawnSpy = vi.spyOn(runtime, "runSubagent").mockResolvedValue({
+      session: { id: "synthetic-oracle" },
+    } as never);
+    const session = createMockPiSession({
+      prompt: vi.fn(async () => {
+        mocks.emitPiEvent({
+          type: "message_update",
+          message: { role: "assistant" },
+          assistantMessageEvent: { type: "text_delta", delta: "Done." },
+        });
+      }),
+    });
+    mocks.createAgentSession.mockResolvedValueOnce({ session });
+    await runtime.prompt(createWindowStub(), {
+      sessionId,
+      message: "explore the caching layer and map the invalidation flow",
+      context: [
+        { type: "file", path: join(cwd, "src", "cache", "index.ts") },
+        { type: "file", path: join(cwd, "src", "cache", "invalidation.ts") },
+        { type: "file", path: join(cwd, "src", "store", "memory.ts") },
+        { type: "file", path: join(cwd, "src", "store", "disk.ts") },
+      ],
+    });
+
+    // Default-off negative control: the same QA-failure decision evaluates, but
+    // the opt-in gate degrades the spawn to hint_only — no child, no route event.
+    expect(spawnSpy).not.toHaveBeenCalled();
+    const events = listAgentEvents(sessionId).map(({ event }) => event);
+    expect(events.filter((event) => event.type === "harness.route")).toHaveLength(0);
   });
 
   it("does not accept scoped passing QA when the run change scope is unavailable", async () => {
