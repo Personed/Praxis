@@ -13,6 +13,10 @@ use modus_agent_runtime::compaction_policy::{
     CompactionPolicy, calculate_compaction_metrics, compaction_metrics_value,
     compaction_policy_value, get_compaction_policy,
 };
+use modus_agent_runtime::compaction_preservation::{
+    EvidencePreservationRule, PreservedEvidence, append_preservation_to_summary,
+    build_preservation_markdown, filter_preserved_evidence, format_preserved_evidence_markdown,
+};
 use modus_agent_runtime::compaction_pruner::{
     PruneCandidate, estimate_tokens, identify_prune_candidates, prune_candidate_value,
     prune_candidates, prune_duplicate_tool_results,
@@ -2134,6 +2138,107 @@ fn tagged_optional_f64(value: Option<&Value>) -> Option<f64> {
     match value {
         None | Some(Value::Null) => None,
         Some(value) => Some(tagged_f64(value)),
+    }
+}
+
+fn preserved_evidence(value: &Value) -> PreservedEvidence {
+    PreservedEvidence {
+        id: value["id"].as_str().unwrap_or_default().to_owned(),
+        category: value["category"].as_str().unwrap_or_default().to_owned(),
+        timestamp: tagged_f64(&value["timestamp"]),
+        summary: value["summary"].as_str().unwrap_or_default().to_owned(),
+        details: value.get("details").and_then(Value::as_object).cloned(),
+        tags: value.get("tags").and_then(Value::as_array).map(|tags| {
+            tags.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        }),
+    }
+}
+
+fn evidence_custom_rules(value: &Value) -> Option<HashMap<String, EvidencePreservationRule>> {
+    if value.is_null() {
+        return None;
+    }
+    Some(
+        value
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(category, rule)| {
+                (
+                    category.clone(),
+                    EvidencePreservationRule {
+                        preserve_all: rule["preserveAll"].as_bool().unwrap_or(false),
+                        max_count: tagged_optional_f64(rule.get("maxCount")),
+                    },
+                )
+            })
+            .collect(),
+    )
+}
+
+#[test]
+fn compaction_preservation_matches_typescript() {
+    let fixture = fixture("compaction-preservation.json");
+    for row in fixture["evidenceFilterCases"].as_array().unwrap() {
+        let items = row["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(preserved_evidence)
+            .collect::<Vec<_>>();
+        let allowed_categories = if row["allowedCategories"].is_null() {
+            None
+        } else {
+            Some(string_array(&row["allowedCategories"]))
+        };
+        let custom_rules = evidence_custom_rules(&row["customRules"]);
+        let actual =
+            filter_preserved_evidence(&items, allowed_categories.as_deref(), custom_rules.as_ref());
+        let actual_ids = actual
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect::<Vec<_>>();
+        let expected_ids = row["expectedIds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(Value::as_str)
+            .map(Option::unwrap)
+            .collect::<Vec<_>>();
+        assert_eq!(actual_ids, expected_ids, "{}", row["name"]);
+    }
+
+    for row in fixture["evidenceFormatCases"].as_array().unwrap() {
+        let evidence = row["evidence"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(preserved_evidence)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            format_preserved_evidence_markdown(&evidence),
+            row["expected"].as_str().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+
+    for row in fixture["preservationCases"].as_array().unwrap() {
+        assert_eq!(
+            build_preservation_markdown(&row["input"]),
+            row["expectedMarkdown"].as_str().unwrap(),
+            "{} markdown",
+            row["name"]
+        );
+        assert_eq!(
+            append_preservation_to_summary(row["nativeSummary"].as_str().unwrap(), &row["input"],),
+            row["expectedAppended"].as_str().unwrap(),
+            "{} appended",
+            row["name"]
+        );
     }
 }
 

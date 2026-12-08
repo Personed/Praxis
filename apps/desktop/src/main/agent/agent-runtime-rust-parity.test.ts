@@ -6,6 +6,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
 import assistantOutputFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/assistant-output.json";
+import compactionPreservationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/compaction-preservation.json";
 import compactionPrunerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/compaction-pruner.json";
 import contextEngineFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/context-engine.json";
 import conversationSuggestionsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/conversation-suggestions.json";
@@ -65,11 +66,20 @@ import {
   getCompactionPolicy,
 } from "./harness/compaction/compaction-policy";
 import {
+  appendPreservationToSummary,
+  buildPreservationMarkdown,
+} from "./harness/compaction/compaction-preservation";
+import {
   estimateTokens as estimatePruneTokens,
   identifyPruneCandidates,
   pruneCandidates,
   pruneDuplicateToolResults,
 } from "./harness/compaction/compaction-pruner";
+import {
+  filterPreservedEvidence,
+  formatPreservedEvidenceMarkdown,
+  type PreservedEvidence,
+} from "./harness/compaction/evidence-preservation";
 import {
   type ScoreContextCandidatesInput,
   scoreContextCandidates,
@@ -1349,6 +1359,37 @@ describe("agent runtime Rust parity fixtures", () => {
       const parsed = parseMdcFrontmatter(row.text);
       expect(parsed, row.name).toEqual(row.expected);
       expect(Object.keys(parsed.data), `${row.name} key order`).toEqual(row.expectedKeyOrder);
+    }
+  });
+
+  it("filters and formats compaction evidence exactly like the fixtures", () => {
+    for (const row of compactionPreservationFixture.evidenceFilterCases as Row[]) {
+      const items = decodeSpecialNumbers(row.items) as PreservedEvidence[];
+      const actual = filterPreservedEvidence(
+        items,
+        (row.allowedCategories ?? undefined) as never,
+        decodeSpecialNumbers(row.customRules ?? undefined) as never,
+      );
+      expect(
+        actual.map((item) => item.id),
+        row.name,
+      ).toEqual(row.expectedIds);
+    }
+    for (const row of compactionPreservationFixture.evidenceFormatCases as Row[]) {
+      const evidence = decodeSpecialNumbers(row.evidence) as PreservedEvidence[];
+      expect(formatPreservedEvidenceMarkdown(evidence), row.name).toBe(row.expected);
+    }
+  });
+
+  it("renders compaction preservation markdown exactly like the fixtures", () => {
+    for (const row of compactionPreservationFixture.preservationCases as Row[]) {
+      expect(buildPreservationMarkdown(row.input as never), `${row.name} markdown`).toBe(
+        row.expectedMarkdown,
+      );
+      expect(
+        appendPreservationToSummary(row.nativeSummary, row.input as never),
+        `${row.name} appended`,
+      ).toBe(row.expectedAppended);
     }
   });
 
