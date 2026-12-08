@@ -1,6 +1,6 @@
 # Praxis Harness 2.0 — Production Consolidation
 
-Data da fotografia inicial: 2026-12-03. Base operacional original: `fca9810a` após os merges de #855, #856 e #857. A tabela de status e os buckets agregados são vivos e foram reconciliados em 2026-12-07 contra `6050d872` (S4/S8 Validado); a seção `Resumo da contagem (2026-12-06)` permanece como histórico datado. Este documento é a fila executiva principal do harness; a migração Rust passa a ser avaliada por propostas independentes.
+Data da fotografia inicial: 2026-12-03. Base operacional original: `fca9810a` após os merges de #855, #856 e #857. A tabela de status e os buckets agregados são vivos e foram reconciliados em 2026-12-07 contra o exact-main verde `5313d715` e as integrações até `4c52041e` (S7 Validado; implementações ainda não validadas explicitamente separadas); a seção `Resumo da contagem (2026-12-06)` permanece como histórico datado. Este documento é a fila executiva principal do harness; a migração Rust passa a ser avaliada por propostas independentes.
 
 A matriz independente de critérios, reproduções e evidências vive em [`general-review-validation-coverage-matrix.md`](./general-review-validation-coverage-matrix.md). Ela é a fonte fina de subcritérios SEC/FUN/QA/HAR/PERF/ARCH/CI/EVAL. A contagem mestre abaixo é de 40 unidades; não há pontuação duplicada entre as duas matrizes.
 
@@ -15,15 +15,16 @@ A matriz independente de critérios, reproduções e evidências vive em [`gener
 
 ## Contabilização mestre das 40 unidades
 
-Baseline em 2026-12-03, pós-#855/#856/#857:
+Contagem viva reconciliada em 2026-12-07; baseline original em 2026-12-03, pós-#855/#856/#857:
 
 | Estado | Unidades | Total |
 |---|---|---|
-| Validado | R4, R5, R6, Q4, S4, S8 | 6/40 |
-| Parcial | S1, S3, R1, R3, R7, C1-C5, Q2, Q5, X1-X4, A1, A3, P1, M2, E1 | 21/40 |
-| Não iniciado | S2, S5-S7, R2, C6, C7, Q1, Q3, A2, M1 | 11/40 |
+| Validado | S1, S4, S6, S7, S8, R4, R5, R6, Q4 | 9/40 |
+| Parcial | S2, S3, S5, R1, C1, Q2, Q5, X2, X3, X4, A1, A3, P1, M2, E1 | 15/40 |
+| Não iniciado | Q1, Q3, A2, M1 | 4/40 |
 | Bloqueado | P2, E2 | 2/40 |
-| Implementado sem evidência / Regressão | — | 0/40 |
+| Implementado sem evidência | R2, R3, R7, C2, C3, C4, C5, C6, C7, X1 | 10/40 |
+| Regressão | — | 0/40 |
 
 Estados permitidos: **Validado**, **Parcial**, **Implementado sem evidência**, **Não iniciado**, **Bloqueado**, **Regressão**. Uma unidade só é validada quando todos os seus subcritérios passam.
 
@@ -31,32 +32,32 @@ Estados permitidos: **Validado**, **Parcial**, **Implementado sem evidência**, 
 
 ### P0 — Segurança e isolamento
 
-| Unidade | Estado em `fca9810a` | Próximo marco |
+| Unidade | Estado reconciliado | Próximo marco |
 |---|---|---|
-| S1 classificação segura de shell | Parcial | #856 mergeado com lexer/allowlist fail-closed TS+Rust; falta consumo produtivo confirmado e probes de enforcement |
+| S1 classificação segura de shell | Validado | #856 + #1115 integradas: lexer/allowlist fail-closed, deletes como `file.delete` high, git writes como `git.write` high, paridade TS/Rust e consumo produtivo confirmado; reexecução diferencial das 11 evasões em `6d19b2aa` sem caso non-dangerous |
 | S2 isolamento real de execução/filesystem | Parcial | Linux x86_64 já tem enforcement real evidenciado em workers de plugin: namespaces, cgroup memory/cpu/pids por worker, RLIMIT_NOFILE/EMFILE, lifecycle/teardown concorrente e SEC-12 com errno Landlock/SIGSYS serializado (#1138 em `366fcc76`, artefato real no head de código idêntico `8e96fc1b`). SEC-12 exact-main foi verificado em `388102e9` pelo run `47745083695`, artefato `16027402217` (`classification=proof_passed`, cinco probes enforced/observed, filesystem `EACCES`+`exit 0`, socket/exec/mount `SIGSYS` 31, controles vacuous/escape rejeitados). A retenção exact-SHA da lane real existe como `s2-linux-enforcement-evidence` com gate fail-closed. **Não concluído**: execução produtiva de plugins externos continua fail-closed/ausente antes de artifact transfer; `execute_plugin_catalog` é plumbing/probe, não ingresso desktop; Windows/macOS permanecem fail-closed e fora do escopo probado |
-| S3 CDP, URLs e abas autenticadas | Parcial | #1146 integrada em main `0d59d972` (2026-12-07): fatia G/SEC-03 com handler Rust produtivo compartilhado e controlled-browser real em Chromium pinado `158.0.8127.107`; reexecução exact-main verde no run `47726138471`, job `146324748896` — métodos críticos e URLs `file:`/`javascript:` negados antes do dispatch, loopback local legítimo permitido, projeções redatadas. Por D4, localhost/rede privada em navegação é permitido, não há allowlist fixa de hostnames web e `web_fetch` é política separada. Screenshots/snapshots/eventos e leitura de página, inclusive de abas autenticadas, são classificados como leitura normal non-dangerous conforme ADR D3 e cobertura de `browser-tools`/`registry`; leitura credencial permanece separada. Permanecem abertos aprovação de `browser.control` perigoso em `auto`, demais vetores SEC-03/SEC-04, decisão/evidência sobre canonicalização ou reescrita da URL CDP antes do dispatch e o fechamento dinâmico da reprodução V0 |
+| S3 CDP, URLs e abas autenticadas | Parcial | #1146 integrada em main `0d59d972` (2026-12-07): fatia G/SEC-03 com handler Rust produtivo compartilhado e controlled-browser real em Chromium pinado `158.0.8127.107`; reexecução exact-main verde no run `47726138471`, job `146324748896` — métodos críticos e URLs `file:`/`javascript:` negados antes do dispatch, loopback local legítimo permitido, projeções redatadas. Por D4, localhost/rede privada em navegação é permitido, não há allowlist fixa de hostnames web e `web_fetch` é política separada. Screenshots/snapshots/eventos e leitura de página, inclusive de abas autenticadas, são classificados como leitura normal non-dangerous conforme ADR D3 e cobertura de `browser-tools`/`registry`; leitura credencial permanece separada. Permanecem abertos aprovação de `browser.control` perigoso em `auto`, demais vetores SEC-03/SEC-04, fechamento dinâmico da reprodução V0; canonicalização CDP resolvida como prova negativa não-vacuosa pela #1165 em main `1aa2d24c` (parser e Chromium pinado concordaram, sem reescrita produtiva necessária) |
 | S4 autorização/posse de terminais | Validado | #1147/#1151/#1152/#1155 integradas: validação sessão/workspace em leitura (events+list), escrita e encerramento com enforcement nos dois boundaries antes do serviço; CREATE vinculado à seleção main-owned com overwrite de `windowLabel` e negação pré-spawn; isolamento cruzado testado nos dois backends; contrato do terminal do usuário preservado no workspace. Residuais não bloqueantes: internal callers Rust dependem da cadeia upstream reverse-RPC; fallthrough de unknown-id deliberado |
 | S5 keychain nativo e CSP | Parcial | #1141 integrada em main `ae4a31ee` (2026-12-06): evidência packaged exact-SHA nas 3 plataformas (run 47715626592) — migração byte-exata, keychain-only, disagreement fail-closed, CSP explícita válida; residuais documentados na matriz: keychain-unavailable nativo só em Linux, backend volátil só em unitário, wildcard `localhost` indeterminado, `unsafe-eval` retido sem prova dinâmica |
-| S6 SSRF e limites de streaming | Não iniciado | recorte em implementação; bloquear destinos proibidos e limitar stream antes de materializar corpo |
-| S7 REA opt-in e trust MCP | Não iniciado | REA opt-in/perigoso; invalidar trust quando schemas/descrições mudarem |
+| S6 SSRF e limites de streaming | Validado | #1111 integrada em `13dc6311` com CI exact-SHA 19/19: backpressure estrito one-chunk, cancelamento do chamador, timeout-vs-abort, gzip/origem, redirects/SSRF e cap de streaming; reexecução diferencial em `6d19b2aa` com 61/61 testes e repro original não reproduzindo |
+| S7 REA opt-in e trust MCP | Validado | #1149/#1170 integradas; SEC-09 provou invalidação de trust com servidor MCP real stdio/SDK oficial/SQLite file-backed, SEC-08 classificou `rea.call` como perigoso com aprovação e evidência de startup/lifecycle. Validação independente reproduzida em `2844c1e5` (75/75 SEC-08, SEC-09 real 2/2, paridade Rust zero falhas); exact-main verde `5313d715` 20/20 e main `4c52041e` verde 20/20 no run `47943045810`; transferência registrada como aceite por não-impacto do delta. #900 permanece aberta para fechamento coordenado |
 | S8 subagente desconhecido fail-safe | Validado | #857 mergeado; reexecução diferencial verificada independentemente no exact-main run 47702902978, job 146250780036 (log bruto); fixture 11 casos TS/Rust com 7 negativos adversariais (typos/case/whitespace/unicode); rejeição de explícito desconhecido antes de rota/dispatch/persistência, fallback só por omissão; validação independente concluída na auditoria #898 em `6050d872` |
 
 ### P1 — Confiabilidade do runtime
 
-| Unidade | Estado inicial | Próximo marco |
+| Unidade | Estado reconciliado | Próximo marco |
 |---|---|---|
-| R1 FailureBlacklist | Parcial | validar escopo/invalidação cross-revision e UI de inspeção/limpeza |
-| R2 IntentGate PT-BR+EN | Não iniciado | matriz multilíngue destrutiva/negativa/discussiva |
-| R3 TaskClassifier/auto-spawn | Parcial | exigir opt-in/limiar auditável para especialistas automáticos |
+| R1 FailureBlacklist | Parcial | #962 registra/expõe escopo de revisão; validar invalidação cross-revision, TTL/limpeza e não-contaminação |
+| R2 IntentGate PT-BR+EN | Implementado sem evidência | #963 ampliou PT-BR/EN/misto, negação/pergunta/conjunções; falta reexecução diferencial independente no SHA integrado |
+| R3 TaskClassifier/auto-spawn | Implementado sem evidência | #964 implementou opt-in default-off, limiar, auditoria, custo/latência e preservação de modelo; falta validação independente |
 | R4 runs órfãos | Validado | preservar regressão em cada mudança de lifecycle |
 | R5 PlanBuild/QA | Validado | preservar ordenação/await/aceite em mudanças de runtime |
 | R6 evidência read-only | Validado | correção adversarial de #855 mergeada em `f0c639d3`; preservar regressões de invalidação read-only |
-| R7 RERANK-03 | Parcial | matriz cold/warm completa, persistência de cache e deadline |
+| R7 RERANK-03 | Implementado sem evidência | #965 instrumentou cold/warm/cache persistente TS/Rust preservando deadline/not-ready/fallback; falta validação independente da matriz e persistência |
 
 ### P2 — Inteligência contextual e memória
 
-C1-C7 permanecem prioritárias após P0/P1: estimação de tokens/budget, retrieval FTS/ranking, staleness/promoção de memória, injeção duplicada, coerência ProjectModel, integração CodeGraph e `include_code`/single-flight. Nenhuma está validada; evidências independentes devem confirmar a implementação da frente responsável.
+C1-C7 permanecem prioritárias após P0/P1. Estado reconciliado: C1 segue Parcial porque a medição/fidelidade por modelo ainda não foi validada; C2-C7 estão implementadas em main (#973/#976/#977/#981/#987/#988) mas classificadas como `Implementado sem evidência` até avaliação independente de relevância/recall, staleness, injeção/orçamento, hit-rate/stale hits, `include_code`/single-flight e regras/skills. Nenhuma está validada.
 
 ### P3 — Verifier-first universal
 
@@ -70,7 +71,7 @@ C1-C7 permanecem prioritárias após P0/P1: estimação de tokens/budget, retrie
 
 ### P4 — Gestão de contexto
 
-X1-X4: compactação integrada ao Pi SDK, pruning estrutural preservando KV, spill sem recursão com quotas/tombstones e repeat guards reais/ciclos. Todas parciais; ativação produtiva somente depois de avaliação controlada com sessões longas.
+X1-X4: X1 está implementada em main (#1153) com hook real `session_before_compact`, resumo nativo Pi e preservação estruturada, mas permanece `Implementado sem evidência` até revalidação independente final e cenário longo. X2-X4 permanecem Parciais; #1196 é paridade Rust strict pure/unrouted e não conta como comportamento produtivo. Ativação produtiva somente depois de avaliação controlada com sessões longas.
 
 ### P5 — Subagentes
 
@@ -100,9 +101,8 @@ A execução com inferência real está bloqueada até existir credencial/proved
 
 ## Sequência operacional imediata
 
-1. Validar S6/#web_fetch em recortes pequenos com testes negativos/adversariais.
-2. Reexecutar os fixtures diferenciais que faltam para elevar S1 de Parcial para Validado somente com evidência em main.
-3. Atacar S3/S5/S7 sem misturar com S2/sandbox ou redesign de IPC.
-4. Preservar R4/R5/R6/Q4 com regressões diferenciais.
-5. Manter PraxisBench credentials-agnostic avançando em paralelo, sem fabricar evidência.
-6. Atualizar a contagem das 40 unidades somente quando houver evidência vinculada a SHA; registrar bloqueios externos sem declarar conclusão.
+1. Validar independentemente o backlog `Implementado sem evidência` (R2/R3/R7, C2-C7, X1) antes de qualquer crédito adicional.
+2. Atacar os residuais de S2/S3/S5 sem misturar sandbox, CDP/browser e keychain/CSP.
+3. Preservar S1/S4/S6/S7/S8/R4/R5/R6/Q4 com regressões diferenciais.
+4. Manter PraxisBench credentials-agnostic avançando em paralelo, sem fabricar evidência.
+5. Atualizar a contagem das 40 unidades somente quando houver evidência vinculada a SHA; registrar bloqueios externos sem declarar conclusão.
