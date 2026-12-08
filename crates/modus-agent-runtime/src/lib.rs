@@ -76,6 +76,8 @@
 //!   budget object mutation (`runtime-session-support.ts`).
 //! - [`task_state`]: tool-capability and browser-tab-action evidence-invalidation
 //!   decisions (`harness/task-state.ts`).
+//! - [`tool_result_spill`]: byte/line spill admission and bounded spill-preview
+//!   decisions (`harness/tools/tool-result-policy.ts`, `tool-result-preview.ts`).
 //! - [`runtime_lifecycle_support`]: ownership-checked removal of run output
 //!   trackers (`runtime-lifecycle-support.ts`).
 //! - [`plan_evidence`]: linked acceptance-criterion projection from harness QA
@@ -139,6 +141,7 @@ pub mod subagent_prompt;
 pub mod task_state;
 pub mod tool_filter;
 pub mod tool_registry;
+pub mod tool_result_spill;
 pub mod trusted_package_scripts;
 pub mod turn_activity;
 pub mod turn_boundary;

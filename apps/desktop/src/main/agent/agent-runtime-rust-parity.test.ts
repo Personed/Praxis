@@ -39,6 +39,7 @@ import taskStateFixture from "../../../../../crates/modus-agent-runtime/tests/fi
 import textProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/text-projection.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
+import toolResultSpillFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-result-spill.json";
 import trustedPackageScriptsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/trusted-package-scripts.json";
 import turnActivityFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-activity.json";
 import turnBoundaryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-boundary.json";
@@ -106,6 +107,9 @@ import { coversChangedPaths, evidencePaths } from "./harness/qa-scope";
 import { requestedCheckKinds } from "./harness/required-checks";
 import { harnessToolStartedInvalidatesEvidence } from "./harness/task-state";
 import { evaluateTodoContinuation } from "./harness/todo-continuation";
+import { evaluateToolSpill, type ToolResultPolicy } from "./harness/tools/tool-result-policy";
+import { generateSpillPreview } from "./harness/tools/tool-result-preview";
+import type { SpilledToolResult } from "./harness/tools/tool-result-storage";
 import { previousIntentTurn } from "./intent-turn";
 import {
   mayReconcileOrphanedRuns,
@@ -1345,6 +1349,39 @@ describe("agent runtime Rust parity fixtures", () => {
       const parsed = parseMdcFrontmatter(row.text);
       expect(parsed, row.name).toEqual(row.expected);
       expect(Object.keys(parsed.data), `${row.name} key order`).toEqual(row.expectedKeyOrder);
+    }
+  });
+
+  it("evaluates tool result spill policy exactly like the fixtures", () => {
+    for (const row of toolResultSpillFixture.evaluationCases as Row[]) {
+      expect(evaluateToolSpill(row.toolName, row.output, row.customPolicy), row.name).toEqual(
+        row.expected,
+      );
+    }
+  });
+
+  it("generates tool result spill previews exactly like the fixtures", () => {
+    for (const row of toolResultSpillFixture.previewCases as Row[]) {
+      const record = {
+        id: row.id,
+        sessionId: "session",
+        runId: "run",
+        workspaceId: "workspace",
+        toolName: "bash",
+        fullContent: row.fullContent,
+        contentHash: "hash",
+        sizeBytes: row.sizeBytes,
+        lineCount: row.fullContent.split("\n").length,
+        spilledAt: "2026-01-01T00:00:00.000Z",
+        lastAccessedAt: 0,
+        isError: false,
+        spillReason: "byte_limit_exceeded",
+      } as SpilledToolResult;
+      const actual = generateSpillPreview(record, row.policy as ToolResultPolicy);
+      const comparable = row.expectedContainsLoneSurrogate
+        ? new TextDecoder().decode(new TextEncoder().encode(actual))
+        : actual;
+      expect(comparable, row.name).toBe(row.expected);
     }
   });
 

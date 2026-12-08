@@ -83,6 +83,9 @@ use modus_agent_runtime::tool_filter::{
 use modus_agent_runtime::tool_registry::{
     ToolDescriptor, capabilities_for, is_read_only_safe, matches_selector, resolve_active_tools,
 };
+use modus_agent_runtime::tool_result_spill::{
+    SpillPreviewInput, ToolResultPolicyPatch, evaluate_tool_spill, generate_spill_preview,
+};
 use modus_agent_runtime::trusted_package_scripts::parse_trusted_package_scripts;
 use modus_agent_runtime::turn_activity::{
     ActiveTurnReads, BoolRead, CompactionGateReads, StatusRead, compaction_post_resume_blocked,
@@ -2655,6 +2658,84 @@ fn rule_scoping_matches_typescript() {
             .map(|key| key.as_str().unwrap())
             .collect();
         assert_eq!(actual_keys, expected_keys, "{} key order", row["name"]);
+    }
+}
+
+fn spill_policy_patch(value: &Value) -> Option<ToolResultPolicyPatch> {
+    if value.is_null() {
+        return None;
+    }
+    Some(ToolResultPolicyPatch {
+        spill_threshold_bytes: value["spillThresholdBytes"].as_f64(),
+        max_inline_lines: value["maxInlineLines"].as_f64(),
+        preview_head_lines: value["previewHeadLines"].as_f64(),
+        preview_tail_lines: value["previewTailLines"].as_f64(),
+        preview_head_chars: value["previewHeadChars"].as_f64(),
+        preview_tail_chars: value["previewTailChars"].as_f64(),
+    })
+}
+
+#[test]
+fn tool_result_spill_matches_typescript() {
+    let fixture = fixture("tool-result-spill.json");
+    for row in fixture["evaluationCases"].as_array().unwrap() {
+        let actual = evaluate_tool_spill(
+            row["toolName"].as_str().unwrap(),
+            row["output"].as_str().unwrap(),
+            spill_policy_patch(&row["customPolicy"]),
+        );
+        assert_eq!(
+            actual.should_spill,
+            row["expected"]["shouldSpill"].as_bool().unwrap(),
+            "{} shouldSpill",
+            row["name"]
+        );
+        assert_eq!(
+            actual.reason.map(|reason| reason.as_str()),
+            if row["expected"]["reason"].is_string() {
+                Some(row["expected"]["reason"].as_str().unwrap())
+            } else {
+                None
+            },
+            "{} reason",
+            row["name"]
+        );
+        assert_eq!(
+            actual.size_bytes,
+            row["expected"]["sizeBytes"].as_u64().unwrap() as usize,
+            "{} sizeBytes",
+            row["name"]
+        );
+        assert_eq!(
+            actual.line_count,
+            row["expected"]["lineCount"].as_u64().unwrap() as usize,
+            "{} lineCount",
+            row["name"]
+        );
+        assert_eq!(
+            actual.policy.to_json(),
+            row["expected"]["policy"],
+            "{} policy",
+            row["name"]
+        );
+    }
+    for row in fixture["previewCases"].as_array().unwrap() {
+        let policy_value = spill_policy_patch(&row["policy"]).unwrap();
+        let policy = modus_agent_runtime::tool_result_spill::effective_tool_result_policy(
+            "",
+            Some(policy_value),
+        );
+        let input = SpillPreviewInput {
+            id: row["id"].as_str().unwrap(),
+            size_bytes: row["sizeBytes"].as_u64().unwrap(),
+            full_content: row["fullContent"].as_str().unwrap(),
+        };
+        assert_eq!(
+            generate_spill_preview(&input, &policy),
+            row["expected"].as_str().unwrap(),
+            "{}",
+            row["name"]
+        );
     }
 }
 
