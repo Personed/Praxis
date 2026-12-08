@@ -109,6 +109,15 @@ function createWindowStub(): BrowserWindowType {
 }
 
 vi.mock("@earendil-works/pi-coding-agent", () => ({
+  // The compaction preservation extension imports the real compact() from this
+  // module; without a faithful re-export the mock silently degrades every
+  // compaction to the SDK fallback (no preservation block) in this harness.
+  compact: async (...args: unknown[]) => {
+    const actual = await vi.importActual<typeof import("@earendil-works/pi-coding-agent")>(
+      "@earendil-works/pi-coding-agent",
+    );
+    return (actual.compact as (...looseArgs: unknown[]) => unknown)(...args);
+  },
   createAgentSession: mocks.createAgentSession,
   defineTool: <T>(tool: T): T => tool,
   estimateTokens: (message: { content?: unknown }) => {
@@ -13010,6 +13019,12 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
       const branch = piSession.sessionManager.getBranch();
       const compactionEntry = branch.find((entry) => entry.type === "compaction");
       expect(compactionEntry).toBeTruthy();
+      // The Modus preservation block rides the natural compaction: objective and
+      // the recoverable spill reference survive in the summary itself.
+      const compactionText = JSON.stringify(compactionEntry);
+      expect(compactionText).toContain("Estado estruturado preservado");
+      expect(compactionText).toContain(spillId);
+      expect(compactionText).toContain("modusPreservation");
 
       // Turn 3: the turn after natural compaction consumes the spill reference —
       // evidence must be operational, not just present in the summary. Negative
