@@ -1,0 +1,859 @@
+{
+  "cases": [
+    {
+      "name": "bash cat is read-only",
+      "input": {
+        "toolName": "bash",
+        "command": "cat file.txt"
+      },
+      "expected": true
+    },
+    {
+      "name": "terminal ls is read-only",
+      "input": {
+        "toolName": "terminal_run",
+        "command": "ls -la"
+      },
+      "expected": true
+    },
+    {
+      "name": "non-shell tool is unsupported",
+      "input": {
+        "toolName": "write",
+        "command": "cat file.txt"
+      },
+      "expected": false
+    },
+    {
+      "name": "tool names are case-sensitive",
+      "input": {
+        "toolName": "Bash",
+        "command": "cat file.txt"
+      },
+      "expected": false
+    },
+    {
+      "name": "missing command is rejected",
+      "input": {
+        "toolName": "bash"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty command is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "whitespace-only command is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": " \t\n"
+      },
+      "expected": false
+    },
+    {
+      "name": "feff-only command is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "﻿"
+      },
+      "expected": false
+    },
+    {
+      "name": "leading feff is trimmed",
+      "input": {
+        "toolName": "bash",
+        "command": "﻿cat file"
+      },
+      "expected": true
+    },
+    {
+      "name": "leading nel is not trimmed",
+      "input": {
+        "toolName": "bash",
+        "command": "cat file"
+      },
+      "expected": false
+    },
+    {
+      "name": "nbsp separates tokens",
+      "input": {
+        "toolName": "bash",
+        "command": "cat file"
+      },
+      "expected": true
+    },
+    {
+      "name": "feff separates tokens",
+      "input": {
+        "toolName": "bash",
+        "command": "cat﻿file"
+      },
+      "expected": true
+    },
+    {
+      "name": "nel does not separate tokens",
+      "input": {
+        "toolName": "bash",
+        "command": "catfile"
+      },
+      "expected": false
+    },
+    {
+      "name": "binary names are case-sensitive",
+      "input": {
+        "toolName": "bash",
+        "command": "CAT file"
+      },
+      "expected": false
+    },
+    {
+      "name": "quoted binary name is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "\"cat\" file"
+      },
+      "expected": true
+    },
+    {
+      "name": "quoted semicolon is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "echo \"a;b\""
+      },
+      "expected": true
+    },
+    {
+      "name": "unquoted semicolon is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "echo a;b"
+      },
+      "expected": false
+    },
+    {
+      "name": "unquoted redirection is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "echo ok > file"
+      },
+      "expected": false
+    },
+    {
+      "name": "unquoted pipe is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "cat file | wc -l"
+      },
+      "expected": false
+    },
+    {
+      "name": "unquoted dollar expansion is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "echo $HOME"
+      },
+      "expected": false
+    },
+    {
+      "name": "unquoted glob expansion is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "ls *.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "single-quoted dollar is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "echo '$HOME'"
+      },
+      "expected": true
+    },
+    {
+      "name": "double-quoted dollar is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "echo \"$HOME\""
+      },
+      "expected": false
+    },
+    {
+      "name": "single-quoted backtick is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "echo '`id`'"
+      },
+      "expected": true
+    },
+    {
+      "name": "double-quoted backtick is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "echo \"`id`\""
+      },
+      "expected": false
+    },
+    {
+      "name": "quoted operators are argument text",
+      "input": {
+        "toolName": "bash",
+        "command": "echo \"a;b|c>d\""
+      },
+      "expected": true
+    },
+    {
+      "name": "unterminated quote is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "echo 'unterminated"
+      },
+      "expected": false
+    },
+    {
+      "name": "adjacent empty quotes join token",
+      "input": {
+        "toolName": "bash",
+        "command": "c''at file"
+      },
+      "expected": true
+    },
+    {
+      "name": "empty quoted command is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "\"\""
+      },
+      "expected": false
+    },
+    {
+      "name": "empty quoted argument does not block binary",
+      "input": {
+        "toolName": "bash",
+        "command": "cat \"\""
+      },
+      "expected": true
+    },
+    {
+      "name": "quoted newline is argument text",
+      "input": {
+        "toolName": "bash",
+        "command": "echo \"a\nb\""
+      },
+      "expected": true
+    },
+    {
+      "name": "unquoted newline separates tokens",
+      "input": {
+        "toolName": "bash",
+        "command": "echo a\nb"
+      },
+      "expected": true
+    },
+    {
+      "name": "unquoted carriage return separates tokens",
+      "input": {
+        "toolName": "bash",
+        "command": "echo a\rb"
+      },
+      "expected": true
+    },
+    {
+      "name": "find plain scan is read-only",
+      "input": {
+        "toolName": "bash",
+        "command": "find . -name '*.ts'"
+      },
+      "expected": true
+    },
+    {
+      "name": "find delete is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "find . -delete"
+      },
+      "expected": false
+    },
+    {
+      "name": "find exec is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "find . -exec rm {} +"
+      },
+      "expected": false
+    },
+    {
+      "name": "quoted find delete token is still exact",
+      "input": {
+        "toolName": "bash",
+        "command": "find . \"-delete\""
+      },
+      "expected": false
+    },
+    {
+      "name": "find binary is case-sensitive",
+      "input": {
+        "toolName": "bash",
+        "command": "Find ."
+      },
+      "expected": false
+    },
+    {
+      "name": "git without subcommand is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git"
+      },
+      "expected": false
+    },
+    {
+      "name": "git status is read-only",
+      "input": {
+        "toolName": "bash",
+        "command": "git status"
+      },
+      "expected": true
+    },
+    {
+      "name": "git diff is read-only",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff"
+      },
+      "expected": true
+    },
+    {
+      "name": "git log is read-only",
+      "input": {
+        "toolName": "bash",
+        "command": "git log"
+      },
+      "expected": true
+    },
+    {
+      "name": "git show is read-only",
+      "input": {
+        "toolName": "bash",
+        "command": "git show HEAD"
+      },
+      "expected": true
+    },
+    {
+      "name": "git merge is not read-only",
+      "input": {
+        "toolName": "bash",
+        "command": "git merge main"
+      },
+      "expected": false
+    },
+    {
+      "name": "git binary is case-sensitive",
+      "input": {
+        "toolName": "bash",
+        "command": "Git status"
+      },
+      "expected": false
+    },
+    {
+      "name": "git subcommand is case-sensitive",
+      "input": {
+        "toolName": "bash",
+        "command": "git Status"
+      },
+      "expected": false
+    },
+    {
+      "name": "quoted git subcommand is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git \"status\""
+      },
+      "expected": true
+    },
+    {
+      "name": "positional git arguments are ignored",
+      "input": {
+        "toolName": "bash",
+        "command": "git status src file.ts"
+      },
+      "expected": true
+    },
+    {
+      "name": "double-dash is skipped by parser",
+      "input": {
+        "toolName": "bash",
+        "command": "git status -- --short"
+      },
+      "expected": true
+    },
+    {
+      "name": "empty git argument is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git status \"\""
+      },
+      "expected": false
+    },
+    {
+      "name": "lone dash is an unknown flag",
+      "input": {
+        "toolName": "bash",
+        "command": "git status -"
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown git flag is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git status --unknown"
+      },
+      "expected": false
+    },
+    {
+      "name": "status booleans are accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git status --short --branch --ignored"
+      },
+      "expected": true
+    },
+    {
+      "name": "status boolean inline value is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git status --short=true"
+      },
+      "expected": false
+    },
+    {
+      "name": "status porcelain bare is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git status --porcelain"
+      },
+      "expected": true
+    },
+    {
+      "name": "status porcelain v1 is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git status --porcelain=v1"
+      },
+      "expected": true
+    },
+    {
+      "name": "status porcelain v2 is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git status --porcelain=v2"
+      },
+      "expected": true
+    },
+    {
+      "name": "status porcelain v3 is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git status --porcelain=v3"
+      },
+      "expected": false
+    },
+    {
+      "name": "status porcelain separate value is positional",
+      "input": {
+        "toolName": "bash",
+        "command": "git status --porcelain v2"
+      },
+      "expected": true
+    },
+    {
+      "name": "status untracked separate value is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git status --untracked-files all"
+      },
+      "expected": true
+    },
+    {
+      "name": "status untracked inline value is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git status --untracked-files=normal"
+      },
+      "expected": true
+    },
+    {
+      "name": "status untracked invalid value is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git status --untracked-files=sometimes"
+      },
+      "expected": false
+    },
+    {
+      "name": "status untracked missing value is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git status --untracked-files"
+      },
+      "expected": false
+    },
+    {
+      "name": "status untracked flag-like value is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git status --untracked-files --short"
+      },
+      "expected": false
+    },
+    {
+      "name": "status short u separate value is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git status -u no"
+      },
+      "expected": true
+    },
+    {
+      "name": "status short u inline value is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git status -u=all"
+      },
+      "expected": true
+    },
+    {
+      "name": "status short u uppercase value is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git status -u=ALL"
+      },
+      "expected": false
+    },
+    {
+      "name": "diff boolean summary flags are accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff --cached --name-only --stat"
+      },
+      "expected": true
+    },
+    {
+      "name": "diff color always is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff --color=always"
+      },
+      "expected": true
+    },
+    {
+      "name": "diff color uppercase is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff --color=Always"
+      },
+      "expected": false
+    },
+    {
+      "name": "diff color invalid is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff --color=sometimes"
+      },
+      "expected": false
+    },
+    {
+      "name": "diff color missing is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff --color"
+      },
+      "expected": false
+    },
+    {
+      "name": "diff unified separate is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff --unified 3"
+      },
+      "expected": true
+    },
+    {
+      "name": "diff unified inline is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff --unified=12"
+      },
+      "expected": true
+    },
+    {
+      "name": "diff unified zero is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff --unified=0"
+      },
+      "expected": true
+    },
+    {
+      "name": "diff unified five digits is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff --unified=12345"
+      },
+      "expected": false
+    },
+    {
+      "name": "diff short unified separate is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff -U 3"
+      },
+      "expected": true
+    },
+    {
+      "name": "diff combined short unified is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff -U3"
+      },
+      "expected": false
+    },
+    {
+      "name": "diff boolean inline value is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff --stat=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "log numeric short one digit is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git log -1"
+      },
+      "expected": true
+    },
+    {
+      "name": "log numeric short four digits is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git log -1234"
+      },
+      "expected": true
+    },
+    {
+      "name": "log numeric short five digits is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git log -12345"
+      },
+      "expected": false
+    },
+    {
+      "name": "diff numeric short is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git diff -1"
+      },
+      "expected": false
+    },
+    {
+      "name": "log date lowercase is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git log --date=iso-strict"
+      },
+      "expected": true
+    },
+    {
+      "name": "log date uppercase ascii is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git log --date=ISO"
+      },
+      "expected": true
+    },
+    {
+      "name": "log date kelvin sign is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git log --date=K"
+      },
+      "expected": false
+    },
+    {
+      "name": "log date underscore is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git log --date=iso_strict"
+      },
+      "expected": false
+    },
+    {
+      "name": "log format value is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git log --format oneline"
+      },
+      "expected": true
+    },
+    {
+      "name": "log inline dash value is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git log --format=-x"
+      },
+      "expected": false
+    },
+    {
+      "name": "log separate dash value is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git log --format -x"
+      },
+      "expected": false
+    },
+    {
+      "name": "log format missing value is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git log --format"
+      },
+      "expected": false
+    },
+    {
+      "name": "log quoted space in format is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git log \"--format=hello world\""
+      },
+      "expected": false
+    },
+    {
+      "name": "log nel in format is nonspace",
+      "input": {
+        "toolName": "bash",
+        "command": "git log \"--format=helloworld\""
+      },
+      "expected": true
+    },
+    {
+      "name": "log feff in format is whitespace",
+      "input": {
+        "toolName": "bash",
+        "command": "git log \"--format=hello﻿world\""
+      },
+      "expected": false
+    },
+    {
+      "name": "log grep value is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git log --grep fix"
+      },
+      "expected": true
+    },
+    {
+      "name": "log max-count separate is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git log --max-count 10"
+      },
+      "expected": true
+    },
+    {
+      "name": "log max-count invalid is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git log --max-count 12345"
+      },
+      "expected": false
+    },
+    {
+      "name": "log since value is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git log --since yesterday"
+      },
+      "expected": true
+    },
+    {
+      "name": "show inherits diff flags",
+      "input": {
+        "toolName": "bash",
+        "command": "git show --stat --color=never HEAD"
+      },
+      "expected": true
+    },
+    {
+      "name": "show format is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git show --format=oneline HEAD"
+      },
+      "expected": true
+    },
+    {
+      "name": "show unified is accepted",
+      "input": {
+        "toolName": "bash",
+        "command": "git show --unified=2 HEAD"
+      },
+      "expected": true
+    },
+    {
+      "name": "show max-count is rejected",
+      "input": {
+        "toolName": "bash",
+        "command": "git show --max-count=2 HEAD"
+      },
+      "expected": false
+    },
+    {
+      "name": "tabs separate tokens",
+      "input": {
+        "toolName": "bash",
+        "command": "git\tstatus"
+      },
+      "expected": true
+    },
+    {
+      "name": "unicode line separator splits tokens",
+      "input": {
+        "toolName": "bash",
+        "command": "git status"
+      },
+      "expected": true
+    },
+    {
+      "name": "unicode paragraph separator splits tokens",
+      "input": {
+        "toolName": "bash",
+        "command": "git status"
+      },
+      "expected": true
+    },
+    {
+      "name": "nel does not split git tokens",
+      "input": {
+        "toolName": "bash",
+        "command": "gitstatus"
+      },
+      "expected": false
+    },
+    {
+      "name": "backslash is ordinary tokenizer text",
+      "input": {
+        "toolName": "bash",
+        "command": "cat\\ file"
+      },
+      "expected": false
+    }
+  ]
+}

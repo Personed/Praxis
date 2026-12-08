@@ -41,6 +41,7 @@ use modus_agent_runtime::qa_output_metadata::{
     create_cargo_test_output_metadata, create_js_test_output_metadata,
     extract_shell_tool_output_for_qa, qa_check_output_metadata_value,
 };
+use modus_agent_runtime::qa_readonly_inspection::recognize_readonly_inspection_command;
 use modus_agent_runtime::repeat_guards::{
     DominantSignature, FailureAttempt, FailureLoopAction, HypothesisRepeatAnalysis, JsArgValue,
     RepeatGuardConfigOverrides, RepeatPattern, ToolInvocation, detect_failure_loop,
@@ -2584,6 +2585,23 @@ fn qa_output_metadata_matches_typescript() {
                 row["name"]
             );
         }
+    }
+}
+
+#[test]
+fn qa_readonly_inspection_matches_typescript() {
+    let fixture = fixture("qa-readonly-inspection.json");
+    for row in fixture["cases"].as_array().unwrap() {
+        let input = &row["input"];
+        assert_eq!(
+            recognize_readonly_inspection_command(
+                input["toolName"].as_str().unwrap(),
+                input.get("command").and_then(Value::as_str),
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{}",
+            row["name"]
+        );
     }
 }
 

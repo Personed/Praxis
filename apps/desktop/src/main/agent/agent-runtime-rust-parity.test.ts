@@ -20,6 +20,7 @@ import projectMemoryHintsFixture from "../../../../../crates/modus-agent-runtime
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
 import qaAbortedProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-aborted-projection.json";
 import qaOutputMetadataFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-output-metadata.json";
+import qaReadonlyInspectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-readonly-inspection.json";
 import qaRevisionBindingFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-revision-binding.json";
 import qaScopeFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-scope.json";
 import repeatGuardsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/repeat-guards.json";
@@ -93,6 +94,7 @@ import {
   createCargoTestOutputMetadata,
   createJsTestOutputMetadata,
   extractShellToolOutputForQA,
+  recognizeReadOnlyInspectionCommand,
 } from "./harness/qa-evidence";
 import { coversChangedPaths, evidencePaths } from "./harness/qa-scope";
 import { requestedCheckKinds } from "./harness/required-checks";
@@ -1308,6 +1310,15 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of qaOutputMetadataFixture.captureCargoCases as Row[]) {
       expect(captureCargoTestOutputMetadata(row.input as never), row.name).toEqual(row.expected);
+    }
+  });
+
+  it("recognizes read-only inspection commands exactly like the fixtures", () => {
+    for (const row of qaReadonlyInspectionFixture.cases as Row[]) {
+      expect(
+        recognizeReadOnlyInspectionCommand(row.input.toolName, row.input.command),
+        row.name,
+      ).toBe(row.expected);
     }
   });
 
