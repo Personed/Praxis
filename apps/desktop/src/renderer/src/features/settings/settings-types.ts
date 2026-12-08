@@ -5,7 +5,8 @@ export type SettingsSectionId =
   | "personalization"
   | "skills"
   | "mcp"
-  | "rules";
+  | "rules"
+  | "failure-blacklist";
 
 export type ModelConfigPatch = {
   thinkingVariant?: string;

@@ -17,10 +17,11 @@ const NAV_LABELS = [
   "MCP & Integrations",
   "Skills",
   "Rules",
+  "Failure blacklist",
 ] as const;
 
 const GROUPED_NAV = {
-  Workspace: ["MCP & Integrations", "Skills", "Rules"],
+  Workspace: ["MCP & Integrations", "Skills", "Rules", "Failure blacklist"],
   Models: ["Model & Provider"],
   Interface: ["General", "Appearance", "Personalization"],
 } as const;
@@ -100,9 +101,13 @@ describe("filterSettingsNav", () => {
     expect(filterSettingsNav(SETTINGS_NAV_ITEMS, "composio").map((item) => item.id)).toEqual([]);
   });
 
-  it("does not expose internal memory, harness controls, failure blacklist, or Limits", () => {
-    const hiddenIds = ["project-memory", "harness-insights", "failure-blacklist", "limits"];
-    const hiddenLabels = ["Project memory", "Harness Insights", "Failure blacklist", "Limits"];
+  it("exposes Failure blacklist while keeping internal memory, harness controls, and Limits hidden", () => {
+    expect(SETTINGS_NAV_ITEMS.map((item) => item.id)).toContain("failure-blacklist");
+    expect(SETTINGS_NAV_ITEMS.map((item) => item.label)).toContain("Failure blacklist");
+    expect(navLabels(renderSidebar({ query: "Failure blacklist" }))).toEqual(["Failure blacklist"]);
+
+    const hiddenIds = ["project-memory", "harness-insights", "limits"];
+    const hiddenLabels = ["Project memory", "Harness Insights", "Limits"];
 
     for (const id of hiddenIds) {
       expect(SETTINGS_NAV_ITEMS.map((item) => item.id)).not.toContain(id);
@@ -166,8 +171,8 @@ describe("Settings navigation search", () => {
   it("keeps the heading of every group that still has a partial match", () => {
     const markup = renderSidebar({ query: "li" });
 
-    expect(groupHeadings(markup)).toEqual(["Interface"]);
-    expect(navLabels(markup)).toEqual(["Personalization"]);
+    expect(groupHeadings(markup)).toEqual(["Workspace", "Interface"]);
+    expect(navLabels(markup)).toEqual(["Failure blacklist", "Personalization"]);
 
     const acrossAll = renderSidebar({ query: "en" });
     expect(groupHeadings(acrossAll)).toEqual(["Interface"]);

@@ -11,6 +11,10 @@ import { type GroupRoomLocale, resolveGroupRoomLocale } from "./group-room-local
 import { lookupCatalogText } from "./i18n-catalog";
 import { APPEARANCE_TEXT_EN, APPEARANCE_TEXT_PT } from "./settings-text/appearance";
 import { CUSTOM_PROVIDER_TEXT_EN, CUSTOM_PROVIDER_TEXT_PT } from "./settings-text/custom-provider";
+import {
+  FAILURE_BLACKLIST_TEXT_EN,
+  FAILURE_BLACKLIST_TEXT_PT,
+} from "./settings-text/failure-blacklist";
 import { GENERAL_TEXT_EN, GENERAL_TEXT_PT } from "./settings-text/general";
 import { INTEGRATIONS_TEXT_EN, INTEGRATIONS_TEXT_PT } from "./settings-text/integrations";
 import { MCP_TEXT_EN, MCP_TEXT_PT } from "./settings-text/mcp";
@@ -28,6 +32,7 @@ export const SETTINGS_TEXT_EN = {
   ...CUSTOM_PROVIDER_TEXT_EN,
   ...PROVIDER_UI_TEXT_EN,
   ...APPEARANCE_TEXT_EN,
+  ...FAILURE_BLACKLIST_TEXT_EN,
   ...MCP_TEXT_EN,
   ...INTEGRATIONS_TEXT_EN,
   ...SKILLS_RULES_TEXT_EN,
@@ -44,6 +49,7 @@ export const SETTINGS_TEXT_PT: Record<SettingsTextKey, string> = {
   ...CUSTOM_PROVIDER_TEXT_PT,
   ...PROVIDER_UI_TEXT_PT,
   ...APPEARANCE_TEXT_PT,
+  ...FAILURE_BLACKLIST_TEXT_PT,
   ...MCP_TEXT_PT,
   ...INTEGRATIONS_TEXT_PT,
   ...SKILLS_RULES_TEXT_PT,

@@ -2,8 +2,11 @@ import { IconRefresh } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FailureBlacklistEntry } from "../../../../../shared/contracts";
 import { CHATS_WORKSPACE_ID } from "../../../../../shared/contracts";
+import { type SettingsTextFn, settingsTextFor, useSettingsText } from "../../../lib/settingsText";
 import { uiIntlLocale } from "../../../lib/uiIntl";
 import { SettingsPageHeader } from "../settings-layout";
+
+const defaultT = settingsTextFor();
 
 export function failureBlacklistAvailable(workspaceId: string | undefined): boolean {
   return Boolean(workspaceId && workspaceId !== CHATS_WORKSPACE_ID);
@@ -18,37 +21,50 @@ export function countEntriesForStrategy(
 }
 
 /** Button label making multi-entry clear scope explicit. */
-export function formatClearStrategyLabel(count: number): string {
-  return count === 1 ? "Clear strategy (1 entry)" : `Clear strategy (${count} entries)`;
+export function formatClearStrategyLabel(count: number, t: SettingsTextFn = defaultT): string {
+  return t.plural("settings.failureBlacklist.clearStrategy", count);
 }
 
 /** Confirm copy naming strategy + number of entries that will be cleared. */
-export function buildClearStrategyConfirmMessage(strategyCode: string, count: number): string {
-  const entryWord = count === 1 ? "entry" : "entries";
-  return `Clear strategy "${strategyCode}"? This will clear ${count} active ${entryWord} with that strategy code.`;
+export function buildClearStrategyConfirmMessage(
+  strategyCode: string,
+  count: number,
+  t: SettingsTextFn = defaultT,
+): string {
+  return t.plural("settings.failureBlacklist.clearStrategyConfirm", count, {
+    strategy: strategyCode,
+  });
 }
 
 /** Human-readable remaining TTL for an active soft-blacklist entry. */
-export function formatBlacklistTtlRemaining(expiresAt: string, now: Date = new Date()): string {
+export function formatBlacklistTtlRemaining(
+  expiresAt: string,
+  now: Date = new Date(),
+  t: SettingsTextFn = defaultT,
+): string {
   const remainingMs = Date.parse(expiresAt) - now.getTime();
-  if (!Number.isFinite(remainingMs)) return "Expiry unknown";
-  if (remainingMs <= 0) return "Expired";
+  if (!Number.isFinite(remainingMs)) return t("settings.failureBlacklist.ttlUnknown");
+  if (remainingMs <= 0) return t("settings.failureBlacklist.ttlExpired");
   const totalMinutes = Math.floor(remainingMs / 60_000);
   const days = Math.floor(totalMinutes / (24 * 60));
   const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
   const minutes = totalMinutes % 60;
   if (days >= 1) {
-    return hours > 0 ? `${days}d ${hours}h remaining` : `${days}d remaining`;
+    return hours > 0
+      ? t.plural("settings.failureBlacklist.ttlDaysHours", days, { hours })
+      : t.plural("settings.failureBlacklist.ttlDays", days);
   }
   if (hours >= 1) {
-    return minutes > 0 ? `${hours}h ${minutes}m remaining` : `${hours}h remaining`;
+    return minutes > 0
+      ? t.plural("settings.failureBlacklist.ttlHoursMinutes", hours, { minutes })
+      : t.plural("settings.failureBlacklist.ttlHours", hours);
   }
-  return `${Math.max(1, minutes)}m remaining`;
+  return t.plural("settings.failureBlacklist.ttlMinutes", Math.max(1, minutes));
 }
 
-export function formatBlacklistExpiryDate(expiresAt: string): string {
+export function formatBlacklistExpiryDate(expiresAt: string, t: SettingsTextFn = defaultT): string {
   const date = new Date(expiresAt);
-  if (!Number.isFinite(date.getTime())) return "Date unavailable";
+  if (!Number.isFinite(date.getTime())) return t("settings.failureBlacklist.dateUnavailable");
   return new Intl.DateTimeFormat(uiIntlLocale(), {
     month: "short",
     day: "numeric",
@@ -58,16 +74,22 @@ export function formatBlacklistExpiryDate(expiresAt: string): string {
   }).format(date);
 }
 
-export function formatRevisionScope(entry: FailureBlacklistEntry): string {
+export function formatRevisionScope(
+  entry: FailureBlacklistEntry,
+  t: SettingsTextFn = defaultT,
+): string {
   if (entry.revisionKind === "revision" && entry.revision)
-    return `Revision · ${entry.revision.slice(0, 12)}`;
-  if (entry.revisionKind === "workspace_unscoped") return "Scope · workspace-unscoped";
-  return "Scope · legacy";
+    return t("settings.failureBlacklist.revisionScope", {
+      revision: entry.revision.slice(0, 12),
+    });
+  if (entry.revisionKind === "workspace_unscoped")
+    return t("settings.failureBlacklist.scopeWorkspaceUnscoped");
+  return t("settings.failureBlacklist.scopeLegacy");
 }
 
-export function formatBlacklistSeenDate(iso: string): string {
+export function formatBlacklistSeenDate(iso: string, t: SettingsTextFn = defaultT): string {
   const date = new Date(iso);
-  if (!Number.isFinite(date.getTime())) return "Date unavailable";
+  if (!Number.isFinite(date.getTime())) return t("settings.failureBlacklist.dateUnavailable");
   return new Intl.DateTimeFormat(uiIntlLocale(), {
     month: "short",
     day: "numeric",
@@ -86,9 +108,6 @@ type PendingClear =
   | { kind: "strategy"; strategyCode: string; count: number }
   | null;
 
-const CLEAR_ALL_CONFIRM_MESSAGE =
-  "Clear all soft-blacklist entries for this workspace? Strategies will no longer be discouraged until new failures are recorded.";
-
 export function FailureBlacklistView({
   onRefresh,
   onClearAll,
@@ -98,6 +117,7 @@ export function FailureBlacklistView({
   state,
   clearing = false,
   clearError = null,
+  t = defaultT,
 }: {
   onRefresh(): void;
   onClearAll?(): void;
@@ -107,6 +127,7 @@ export function FailureBlacklistView({
   state: FailureBlacklistViewState;
   clearing?: boolean;
   clearError?: string | null;
+  t?: SettingsTextFn;
 }) {
   const actionsDisabled = clearing || state.status === "loading";
   const confirmingClearAll = pendingClear?.kind === "all";
@@ -126,7 +147,7 @@ export function FailureBlacklistView({
                       onClick={onClearAll}
                       type="button"
                     >
-                      Confirm clear all
+                      {t("settings.failureBlacklist.confirmClearAll")}
                     </button>
                     {onCancelClear ? (
                       <button
@@ -135,7 +156,7 @@ export function FailureBlacklistView({
                         onClick={onCancelClear}
                         type="button"
                       >
-                        Cancel
+                        {t("settings.failureBlacklist.cancel")}
                       </button>
                     ) : null}
                   </>
@@ -146,12 +167,12 @@ export function FailureBlacklistView({
                     onClick={onClearAll}
                     type="button"
                   >
-                    Clear all
+                    {t("settings.failureBlacklist.clearAll")}
                   </button>
                 )
               ) : null}
               <button
-                aria-label="Refresh failure blacklist"
+                aria-label={t("settings.failureBlacklist.refreshAria")}
                 className="flex h-8 items-center gap-1.5 rounded-md bg-chip px-2.5 text-xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg disabled:cursor-wait disabled:opacity-50"
                 disabled={actionsDisabled}
                 onClick={onRefresh}
@@ -166,19 +187,19 @@ export function FailureBlacklistView({
                   }
                   size={14}
                 />
-                Refresh
+                {t("settings.failureBlacklist.refresh")}
               </button>
             </>
           ) : undefined
         }
-        title="Failure blacklist"
+        title={t("settings.failureBlacklist.title")}
       />
       {confirmingClearAll ? (
         <div
           className="mb-4 rounded-xl border border-danger/20 bg-danger/5 px-4 py-3 text-xs text-fg"
           role="status"
         >
-          {CLEAR_ALL_CONFIRM_MESSAGE}
+          {t("settings.failureBlacklist.clearAllConfirm")}
         </div>
       ) : null}
       {clearError ? (
@@ -191,7 +212,7 @@ export function FailureBlacklistView({
       ) : null}
       {state.status === "unavailable" ? (
         <div className="settings-group p-5 text-sm text-fg-muted">
-          Choose a workspace to manage the failure blacklist.
+          {t("settings.failureBlacklist.chooseWorkspace")}
         </div>
       ) : state.status === "loading" ? (
         <div
@@ -200,21 +221,21 @@ export function FailureBlacklistView({
           role="status"
         >
           <IconRefresh aria-hidden className="animate-spin motion-reduce:animate-pulse" size={16} />
-          Loading failure blacklist…
+          {t("settings.failureBlacklist.loading")}
         </div>
       ) : state.status === "error" ? (
         <div
           className="flex flex-col items-start gap-3 rounded-xl border border-danger/20 bg-danger/5 p-5"
           role="alert"
         >
-          <p className="text-sm text-fg">Failure blacklist could not be loaded.</p>
+          <p className="text-sm text-fg">{t("settings.failureBlacklist.loadError")}</p>
           <button
             className="h-8 rounded-md bg-chip px-3 text-xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg disabled:cursor-wait disabled:opacity-50"
             disabled={clearing}
             onClick={onRefresh}
             type="button"
           >
-            Try again
+            {t("settings.failureBlacklist.tryAgain")}
           </button>
         </div>
       ) : (
@@ -223,6 +244,7 @@ export function FailureBlacklistView({
           entries={state.entries}
           onClearStrategy={(strategyCode) => void onClearStrategy?.(strategyCode)}
           pendingClear={pendingClear}
+          t={t}
           {...(onCancelClear ? { onCancelClear } : {})}
         />
       )}
@@ -236,33 +258,34 @@ function FailureBlacklistResults({
   onCancelClear,
   pendingClear,
   clearing,
+  t,
 }: {
   entries: FailureBlacklistEntry[];
   onClearStrategy?(strategyCode: string): void;
   onCancelClear?(): void;
   pendingClear?: PendingClear;
   clearing: boolean;
+  t: SettingsTextFn;
 }) {
   return (
     <div className="space-y-5">
       <section className="settings-group p-4">
-        <p className="font-medium text-fg text-sm">Soft discourage only</p>
+        <p className="font-medium text-fg text-sm">{t("settings.failureBlacklist.softTitle")}</p>
         <p className="mt-1 text-xs leading-relaxed text-fg-muted">
-          Active entries bias Meta Controller away from repeating a failed strategy signature. They
-          are not a hard permanent block — TTL expiry, clear, or a changed project revision allows
-          reevaluation.
+          {t("settings.failureBlacklist.softDescription")}
         </p>
         <p className="mt-2 text-xs text-fg-muted">
-          {entries.length} active {entries.length === 1 ? "entry" : "entries"}
+          {t.plural("settings.failureBlacklist.activeEntries", entries.length)}
         </p>
       </section>
 
       {entries.length === 0 ? (
         <section className="settings-group p-5" role="status">
-          <h3 className="font-medium text-fg text-sm">No active soft-blacklist entries</h3>
+          <h3 className="font-medium text-fg text-sm">
+            {t("settings.failureBlacklist.emptyTitle")}
+          </h3>
           <p className="mt-1 text-xs leading-relaxed text-fg-muted">
-            Repeated failure signatures are discouraged here when Failure Intelligence records them.
-            Cleared and expired entries do not appear.
+            {t("settings.failureBlacklist.emptyDescription")}
           </p>
         </section>
       ) : (
@@ -277,6 +300,7 @@ function FailureBlacklistResults({
               entry={entry}
               key={entry.id}
               strategyEntryCount={countEntriesForStrategy(entries, entry.strategyCode)}
+              t={t}
               {...(onClearStrategy ? { onClearStrategy } : {})}
               {...(onCancelClear ? { onCancelClear } : {})}
             />
@@ -294,6 +318,7 @@ function FailureBlacklistRow({
   confirming = false,
   strategyEntryCount,
   clearing,
+  t,
 }: {
   entry: FailureBlacklistEntry;
   onClearStrategy?(strategyCode: string): void;
@@ -301,8 +326,9 @@ function FailureBlacklistRow({
   confirming?: boolean;
   strategyEntryCount: number;
   clearing: boolean;
+  t: SettingsTextFn;
 }) {
-  const clearLabel = formatClearStrategyLabel(strategyEntryCount);
+  const clearLabel = formatClearStrategyLabel(strategyEntryCount, t);
   return (
     <article className="min-w-0 settings-group p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -310,12 +336,12 @@ function FailureBlacklistRow({
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-mono text-sm text-fg">{entry.strategyCode}</h3>
             <span className="rounded-full border border-hairline-soft px-2 py-0.5 text-2xs text-fg-muted">
-              Soft
+              {t("settings.failureBlacklist.softBadge")}
             </span>
           </div>
           {entry.hypothesisCode ? (
             <p className="mt-1 font-mono text-xs text-fg-muted">
-              Hypothesis · {entry.hypothesisCode}
+              {t("settings.failureBlacklist.hypothesis", { code: entry.hypothesisCode })}
             </p>
           ) : null}
         </div>
@@ -323,13 +349,16 @@ function FailureBlacklistRow({
           confirming ? (
             <div className="flex shrink-0 items-center gap-1.5">
               <button
-                aria-label={`Confirm ${clearLabel} ${entry.strategyCode}`}
+                aria-label={t("settings.failureBlacklist.confirmClearStrategyAria", {
+                  label: clearLabel,
+                  strategy: entry.strategyCode,
+                })}
                 className="h-7 shrink-0 rounded-md bg-danger/10 px-2.5 text-2xs text-danger transition-colors hover:bg-danger/20 disabled:cursor-wait disabled:opacity-50"
                 disabled={clearing}
                 onClick={() => onClearStrategy(entry.strategyCode)}
                 type="button"
               >
-                Confirm clear
+                {t("settings.failureBlacklist.confirmClear")}
               </button>
               {onCancelClear ? (
                 <button
@@ -338,13 +367,16 @@ function FailureBlacklistRow({
                   onClick={onCancelClear}
                   type="button"
                 >
-                  Cancel
+                  {t("settings.failureBlacklist.cancel")}
                 </button>
               ) : null}
             </div>
           ) : (
             <button
-              aria-label={`${clearLabel} ${entry.strategyCode}`}
+              aria-label={t("settings.failureBlacklist.clearStrategyAria", {
+                label: clearLabel,
+                strategy: entry.strategyCode,
+              })}
               className="h-7 shrink-0 rounded-md bg-chip px-2.5 text-2xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg disabled:cursor-wait disabled:opacity-50"
               disabled={clearing}
               onClick={() => onClearStrategy(entry.strategyCode)}
@@ -357,20 +389,30 @@ function FailureBlacklistRow({
       </div>
       {confirming ? (
         <p className="mt-2 text-xs text-danger" role="status">
-          {buildClearStrategyConfirmMessage(entry.strategyCode, strategyEntryCount)}
+          {buildClearStrategyConfirmMessage(entry.strategyCode, strategyEntryCount, t)}
         </p>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-2xs text-fg-muted">
+        <span>{t.plural("settings.failureBlacklist.hit", entry.hitCount)}</span>
+        <span title={formatBlacklistExpiryDate(entry.expiresAt, t)}>
+          {t("settings.failureBlacklist.ttl", {
+            remaining: formatBlacklistTtlRemaining(entry.expiresAt, new Date(), t),
+          })}
+        </span>
         <span>
-          {entry.hitCount} {entry.hitCount === 1 ? "hit" : "hits"}
+          {t("settings.failureBlacklist.expires", {
+            date: formatBlacklistExpiryDate(entry.expiresAt, t),
+          })}
         </span>
-        <span title={formatBlacklistExpiryDate(entry.expiresAt)}>
-          TTL · {formatBlacklistTtlRemaining(entry.expiresAt)}
+        <span>
+          {t("settings.failureBlacklist.lastSeen", {
+            date: formatBlacklistSeenDate(entry.lastSeenAt, t),
+          })}
         </span>
-        <span>Expires · {formatBlacklistExpiryDate(entry.expiresAt)}</span>
-        <span>Last seen · {formatBlacklistSeenDate(entry.lastSeenAt)}</span>
-        <span title={entry.revision ?? undefined}>{formatRevisionScope(entry)}</span>
-        {entry.sourceRunId ? <span>Source run · {entry.sourceRunId}</span> : null}
+        <span title={entry.revision ?? undefined}>{formatRevisionScope(entry, t)}</span>
+        {entry.sourceRunId ? (
+          <span>{t("settings.failureBlacklist.sourceRun", { runId: entry.sourceRunId })}</span>
+        ) : null}
       </div>
     </article>
   );
@@ -381,6 +423,7 @@ export function FailureBlacklistSettingsPanel({
 }: {
   workspaceId?: string | undefined;
 }) {
+  const t = useSettingsText();
   const [state, setState] = useState<FailureBlacklistViewState>(() =>
     failureBlacklistAvailable(workspaceId) ? { status: "loading" } : { status: "unavailable" },
   );
@@ -455,7 +498,7 @@ export function FailureBlacklistSettingsPanel({
               workspaceId,
               clearAll: true,
             }),
-          "Could not clear the failure blacklist. Try again.",
+          t("settings.failureBlacklist.clearAllError"),
         );
       }}
       onClearStrategy={async (strategyCode) => {
@@ -474,7 +517,7 @@ export function FailureBlacklistSettingsPanel({
               workspaceId,
               strategyCode,
             }),
-          `Could not clear strategy "${strategyCode}". Try again.`,
+          t("settings.failureBlacklist.clearStrategyError", { strategy: strategyCode }),
         );
       }}
       onRefresh={() => {
@@ -485,6 +528,7 @@ export function FailureBlacklistSettingsPanel({
       }}
       pendingClear={pendingClear}
       state={state}
+      t={t}
     />
   );
 }

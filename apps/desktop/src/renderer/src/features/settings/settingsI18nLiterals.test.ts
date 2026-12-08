@@ -34,6 +34,7 @@ const FILES = [
   "features/settings/sections/integrations.tsx",
   "features/settings/sections/skills.tsx",
   "features/settings/sections/rules.tsx",
+  "features/settings/sections/failure-blacklist.tsx",
   "components/question/QuestionCard.tsx",
   "features/agent/QuestionToolCard.tsx",
 ] as const;

@@ -154,7 +154,7 @@ fn promotes_lists_and_rejects_like_the_typescript_service() {
 }
 
 #[test]
-fn lists_expires_and_clears_failure_blacklist_entries() {
+fn blacklist_ipc_lists_expires_and_clears_entries() {
   let (connection, selections, id) = setup();
   let insert = |entry: &str, code: &str, expires: &str, hypothesis: Option<&str>| {
     connection
@@ -174,7 +174,8 @@ fn lists_expires_and_clears_failure_blacklist_entries() {
     )
     .unwrap();
   insert("stale", "blind_retry", "2020-01-01T00:00:00.000Z", None);
-  let listed = call(HarnessCapabilityKind::BlacklistList, &connection, &selections, Some(json!({}))).unwrap();
+  let list = || call(HarnessCapabilityKind::BlacklistList, &connection, &selections, Some(json!({ "workspaceId": id }))).unwrap();
+  let listed = list();
   assert_eq!(listed.as_array().unwrap().iter().map(|entry| entry["id"].clone()).collect::<Vec<_>>(), vec![json!("a"), json!("b")]);
   assert_eq!(listed[0]["hypothesisCode"], json!("h"));
   assert!(listed[1].get("hypothesisCode").is_none() && listed[1].get("sourceRunId").is_none());
@@ -185,11 +186,19 @@ fn lists_expires_and_clears_failure_blacklist_entries() {
   let status: String = connection.query_row("select status from harness_failure_blacklist where id = 'stale'", [], |row| row.get(0)).unwrap();
   assert_eq!(status, "expired");
 
-  let clear = |input: Value| call(HarnessCapabilityKind::BlacklistClear, &connection, &selections, Some(input));
+  let clear = |input: Value| {
+    let mut payload = input.as_object().cloned().unwrap_or_default();
+    payload.insert("workspaceId".to_string(), json!(id));
+    call(HarnessCapabilityKind::BlacklistClear, &connection, &selections, Some(Value::Object(payload)))
+  };
   assert_eq!(clear(json!({ "strategyCode": "  " })), Ok(json!({ "cleared": 0 })));
   assert_eq!(clear(json!({ "strategyCode": " Same-Edit Retry! " })), Ok(json!({ "cleared": 1 })));
+  let after_strategy_clear = list();
+  assert_eq!(after_strategy_clear.as_array().unwrap().iter().map(|entry| entry["id"].clone()).collect::<Vec<_>>(), vec![json!("b")]);
   assert_eq!(clear(json!({ "clearAll": false, "strategyCode": "9bad" })), Ok(json!({ "cleared": 0 })));
   assert_eq!(clear(json!({ "clearAll": true })), Ok(json!({ "cleared": 1 })));
+  let after_clear_all = list();
+  assert_eq!(after_clear_all, json!([]));
   assert_eq!(normalize_code("__A..b__"), Some("a_b".to_string()));
 }
 

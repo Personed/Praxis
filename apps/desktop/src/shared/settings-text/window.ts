@@ -20,6 +20,7 @@ export const WINDOW_TEXT_EN = {
   "settings.window.navMcp": "MCP & Integrations",
   "settings.window.navSkills": "Skills",
   "settings.window.navRules": "Rules",
+  "settings.window.navFailureBlacklist": "Failure blacklist",
 
   // Settings panel confirmations & messages
   "settings.window.removeProviderConfirm":
@@ -57,6 +58,7 @@ export const WINDOW_TEXT_PT: Record<keyof typeof WINDOW_TEXT_EN, string> = {
   "settings.window.navMcp": "MCP e integrações",
   "settings.window.navSkills": "Skills",
   "settings.window.navRules": "Regras",
+  "settings.window.navFailureBlacklist": "Blacklist de falhas",
 
   // Settings panel confirmations & messages
   "settings.window.removeProviderConfirm":

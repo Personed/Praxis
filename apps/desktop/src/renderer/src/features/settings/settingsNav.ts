@@ -51,6 +51,12 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavEntry[] = [
   },
   { id: "skills", label: "Skills", labelKey: "settings.window.navSkills", group: "workspace" },
   { id: "rules", label: "Rules", labelKey: "settings.window.navRules", group: "workspace" },
+  {
+    id: "failure-blacklist",
+    label: "Failure blacklist",
+    labelKey: "settings.window.navFailureBlacklist",
+    group: "workspace",
+  },
 ];
 
 export function filterSettingsNav<T extends { label: string }>(

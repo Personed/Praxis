@@ -20,6 +20,7 @@ const SAME_IN_PT = new Set<SettingsTextKey>([
   "settings.window.navGroupWorkspace",
   "settings.window.navGroupInterface",
   "settings.window.navSkills",
+  "settings.failureBlacklist.clearStrategyAria",
   "settings.providers.modelApiGoogleGemini",
   "settings.providerUi.contextTokens",
   "settings.providerUi.tokensPlaceholder",

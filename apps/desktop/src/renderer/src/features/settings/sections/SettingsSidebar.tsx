@@ -7,6 +7,7 @@ import {
   IconSearch,
   IconServerCog,
   IconSettings,
+  IconShieldX,
   IconUser,
 } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
@@ -28,6 +29,7 @@ const SETTINGS_NAV_ICONS: Record<SettingsSectionId, ReactNode> = {
   mcp: <IconPlugConnected size={16} stroke={1.7} />,
   skills: <IconCube size={16} stroke={1.7} />,
   rules: <IconGavel size={16} stroke={1.7} />,
+  "failure-blacklist": <IconShieldX size={16} stroke={1.7} />,
 };
 
 export function SettingsSidebar({

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FailureBlacklistEntry } from "../../../../shared/contracts";
 import { CHATS_WORKSPACE_ID } from "../../../../shared/contracts";
-import { SettingsSidebar } from "./SettingsPanel";
+import { SettingsPanel, SettingsSidebar } from "./SettingsPanel";
 import {
   buildClearStrategyConfirmMessage,
   countEntriesForStrategy,
@@ -173,7 +173,7 @@ describe("FailureBlacklistView", () => {
     expect(markup).not.toContain("Clear strategy");
   });
 
-  it("does not expose Failure blacklist in user Settings", () => {
+  it("exposes Failure blacklist in user Settings", () => {
     const markup = renderToStaticMarkup(
       <SettingsSidebar
         activeSection="general"
@@ -184,7 +184,7 @@ describe("FailureBlacklistView", () => {
       />,
     );
 
-    expect(markup).not.toContain("Failure blacklist");
+    expect(markup).toContain("Failure blacklist");
   });
 });
 
@@ -205,6 +205,9 @@ describe("FailureBlacklistSettingsPanel clear flows", () => {
         listFailureBlacklist: listMock,
         clearFailureBlacklist: clearMock,
       },
+      model: {
+        cancelProviderAuth: vi.fn(async () => undefined),
+      },
     });
   });
 
@@ -215,6 +218,28 @@ describe("FailureBlacklistSettingsPanel clear flows", () => {
     container.remove();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("renders the workspace-scoped panel through user Settings", async () => {
+    await act(async () => {
+      root.render(
+        <SettingsPanel
+          initialSection="failure-blacklist"
+          onClose={() => {}}
+          onRefresh={() => {}}
+          onRefreshCatalog={async () => undefined}
+          state={{ providers: [], models: [] }}
+          workspaceId="workspace-1"
+        />,
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(listMock).toHaveBeenCalledWith({ workspaceId: "workspace-1" });
+    expect(container.textContent).toContain("Failure blacklist");
+    expect(container.textContent).toContain("blind_retry");
   });
 
   it("reloads the list after a two-click clear-all", async () => {

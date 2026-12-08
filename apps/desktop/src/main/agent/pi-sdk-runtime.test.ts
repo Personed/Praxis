@@ -10438,7 +10438,7 @@ describe("PiSdkRuntime", () => {
       confidence: "high",
       reasons: [],
     };
-    const tracker = {
+    let tracker = {
       runId,
       mode: "build",
       failureAttempts: [],
@@ -10468,7 +10468,12 @@ describe("PiSdkRuntime", () => {
     expect(impactSnapshot?.reasonCodes).toContain("stored_edges_used");
 
     await writeFile(join(cwd, "tracked.txt"), "changed\n");
-    delete (tracker as { failureBlacklistContext?: unknown }).failureBlacklistContext;
+    tracker = {
+      runId: `run-${crypto.randomUUID()}`,
+      mode: "build",
+      failureAttempts: [],
+      requiredChecks: [],
+    };
     const otherContext = await consult();
     expect(otherContext?.action).not.toBe("avoid_retry");
     expect(otherContext?.avoidStrategyCodes ?? []).not.toContain("same_edit_retry");

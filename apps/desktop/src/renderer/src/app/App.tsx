@@ -1345,6 +1345,7 @@ export function App() {
                           state={modelSettings}
                           workspaces={workspaces}
                           workspaceCwd={activeWorkspace?.rootPath}
+                          workspaceId={activeWorkspace?.id}
                         />
                       </Suspense>
                     </div>

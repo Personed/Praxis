@@ -17,6 +17,7 @@ import { cn } from "../../lib/cn";
 import { motionOffset, motionTransition, tween } from "../../lib/motion";
 import { useSettingsText } from "../../lib/settingsText";
 import { AppearanceSettingsPanel } from "./sections/appearance";
+import { FailureBlacklistSettingsPanel } from "./sections/failure-blacklist";
 import { GeneralSettingsPanel } from "./sections/general";
 import { McpSettingsPanel } from "./sections/mcp";
 import {
@@ -71,6 +72,8 @@ type SettingsPanelProps = {
   initialSection?: SettingsSectionId;
   /** Active workspace root — enables the MCP section's config + sync actions. */
   workspaceCwd?: string | undefined;
+  /** Active workspace id — scopes workspace-owned inspection panels. */
+  workspaceId?: string | undefined;
   /** Recent workspaces — used as project MCP scopes. */
   workspaces?: WorkspaceInfo[] | undefined;
   /** App sidebar slot: when set, the settings nav renders there instead of its own column. */
@@ -83,6 +86,7 @@ export function SettingsPanel({
   onRefresh,
   onRefreshCatalog,
   workspaceCwd,
+  workspaceId,
   workspaces = [],
   initialSection = "model-provider",
   navContainer,
@@ -581,6 +585,9 @@ export function SettingsPanel({
             <McpSettingsPanel cwd={workspaceCwd} workspaces={workspaces} />
           ) : null}
           {activeSection === "rules" ? <RulesSettingsPanel cwd={workspaceCwd} /> : null}
+          {activeSection === "failure-blacklist" ? (
+            <FailureBlacklistSettingsPanel workspaceId={workspaceId} />
+          ) : null}
           {activeSection === "model-provider" ? (
             <ModelProviderSettingsPanel
               authOperation={authOperation}
