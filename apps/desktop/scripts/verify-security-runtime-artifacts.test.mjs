@@ -7,6 +7,7 @@ import { expect, test } from "vitest";
 
 const gate = new URL("./verify-security-runtime-artifacts.mjs", import.meta.url).pathname;
 const variants = ["baseline", "no-unsafe-eval", "no-localhost-wildcard"];
+const fixtureSha = "0123456789abcdef0123456789abcdef01234567";
 
 const mainCsp =
   "script-src 'self' 'unsafe-eval'; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*";
@@ -22,7 +23,7 @@ function writeFixture({ omitDoomTerminal = false, negativeLocalhostWebsocket = f
   mkdirSync(join(dir, "nested"), { recursive: true });
   writeFileSync(
     join(dir, "security-probe-provenance.json"),
-    JSON.stringify({ schemaVersion: 1, sourceSha: "0123456789abcdef0123456789abcdef01234567" }),
+    JSON.stringify({ schemaVersion: 1, sourceSha: fixtureSha }),
   );
   for (const variant of variants) {
     const label = `runtime-${variant}`;
@@ -79,7 +80,7 @@ function writeFixture({ omitDoomTerminal = false, negativeLocalhostWebsocket = f
 function runGate(dir, env = {}) {
   return spawnSync(process.execPath, [gate, dir], {
     encoding: "utf8",
-    env: { ...process.env, ...env },
+    env: { ...process.env, GITHUB_SHA: fixtureSha, ...env },
   });
 }
 
