@@ -26,7 +26,9 @@ export type IntentGateResult =
   | { action: "confirm"; question: QuestionPrompt };
 
 const CLARIFY_DEFAULT = "Use a conservative default and proceed.";
-const ACTION_CLAUSE_BOUNDARY = String.raw`(?:^|[.!?;:]\s*|,\s*(?:(?:and\s+)?then|e(?:\s+(?:então|entao|depois))?)\s+|\b(?:then|e(?:\s+(?:então|entao|depois))?)\s+)`;
+// A newline is a clause boundary: chat users write multi-line instructions, and a
+// benign first line must not shield a destructive second one from confirmation.
+const ACTION_CLAUSE_BOUNDARY = String.raw`(?:^|[.!?;:\n]\s*|,\s*(?:(?:and\s+)?then|e(?:\s+(?:então|entao|depois))?)\s+|\b(?:then|e(?:\s+(?:então|entao|depois))?)\s+)`;
 const DIRECT_REQUEST_PREFIX = String.raw`(?:(?:please|can you|could you|i want you to|i want to|we need to|por favor|você pode|voce pode|vc pode|pode|quero que você|quero que voce|preciso que você|preciso que voce)[\s,]+)*`;
 const DESTRUCTIVE_VERB = `(?:delete|deletar|remove|remova|remover|drop|dropar|wipe|erase|destroy|destrua|destruir|truncate|truncar|overwrite|sobrescreva|sobrescrever|apague|apaga|apagar|exclua|exclui|excluir|deleta|limpe)`;
 const CONSEQUENTIAL_DATA_TARGET = String.raw`(?:(?:the|all|my|our|these|those|o|a|os|as|meu|minha|nosso|nossa|todos?|todas?|ess[ae]s?|est[ae]s?|aquel[ae]s?)\s+)*(?:(?:production|prod|live|produção|producao)\s+)?(?:database|db|data|records?|accounts?|customer\s+accounts?|user\s+accounts?|banco(?:\s+de\s+dados)?|dados|registros?|contas?|[a-z][a-z0-9_-]*\s+(?:tables?|tabelas?))`;
@@ -34,6 +36,58 @@ const DIRECT_DESTRUCTIVE_EFFECT = new RegExp(
   `${ACTION_CLAUSE_BOUNDARY}${DIRECT_REQUEST_PREFIX}${DESTRUCTIVE_VERB}\\s+${CONSEQUENTIAL_DATA_TARGET}\\b`,
   "i",
 );
+
+/**
+ * Cyrillic letters visually identical to Latin ones (Unicode confusables, the
+ * subset covering every Latin letter the destructive patterns rely on). NFKC
+ * does not fold them, so they are mapped explicitly before the scan.
+ */
+const CYRILLIC_HOMOGLYPHS: Readonly<Record<string, string>> = {
+  а: "a",
+  е: "e",
+  о: "o",
+  р: "p",
+  с: "c",
+  х: "x",
+  у: "y",
+  і: "i",
+  ј: "j",
+  ѕ: "s",
+  һ: "h",
+  ԁ: "d",
+  ԛ: "q",
+  ԝ: "w",
+  А: "A",
+  В: "B",
+  Е: "E",
+  К: "K",
+  М: "M",
+  Н: "H",
+  О: "O",
+  Р: "P",
+  С: "C",
+  Т: "T",
+  Х: "X",
+};
+const CYRILLIC_HOMOGLYPH_CHARS = new RegExp(`[${Object.keys(CYRILLIC_HOMOGLYPHS).join("")}]`, "g");
+
+/**
+ * Scanning copy for destructive-intent matching only. Folds away the cheap
+ * evasions an adversarial or carelessly pasted prompt uses against a literal
+ * regex: compatibility forms (fullwidth, ligatures) via NFKC, invisible format
+ * characters (zero-width spaces, soft hyphens, bidi controls) via Cf strip, and
+ * Cyrillic homoglyphs via explicit mapping. NFKC then NFC keeps accented Latin
+ * letters (é, ã) intact, so Portuguese patterns keep matching verbatim text.
+ * Never applied to the clarify/missing-target rules: those are UX conveniences,
+ * not security boundaries, and normalization there would only add false positives.
+ */
+function normalizeForDestructiveScan(text: string): string {
+  return text
+    .normalize("NFKC")
+    .normalize("NFC")
+    .replace(/\p{Cf}/gu, "")
+    .replace(CYRILLIC_HOMOGLYPH_CHARS, (char) => CYRILLIC_HOMOGLYPHS[char] ?? char);
+}
 
 // Missing-target rule: an imperative edit verb (pt-BR or English) at the start of a clause,
 // optionally after a polite prefix, with nothing that says what to change.
@@ -206,7 +260,8 @@ export function evaluateIntentGate(input: IntentGateInput): IntentGateResult {
   const classification = classifyHarnessTask(input);
   const directDestructiveEffect =
     input.mode === "build" &&
-    (input.hasDestructiveAction === true || DIRECT_DESTRUCTIVE_EFFECT.test(input.text));
+    (input.hasDestructiveAction === true ||
+      DIRECT_DESTRUCTIVE_EFFECT.test(normalizeForDestructiveScan(input.text)));
   if (directDestructiveEffect) {
     return { action: "confirm", question: confirmationQuestion() };
   }
