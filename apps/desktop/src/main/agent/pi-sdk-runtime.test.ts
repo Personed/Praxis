@@ -12948,6 +12948,114 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
       await runtime.releaseRuntime(sessionId);
     }
   });
+
+  it("keeps spilled evidence operational after natural threshold compaction", async () => {
+    setFeatureFlagOverrides({
+      MODUS_USE_KERNEL: true,
+      MODUS_COMPACTION_PRUNING: true,
+      MODUS_TOOL_RESULT_SPILL: true,
+    });
+    // Line-rich fixture above the read spill threshold (30 KB / 500 lines), with a
+    // unique evidence marker deep in the spilled region.
+    const marker = "X1-UNIQUE-EVIDENCE-MARKER";
+    const fixturePath = join(cwd, "x1-natural-compaction-evidence.txt");
+    const fixtureLines = Array.from(
+      { length: 620 },
+      (_, index) =>
+        `evidence line ${index} ${index === 590 ? marker : "filler filler filler filler filler"}`,
+    );
+    await writeFile(fixturePath, fixtureLines.join("\n"), "utf8");
+
+    // Mutable harness options: usage pressure is applied only on the padding turn,
+    // so compaction fires exactly once, naturally, after that turn.
+    const offlineOptions: {
+      assistantUsageTotalTokens?: number;
+    } = { assistantUsageTotalTokens: 2 };
+    const offline = await useOfflinePiToolSessions(offlineOptions);
+    const runtime = new PiSdkRuntime();
+    const window = createWindowStub();
+    const sessionId = `x1-natural-${crypto.randomUUID()}`;
+    insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
+    try {
+      // Turn 1: read the large fixture — the output spills to durable storage and the
+      // inline result carries the retrieval reference.
+      offline.requestTool("read", { path: fixturePath });
+      await runtime.prompt(window, {
+        context: [],
+        delivery: "normal",
+        message: "read the evidence file",
+        sessionId,
+      });
+      const piSession = offline.sessionAt();
+      const spillResult = offline
+        .messagesFor(piSession)
+        .find((message) => message.role === "toolResult" && message.toolName === "read");
+      const spillText =
+        spillResult?.role === "toolResult" && spillResult.content[0]?.type === "text"
+          ? spillResult.content[0].text
+          : "";
+      const spillId = /Full output saved with ID: "([^"]+)"/.exec(spillText)?.[1];
+      expect(spillId).toBeTruthy();
+
+      // Turn 2: real content pressure (large user message) plus reported usage over
+      // the threshold — the SDK compacts naturally, without any runtime.compact call.
+      offline.requestToolSequence([]);
+      offlineOptions.assistantUsageTotalTokens = 90_000;
+      await runtime.prompt(window, {
+        context: [],
+        delivery: "normal",
+        message: `continue the task\n${"context padding line\n".repeat(6000)}`,
+        sessionId,
+      });
+      const branch = piSession.sessionManager.getBranch();
+      const compactionEntry = branch.find((entry) => entry.type === "compaction");
+      expect(compactionEntry).toBeTruthy();
+
+      // Turn 3: the turn after natural compaction consumes the spill reference —
+      // evidence must be operational, not just present in the summary. Negative
+      // control in the same turn: an unknown spill id must fail.
+      offlineOptions.assistantUsageTotalTokens = 2;
+      offline.requestToolSequence([
+        {
+          name: "retrieve_spilled_tool_result",
+          input: { spill_id: spillId, limit_lines: 20, offset_line: 585 },
+        },
+        {
+          name: "retrieve_spilled_tool_result",
+          input: { spill_id: "spill-does-not-exist", limit_lines: 5 },
+        },
+      ]);
+      await runtime.prompt(window, {
+        context: [],
+        delivery: "normal",
+        message: "quote the evidence marker",
+        sessionId,
+      });
+      const retrievals = offline
+        .messagesFor(piSession)
+        .filter(
+          (message) =>
+            message.role === "toolResult" && message.toolName === "retrieve_spilled_tool_result",
+        );
+      const positive = retrievals.at(-2);
+      expect(positive?.role === "toolResult" && positive.isError).toBe(false);
+      const positiveText =
+        positive?.role === "toolResult" && positive.content[0]?.type === "text"
+          ? positive.content[0].text
+          : "";
+      expect(positiveText).toContain(marker);
+
+      const negative = retrievals.at(-1);
+      const negativeText =
+        negative?.role === "toolResult" && negative.content[0]?.type === "text"
+          ? negative.content[0].text
+          : "";
+      expect(negativeText).toContain("Spilled result is unavailable");
+      expect(negativeText).not.toContain(marker);
+    } finally {
+      await runtime.releaseRuntime(sessionId);
+    }
+  }, 60_000);
 });
 
 describe("PiSdkRuntime Phase 9 subagent provider delegation", () => {
