@@ -89,6 +89,13 @@
       "selected": [],
       "allowed": ["bash", "other", "tools_expand", "get_goal", "complete_goal"],
       "expected": ["bash", "tools_expand", "get_goal", "complete_goal"]
+    },
+    {
+      "name": "on keeps terminal_run core even when the ranker omits it",
+      "mode": "on",
+      "selected": [],
+      "allowed": ["write", "terminal_run", "other", "read"],
+      "expected": ["write", "terminal_run", "read"]
     }
   ],
   "disallowedToolReason": [

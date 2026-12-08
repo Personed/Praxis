@@ -5,7 +5,16 @@
 //! The functions preserve JavaScript array ordering semantics, including
 //! duplicates already present in the inputs.
 
-pub const CORE_TOOL_NAMES: [&str; 7] = ["read", "bash", "edit", "write", "grep", "find", "ls"];
+pub const CORE_TOOL_NAMES: [&str; 8] = [
+    "read",
+    "bash",
+    "terminal_run",
+    "edit",
+    "write",
+    "grep",
+    "find",
+    "ls",
+];
 pub const TOOLS_EXPAND_TOOL_NAME: &str = "tools_expand";
 pub const GOAL_TOOL_NAMES: [&str; 3] = ["get_goal", "create_goal", "complete_goal"];
 

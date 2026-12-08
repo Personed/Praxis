@@ -14644,6 +14644,11 @@ describe("PiSdkRuntime per-request token stability", () => {
       (request?.toolsJson ?? []).map((json) => (JSON.parse(json) as { name: string }).name);
     const bytes = (request?: Request) =>
       (request?.toolsJson ?? []).reduce((sum, json) => sum + json.length, 0);
+    const bytesFor = (request: Request | undefined, wanted: ReadonlySet<string>) =>
+      (request?.toolsJson ?? []).reduce((sum, json) => {
+        const name = (JSON.parse(json) as { name: string }).name;
+        return sum + (wanted.has(name) ? json.length : 0);
+      }, 0);
 
     afterEach(() => {
       setTurnToolFilter(null);
@@ -14684,13 +14689,46 @@ describe("PiSdkRuntime per-request token stability", () => {
         expect(tool.doc.startsWith(`${tool.name}: `)).toBe(true);
         expect(tool.doc.length).toBeLessThanOrEqual(tool.name.length + 2 + 200);
       }
-      expect(bytes(on.lastRequestOfTurn[0])).toBeLessThan(
-        bytes(baseline.lastRequestOfTurn[0]) * 0.6,
+      const baselineNonCoreBytes =
+        bytes(baseline.lastRequestOfTurn[0]) -
+        bytesFor(baseline.lastRequestOfTurn[0], new Set(CORE_TOOL_NAMES));
+      const onCoreBytes = bytesFor(
+        on.lastRequestOfTurn[0],
+        new Set([...CORE_TOOL_NAMES, TOOLS_EXPAND_TOOL_NAME]),
       );
+      // Core tools are the mandatory verifier-first floor, not payload the ranker can
+      // remove. Measure the 60% reduction against the non-core payload only.
+      expect(bytes(on.lastRequestOfTurn[0]) - onCoreBytes).toBeLessThan(baselineNonCoreBytes * 0.6);
+      expect(bytes(on.lastRequestOfTurn[0])).toBeLessThan(bytes(baseline.lastRequestOfTurn[0]));
       // Docs were warmed at session creation, ahead of the first turn.
       expect(warmed.length).toBeGreaterThan(0);
       await baseline.runtime.releaseRuntime(baseline.sessionId);
       await on.runtime.releaseRuntime(on.sessionId);
+    }, 30_000);
+
+    it.each([
+      { cacheState: "cold", cacheHits: 0, cacheMisses: 1 },
+      { cacheState: "warm", cacheHits: 1, cacheMisses: 0 },
+    ] as const)("ranker omission with cache=$cacheState cannot hide terminal_run", async ({
+      cacheState,
+      cacheHits,
+      cacheMisses,
+    }) => {
+      installFilter(async () => ({
+        tools: [],
+        filtered: true,
+        cacheState,
+        cacheHits,
+        cacheMisses,
+      }));
+      const run = await runTurns(["build"]);
+      const sent = names(run.lastRequestOfTurn[0]);
+      const omittedControl = pools[0]?.[0]?.name;
+      if (!omittedControl) throw new Error("expected a non-core pool control");
+      expect(sent).toContain("terminal_run");
+      expect(sent).toContain(TOOLS_EXPAND_TOOL_NAME);
+      expect(sent).not.toContain(omittedControl);
+      await run.runtime.releaseRuntime(run.sessionId);
     }, 30_000);
 
     it("grow-only: later turns keep the first turn's array byte-stable and do not rank again", async () => {
