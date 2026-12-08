@@ -153,6 +153,34 @@ describe("Modus permission extension", () => {
     }
     expect(permissionMocks.requestPermission).not.toHaveBeenCalled();
   });
+
+  it("blocks a dangerous shell command before execution when approval is denied", async () => {
+    const { registerTerminalTools } = await import("./tools/terminal-tools");
+    registerTerminalTools();
+    permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue(undefined);
+    permissionMocks.requestPermission.mockReset().mockResolvedValue({ decision: "deny" });
+    let toolCallHandler: ((event: ToolCallEvent) => Promise<unknown>) | undefined;
+    createModusPermissionExtension("shell-denial-session", () => {})({
+      on(event: string, handler: unknown) {
+        if (event === "tool_call") toolCallHandler = handler as typeof toolCallHandler;
+      },
+    } as never);
+
+    for (const toolName of ["bash", "terminal_run"] as const) {
+      const result = await toolCallHandler?.({
+        type: "tool_call",
+        toolCallId: `${toolName}-denied-dangerous`,
+        toolName,
+        input: { command: "rm -rf build-output" },
+      } as ToolCallEvent);
+      expect(result).toMatchObject({ block: true });
+      expect((result as { reason?: string }).reason).toContain("Denied by user");
+    }
+    expect(permissionMocks.requestPermission).toHaveBeenCalledTimes(2);
+    expect(permissionMocks.requestPermission).toHaveBeenLastCalledWith(
+      expect.objectContaining({ action: "file.delete", target: "rm -rf build-output" }),
+    );
+  });
 });
 
 describe("browser_cdp approval payload", () => {
