@@ -70,6 +70,8 @@
 //! - [`required_checks`]: affirmative/prohibited check directives and
 //!   plan-linked required-check composition (`harness/required-checks.ts`,
 //!   `runtime-qa-helper.ts`).
+//! - [`rule_scoping`]: Cursor/AGENTS rule glob, intelligent-description, and
+//!   frontmatter decisions (`rules/rules-service.ts`).
 //! - [`runtime_session_support`]: workspace path normalization and thinking-
 //!   budget object mutation (`runtime-session-support.ts`).
 //! - [`task_state`]: tool-capability and browser-tab-action evidence-invalidation
@@ -123,6 +125,7 @@ pub mod qa_scope;
 pub mod repeat_guards;
 pub mod required_checks;
 pub mod reverse_runtime;
+pub mod rule_scoping;
 pub mod run_cancellation;
 pub mod run_finalization;
 pub mod runtime_lifecycle_support;
