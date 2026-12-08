@@ -48,6 +48,14 @@
       "expected": "high"
     },
     {
+      "name": "risk browser.control",
+      "operation": "risk",
+      "input": {
+        "action": "browser.control"
+      },
+      "expected": "high"
+    },
+    {
       "name": "risk file.write",
       "operation": "risk",
       "input": {
@@ -129,6 +137,26 @@
       "input": {
         "mode": "auto",
         "action": "rea.call",
+        "dangerous": false
+      },
+      "expected": false
+    },
+    {
+      "name": "prompt auto browser.control True",
+      "operation": "prompt",
+      "input": {
+        "mode": "auto",
+        "action": "browser.control",
+        "dangerous": true
+      },
+      "expected": true
+    },
+    {
+      "name": "prompt auto browser.control False",
+      "operation": "prompt",
+      "input": {
+        "mode": "auto",
+        "action": "browser.control",
         "dangerous": false
       },
       "expected": false

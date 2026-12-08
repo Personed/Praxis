@@ -14,10 +14,11 @@ const ALL_ACTIONS: PermissionAction[] = [
 ];
 
 describe("actionRisk", () => {
-  it("rates deletes, git writes, and REA calls as high risk", () => {
+  it("rates deletes, git writes, REA calls, and browser control as high risk", () => {
     expect(actionRisk("file.delete")).toBe("high");
     expect(actionRisk("git.write")).toBe("high");
     expect(actionRisk("rea.call")).toBe("high");
+    expect(actionRisk("browser.control")).toBe("high");
   });
 
   it("rates ordinary writes, commands, and calls as medium risk", () => {
@@ -25,7 +26,6 @@ describe("actionRisk", () => {
     expect(actionRisk("shell.execute")).toBe("medium");
     expect(actionRisk("mcp.call")).toBe("medium");
     expect(actionRisk("external.open")).toBe("medium");
-    expect(actionRisk("browser.control")).toBe("medium");
   });
 });
 
@@ -48,6 +48,7 @@ describe("shouldPrompt", () => {
     expect(shouldPrompt("auto", "file.delete", true)).toBe(true);
     expect(shouldPrompt("auto", "git.write", true)).toBe(true);
     expect(shouldPrompt("auto", "rea.call", true)).toBe(true);
+    expect(shouldPrompt("auto", "browser.control", true)).toBe(true);
     expect(shouldPrompt("auto", "file.write", true)).toBe(false);
     expect(shouldPrompt("auto", "shell.execute", true)).toBe(false);
     expect(shouldPrompt("auto", "mcp.call", true)).toBe(false);

@@ -229,6 +229,128 @@ describe("browser_cdp approval payload", () => {
   });
 });
 
+describe("browser.control approval in auto mode (S3)", () => {
+  function handlerForSession(
+    sessionId: string,
+    repeatGuard?: {
+      beforeToolCall: ReturnType<typeof vi.fn>;
+      cancelToolCall: ReturnType<typeof vi.fn>;
+      afterToolCall: ReturnType<typeof vi.fn>;
+    },
+  ) {
+    let toolCallHandler: ((event: ToolCallEvent) => Promise<unknown>) | undefined;
+    createModusPermissionExtension(
+      sessionId,
+      () => {},
+      "/worktree/path",
+      repeatGuard as never,
+      undefined,
+      undefined,
+      "workspace-a",
+    )({
+      on(event: string, handler: unknown) {
+        if (event === "tool_call") toolCallHandler = handler as typeof toolCallHandler;
+      },
+    } as never);
+    return toolCallHandler as (event: ToolCallEvent) => Promise<unknown>;
+  }
+
+  function prepareAutoMode() {
+    permissionMocks.getApprovalMode.mockReturnValue("auto");
+    permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue(undefined);
+    permissionMocks.requestPermission.mockReset().mockResolvedValue({ decision: "allow-once" });
+  }
+
+  it("requires approval before Runtime.evaluate in auto mode", async () => {
+    prepareAutoMode();
+    const result = await handlerForSession("browser-auto-eval")({
+      type: "tool_call",
+      toolCallId: "browser-auto-eval-call",
+      toolName: "browser_cdp",
+      input: {
+        method: "Runtime.evaluate",
+        params: { expression: "document.title" },
+        viewId: "tab-auto",
+      },
+    } as unknown as ToolCallEvent);
+
+    expect(result).toBeUndefined();
+    expect(permissionMocks.requestPermission).toHaveBeenCalledOnce();
+    expect(permissionMocks.requestPermission).toHaveBeenLastCalledWith(
+      expect.objectContaining({ action: "browser.control", toolName: "browser_cdp" }),
+    );
+  });
+
+  it("blocks Runtime.evaluate before dispatch when auto-mode approval is denied", async () => {
+    prepareAutoMode();
+    permissionMocks.requestPermission.mockResolvedValue({ decision: "deny" });
+    const repeatGuard = {
+      beforeToolCall: vi.fn(async () => undefined),
+      cancelToolCall: vi.fn(),
+      afterToolCall: vi.fn(async () => {}),
+    };
+    const result = await handlerForSession(
+      "browser-auto-denied",
+      repeatGuard,
+    )({
+      type: "tool_call",
+      toolCallId: "browser-auto-deny",
+      toolName: "browser_cdp",
+      input: {
+        method: "Runtime.evaluate",
+        params: { expression: "document.title" },
+        viewId: "tab-auto",
+      },
+    } as unknown as ToolCallEvent);
+
+    expect(result).toMatchObject({ block: true });
+    expect(repeatGuard.cancelToolCall).toHaveBeenCalledWith("browser-auto-deny");
+  });
+
+  it("requires auto-mode approval for navigation and mutating browser tab operations", async () => {
+    prepareAutoMode();
+    const handler = handlerForSession("browser-auto-mutations");
+
+    for (const [toolName, input] of [
+      [
+        "browser_cdp",
+        { method: "Page.navigate", params: { url: "https://example.test" }, viewId: "tab-auto" },
+      ],
+      ["browser_tabs", { action: "close", viewId: "tab-auto" }],
+    ] as const) {
+      await handler({
+        type: "tool_call",
+        toolCallId: `${toolName}-auto-mutation`,
+        toolName,
+        input,
+      } as unknown as ToolCallEvent);
+      expect(permissionMocks.requestPermission).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: "browser.control", toolName }),
+      );
+    }
+    expect(permissionMocks.requestPermission).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not prompt in auto mode for catalogued read-only CDP or browser tab listing", async () => {
+    prepareAutoMode();
+    const handler = handlerForSession("browser-auto-reads");
+
+    for (const [toolName, input] of [
+      ["browser_cdp", { method: "DOM.getDocument", params: {}, viewId: "tab-auto" }],
+      ["browser_tabs", { action: "list" }],
+    ] as const) {
+      const result = await handler({
+        type: "tool_call",
+        toolCallId: `${toolName}-auto-read`,
+        toolName,
+        input,
+      } as unknown as ToolCallEvent);
+      expect(result).toBeUndefined();
+    }
+    expect(permissionMocks.requestPermission).not.toHaveBeenCalled();
+  });
+});
+
 describe("REA on a fresh install", () => {
   beforeAll(async () => {
     const { registerReaTools } = await import("./tools/rea-tools");
