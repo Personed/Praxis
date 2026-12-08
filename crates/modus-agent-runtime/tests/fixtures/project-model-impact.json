@@ -1,0 +1,2047 @@
+{
+  "impactCases": [
+    {
+      "name": "empty input without revision is unknown",
+      "input": {
+        "changedPaths": []
+      },
+      "expected": {
+        "blastRadius": "unknown",
+        "impactedPathCount": 0,
+        "confidence": "unknown",
+        "unknownReasons": ["missing_revision", "no_typed_paths"],
+        "reasonCodes": ["revision_absent", "empty_scope"]
+      }
+    },
+    {
+      "name": "empty input with revision still has no typed paths",
+      "input": {
+        "revision": "abc",
+        "changedPaths": []
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "unknown",
+        "impactedPathCount": 0,
+        "confidence": "unknown",
+        "unknownReasons": ["no_typed_paths"],
+        "reasonCodes": ["empty_scope"]
+      }
+    },
+    {
+      "name": "empty revision is absent",
+      "input": {
+        "revision": "",
+        "changedPaths": ["src/main/a.ts"]
+      },
+      "expected": {
+        "blastRadius": "local",
+        "impactedPathCount": 1,
+        "confidence": "low",
+        "unknownReasons": ["missing_revision", "no_codegraph_edges"],
+        "reasonCodes": ["revision_absent", "codegraph_absent", "local_scope"]
+      }
+    },
+    {
+      "name": "same local changed and hit path unions once",
+      "input": {
+        "revision": "abc",
+        "changedPaths": ["apps/desktop/src/main/agent/runtime.ts"],
+        "codegraphHits": [
+          {
+            "path": "apps/desktop/src/main/agent/runtime.ts",
+            "symbol": "sym"
+          }
+        ]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "local",
+        "impactedPathCount": 1,
+        "confidence": "low",
+        "unknownReasons": [],
+        "reasonCodes": ["local_scope"]
+      }
+    },
+    {
+      "name": "windows separators dot prefix and case normalize before scoping",
+      "input": {
+        "revision": "abc",
+        "changedPaths": [".\\SRC\\MAIN\\A.TS", "src/main/a.ts", "./src/other/b.ts"],
+        "codegraphHits": [
+          {
+            "path": "SRC\\MAIN\\HIT.TS",
+            "symbol": "sym"
+          }
+        ]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "module",
+        "impactedPathCount": 3,
+        "confidence": "medium",
+        "unknownReasons": [],
+        "reasonCodes": ["module_scope"]
+      }
+    },
+    {
+      "name": "unicode paths lowercase with JavaScript semantics",
+      "input": {
+        "revision": "abc",
+        "changedPaths": ["src/İŞ/π-😀.ts", "SRC/iş/π-😀.ts"]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "module",
+        "impactedPathCount": 2,
+        "confidence": "medium",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "module_scope"]
+      }
+    },
+    {
+      "name": "dotdot changed paths are filtered but hit dotdot remains typed",
+      "input": {
+        "revision": "abc",
+        "changedPaths": ["src/../secret.ts", "src/ok.ts"],
+        "codegraphHits": [
+          {
+            "path": "src/../hit.ts",
+            "symbol": "sym"
+          }
+        ]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "module",
+        "impactedPathCount": 2,
+        "confidence": "low",
+        "unknownReasons": [],
+        "reasonCodes": ["module_scope"]
+      }
+    },
+    {
+      "name": "hit duplicates count for confidence before normalized dedupe",
+      "input": {
+        "revision": "abc",
+        "changedPaths": [],
+        "codegraphHits": [
+          {
+            "path": "src/main/same.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/same.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/same.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/same.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/same.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/same.ts",
+            "symbol": "sym"
+          }
+        ]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "local",
+        "impactedPathCount": 1,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["local_scope"]
+      }
+    },
+    {
+      "name": "invalid empty hits neither union nor confidence count",
+      "input": {
+        "revision": "abc",
+        "changedPaths": ["src/main/a.ts"],
+        "codegraphHits": [
+          {
+            "path": "",
+            "symbol": "sym"
+          }
+        ]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "local",
+        "impactedPathCount": 1,
+        "confidence": "low",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "local_scope"]
+      }
+    },
+    {
+      "name": "hits only without revision have insufficient typed signals",
+      "input": {
+        "changedPaths": [],
+        "codegraphHits": [
+          {
+            "path": "src/main/a.ts",
+            "symbol": "sym"
+          }
+        ]
+      },
+      "expected": {
+        "blastRadius": "local",
+        "impactedPathCount": 1,
+        "confidence": "unknown",
+        "unknownReasons": ["missing_revision", "insufficient_typed_signals"],
+        "reasonCodes": ["revision_absent", "local_scope"]
+      }
+    },
+    {
+      "name": "changed paths without revision still reach low confidence",
+      "input": {
+        "changedPaths": ["src/main/a.ts"]
+      },
+      "expected": {
+        "blastRadius": "local",
+        "impactedPathCount": 1,
+        "confidence": "low",
+        "unknownReasons": ["missing_revision", "no_codegraph_edges"],
+        "reasonCodes": ["revision_absent", "codegraph_absent", "local_scope"]
+      }
+    },
+    {
+      "name": "module threshold by union path count",
+      "input": {
+        "revision": "abc",
+        "changedPaths": ["a/1.ts", "a/2.ts", "a/3.ts", "a/4.ts"]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "module",
+        "impactedPathCount": 4,
+        "confidence": "high",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "module_scope"]
+      }
+    },
+    {
+      "name": "module threshold by two subsystems",
+      "input": {
+        "revision": "abc",
+        "changedPaths": ["one/a.ts", "two/b.ts"]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "module",
+        "impactedPathCount": 2,
+        "confidence": "medium",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "module_scope"]
+      }
+    },
+    {
+      "name": "cross module threshold by three subsystems",
+      "input": {
+        "revision": "abc",
+        "changedPaths": ["one/a.ts", "two/b.ts", "three/c.ts"]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 3,
+        "confidence": "medium",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "cross module threshold by eight union paths",
+      "input": {
+        "revision": "abc",
+        "changedPaths": [
+          "same/0.ts",
+          "same/1.ts",
+          "same/2.ts",
+          "same/3.ts",
+          "same/4.ts",
+          "same/5.ts",
+          "same/6.ts",
+          "same/7.ts"
+        ]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 8,
+        "confidence": "high",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "subsystem uses first exact lowercase src segment",
+      "input": {
+        "revision": "abc",
+        "changedPaths": ["outer/src/inner/file.ts", "xsrc/other/file.ts"]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "module",
+        "impactedPathCount": 2,
+        "confidence": "medium",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "module_scope"]
+      }
+    },
+    {
+      "name": "src alone and trailing slash produce empty subsystem",
+      "input": {
+        "revision": "abc",
+        "changedPaths": ["src", "src/"]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "local",
+        "impactedPathCount": 2,
+        "confidence": "medium",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "local_scope"]
+      }
+    },
+    {
+      "name": "single file path has no fallback subsystem",
+      "input": {
+        "revision": "abc",
+        "changedPaths": ["file.ts"]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "local",
+        "impactedPathCount": 1,
+        "confidence": "low",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "local_scope"]
+      }
+    },
+    {
+      "name": "plan and memory positive fractional counts add reason codes",
+      "input": {
+        "revision": "abc",
+        "changedPaths": ["src/main/a.ts"],
+        "planCriterionCount": 0.2,
+        "verifiedMemoryCount": 1.5
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "local",
+        "impactedPathCount": 1,
+        "confidence": "low",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": [
+          "codegraph_absent",
+          "plan_criteria_present",
+          "verified_memory_present",
+          "local_scope"
+        ]
+      }
+    },
+    {
+      "name": "negative zero and NaN counts add no reason codes",
+      "input": {
+        "revision": "abc",
+        "changedPaths": ["src/main/a.ts"],
+        "planCriterionCount": -1,
+        "verifiedMemoryCount": {
+          "$number": "NaN"
+        }
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "local",
+        "impactedPathCount": 1,
+        "confidence": "low",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "local_scope"]
+      }
+    },
+    {
+      "name": "hit validity uses pre-normalization UTF16 length",
+      "input": {
+        "revision": "abc",
+        "changedPaths": [],
+        "codegraphHits": [
+          {
+            "path": "src/İİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİ/x.ts",
+            "symbol": "sym"
+          }
+        ]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "unknown",
+        "impactedPathCount": 0,
+        "confidence": "unknown",
+        "unknownReasons": ["no_typed_paths"],
+        "reasonCodes": ["empty_scope"]
+      }
+    },
+    {
+      "name": "changed path validity uses post-normalization UTF16 length",
+      "input": {
+        "revision": "abc",
+        "changedPaths": [
+          "src/İİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİ/x.ts"
+        ]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "unknown",
+        "impactedPathCount": 0,
+        "confidence": "unknown",
+        "unknownReasons": ["no_typed_paths"],
+        "reasonCodes": ["empty_scope"]
+      }
+    },
+    {
+      "name": "changed path exactly 512 UTF16 units is valid",
+      "input": {
+        "revision": "abc",
+        "changedPaths": [
+          "src/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "local",
+        "impactedPathCount": 1,
+        "confidence": "low",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "local_scope"]
+      }
+    },
+    {
+      "name": "changed path 513 UTF16 units is invalid",
+      "input": {
+        "revision": "abc",
+        "changedPaths": [
+          "src/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "local",
+        "impactedPathCount": 1,
+        "confidence": "low",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "local_scope"]
+      }
+    },
+    {
+      "name": "astral characters count as two UTF16 units",
+      "input": {
+        "revision": "abc",
+        "changedPaths": [
+          "src/😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a"
+        ],
+        "codegraphHits": [
+          {
+            "path": "src/😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a",
+            "symbol": "sym"
+          }
+        ]
+      },
+      "expected": {
+        "revision": "abc",
+        "blastRadius": "unknown",
+        "impactedPathCount": 0,
+        "confidence": "unknown",
+        "unknownReasons": ["no_typed_paths"],
+        "reasonCodes": ["empty_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 0",
+      "input": {
+        "revision": "rev-0",
+        "changedPaths": [
+          "src/../evil.ts",
+          "src/main/b.ts",
+          "src",
+          "src",
+          "packages/core/src/index.ts",
+          "src/main/a.ts",
+          "same/dup.ts",
+          "./src/lower/file.ts"
+        ],
+        "codegraphHits": [
+          {
+            "path": "SRC\\WIN\\file.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "apps/desktop/src/renderer/App.tsx",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "unicode/İŞ/π-😀.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 3.7,
+        "verifiedMemoryCount": -2
+      },
+      "expected": {
+        "revision": "rev-0",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 10,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 1",
+      "input": {
+        "revision": "rev-1",
+        "changedPaths": [
+          "apps/desktop/src/renderer/App.tsx",
+          "apps/desktop/src/renderer/App.tsx",
+          "src/main/a.ts",
+          "SRC\\WIN\\file.ts",
+          "src",
+          "packages/core/src/index.ts",
+          "src"
+        ],
+        "codegraphHits": [
+          {
+            "path": "packages/core/src/index.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/../evil.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/a.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 3.7,
+        "verifiedMemoryCount": -2
+      },
+      "expected": {
+        "revision": "rev-1",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 7,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 2",
+      "input": {
+        "revision": "",
+        "changedPaths": ["unicode/İŞ/π-😀.ts"],
+        "codegraphHits": [
+          {
+            "path": "src/main/a.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 3.7,
+        "verifiedMemoryCount": -2
+      },
+      "expected": {
+        "blastRadius": "module",
+        "impactedPathCount": 2,
+        "confidence": "low",
+        "unknownReasons": ["missing_revision"],
+        "reasonCodes": ["revision_absent", "plan_criteria_present", "module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 3",
+      "input": {
+        "revision": "rev-3",
+        "changedPaths": ["src/../evil.ts", "src/main/b.ts"],
+        "codegraphHits": [
+          {
+            "path": "packages/core/src/index.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "packages/core/src/index.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": {
+          "$number": "Infinity"
+        },
+        "verifiedMemoryCount": 0
+      },
+      "expected": {
+        "revision": "rev-3",
+        "blastRadius": "module",
+        "impactedPathCount": 3,
+        "confidence": "medium",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 4",
+      "input": {
+        "revision": "rev-4",
+        "changedPaths": [
+          "single.ts",
+          "src",
+          "src/main/a.ts",
+          "src/main/a.ts",
+          "src/",
+          "src/main/a.ts",
+          "unicode/İŞ/π-😀.ts",
+          "src"
+        ],
+        "codegraphHits": [
+          {
+            "path": "apps/desktop/src/renderer/App.tsx",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/b.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": {
+          "$number": "Infinity"
+        },
+        "verifiedMemoryCount": 0
+      },
+      "expected": {
+        "revision": "rev-4",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 8,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 5",
+      "input": {
+        "revision": "",
+        "changedPaths": [],
+        "codegraphHits": [
+          {
+            "path": "",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "./src/lower/file.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": {
+          "$number": "Infinity"
+        },
+        "verifiedMemoryCount": 0
+      },
+      "expected": {
+        "blastRadius": "module",
+        "impactedPathCount": 2,
+        "confidence": "unknown",
+        "unknownReasons": ["missing_revision", "insufficient_typed_signals"],
+        "reasonCodes": ["revision_absent", "plan_criteria_present", "module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 6",
+      "input": {
+        "revision": "rev-6",
+        "changedPaths": [
+          "src/../evil.ts",
+          "apps/desktop/src/renderer/App.tsx",
+          "src/main/b.ts",
+          "apps/desktop/src/renderer/App.tsx",
+          "packages/core/src/index.ts"
+        ],
+        "codegraphHits": [
+          {
+            "path": "unicode/İŞ/π-😀.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "packages/core/src/index.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "./src/lower/file.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 3.7,
+        "verifiedMemoryCount": -2
+      },
+      "expected": {
+        "revision": "rev-6",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 6,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 7",
+      "input": {
+        "revision": "",
+        "changedPaths": ["src/main/b.ts"],
+        "codegraphHits": [
+          {
+            "path": "src",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 3.7,
+        "verifiedMemoryCount": -2
+      },
+      "expected": {
+        "blastRadius": "local",
+        "impactedPathCount": 2,
+        "confidence": "low",
+        "unknownReasons": ["missing_revision"],
+        "reasonCodes": ["revision_absent", "plan_criteria_present", "local_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 8",
+      "input": {
+        "revision": "rev-8",
+        "changedPaths": [
+          "same/dup.ts",
+          "./src/lower/file.ts",
+          "src/main/a.ts",
+          "SRC\\WIN\\file.ts",
+          "single.ts"
+        ],
+        "codegraphHits": [
+          {
+            "path": "",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "unicode/İŞ/π-😀.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 1,
+        "verifiedMemoryCount": 0.2
+      },
+      "expected": {
+        "revision": "rev-8",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 7,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "verified_memory_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 9",
+      "input": {
+        "revision": "rev-9",
+        "changedPaths": ["unicode/İŞ/π-😀.ts", "apps/desktop/src/renderer/App.tsx"],
+        "codegraphHits": [
+          {
+            "path": "SRC\\WIN\\file.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "apps/desktop/src/renderer/App.tsx",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 3.7,
+        "verifiedMemoryCount": -2
+      },
+      "expected": {
+        "revision": "rev-9",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 5,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 10",
+      "input": {
+        "changedPaths": [],
+        "codegraphHits": [
+          {
+            "path": "src",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 0.2,
+        "verifiedMemoryCount": {
+          "$number": "NaN"
+        }
+      },
+      "expected": {
+        "blastRadius": "local",
+        "impactedPathCount": 2,
+        "confidence": "unknown",
+        "unknownReasons": ["missing_revision", "insufficient_typed_signals"],
+        "reasonCodes": ["revision_absent", "plan_criteria_present", "local_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 11",
+      "input": {
+        "revision": "rev-11",
+        "changedPaths": ["single.ts", "src", "src/", "src", "src/"],
+        "codegraphHits": [
+          {
+            "path": "apps/desktop/src/renderer/App.tsx",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": {
+          "$number": "Infinity"
+        },
+        "verifiedMemoryCount": 0
+      },
+      "expected": {
+        "revision": "rev-11",
+        "blastRadius": "module",
+        "impactedPathCount": 5,
+        "confidence": "medium",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 12",
+      "input": {
+        "revision": "rev-12",
+        "changedPaths": ["src/", "SRC\\WIN\\file.ts", "src", "src", "src/main/b.ts"],
+        "codegraphHits": [
+          {
+            "path": "src/main/b.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "./src/lower/file.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/../evil.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 3.7,
+        "verifiedMemoryCount": -2
+      },
+      "expected": {
+        "revision": "rev-12",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 7,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 13",
+      "input": {
+        "revision": "rev-13",
+        "changedPaths": [
+          "packages/core/src/index.ts",
+          "src/main/a.ts",
+          "./src/lower/file.ts",
+          "apps/desktop/src/renderer/App.tsx",
+          ""
+        ],
+        "codegraphHits": [
+          {
+            "path": "src/main/b.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/a.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 1,
+        "verifiedMemoryCount": 0.2
+      },
+      "expected": {
+        "revision": "rev-13",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 6,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "verified_memory_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 14",
+      "input": {
+        "revision": "rev-14",
+        "changedPaths": ["src/../evil.ts", ""],
+        "codegraphHits": [
+          {
+            "path": "src/main/a.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "unicode/İŞ/π-😀.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "apps/desktop/src/renderer/App.tsx",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 3.7,
+        "verifiedMemoryCount": -2
+      },
+      "expected": {
+        "revision": "rev-14",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 4,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 15",
+      "input": {
+        "revision": "rev-15",
+        "changedPaths": [
+          "packages/core/src/index.ts",
+          "./src/lower/file.ts",
+          "same/dup.ts",
+          "apps/desktop/src/renderer/App.tsx",
+          "unicode/İŞ/π-😀.ts",
+          "unicode/İŞ/π-😀.ts",
+          "src"
+        ],
+        "codegraphHits": [
+          {
+            "path": "./src/lower/file.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "single.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 3.7,
+        "verifiedMemoryCount": -2
+      },
+      "expected": {
+        "revision": "rev-15",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 8,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 16",
+      "input": {
+        "changedPaths": [
+          "src/",
+          "",
+          "src/main/b.ts",
+          "SRC\\WIN\\file.ts",
+          "apps/desktop/src/renderer/App.tsx",
+          "",
+          "same/dup.ts",
+          "single.ts"
+        ],
+        "codegraphHits": [
+          {
+            "path": "",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 0.2,
+        "verifiedMemoryCount": {
+          "$number": "NaN"
+        }
+      },
+      "expected": {
+        "blastRadius": "cross_module",
+        "impactedPathCount": 7,
+        "confidence": "high",
+        "unknownReasons": ["missing_revision"],
+        "reasonCodes": ["revision_absent", "plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 17",
+      "input": {
+        "revision": "rev-17",
+        "changedPaths": [
+          "src/main/a.ts",
+          "src/main/a.ts",
+          "src/",
+          "SRC\\WIN\\file.ts",
+          "src/main/b.ts"
+        ],
+        "codegraphHits": [
+          {
+            "path": "src/../evil.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": {
+          "$number": "Infinity"
+        },
+        "verifiedMemoryCount": 0
+      },
+      "expected": {
+        "revision": "rev-17",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 6,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 18",
+      "input": {
+        "revision": "rev-18",
+        "changedPaths": [
+          "unicode/İŞ/π-😀.ts",
+          "apps/desktop/src/renderer/App.tsx",
+          "src/",
+          "./src/lower/file.ts",
+          "src",
+          "src/",
+          "src/"
+        ],
+        "codegraphHits": [
+          {
+            "path": "src/main/a.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 3.7,
+        "verifiedMemoryCount": -2
+      },
+      "expected": {
+        "revision": "rev-18",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 6,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 19",
+      "input": {
+        "revision": "rev-19",
+        "changedPaths": [
+          "SRC\\WIN\\file.ts",
+          "src/main/a.ts",
+          "SRC\\WIN\\file.ts",
+          "apps/desktop/src/renderer/App.tsx",
+          "SRC\\WIN\\file.ts",
+          ""
+        ],
+        "codegraphHits": [],
+        "planCriterionCount": -0.5,
+        "verifiedMemoryCount": 1
+      },
+      "expected": {
+        "revision": "rev-19",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 3,
+        "confidence": "medium",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "verified_memory_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 20",
+      "input": {
+        "revision": "rev-20",
+        "changedPaths": ["single.ts", "./src/lower/file.ts"],
+        "codegraphHits": [],
+        "planCriterionCount": -0.5,
+        "verifiedMemoryCount": 1
+      },
+      "expected": {
+        "revision": "rev-20",
+        "blastRadius": "local",
+        "impactedPathCount": 2,
+        "confidence": "medium",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "verified_memory_present", "local_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 21",
+      "input": {
+        "revision": "rev-21",
+        "changedPaths": [
+          "",
+          "src/",
+          "packages/core/src/index.ts",
+          "src",
+          "./src/lower/file.ts",
+          "unicode/İŞ/π-😀.ts",
+          "single.ts"
+        ],
+        "codegraphHits": [
+          {
+            "path": "SRC\\WIN\\file.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": {
+          "$number": "Infinity"
+        },
+        "verifiedMemoryCount": 0
+      },
+      "expected": {
+        "revision": "rev-21",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 8,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 22",
+      "input": {
+        "revision": "",
+        "changedPaths": ["SRC\\WIN\\file.ts"],
+        "codegraphHits": [
+          {
+            "path": "same/dup.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": {
+          "$number": "Infinity"
+        },
+        "verifiedMemoryCount": 0
+      },
+      "expected": {
+        "blastRadius": "cross_module",
+        "impactedPathCount": 3,
+        "confidence": "medium",
+        "unknownReasons": ["missing_revision"],
+        "reasonCodes": ["revision_absent", "plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 23",
+      "input": {
+        "revision": "rev-23",
+        "changedPaths": [],
+        "codegraphHits": [
+          {
+            "path": "./src/lower/file.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": {
+          "$number": "Infinity"
+        },
+        "verifiedMemoryCount": 0
+      },
+      "expected": {
+        "revision": "rev-23",
+        "blastRadius": "module",
+        "impactedPathCount": 3,
+        "confidence": "medium",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 24",
+      "input": {
+        "revision": "rev-24",
+        "changedPaths": ["apps/desktop/src/renderer/App.tsx"],
+        "codegraphHits": [
+          {
+            "path": "src/",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": {
+          "$number": "Infinity"
+        },
+        "verifiedMemoryCount": 0
+      },
+      "expected": {
+        "revision": "rev-24",
+        "blastRadius": "module",
+        "impactedPathCount": 3,
+        "confidence": "medium",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 25",
+      "input": {
+        "revision": "rev-25",
+        "changedPaths": ["SRC\\WIN\\file.ts", "SRC\\WIN\\file.ts", "packages/core/src/index.ts"],
+        "codegraphHits": [
+          {
+            "path": "./src/lower/file.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/b.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 1,
+        "verifiedMemoryCount": 0.2
+      },
+      "expected": {
+        "revision": "rev-25",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 5,
+        "confidence": "medium",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "verified_memory_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 26",
+      "input": {
+        "revision": "rev-26",
+        "changedPaths": ["SRC\\WIN\\file.ts", "single.ts"],
+        "codegraphHits": [
+          {
+            "path": "single.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "same/dup.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 3.7,
+        "verifiedMemoryCount": -2
+      },
+      "expected": {
+        "revision": "rev-26",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 4,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 27",
+      "input": {
+        "revision": "rev-27",
+        "changedPaths": [
+          "./src/lower/file.ts",
+          "single.ts",
+          "packages/core/src/index.ts",
+          "same/dup.ts",
+          "packages/core/src/index.ts"
+        ],
+        "codegraphHits": [
+          {
+            "path": "apps/desktop/src/renderer/App.tsx",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "same/dup.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 1,
+        "verifiedMemoryCount": 0.2
+      },
+      "expected": {
+        "revision": "rev-27",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 6,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "verified_memory_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 28",
+      "input": {
+        "revision": "rev-28",
+        "changedPaths": [
+          "apps/desktop/src/renderer/App.tsx",
+          "src/../evil.ts",
+          "packages/core/src/index.ts",
+          "",
+          "unicode/İŞ/π-😀.ts",
+          "src/main/a.ts",
+          "SRC\\WIN\\file.ts"
+        ],
+        "codegraphHits": [
+          {
+            "path": "",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "packages/core/src/index.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": -0.5,
+        "verifiedMemoryCount": 1
+      },
+      "expected": {
+        "revision": "rev-28",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 6,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["verified_memory_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 29",
+      "input": {
+        "revision": "rev-29",
+        "changedPaths": [],
+        "codegraphHits": [
+          {
+            "path": "packages/core/src/index.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "single.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": -0.5,
+        "verifiedMemoryCount": 1
+      },
+      "expected": {
+        "revision": "rev-29",
+        "blastRadius": "module",
+        "impactedPathCount": 3,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["verified_memory_present", "module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 30",
+      "input": {
+        "revision": "rev-30",
+        "changedPaths": [
+          "single.ts",
+          "src/main/b.ts",
+          "unicode/İŞ/π-😀.ts",
+          "SRC\\WIN\\file.ts",
+          "src/main/a.ts",
+          "./src/lower/file.ts",
+          "SRC\\WIN\\file.ts",
+          "./src/lower/file.ts"
+        ],
+        "codegraphHits": [
+          {
+            "path": "unicode/İŞ/π-😀.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": -0.5,
+        "verifiedMemoryCount": 1
+      },
+      "expected": {
+        "revision": "rev-30",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 7,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["verified_memory_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 31",
+      "input": {
+        "revision": "rev-31",
+        "changedPaths": ["src", "SRC\\WIN\\file.ts", ""],
+        "codegraphHits": [
+          {
+            "path": "same/dup.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/../evil.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 3.7,
+        "verifiedMemoryCount": -2
+      },
+      "expected": {
+        "revision": "rev-31",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 5,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 32",
+      "input": {
+        "changedPaths": [],
+        "codegraphHits": [
+          {
+            "path": "src/main/b.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 0.2,
+        "verifiedMemoryCount": {
+          "$number": "NaN"
+        }
+      },
+      "expected": {
+        "blastRadius": "local",
+        "impactedPathCount": 2,
+        "confidence": "unknown",
+        "unknownReasons": ["missing_revision", "insufficient_typed_signals"],
+        "reasonCodes": ["revision_absent", "plan_criteria_present", "local_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 33",
+      "input": {
+        "revision": "rev-33",
+        "changedPaths": [
+          "src",
+          "src/main/a.ts",
+          "apps/desktop/src/renderer/App.tsx",
+          "",
+          "SRC\\WIN\\file.ts",
+          "src",
+          "src/main/b.ts",
+          "./src/lower/file.ts"
+        ],
+        "codegraphHits": [],
+        "planCriterionCount": -0.5,
+        "verifiedMemoryCount": 1
+      },
+      "expected": {
+        "revision": "rev-33",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 6,
+        "confidence": "high",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "verified_memory_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 34",
+      "input": {
+        "revision": "rev-34",
+        "changedPaths": [
+          "src",
+          "src/main/a.ts",
+          "src",
+          "SRC\\WIN\\file.ts",
+          "packages/core/src/index.ts",
+          "SRC\\WIN\\file.ts",
+          "packages/core/src/index.ts",
+          "src/"
+        ],
+        "codegraphHits": [
+          {
+            "path": "apps/desktop/src/renderer/App.tsx",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/b.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": -0.5,
+        "verifiedMemoryCount": 1
+      },
+      "expected": {
+        "revision": "rev-34",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 8,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["verified_memory_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 35",
+      "input": {
+        "revision": "rev-35",
+        "changedPaths": [],
+        "codegraphHits": [
+          {
+            "path": "",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": -0.5,
+        "verifiedMemoryCount": 1
+      },
+      "expected": {
+        "revision": "rev-35",
+        "blastRadius": "local",
+        "impactedPathCount": 1,
+        "confidence": "medium",
+        "unknownReasons": [],
+        "reasonCodes": ["verified_memory_present", "local_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 36",
+      "input": {
+        "revision": "rev-36",
+        "changedPaths": [],
+        "codegraphHits": [
+          {
+            "path": "",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "unicode/İŞ/π-😀.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": -0.5,
+        "verifiedMemoryCount": 1
+      },
+      "expected": {
+        "revision": "rev-36",
+        "blastRadius": "module",
+        "impactedPathCount": 2,
+        "confidence": "medium",
+        "unknownReasons": [],
+        "reasonCodes": ["verified_memory_present", "module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 37",
+      "input": {
+        "revision": "rev-37",
+        "changedPaths": ["packages/core/src/index.ts", "./src/lower/file.ts"],
+        "codegraphHits": [],
+        "planCriterionCount": -0.5,
+        "verifiedMemoryCount": 1
+      },
+      "expected": {
+        "revision": "rev-37",
+        "blastRadius": "module",
+        "impactedPathCount": 2,
+        "confidence": "medium",
+        "unknownReasons": ["no_codegraph_edges"],
+        "reasonCodes": ["codegraph_absent", "verified_memory_present", "module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 38",
+      "input": {
+        "revision": "rev-38",
+        "changedPaths": [
+          "single.ts",
+          "src/../evil.ts",
+          "SRC\\WIN\\file.ts",
+          "src/main/b.ts",
+          "src/main/a.ts",
+          "src/main/a.ts",
+          "packages/core/src/index.ts"
+        ],
+        "codegraphHits": [
+          {
+            "path": "src/main/b.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": {
+          "$number": "Infinity"
+        },
+        "verifiedMemoryCount": 0
+      },
+      "expected": {
+        "revision": "rev-38",
+        "blastRadius": "cross_module",
+        "impactedPathCount": 6,
+        "confidence": "high",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "cross_module_scope"]
+      }
+    },
+    {
+      "name": "deterministic fuzz project impact 39",
+      "input": {
+        "revision": "rev-39",
+        "changedPaths": ["src/../evil.ts", "src/main/a.ts", "src/main/a.ts"],
+        "codegraphHits": [
+          {
+            "path": "single.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "./src/lower/file.ts",
+            "symbol": "sym"
+          },
+          {
+            "path": "src/main/hit.ts",
+            "symbol": "sym"
+          }
+        ],
+        "planCriterionCount": 1,
+        "verifiedMemoryCount": 0.2
+      },
+      "expected": {
+        "revision": "rev-39",
+        "blastRadius": "module",
+        "impactedPathCount": 4,
+        "confidence": "medium",
+        "unknownReasons": [],
+        "reasonCodes": ["plan_criteria_present", "verified_memory_present", "module_scope"]
+      }
+    }
+  ]
+}

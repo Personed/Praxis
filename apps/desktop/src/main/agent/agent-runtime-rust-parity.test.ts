@@ -18,6 +18,7 @@ import planBuildAdmissionFixture from "../../../../../crates/modus-agent-runtime
 import planBuildFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-build-finalization.json";
 import planEvidenceFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-evidence.json";
 import projectMemoryHintsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/project-memory-hints.json";
+import projectModelImpactFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/project-model-impact.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
 import qaAbortedProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-aborted-projection.json";
 import qaOutputMetadataFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-output-metadata.json";
@@ -104,6 +105,7 @@ import {
   escapeOracleDigestForEnvelope,
   formatOracleFindingsEnvelope,
 } from "./harness/oracle-findings";
+import { estimateProjectImpact, type ProjectModelImpactInput } from "./harness/project-model";
 import {
   bindRunQAtoWorkspaceRevision,
   captureCargoTestOutputMetadata,
@@ -1359,6 +1361,13 @@ describe("agent runtime Rust parity fixtures", () => {
       const parsed = parseMdcFrontmatter(row.text);
       expect(parsed, row.name).toEqual(row.expected);
       expect(Object.keys(parsed.data), `${row.name} key order`).toEqual(row.expectedKeyOrder);
+    }
+  });
+
+  it("estimates project impact exactly like the fixtures", () => {
+    for (const row of projectModelImpactFixture.impactCases as Row[]) {
+      const input = decodeSpecialNumbers(row.input) as ProjectModelImpactInput;
+      expect(estimateProjectImpact(input), row.name).toEqual(row.expected);
     }
   });
 

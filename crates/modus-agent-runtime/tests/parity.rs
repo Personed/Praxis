@@ -39,6 +39,7 @@ use modus_agent_runtime::plan_build_finalization::{
     plan_build_qa_accepts_built,
 };
 use modus_agent_runtime::plan_evidence::plan_evidence_from_qa;
+use modus_agent_runtime::project_model_impact::{ProjectModelImpactInput, estimate_project_impact};
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
 use modus_agent_runtime::qa_output_metadata::{
     QACheckOutputCapture, capture_cargo_test_output_metadata, capture_js_test_output_metadata,
@@ -2239,6 +2240,49 @@ fn compaction_preservation_matches_typescript() {
             "{} appended",
             row["name"]
         );
+    }
+}
+
+fn project_impact_input(value: &Value) -> ProjectModelImpactInput {
+    ProjectModelImpactInput {
+        revision: value
+            .get("revision")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        changed_paths: value
+            .get("changedPaths")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        codegraph_hit_paths: value
+            .get("codegraphHits")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|hit| hit.get("path"))
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        plan_criterion_count: value
+            .get("planCriterionCount")
+            .map(tagged_f64)
+            .unwrap_or(0.0),
+        verified_memory_count: value
+            .get("verifiedMemoryCount")
+            .map(tagged_f64)
+            .unwrap_or(0.0),
+    }
+}
+
+#[test]
+fn project_model_impact_matches_typescript() {
+    let fixture = fixture("project-model-impact.json");
+    for row in fixture["impactCases"].as_array().unwrap() {
+        let actual = estimate_project_impact(&project_impact_input(&row["input"])).to_json();
+        assert_eq!(actual, row["expected"], "{}", row["name"]);
     }
 }
 

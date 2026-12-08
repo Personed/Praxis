@@ -90,6 +90,8 @@
 //!   (`harness/qa-evidence.ts`).
 //! - [`qa_output_metadata`]: bash/terminal output capture and zero/skipped/positive
 //!   test-count metadata decisions (`harness/qa-evidence.ts`).
+//! - [`project_model_impact`]: revision-scoped blast-radius/confidence impact
+//!   estimation (`harness/project-model.ts`).
 //! - [`qa_revision_binding`]: workspace-revision invalidation of passing QA
 //!   evidence (`harness/qa-evidence.ts`).
 //! - [`delivery_completion`]: formal delivery acceptance and bounded todo
@@ -121,6 +123,7 @@ pub mod plan_build_admission;
 pub mod plan_build_finalization;
 pub mod plan_evidence;
 pub mod project_memory_hints;
+pub mod project_model_impact;
 pub mod prompt_queue;
 pub mod qa_aborted_projection;
 pub mod qa_output_metadata;
