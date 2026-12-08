@@ -9,7 +9,16 @@ import type { TurnToolFilter } from "./tool-filter-controller";
  * the pool is ranked on doc_short, and the top 8 are added on the session's
  * first turn. `tools_expand` is always exposed while the filter is on.
  */
-export const CORE_TOOL_NAMES = ["read", "bash", "edit", "write", "grep", "find", "ls"] as const;
+export const CORE_TOOL_NAMES = [
+  "read",
+  "bash",
+  "terminal_run",
+  "edit",
+  "write",
+  "grep",
+  "find",
+  "ls",
+] as const;
 export const TOOL_FILTER_TOP_K = 8;
 
 /** doc_short of the gate (build_catalog.py): "name: first sentence" (<= 200 chars). */
