@@ -205,6 +205,10 @@ Approvals
 
 Configurable globally and per project in Settings → General.
 
+External/community plugins
+
+Not executed in v1. Linux worker-isolation evidence is enforcement/admission plumbing only; external plugin admission remains fail-closed.
+
 See the desktop security baseline for the current boundaries and SECURITY.md for private vulnerability reports.
 
 Build from source

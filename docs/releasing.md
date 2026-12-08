@@ -27,6 +27,30 @@ missing.
 The tag version must match the version baked into the bundles. Mismatches fail the
 asset generation because the expected installer names cannot be found.
 
+## v1 Linux plugin execution scope
+
+v1 does not support production execution of external/community plugins. The Linux
+x86_64 worker-isolation machinery is validated as enforcement evidence and admission
+plumbing only; it is not an external-plugin ingress feature. External plugin
+admission remains default-deny/fail-closed: no external catalog is discovered as a
+supported user feature, no caller-selected artifact is admitted for production
+execution, and `execute_plugin_catalog` coverage is validation plumbing rather than
+a supported plugin loading path. Windows and macOS remain outside the v1 plugin
+execution scope and fail closed.
+
+Production admission opening, real external catalog ingress, fs-write/network/process
+brokers, WASI, pivot_root/rootfs and cross-platform sandboxing are not part of v1.
+
+A Linux x86_64 release candidate must have a green `plugin-sandbox-probe-linux.yml`
+run, dispatched manually with `RUN_LINUX_PROBE`, on the exact release-candidate SHA.
+Because that workflow is manual `workflow_dispatch`, this is a release-decision
+requirement, not an automatic CI gate on `main`. Dispatch it on a ref whose head is
+the exact candidate SHA; if `main` has advanced, use a temporary release-candidate
+branch or tag pointing at that SHA. Record the run id and the uploaded
+`plugin-sandbox-probe-linux` artifact in the release decision before tagging. The
+`sandbox probe compile-only` job in `ci.yml` is not a substitute for this dynamic
+probe.
+
 ## What gets uploaded
 
 The exact Tauri bundle names are versioned with underscores, while the repackaged mac
