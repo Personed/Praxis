@@ -13,7 +13,12 @@ import {
 } from "./review-context-execution";
 import { ReviewDeliveryStore } from "./review-delivery-store";
 import { ReviewExecutionStore } from "./review-execution-store";
-import { ReviewLedgerStore, type ReviewLifecycleChange } from "./review-ledger-store";
+import {
+  type ReviewLedgerScope,
+  ReviewLedgerStore,
+  type ReviewLifecycleChange,
+} from "./review-ledger-store";
+import { recordWorkspaceReviewRequest } from "./review-request";
 
 vi.mock("electron", () => ({ app: {} }));
 vi.mock("../db/database", async (importOriginal) => ({
@@ -36,10 +41,12 @@ let db: DatabaseSync;
 let root: string;
 let store: ReviewDeliveryStore;
 
-function admit(scope = origin): void {
+function admit(scope: ReviewLedgerScope = origin): void {
   new ReviewLedgerStore(db).admit({
     ...scope,
+    originKind: "agent_tool_invocation",
     originMessageId: `${scope.originSessionId}-message`,
+    originRequestEventCursor: null,
     workspaceId: "workspace",
     mode: "review",
     modelSelection: {
@@ -53,13 +60,13 @@ function admit(scope = origin): void {
   });
 }
 
-function advance(change: ReviewLifecycleChange, scope = origin): void {
+function advance(change: ReviewLifecycleChange, scope: ReviewLedgerScope = origin): void {
   const ledger = new ReviewLedgerStore(db);
   const afterSequence = ledger.getRun(scope).lifecycleSequence;
   ledger.transition(scope, { id: `event-${afterSequence}`, afterSequence, change });
 }
 
-function failPreparation(scope = origin): void {
+function failPreparation(scope: ReviewLedgerScope = origin): void {
   admit(scope);
   advance({ type: "admitted" }, scope);
   advance({ type: "snapshot_failed", reasonCode: "nothing_captured" }, scope);
@@ -145,6 +152,58 @@ it("reads the result independently from publication and reconnects only the admi
     { id: origin.originAgentRunId, status: "running" },
     { id: sibling.originAgentRunId, status: "running" },
   ]);
+});
+
+it("publishes a workspace-action result with no fabricated origin agent run or message", () => {
+  const request = recordWorkspaceReviewRequest(
+    {
+      sessionId: "origin",
+      workspaceId: "workspace",
+      cwd: "/workspace",
+      mode: "review",
+      objective: "review workspace changes",
+    },
+    { database: db },
+  );
+  const scope = {
+    runId: "workspace-review",
+    originSessionId: "origin",
+    originAgentRunId: null,
+  };
+  new ReviewLedgerStore(db).admit({
+    ...scope,
+    originKind: "workspace_review_action",
+    originMessageId: null,
+    originRequestEventCursor: request.eventCursor,
+    workspaceId: "workspace",
+    mode: "review",
+    modelSelection: {
+      providerId: "provider",
+      modelId: "model",
+      effortId: "high",
+      source: "origin-session-user-selection",
+    },
+    environmentProfileId: "profile",
+    policySnapshotId: "policy",
+  });
+  advance({ type: "admitted" }, scope);
+  advance({ type: "snapshot_failed", reasonCode: "nothing_captured" }, scope);
+
+  const result = store.sealResult(scope, input);
+  expect(result).toMatchObject({
+    originAgentRunId: null,
+    originMessageId: null,
+    executionStatus: "failed",
+  });
+  const published = store.publish(scope);
+  expect(published.event.runId).toBeNull();
+  expect(deliveryEvents("origin").map(({ event }) => event)).toEqual([published.event]);
+
+  reopen();
+  expect(store.listPending()).toEqual([]);
+  expect(store.getResult(scope)).toEqual(result);
+  expect(store.publish(scope)).toEqual({ ...published, shouldNotify: false });
+  expect(deliveryEvents("origin")).toHaveLength(1);
 });
 
 it("rolls back a cursor that failed to commit and retries the durable intent on reopen", () => {

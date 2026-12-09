@@ -765,7 +765,14 @@ async function createReviewContextFixture(bindLedger = false): Promise<{
     attachmentRefs: ["attachment"],
     history: {
       readPage: () => ({
-        snapshot: { ...scope, originMessageId: "message", eventCursor: 1, entryCount: 1 },
+        snapshot: {
+          ...scope,
+          originKind: "agent_tool_invocation" as const,
+          originMessageId: "message",
+          originRequestEventCursor: null,
+          eventCursor: 1,
+          entryCount: 1,
+        },
         entries: [
           {
             sequence: 1,
@@ -786,7 +793,9 @@ async function createReviewContextFixture(bindLedger = false): Promise<{
     const ledger = new ReviewLedgerStore(getDatabase());
     ledger.admit({
       ...scope,
+      originKind: "agent_tool_invocation",
       originMessageId: "message",
+      originRequestEventCursor: null,
       workspaceId,
       mode: "review",
       modelSelection: {

@@ -50,10 +50,13 @@ export type ReviewLifecycleChange =
       >;
     };
 
+export const reviewOriginKinds = ["agent_tool_invocation", "workspace_review_action"] as const;
+export type ReviewOriginKind = (typeof reviewOriginKinds)[number];
+
 export type ReviewLedgerScope = {
   runId: string;
   originSessionId: string;
-  originAgentRunId: string;
+  originAgentRunId: string | null;
 };
 
 export const reviewModelSelectionSources = [
@@ -73,7 +76,9 @@ type ReviewModelSelection = {
 };
 
 export type ReviewAdmission = ReviewLedgerScope & {
-  originMessageId: string;
+  originKind: ReviewOriginKind;
+  originMessageId: string | null;
+  originRequestEventCursor: number | null;
   workspaceId: string;
   mode: string;
   modelSelection: ReviewModelSelection;
@@ -121,7 +126,7 @@ function readEvent({ eventJson, ...row }: LifecycleRow): ReviewLifecycleEvent {
   return { schemaVersion: 1, ...row, change: JSON.parse(eventJson) };
 }
 
-export function requireReviewLedgerIdentity(value: string): void {
+export function requireReviewLedgerIdentity(value: string | null | undefined): void {
   if (typeof value !== "string" || value.trim().length === 0 || value.includes("\0")) {
     throw new Error("Missing or invalid review ledger identity");
   }
@@ -185,8 +190,6 @@ export class ReviewLedgerStore {
     for (const value of [
       input.runId,
       input.originSessionId,
-      input.originAgentRunId,
-      input.originMessageId,
       input.workspaceId,
       input.mode,
       providerId,
@@ -197,12 +200,34 @@ export class ReviewLedgerStore {
     ]) {
       requireReviewLedgerIdentity(value);
     }
+    if (!reviewOriginKinds.includes(input.originKind)) {
+      throw new Error("Review origin requires a supported origin kind");
+    }
+    if (input.originKind === "agent_tool_invocation") {
+      requireReviewLedgerIdentity(input.originAgentRunId);
+      requireReviewLedgerIdentity(input.originMessageId);
+      if (input.originRequestEventCursor !== null) {
+        throw new Error("Agent-tool review origin cannot reference a workspace action event");
+      }
+    } else {
+      if (input.originAgentRunId !== null || input.originMessageId !== null) {
+        throw new Error("Workspace review action origin cannot reference an agent run or message");
+      }
+      if (
+        !Number.isSafeInteger(input.originRequestEventCursor) ||
+        (input.originRequestEventCursor ?? 0) < 1
+      ) {
+        throw new Error("Workspace review action requires a factual request event cursor");
+      }
+    }
 
     return withReviewLedgerWrite(this.db, () => {
       const existing = this.findRun(input);
       if (existing) {
         if (
+          existing.originKind !== input.originKind ||
           existing.originMessageId !== input.originMessageId ||
+          existing.originRequestEventCursor !== input.originRequestEventCursor ||
           existing.workspaceId !== input.workspaceId ||
           existing.mode !== input.mode ||
           existing.modelSelection.providerId !== providerId ||
@@ -217,39 +242,58 @@ export class ReviewLedgerStore {
         return existing;
       }
 
-      const origin = this.db
-        .prepare(`
-        select 1 from agent_runs r join agent_sessions s on s.id = r.session_id
-        where r.id = ? and s.id = ? and s.workspace_id = ?
-          and (r.user_message_id = ? or exists (
-            select 1 from agent_events e where e.session_id = s.id and e.run_id = r.id
-              and e.type = 'message.started' and e.message_id = ?
-          ))
-      `)
-        .get(
-          input.originAgentRunId,
-          input.originSessionId,
-          input.workspaceId,
-          input.originMessageId,
-          input.originMessageId,
-        );
+      const origin =
+        input.originKind === "agent_tool_invocation"
+          ? this.db
+              .prepare(`
+              select 1 from agent_runs r join agent_sessions s on s.id = r.session_id
+              where r.id = ? and s.id = ? and s.workspace_id = ?
+                and (r.user_message_id = ? or exists (
+                  select 1 from agent_events e where e.session_id = s.id and e.run_id = r.id
+                    and e.type = 'message.started' and e.message_id = ?
+                ))
+            `)
+              .get(
+                input.originAgentRunId,
+                input.originSessionId,
+                input.workspaceId,
+                input.originMessageId,
+                input.originMessageId,
+              )
+          : this.db
+              .prepare(`
+              select 1 from agent_sessions s join agent_events e on e.session_id = s.id
+              where s.id = ? and s.workspace_id = ? and e.rowid = ? and e.type = 'review.requested'
+                and json_extract(e.payload_json, '$.workspaceId') = ?
+                and json_extract(e.payload_json, '$.mode') = ?
+            `)
+              .get(
+                input.originSessionId,
+                input.workspaceId,
+                input.originRequestEventCursor,
+                input.workspaceId,
+                input.mode,
+              );
       if (!origin) throw new Error("Review origin is unavailable in the requested scope");
 
       const at = new Date().toISOString();
       const inserted = this.db
         .prepare(`
         insert into review_runs (
-          id, origin_session_id, origin_agent_run_id, origin_message_id, workspace_id, mode,
+          id, origin_kind, origin_session_id, origin_agent_run_id, origin_message_id,
+          origin_request_event_cursor, workspace_id, mode,
           provider_id, model_id, effort_id, model_selection_source,
           environment_profile_id, policy_snapshot_id, created_at
-        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         on conflict(id) do nothing
       `)
         .run(
           input.runId,
+          input.originKind,
           input.originSessionId,
           input.originAgentRunId,
           input.originMessageId,
+          input.originRequestEventCursor,
           input.workspaceId,
           input.mode,
           providerId,
@@ -346,7 +390,7 @@ export class ReviewLedgerStore {
       this.db
         .prepare(`${selectEvent}
       where review_id = (
-        select id from review_runs where id = ? and origin_session_id = ? and origin_agent_run_id = ?
+        select id from review_runs where id = ? and origin_session_id = ? and origin_agent_run_id is ?
       ) and sequence > ? and sequence <= ? order by sequence limit ?
     `)
         .all(
@@ -376,8 +420,9 @@ export class ReviewLedgerStore {
     const row = this.db
       .prepare(`
       select r.id as runId, r.schema_version as schemaVersion,
-        r.origin_session_id as originSessionId, r.origin_agent_run_id as originAgentRunId,
-        r.origin_message_id as originMessageId, r.workspace_id as workspaceId, r.mode,
+        r.origin_kind as originKind, r.origin_session_id as originSessionId,
+        r.origin_agent_run_id as originAgentRunId, r.origin_message_id as originMessageId,
+        r.origin_request_event_cursor as originRequestEventCursor, r.workspace_id as workspaceId, r.mode,
         r.provider_id as providerId, r.model_id as modelId, r.effort_id as effortId,
         r.model_selection_source as modelSelectionSource,
         r.environment_profile_id as environmentProfileId, r.policy_snapshot_id as policySnapshotId,
@@ -388,7 +433,7 @@ export class ReviewLedgerStore {
         r.created_at as createdAt, e.created_at as updatedAt, e.to_status as executionStatus,
         e.sequence as lifecycleSequence
       from review_runs r join review_lifecycle_events e on e.review_id = r.id
-      where r.id = ? and r.origin_session_id = ? and r.origin_agent_run_id = ?
+      where r.id = ? and r.origin_session_id = ? and r.origin_agent_run_id is ?
       order by e.sequence desc limit 1
     `)
       .get(scope.runId, scope.originSessionId, scope.originAgentRunId) as RunRow | undefined;

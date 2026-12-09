@@ -17,7 +17,9 @@ vi.mock("electron", () => ({ app: {} }));
 const origin = {
   originSessionId: "parent",
   originAgentRunId: "parent-run",
+  originKind: "agent_tool_invocation" as const,
   originMessageId: "origin-message",
+  originRequestEventCursor: null,
   workspaceId: "workspace",
   mode: "review",
   modelSelection: {

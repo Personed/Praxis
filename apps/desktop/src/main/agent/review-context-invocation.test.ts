@@ -14,6 +14,7 @@ import {
 } from "./review-context-invocation";
 import { ReviewHistoryStore } from "./review-history-store";
 import { ReviewLedgerStore } from "./review-ledger-store";
+import { recordWorkspaceReviewRequest } from "./review-request";
 
 vi.mock("electron", () => ({ app: { getPath: () => mkdtempSync(join(tmpdir(), "modus-test-")) } }));
 
@@ -201,6 +202,110 @@ describe("review context invocation", () => {
     expect(() =>
       history.getOriginAttachment({ ...run, originSessionId: "child" }, "event-1:attachment:0"),
     ).toThrow(/scope/);
+  });
+
+  it("admits a workspace review action through its factual request event without an agent run or user message", async () => {
+    db.prepare(`
+      insert into workspaces (id, root_path, display_name, last_opened_at, created_at)
+      values ('workspace', '/workspace', 'Workspace', ?, ?)
+    `).run(at, at);
+    const workspace = gitWorkspace();
+    db.prepare(`
+      insert into agent_sessions (id, workspace_id, title, cwd, status, parent_session_id, created_at, updated_at)
+      values ('origin', 'workspace', 'origin', ?, 'running', null, ?, ?)
+    `).run(workspace, at, at);
+    const request = recordWorkspaceReviewRequest(
+      {
+        sessionId: "origin",
+        workspaceId: "workspace",
+        cwd: workspace,
+        mode: "review",
+        objective: "review the current workspace changes",
+      },
+      { database: db },
+    );
+
+    const artifactRoot = join(dir, "artifacts");
+    const prepared = await prepareReviewContextInvocation({
+      artifactRoot,
+      workspaceRoot: workspace,
+      workspaceId: "workspace",
+      originSessionId: "origin",
+      originAgentRunId: null,
+      originMessageId: null,
+      originKind: "workspace_review_action",
+      originRequestEventCursor: request.eventCursor,
+      mode: "review",
+      objective: "review the current workspace changes",
+      childModelId: "provider/model",
+      reviewerPolicy: { name: "reviewer", readOnly: true, isolation: "shared" },
+      db,
+    });
+
+    const scope = {
+      runId: prepared.runId,
+      originSessionId: "origin",
+      originAgentRunId: null,
+    };
+    const ledger = new ReviewLedgerStore(db);
+    const run = ledger.getRun(scope);
+    expect(run).toMatchObject({
+      originKind: "workspace_review_action",
+      originAgentRunId: null,
+      originMessageId: null,
+      originRequestEventCursor: request.eventCursor,
+      executionStatus: "preparing",
+    });
+    const context = await validateReviewContextBundle(
+      prepared.reference.contextSnapshotId,
+      artifactRoot,
+      { ...scope, originMessageId: null },
+    );
+    expect(context.contextBundle).toMatchObject({
+      originKind: "workspace_review_action",
+      originAgentRunId: null,
+      originMessageId: null,
+      originRequestEventCursor: request.eventCursor,
+    });
+    await expect(
+      prepareReviewContextInvocation({
+        artifactRoot,
+        workspaceRoot: workspace,
+        workspaceId: "workspace",
+        originSessionId: "origin",
+        originAgentRunId: null,
+        originMessageId: null,
+        originKind: "workspace_review_action",
+        originRequestEventCursor: request.eventCursor,
+        mode: "review",
+        objective: "a different objective",
+        childModelId: "provider/model",
+        reviewerPolicy: { name: "reviewer", readOnly: true, isolation: "shared" },
+        db,
+      }),
+    ).rejects.toThrow(/does not match/);
+
+    const history = new ReviewHistoryStore(db);
+    const page = history.readPage(scope);
+    expect(
+      page.entries.some((entry) => JSON.parse(entry.payloadJson).type === "review.requested"),
+    ).toBe(true);
+
+    // Like a conversational origin, the mutable event may later be rolled back;
+    // the admitted review retains its frozen factual copy and durable cursor.
+    db.prepare("delete from agent_events where rowid = ?").run(request.eventCursor);
+    db.close();
+    db = new DatabaseSync(join(dir, "desktop.sqlite"));
+    migrateDatabase(db);
+    expect(new ReviewLedgerStore(db).getRun(scope)).toMatchObject({
+      originKind: "workspace_review_action",
+      originRequestEventCursor: request.eventCursor,
+    });
+    expect(
+      new ReviewHistoryStore(db)
+        .readPage(scope)
+        .entries.some((entry) => JSON.parse(entry.payloadJson).type === "review.requested"),
+    ).toBe(true);
   });
 
   it("fails closed without a factual origin message and rejects artifact roots inside the workspace", async () => {

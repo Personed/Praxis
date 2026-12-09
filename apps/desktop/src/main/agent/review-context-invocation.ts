@@ -7,7 +7,8 @@ import { getDatabase } from "../db/database";
 import { findModel, resolveModelThinking } from "./model-service";
 import { buildReviewContextBundle } from "./review-context-bundle";
 import { ReviewHistoryStore } from "./review-history-store";
-import { ReviewLedgerStore } from "./review-ledger-store";
+import { ReviewLedgerStore, type ReviewOriginKind } from "./review-ledger-store";
+import { getWorkspaceReviewRequestEvent } from "./review-request";
 import { REVIEWER_CHILD_TOOL_NAMES } from "./reviewer-child-tools";
 
 export const REVIEW_CONTEXT_ENVIRONMENT_PROFILE_ID = "host-pi-canonical-copy-readonly:v1";
@@ -70,8 +71,10 @@ export async function prepareReviewContextInvocation(input: {
   workspaceRoot: string;
   workspaceId: string;
   originSessionId: string;
-  originAgentRunId: string;
-  originMessageId: string | undefined;
+  originAgentRunId: string | null;
+  originMessageId: string | null | undefined;
+  originKind?: ReviewOriginKind;
+  originRequestEventCursor?: number | null;
   mode: string;
   objective: string;
   childModelId: string;
@@ -83,14 +86,36 @@ export async function prepareReviewContextInvocation(input: {
   markPreparationFailed: () => void;
   markSnapshotFailed: () => void;
 }> {
-  if (!input.originMessageId) {
+  const db = input.db ?? getDatabase();
+  const artifactRoot = resolve(input.artifactRoot);
+  const workspaceRoot = resolve(input.workspaceRoot);
+  const originKind = input.originKind ?? "agent_tool_invocation";
+  const originRequestEventCursor = input.originRequestEventCursor ?? null;
+  if (originKind === "agent_tool_invocation" && !input.originMessageId) {
     throw new Error("Review context requires a factual origin message");
+  }
+  if (originKind === "workspace_review_action") {
+    if (!originRequestEventCursor) {
+      throw new Error("Review context requires a factual workspace review request event");
+    }
+    const request = getWorkspaceReviewRequestEvent(
+      originRequestEventCursor,
+      input.originSessionId,
+      db,
+    );
+    if (
+      !request ||
+      request.workspaceId !== input.workspaceId ||
+      request.cwd !== workspaceRoot ||
+      request.mode !== input.mode ||
+      request.objective !== input.objective
+    ) {
+      throw new Error("Workspace review request does not match the admitted review");
+    }
   }
   if (input.reviewerPolicy.readOnly !== true || input.reviewerPolicy.isolation !== "shared") {
     throw new Error("Review context requires the read-only shared reviewer profile");
   }
-  const artifactRoot = resolve(input.artifactRoot);
-  const workspaceRoot = resolve(input.workspaceRoot);
   const realWorkspaceRoot = await realpath(workspaceRoot);
   if (contained(workspaceRoot, artifactRoot) || contained(realWorkspaceRoot, artifactRoot)) {
     throw new Error("Review context artifact root must be outside the origin workspace");
@@ -112,7 +137,6 @@ export async function prepareReviewContextInvocation(input: {
     tools: [...REVIEWER_CHILD_TOOL_NAMES],
     isolation: "shared" as const,
   };
-  const db = input.db ?? getDatabase();
   const ledger = new ReviewLedgerStore(db);
   const scope = {
     runId: randomUUID(),
@@ -121,7 +145,9 @@ export async function prepareReviewContextInvocation(input: {
   };
   const admission = {
     ...scope,
-    originMessageId: input.originMessageId,
+    originKind,
+    originMessageId: input.originMessageId ?? null,
+    originRequestEventCursor,
     workspaceId: input.workspaceId,
     mode: input.mode,
     modelSelection: { ...modelSelection, source: "origin-session-user-selection" as const },
@@ -150,7 +176,12 @@ export async function prepareReviewContextInvocation(input: {
       artifactRoot: realArtifactRoot,
       workspaceRoot: realWorkspaceRoot,
       snapshotParent: join(realArtifactRoot, "staging"),
-      scope: { ...scope, originMessageId: input.originMessageId },
+      scope: {
+        ...scope,
+        originKind,
+        originMessageId: input.originMessageId ?? null,
+        originRequestEventCursor,
+      },
       objective: input.objective,
       acceptanceCriteria: [],
       instructionRefs: [],

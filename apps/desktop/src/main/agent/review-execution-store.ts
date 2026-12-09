@@ -149,10 +149,10 @@ type ExecutionCursor = Pick<ReviewExecutionScope, "runId" | "sourceSnapshotId" |
 };
 type PageOptions = { limit?: number; cursor?: ExecutionCursor };
 
-const executionScope = `r.id = ? and r.origin_session_id = ? and r.origin_agent_run_id = ?
+const executionScope = `r.id = ? and r.origin_session_id = ? and r.origin_agent_run_id is ?
   and r.source_snapshot_id = ? and r.child_session_id = ?`;
 
-function scopeParams(scope: ReviewExecutionScope): string[] {
+function scopeParams(scope: ReviewExecutionScope): Array<string | null> {
   return [
     scope.runId,
     scope.originSessionId,

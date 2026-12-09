@@ -19,7 +19,9 @@ const origin: ReviewAdmission = {
   runId: "review",
   originSessionId: "origin",
   originAgentRunId: "agent-run",
+  originKind: "agent_tool_invocation",
   originMessageId: "user-message",
+  originRequestEventCursor: null,
   workspaceId: "workspace",
   mode: "review",
   modelSelection: {
@@ -144,6 +146,115 @@ describe("review ledger lifecycle", () => {
       "snapshotting",
       "preparing",
     ]);
+  });
+
+  it("rebuilds pre-origin-kind review rows without losing lifecycle history and survives reopening", () => {
+    db.exec("pragma foreign_keys = on");
+    db.exec(`
+      drop table review_history_entries;
+      drop table review_history_snapshots;
+      drop table review_tests;
+      drop table review_artifacts;
+      drop table review_command_events;
+      drop table review_commands;
+      drop table review_attempt_settlements;
+      drop table review_attempts;
+      drop table review_lifecycle_events;
+      drop table review_runs;
+
+      create table review_runs (
+        id text primary key not null,
+        schema_version integer not null default 1 check (schema_version = 1),
+        origin_session_id text not null references agent_sessions(id) on delete cascade,
+        origin_agent_run_id text not null,
+        origin_message_id text not null,
+        workspace_id text not null,
+        mode text not null,
+        provider_id text not null,
+        model_id text not null,
+        effort_id text not null,
+        model_selection_source text not null check (model_selection_source in ('origin-session-user-selection', 'origin-session-probe-controlled', 'origin-session-legacy-unclassified')),
+        context_snapshot_id text,
+        source_snapshot_id text,
+        child_session_id text unique,
+        environment_profile_id text not null,
+        policy_snapshot_id text not null,
+        review_verdict text not null default 'pending',
+        coverage_status text not null default 'planned',
+        test_verdict text not null default 'not_run',
+        evidence_status text not null default 'pending',
+        patch_status text not null default 'not_requested',
+        created_at text not null,
+        check ((context_snapshot_id is null) = (source_snapshot_id is null))
+      );
+
+      create table review_lifecycle_events (
+        review_id text not null references review_runs(id) on delete cascade,
+        sequence integer not null check (sequence >= 1),
+        id text not null,
+        from_status text,
+        to_status text not null,
+        event_json text not null,
+        created_at text not null,
+        primary key (review_id, sequence),
+        unique (review_id, id)
+      );
+    `);
+    db.prepare(`
+      insert into review_runs (
+        id, origin_session_id, origin_agent_run_id, origin_message_id, workspace_id, mode,
+        provider_id, model_id, effort_id, model_selection_source,
+        environment_profile_id, policy_snapshot_id, created_at
+      ) values (
+        'legacy-review', 'origin', 'agent-run', 'user-message', 'workspace', 'review',
+        'provider', 'model', 'high', 'origin-session-user-selection',
+        'profile', 'policy', ?
+      )
+    `).run(at);
+    db.prepare(`
+      insert into review_lifecycle_events
+        (review_id, sequence, id, from_status, to_status, event_json, created_at)
+        values ('legacy-review', 1, 'queued', null, 'queued', '{"type":"queued"}', ?)
+    `).run(at);
+
+    migrateDatabase(db);
+
+    const legacyScope = {
+      runId: "legacy-review",
+      originSessionId: "origin",
+      originAgentRunId: "agent-run",
+    };
+    expect(new ReviewLedgerStore(db).getRun(legacyScope)).toMatchObject({
+      originKind: "agent_tool_invocation",
+      originAgentRunId: "agent-run",
+      originMessageId: "user-message",
+      originRequestEventCursor: null,
+      executionStatus: "queued",
+    });
+    expect(
+      db
+        .prepare("select count(*) as count from review_lifecycle_events where review_id = ?")
+        .get("legacy-review"),
+    ).toEqual({ count: 1 });
+    expect(
+      db
+        .prepare(
+          "select name from sqlite_master where type = 'trigger' and name like 'review_delivery_%' order by name",
+        )
+        .all(),
+    ).toEqual([
+      { name: "review_delivery_preserve_removed_identity" },
+      { name: "review_delivery_remember_removal" },
+    ]);
+
+    db.close();
+    db = new DatabaseSync(path);
+    migrateDatabase(db);
+    ledger = new ReviewLedgerStore(db);
+    expect(ledger.getRun(legacyScope)).toMatchObject({
+      originKind: "agent_tool_invocation",
+      executionStatus: "queued",
+    });
   });
 
   it("persists the explicit probe-controlled model origin category without user-selection imitation", () => {
@@ -431,8 +542,10 @@ describe("frozen review history", () => {
     expect(first.snapshot).toEqual({
       runId: origin.runId,
       originSessionId: origin.originSessionId,
+      originKind: "agent_tool_invocation",
       originAgentRunId: origin.originAgentRunId,
       originMessageId: origin.originMessageId,
+      originRequestEventCursor: null,
       eventCursor,
       entryCount: 523,
     });

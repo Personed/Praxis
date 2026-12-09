@@ -830,6 +830,16 @@ export function buildBlocks(
       continue;
     }
 
+    if (event.type === "review.requested") {
+      blocks.push({
+        body: event.objective,
+        id,
+        title: "review requested",
+        type: "notice",
+      });
+      continue;
+    }
+
     if (event.type === "review.started") {
       blocks.push({
         body: "Reviewing local changes…",

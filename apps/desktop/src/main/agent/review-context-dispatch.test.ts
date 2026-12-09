@@ -18,7 +18,14 @@ function history() {
   const scope = { runId: "run", originSessionId: "session", originAgentRunId: "agent-run" };
   return {
     readPage: () => ({
-      snapshot: { ...scope, originMessageId: "message", eventCursor: 1, entryCount: 1 },
+      snapshot: {
+        ...scope,
+        originKind: "agent_tool_invocation" as const,
+        originMessageId: "message",
+        originRequestEventCursor: null,
+        eventCursor: 1,
+        entryCount: 1,
+      },
       entries: [
         {
           sequence: 1,

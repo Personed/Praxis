@@ -216,9 +216,18 @@ type AgentEventPayload =
     }
   | { type: "context.updated"; sessionId: string; usage: ContextUsageInfo }
   | { type: "review.started"; sessionId: string; reviewId: string }
+  | {
+      type: "review.requested";
+      sessionId: string;
+      requestId: string;
+      workspaceId: string;
+      cwd: string;
+      mode: string;
+      objective: string;
+    }
   | { type: "review.completed"; sessionId: string; review: AgentReviewResult }
   | { type: "review.failed"; sessionId: string; reviewId: string; message: string }
-  | { type: "review.result"; sessionId: string; runId: string; result: ReviewDeliveryResult }
+  | { type: "review.result"; sessionId: string; runId: string | null; result: ReviewDeliveryResult }
   | { type: "plan.updated"; sessionId: string; plan: PlanRef; toolCallId?: string }
   | { type: "checkpoint.created"; sessionId: string; checkpoint: CheckpointInfo }
   | { type: "checkpoint.restored"; sessionId: string; checkpointId: string }

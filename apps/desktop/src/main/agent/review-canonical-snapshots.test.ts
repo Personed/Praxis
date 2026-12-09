@@ -11,6 +11,7 @@ import {
   validateCanonicalContextSnapshot,
   validateCanonicalSourceSnapshot,
 } from "./review-canonical-snapshots";
+import type { ReviewHistoryStore } from "./review-history-store";
 import { materializeReviewSource } from "./review-source-snapshot";
 
 function root() {
@@ -134,7 +135,9 @@ describe("canonical review snapshots", () => {
     };
     const snapshot = {
       ...scope,
+      originKind: "agent_tool_invocation" as const,
       originMessageId: "origin-message",
+      originRequestEventCursor: null,
       eventCursor: 2,
       entryCount: 1,
     };
@@ -173,5 +176,42 @@ describe("canonical review snapshots", () => {
     await expect(
       validateCanonicalContextSnapshot(persisted.contextSnapshotId, artifactRoot),
     ).rejects.toThrow(/bytes do not match/);
+  });
+
+  it("continues to validate pre-origin-kind context artifacts as agent-tool origins", async () => {
+    const artifactRoot = join(root(), "artifacts");
+    const scope = {
+      runId: "run",
+      originSessionId: "origin-session",
+      originAgentRunId: "origin-run",
+    };
+    const legacySnapshot = {
+      ...scope,
+      originMessageId: "origin-message",
+      eventCursor: 1,
+      entryCount: 1,
+    };
+    const history = {
+      readPage: () => ({
+        snapshot: legacySnapshot,
+        entries: [
+          {
+            sequence: 1,
+            kind: "event" as const,
+            recordId: "event-1",
+            originEventCursor: 1,
+            payloadJson: JSON.stringify({ factual: true }),
+            createdAt: "2026-01-01T00:00:00.000Z",
+          },
+        ],
+        nextCursor: null,
+      }),
+    } as unknown as Pick<ReviewHistoryStore, "readPage">;
+
+    const persisted = await persistCanonicalContextSnapshot(history, scope, artifactRoot);
+
+    await expect(
+      validateCanonicalContextSnapshot(persisted.contextSnapshotId, artifactRoot),
+    ).resolves.toMatchObject({ snapshot: legacySnapshot });
   });
 });

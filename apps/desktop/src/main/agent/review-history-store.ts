@@ -4,10 +4,12 @@ import {
   MAX_RUN_EVENT_PAYLOAD_PAGE_BYTES,
 } from "../../shared/agent-events";
 import type { PromptImageAttachment } from "../../shared/contracts";
-import type { ReviewLedgerScope } from "./review-ledger-store";
+import type { ReviewLedgerScope, ReviewOriginKind } from "./review-ledger-store";
 
 export type ReviewHistorySnapshot = ReviewLedgerScope & {
-  originMessageId: string;
+  originKind: ReviewOriginKind;
+  originMessageId: string | null;
+  originRequestEventCursor: number | null;
   eventCursor: number;
   entryCount: number;
 };
@@ -44,7 +46,7 @@ export function captureReviewHistory(db: DatabaseSync, scope: ReviewLedgerScope)
     .prepare(`
     insert into review_history_snapshots (review_id, event_cursor)
     select r.id, (select coalesce(max(rowid), 0) from agent_events where session_id = r.origin_session_id)
-    from review_runs r where r.id = ? and r.origin_session_id = ? and r.origin_agent_run_id = ?
+    from review_runs r where r.id = ? and r.origin_session_id = ? and r.origin_agent_run_id is ?
       and not exists (select 1 from review_lifecycle_events where review_id = r.id)
   `)
     .run(scope.runId, scope.originSessionId, scope.originAgentRunId);
@@ -98,11 +100,12 @@ export class ReviewHistoryStore {
   getSnapshot(scope: ReviewLedgerScope): ReviewHistorySnapshot {
     const snapshot = this.db
       .prepare(`
-      select r.id as runId, r.origin_session_id as originSessionId,
+      select r.id as runId, r.origin_kind as originKind, r.origin_session_id as originSessionId,
         r.origin_agent_run_id as originAgentRunId, r.origin_message_id as originMessageId,
+        r.origin_request_event_cursor as originRequestEventCursor,
         s.event_cursor as eventCursor, s.entry_count as entryCount
       from review_history_snapshots s join review_runs r on r.id = s.review_id
-      where r.id = ? and r.origin_session_id = ? and r.origin_agent_run_id = ?
+      where r.id = ? and r.origin_session_id = ? and r.origin_agent_run_id is ?
     `)
       .get(scope.runId, scope.originSessionId, scope.originAgentRunId) as
       | ReviewHistorySnapshot

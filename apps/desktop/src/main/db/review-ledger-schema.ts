@@ -5,14 +5,115 @@ function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
   return rows.some((row) => row.name === column);
 }
 
+function tableExists(db: DatabaseSync, table: string): boolean {
+  const row = db
+    .prepare("select 1 as present from sqlite_master where type = 'table' and name = ?")
+    .get(table);
+  return row !== undefined;
+}
+
+function rebuildReviewRunsForOriginKinds(db: DatabaseSync): void {
+  if (!tableExists(db, "review_runs") || hasColumn(db, "review_runs", "origin_kind")) return;
+
+  if (db.isTransaction) {
+    throw new Error("Review ledger origin migration cannot run inside a transaction");
+  }
+  const foreignKeysInitially =
+    (db.prepare("pragma foreign_keys").get() as { foreign_keys: number }).foreign_keys === 1;
+  const legacyModelSelectionSource = hasColumn(db, "review_runs", "model_selection_source")
+    ? "model_selection_source"
+    : "'origin-session-legacy-unclassified'";
+  db.exec("pragma foreign_keys = off");
+  db.exec("begin immediate");
+  try {
+    db.exec(`
+      create table review_runs__origin_migration (
+        id text primary key not null,
+        schema_version integer not null default 1 check (schema_version = 1),
+        origin_kind text not null default 'agent_tool_invocation'
+          check (origin_kind in ('agent_tool_invocation', 'workspace_review_action')),
+        origin_session_id text not null references agent_sessions(id) on delete cascade,
+        origin_agent_run_id text,
+        origin_message_id text,
+        origin_request_event_cursor integer,
+        workspace_id text not null,
+        mode text not null,
+        provider_id text not null,
+        model_id text not null,
+        effort_id text not null,
+        model_selection_source text not null check (model_selection_source in ('origin-session-user-selection', 'origin-session-probe-controlled', 'origin-session-legacy-unclassified')),
+        context_snapshot_id text,
+        source_snapshot_id text,
+        child_session_id text unique,
+        environment_profile_id text not null,
+        policy_snapshot_id text not null,
+        review_verdict text not null default 'pending',
+        coverage_status text not null default 'planned',
+        test_verdict text not null default 'not_run',
+        evidence_status text not null default 'pending',
+        patch_status text not null default 'not_requested',
+        created_at text not null,
+        check ((context_snapshot_id is null) = (source_snapshot_id is null)),
+        check (
+          (origin_kind = 'agent_tool_invocation'
+            and origin_agent_run_id is not null
+            and origin_message_id is not null
+            and origin_request_event_cursor is null)
+          or
+          (origin_kind = 'workspace_review_action'
+            and origin_agent_run_id is null
+            and origin_message_id is null
+            and origin_request_event_cursor is not null)
+        )
+      );
+
+      insert into review_runs__origin_migration (
+        id, schema_version, origin_kind, origin_session_id, origin_agent_run_id,
+        origin_message_id, origin_request_event_cursor, workspace_id, mode,
+        provider_id, model_id, effort_id, model_selection_source,
+        context_snapshot_id, source_snapshot_id, child_session_id,
+        environment_profile_id, policy_snapshot_id, review_verdict,
+        coverage_status, test_verdict, evidence_status, patch_status, created_at
+      )
+      select
+        id, schema_version, 'agent_tool_invocation', origin_session_id, origin_agent_run_id,
+        origin_message_id, null, workspace_id, mode,
+        provider_id, model_id, effort_id, ${legacyModelSelectionSource},
+        context_snapshot_id, source_snapshot_id, child_session_id,
+        environment_profile_id, policy_snapshot_id, review_verdict,
+        coverage_status, test_verdict, evidence_status, patch_status, created_at
+      from review_runs;
+
+      drop table review_runs;
+      alter table review_runs__origin_migration rename to review_runs;
+    `);
+    db.exec("commit");
+  } catch (error) {
+    if (db.isTransaction) {
+      db.exec("rollback");
+    }
+    throw error;
+  } finally {
+    db.exec(`pragma foreign_keys = ${foreignKeysInitially ? "on" : "off"}`);
+  }
+  const violations = db.prepare("pragma foreign_key_check").all() as unknown[];
+  if (violations.length > 0) {
+    throw new Error("Review ledger origin migration left SQLite foreign key violations");
+  }
+}
+
 export function migrateReviewLedger(db: DatabaseSync): void {
+  rebuildReviewRunsForOriginKinds(db);
   db.exec(`
     create table if not exists review_runs (
       id text primary key not null,
       schema_version integer not null default 1 check (schema_version = 1),
+      origin_kind text not null default 'agent_tool_invocation'
+        check (origin_kind in ('agent_tool_invocation', 'workspace_review_action')),
       origin_session_id text not null references agent_sessions(id) on delete cascade,
-      origin_agent_run_id text not null,
-      origin_message_id text not null,
+      origin_agent_run_id text,
+      origin_message_id text,
+      origin_request_event_cursor integer,
       workspace_id text not null,
       mode text not null,
       provider_id text not null,
@@ -30,7 +131,18 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       evidence_status text not null default 'pending',
       patch_status text not null default 'not_requested',
       created_at text not null,
-      check ((context_snapshot_id is null) = (source_snapshot_id is null))
+      check ((context_snapshot_id is null) = (source_snapshot_id is null)),
+      check (
+        (origin_kind = 'agent_tool_invocation'
+          and origin_agent_run_id is not null
+          and origin_message_id is not null
+          and origin_request_event_cursor is null)
+        or
+        (origin_kind = 'workspace_review_action'
+          and origin_agent_run_id is null
+          and origin_message_id is null
+          and origin_request_event_cursor is not null)
+      )
     );
 
     create index if not exists idx_review_runs_origin

@@ -36,8 +36,8 @@ export type ReviewDeliveryResult = ReviewAssessment & {
   runId: string;
   attemptId: string | null;
   originSessionId: string;
-  originAgentRunId: string;
-  originMessageId: string;
+  originAgentRunId: string | null;
+  originMessageId: string | null;
   sourceSnapshotId: string | null;
   executionStatus: "completed" | "failed" | "cancelled";
   summary: string;

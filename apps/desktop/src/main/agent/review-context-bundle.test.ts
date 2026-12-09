@@ -50,7 +50,9 @@ function history(entries = 2, pageSize = 1) {
   const scope = { runId: "run", originSessionId: "session", originAgentRunId: "agent-run" };
   const snapshot = {
     ...scope,
+    originKind: "agent_tool_invocation" as const,
     originMessageId: "message",
+    originRequestEventCursor: null,
     eventCursor: entries,
     entryCount: entries,
   };

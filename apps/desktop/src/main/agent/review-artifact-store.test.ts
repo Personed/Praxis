@@ -53,7 +53,9 @@ beforeEach(async () => {
   const ledger = new ReviewLedgerStore(db);
   ledger.admit({
     ...scope,
+    originKind: "agent_tool_invocation",
     originMessageId: "origin-message",
+    originRequestEventCursor: null,
     workspaceId: "workspace",
     mode: "review",
     modelSelection: {

@@ -138,7 +138,9 @@ async function admitControlRun(
     runId: input.runId,
     originSessionId: input.originSessionId,
     originAgentRunId: input.originAgentRunId,
+    originKind: "agent_tool_invocation" as const,
     originMessageId: input.originMessageId,
+    originRequestEventCursor: null,
     workspaceId: input.workspaceId,
     mode: "review" as const,
     modelSelection: {

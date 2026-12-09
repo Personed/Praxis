@@ -175,11 +175,27 @@ export async function validateCanonicalContextSnapshot(
   if (!object(artifact.snapshot) || !Array.isArray(artifact.entries)) {
     throw new Error("canonical context snapshot artifact is incomplete");
   }
+  const originKind = artifact.snapshot.originKind;
+  const validLegacyAgentOrigin =
+    originKind === undefined &&
+    typeof artifact.snapshot.originAgentRunId === "string" &&
+    typeof artifact.snapshot.originMessageId === "string" &&
+    artifact.snapshot.originRequestEventCursor === undefined;
+  const validAgentOrigin =
+    originKind === "agent_tool_invocation" &&
+    typeof artifact.snapshot.originAgentRunId === "string" &&
+    typeof artifact.snapshot.originMessageId === "string" &&
+    artifact.snapshot.originRequestEventCursor === null;
+  const validWorkspaceOrigin =
+    originKind === "workspace_review_action" &&
+    artifact.snapshot.originAgentRunId === null &&
+    artifact.snapshot.originMessageId === null &&
+    Number.isSafeInteger(artifact.snapshot.originRequestEventCursor) &&
+    (artifact.snapshot.originRequestEventCursor as number) >= 1;
   if (
     typeof artifact.snapshot.runId !== "string" ||
     typeof artifact.snapshot.originSessionId !== "string" ||
-    typeof artifact.snapshot.originAgentRunId !== "string" ||
-    typeof artifact.snapshot.originMessageId !== "string" ||
+    (!validLegacyAgentOrigin && !validAgentOrigin && !validWorkspaceOrigin) ||
     typeof artifact.snapshot.eventCursor !== "number"
   ) {
     throw new Error("canonical context snapshot artifact has an invalid frozen scope");

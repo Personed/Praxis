@@ -153,7 +153,9 @@ async function fixture() {
     };
     const snapshot = {
       ...scope,
+      originKind: "agent_tool_invocation" as const,
       originMessageId: "origin-message",
+      originRequestEventCursor: null,
       eventCursor: 0,
       entryCount: 0,
     };

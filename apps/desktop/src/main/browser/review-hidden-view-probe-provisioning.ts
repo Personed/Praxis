@@ -378,7 +378,9 @@ export async function provisionHiddenViewProbeProvenance(input: {
       runId: provisionedRunId,
       originSessionId: origin.id,
       originAgentRunId: run.id,
+      originKind: "agent_tool_invocation" as const,
       originMessageId,
+      originRequestEventCursor: null,
       workspaceId: workspace.id,
       mode: "review",
       modelSelection: {

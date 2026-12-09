@@ -9,7 +9,7 @@ import {
   validateCanonicalSourceSnapshot,
 } from "./review-canonical-snapshots";
 import type { ReviewHistorySnapshot, ReviewHistoryStore } from "./review-history-store";
-import type { ReviewLedgerScope } from "./review-ledger-store";
+import type { ReviewLedgerScope, ReviewOriginKind } from "./review-ledger-store";
 import { materializeReviewSource } from "./review-source-snapshot";
 
 const kind = "rev005-context-bundle-canonical-artifact";
@@ -18,7 +18,9 @@ export type ReviewContextOrigin = Pick<
   ReviewLedgerScope,
   "originSessionId" | "originAgentRunId"
 > & {
-  originMessageId: string;
+  originKind?: ReviewOriginKind;
+  originMessageId: string | null;
+  originRequestEventCursor?: number | null;
 };
 type Scope = ReviewLedgerScope & ReviewContextOrigin;
 type Refs = readonly string[];
@@ -41,7 +43,7 @@ function digest(value: unknown): string {
     .digest("hex")}`;
 }
 
-function identity(value: string, label: string): void {
+function identity(value: unknown, label: string): void {
   if (typeof value !== "string" || value.trim().length === 0 || value.includes("\0"))
     throw new Error(`invalid ${label}`);
 }
@@ -77,7 +79,7 @@ async function collectHistory(
     | {
         runId: string;
         originSessionId: string;
-        originAgentRunId: string;
+        originAgentRunId: string | null;
         eventCursor: number;
         afterSequence: number;
       }
@@ -148,7 +150,30 @@ export async function buildReviewContextBundle(input: {
   document: Record<string, unknown>;
 }> {
   identity(input.objective, "objective");
-  for (const [key, value] of Object.entries(input.scope)) identity(value as string, `scope.${key}`);
+  for (const [key, value] of Object.entries(input.scope)) {
+    if (
+      key === "originKind" ||
+      key === "originAgentRunId" ||
+      key === "originMessageId" ||
+      key === "originRequestEventCursor"
+    ) {
+      continue;
+    }
+    identity(value as string, `scope.${key}`);
+  }
+  if (input.scope.originKind === "workspace_review_action") {
+    if (
+      input.scope.originAgentRunId !== null ||
+      input.scope.originMessageId !== null ||
+      !Number.isSafeInteger(input.scope.originRequestEventCursor) ||
+      (input.scope.originRequestEventCursor ?? 0) < 1
+    ) {
+      throw new Error("invalid workspace review action scope");
+    }
+  } else {
+    identity(input.scope.originAgentRunId, "scope.originAgentRunId");
+    identity(input.scope.originMessageId, "scope.originMessageId");
+  }
   const artifactRoot = resolve(input.artifactRoot);
   const materialized = await materializeReviewSource(input.workspaceRoot, input.snapshotParent, {
     ...(input.excludePaths ? { excludePaths: input.excludePaths } : {}),
@@ -200,9 +225,11 @@ export async function buildReviewContextBundle(input: {
     contextBundle: {
       schemaVersion: 1,
       runId: input.scope.runId,
+      originKind: replay.snapshot.originKind,
       originSessionId: input.scope.originSessionId,
       originAgentRunId: input.scope.originAgentRunId,
       originMessageId: input.scope.originMessageId,
+      originRequestEventCursor: replay.snapshot.originRequestEventCursor,
       objective: input.objective,
       acceptanceCriteria: refs(input.acceptanceCriteria, "acceptanceCriteria"),
       instructionRefs: refs(input.instructionRefs, "instructionRefs"),
@@ -368,6 +395,8 @@ export async function validateReviewContextBundle(
     historyReference.snapshot.originSessionId !== bundleScope.originSessionId ||
     historyReference.snapshot.originAgentRunId !== bundleScope.originAgentRunId ||
     historyReference.snapshot.originMessageId !== bundleScope.originMessageId ||
+    historyReference.snapshot.originKind !== bundleScope.originKind ||
+    historyReference.snapshot.originRequestEventCursor !== bundleScope.originRequestEventCursor ||
     historyReference.snapshot.eventCursor !== bundleScope.historyCursor
   ) {
     throw new Error("canonical history snapshot scope does not match the context bundle");
