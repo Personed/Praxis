@@ -78,15 +78,15 @@ jobs:
         run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-linux-x64-deb.json --run-id gh-${{ github.run_id }}-rev017-bootstrap --expect-arch x86_64
 
       - name: Run the REV-017 Tier M proof inside Kiri
-        run: >
+        run: |
           IMAGE_ARG=""
           if [ -n "${{ inputs.evidenceImage }}" ]; then IMAGE_ARG="--image ${{ inputs.evidenceImage }}"; fi
           node apps/desktop/scripts/rev017-tier-m-orchestrator.mjs \
-          ${IMAGE_ARG}
-          --payload-dir rev017-payload
-          --evidence-dir rev017-evidence
-          --output rev017-tier-m-outer-report.json
-          --run-id gh-${{ github.run_id }}-rev017
+          ${IMAGE_ARG} \
+          --payload-dir rev017-payload \
+          --evidence-dir rev017-evidence \
+          --output rev017-tier-m-outer-report.json \
+          --run-id gh-${{ github.run_id }}-rev017 \
           --attempt-id attempt-${{ github.run_attempt }}
         env:
           REV_MODEL_ID: ${{ inputs.modelFile }}
