@@ -45,12 +45,13 @@ jobs:
 
       - name: Build the Tier M runner bundle
         run: |
-          mkdir -p rev017-payload
+          mkdir -p rev017-payload/image-context
           npx esbuild apps/desktop/scripts/rev017-tier-m-runner.mjs \
             --bundle --platform=node --format=esm --target=node24 \
             --outfile=rev017-payload/rev017-tier-m-bundle.mjs \
             --banner:js="import{createRequire as __rev017CreateRequire}from'node:module';var require=__rev017CreateRequire(import.meta.url);"
           cp -r docs/super-reviewer/fixtures/rev017 rev017-payload/fixtures
+          cp apps/desktop/rev-e2e-image/Dockerfile rev017-payload/image-context/Dockerfile
           node rev017-payload/rev017-tier-m-bundle.mjs --check
 
       - name: Cache the pinned local model

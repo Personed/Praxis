@@ -141,7 +141,10 @@ export function containerCreateArgs({ containerName, volumeName, runId, image })
     "sh",
     "-eu",
     "-c",
-    "node /work/rev-e2e-tier-m-bundle.mjs --fixtures /work/fixtures --out /work/out",
+    // Output goes to the tmpfs /tmp (mode 1777, writable by user 1000): the
+    // volume payload is root-owned because docker-compatible cp writes through
+    // the daemon as root — /work is read-only input for the container.
+    "node /work/rev-e2e-tier-m-bundle.mjs --fixtures /work/fixtures --out /tmp/out",
   ];
 }
 
@@ -325,7 +328,7 @@ async function main() {
     report.containerLogs = { stdout: clip(logs.stdout), stderr: clip(logs.stderr) };
 
     await mkdir(evidenceRoot, { recursive: true });
-    const copy = await kiri(["cp", `${containerName}:/work/out/.`, evidenceRoot], 120_000);
+    const copy = await kiri(["cp", `${containerName}:/tmp/out/.`, evidenceRoot], 120_000);
     report.evidenceExport = { ok: copy.ok, stderr: clip(copy.stderr, 1000) };
     if (!copy.ok) {
       errors.push({

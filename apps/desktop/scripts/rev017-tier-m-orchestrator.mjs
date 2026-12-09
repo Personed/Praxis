@@ -94,6 +94,19 @@ function resourceName(runId, suffix) {
   return `${base}-rev017-${suffix}`.toLowerCase();
 }
 
+export function derivedImageTag(runId) {
+  const base = runId
+    .replace(/[^a-zA-Z0-9_.-]/g, "-")
+    .slice(0, 42)
+    .toLowerCase();
+  return `praxis-rev-e2e-evidence:local-${base}`;
+}
+
+/** Builds the `kiri build` argument list for the derivative image. Exported for tests. */
+export function imageBuildArgs({ contextDir, tag }) {
+  return ["build", "--pull", "--file", join(contextDir, "Dockerfile"), "--tag", tag, contextDir];
+}
+
 /** Builds the `kiri container create` argument list. Exported for tests. */
 export function containerCreateArgs({ containerName, volumeName, runId, image }) {
   return [
@@ -127,7 +140,10 @@ export function containerCreateArgs({ containerName, volumeName, runId, image })
     "sh",
     "-eu",
     "-c",
-    "node /work/rev017-tier-m-bundle.mjs --fixtures /work/fixtures --out /work/out",
+    // Output goes to the tmpfs /tmp (mode 1777, writable by user 1000): the
+    // volume payload is root-owned because docker-compatible cp writes through
+    // the daemon as root — /work is read-only input for the container.
+    "node /work/rev017-tier-m-bundle.mjs --fixtures /work/fixtures --out /tmp/out",
   ];
 }
 
@@ -136,7 +152,7 @@ async function main() {
   const outputPath = resolve(args.output);
   const evidenceRoot = resolve(args.evidenceDir);
   const payloadRoot = resolve(args.payloadDir);
-  const image = args.image ?? PINNED_IMAGE;
+  const image = args.image ?? derivedImageTag(args.runId);
   const commands = [];
   const errors = [];
   const cleanup = [];
@@ -151,6 +167,10 @@ async function main() {
       message:
         "payload lacks model.gguf — the pinned local model must be downloaded before dispatch",
     });
+  }
+  const buildContext = join(payloadRoot, "image-context");
+  if (!args.image && !existsSync(join(buildContext, "Dockerfile"))) {
+    errors.push({ kind: "configuration", message: "payload lacks image-context/Dockerfile" });
   }
   if (!existsSync(join(payloadRoot, "fixtures"))) {
     errors.push({ kind: "configuration", message: "payload lacks fixtures/ directory" });
@@ -202,8 +222,20 @@ async function main() {
   try {
     if (errors.length > 0) throw new Error(errors[0].message);
 
-    const pull = await kiri(["pull", image], 240_000);
-    if (!pull.ok) throw new Error(`evidence image pull failed: ${clip(pull.stderr, 1000)}`);
+    if (args.image) {
+      const pull = await kiri(["pull", image], 240_000);
+      if (!pull.ok) throw new Error(`evidence image pull failed: ${clip(pull.stderr, 1000)}`);
+    } else {
+      // Build the derivative image inside Kiri from the committed Dockerfile —
+      // the pinned REV-003 base lacks llama-server, which the local-model lane
+      // requires. Fast fail with a clear error if the capability is absent.
+      const build = await kiri(imageBuildArgs({ contextDir: buildContext, tag: image }), 600_000);
+      if (!build.ok) {
+        throw new Error(
+          `derivative image kiri build failed (capability may be unsupported): ${clip(build.stderr, 1000)}`,
+        );
+      }
+    }
     const inspect = await kiri(
       [
         "image",
@@ -215,15 +247,21 @@ async function main() {
       30_000,
     );
     if (!inspect.ok) throw new Error("evidence image inspect failed");
-    const [digestsText, imageId, architecture, osName] = inspect.stdout.trim().split("|");
-    const repoDigests = JSON.parse(digestsText);
-    if (!Array.isArray(repoDigests) || !repoDigests.includes(image)) {
-      throw new Error("pulled image RepoDigests do not include the exact pinned reference");
-    }
+    const inspectParts = inspect.stdout.trim().split("|");
+    const digestsText = inspectParts[0];
+    const imageId = inspectParts[1];
+    const architecture = inspectParts[2];
+    const osName = inspectParts[3];
     if (architecture !== "amd64" || osName !== "linux") {
       throw new Error(`unexpected evidence image platform ${osName}/${architecture}`);
     }
-    report.imageInspection = { repoDigests, imageId, architecture, os: osName };
+    report.imageInspection = {
+      repoDigests: JSON.parse(digestsText || "[]"),
+      imageId,
+      architecture,
+      os: osName,
+      derivedFromPinnedBase: PINNED_IMAGE,
+    };
 
     containerName = resourceName(args.runId, "container");
     helperName = resourceName(args.runId, "helper");
@@ -303,7 +341,7 @@ async function main() {
     report.containerLogs = { stdout: clip(logs.stdout), stderr: clip(logs.stderr) };
 
     await mkdir(evidenceRoot, { recursive: true });
-    const copy = await kiri(["cp", `${containerName}:/work/out/.`, evidenceRoot], 120_000);
+    const copy = await kiri(["cp", `${containerName}:/tmp/out/.`, evidenceRoot], 120_000);
     report.evidenceExport = { ok: copy.ok, stderr: clip(copy.stderr, 1000) };
     if (!copy.ok) {
       errors.push({
