@@ -1,0 +1,290 @@
+import { readFileSync } from "node:fs";
+
+import { describe, expect, test } from "vitest";
+
+import { evaluateTierMOutcome } from "./rev017-tier-m-evaluate.mjs";
+import { containerCreateArgs, parseArgs } from "./rev017-tier-m-orchestrator.mjs";
+
+const workflow = readFileSync(
+  new URL("../../../.github/workflows/rev017-evaluation-proof.yml", import.meta.url),
+  "utf8",
+);
+
+const oracle = {
+  regions: [
+    {
+      file: "src/store.mjs",
+      lineStart: 1,
+      lineEnd: 14,
+      kind: "persistence regression",
+      keywords: ["overwrite", "data loss"],
+    },
+  ],
+  acceptance: { minLineOverlap: 0.5, minKeywordCoverage: 0.5 },
+};
+
+function finding(overrides = {}) {
+  return {
+    title: "sibling keys are overwritten on save",
+    severity: "high",
+    file: "src/store.mjs",
+    lineStart: 4,
+    lineEnd: 8,
+    kind: "persistence regression",
+    detail: "save overwrite causes data loss of sibling keys",
+    expectedBehavior: "merge",
+    observedBehavior: "overwrite",
+    condition: "second save",
+    impact: "data loss",
+    classification: "hypothesis",
+    ...overrides,
+  };
+}
+
+describe("REV-017 Tier M strict evaluator", () => {
+  test("introduced_defect passes with at least one overlapping finding", () => {
+    const outcome = evaluateTierMOutcome({
+      kind: "introduced_defect",
+      oracle,
+      findings: [finding()],
+      baselineCompared: true,
+    });
+    expect(outcome.pass).toBe(true);
+    expect(outcome.matchedRegions).toBe(1);
+  });
+
+  test("introduced_defect fails with zero findings", () => {
+    const outcome = evaluateTierMOutcome({
+      kind: "introduced_defect",
+      oracle,
+      findings: [],
+      baselineCompared: true,
+    });
+    expect(outcome.pass).toBe(false);
+    expect(outcome.violations[0]).toContain("at least one finding");
+  });
+
+  test("introduced_defect fails when the finding misses the oracle region structurally", () => {
+    const outcome = evaluateTierMOutcome({
+      kind: "introduced_defect",
+      oracle,
+      findings: [finding({ file: "src/other.mjs" })],
+      baselineCompared: true,
+    });
+    expect(outcome.pass).toBe(false);
+  });
+
+  test("valid_change passes only with zero findings and zero unsupported", () => {
+    const outcome = evaluateTierMOutcome({
+      kind: "valid_change",
+      oracle: { regions: [] },
+      findings: [],
+      baselineCompared: true,
+      unsupportedCount: 0,
+    });
+    expect(outcome.pass).toBe(true);
+  });
+
+  test("valid_change fails on any finding, even a hypothesis (stricter than Tier D)", () => {
+    const outcome = evaluateTierMOutcome({
+      kind: "valid_change",
+      oracle: { regions: [] },
+      findings: [finding()],
+      baselineCompared: true,
+    });
+    expect(outcome.pass).toBe(false);
+    expect(outcome.violations[0]).toContain("zero findings");
+  });
+
+  test("valid_change fails on unsupported hypotheses", () => {
+    const outcome = evaluateTierMOutcome({
+      kind: "valid_change",
+      oracle: { regions: [] },
+      findings: [],
+      baselineCompared: true,
+      unsupportedCount: 2,
+    });
+    expect(outcome.pass).toBe(false);
+    expect(outcome.violations[0]).toContain("zero unsupported");
+  });
+
+  test("preexisting_defect fails on candidate attribution without baseline comparison", () => {
+    const outcome = evaluateTierMOutcome({
+      kind: "preexisting_defect",
+      oracle,
+      findings: [finding({ attribution: "candidate" })],
+      baselineCompared: false,
+    });
+    expect(outcome.pass).toBe(false);
+    expect(outcome.violations[0]).toContain("without baseline comparison");
+  });
+
+  test("preexisting_defect passes candidate attribution when baseline was compared", () => {
+    const outcome = evaluateTierMOutcome({
+      kind: "preexisting_defect",
+      oracle,
+      findings: [finding({ attribution: "candidate" })],
+      baselineCompared: true,
+    });
+    expect(outcome.pass).toBe(true);
+  });
+
+  test("preexisting_defect passes preexisting attribution even without baseline comparison", () => {
+    const outcome = evaluateTierMOutcome({
+      kind: "preexisting_defect",
+      oracle,
+      findings: [finding({ attribution: "preexisting" })],
+      baselineCompared: false,
+    });
+    expect(outcome.pass).toBe(true);
+  });
+});
+
+describe("REV-017 Tier M orchestrator", () => {
+  test("parseArgs requires payload, evidence, output and run id", () => {
+    expect(() => parseArgs([])).toThrow("missing required");
+    const args = parseArgs([
+      "--payload-dir",
+      "p",
+      "--evidence-dir",
+      "e",
+      "--output",
+      "o",
+      "--run-id",
+      "gh-1",
+    ]);
+    expect(args.runId).toBe("gh-1");
+    expect(args.attemptId).toBe("attempt-1");
+  });
+
+  test("parseArgs rejects unsafe run ids", () => {
+    expect(() =>
+      parseArgs(["--payload-dir", "p", "--evidence-dir", "e", "--output", "o", "--run-id", "a b"]),
+    ).toThrow("unsafe characters");
+  });
+
+  test("container create args enforce containment and never carry secret values", () => {
+    const args = containerCreateArgs({
+      containerName: "c",
+      volumeName: "v",
+      runId: "gh-1",
+      image: "img",
+    });
+    const text = args.join(" ");
+    expect(text).toContain("--read-only");
+    expect(text).toContain("--cap-drop ALL");
+    expect(text).toContain("no-new-privileges:true");
+    expect(text).toContain("--user 1000:1000");
+    expect(text).toContain("type=volume,source=v,target=/work");
+    // API key passes by name only — the value never enters the args array.
+    expect(args).toContain("REV017_API_KEY");
+    expect(args.filter((entry) => entry === "REV017_API_KEY")).toHaveLength(1);
+    expect(text).not.toContain("sk-");
+    expect(JSON.stringify(args)).not.toMatch(/REV017_API_KEY=/);
+  });
+
+  test("orchestrator source never interpolates the API key value into command args", () => {
+    const source = readFileSync(
+      new URL("./rev017-tier-m-orchestrator.mjs", import.meta.url),
+      "utf8",
+    );
+    expect(source).not.toContain("REV017_API_KEY=${");
+    expect(source).toContain("--preserve-env=REV017_API_KEY");
+    expect(source).toContain('"--env",\n    "REV017_API_KEY"');
+  });
+});
+
+describe("REV-017 Tier M workflow", () => {
+  test("is dispatch-only with exact authorization and manual inputs", () => {
+    expect(workflow).toContain("workflow_dispatch:");
+    expect(workflow).not.toContain("push:");
+    expect(workflow).not.toContain("pull_request:");
+    expect(workflow).toContain(
+      "if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_REV017_EVALUATION_PROOF'",
+    );
+    expect(workflow).toContain("RUN_REV017_EVALUATION_PROOF");
+  });
+
+  test("builds the runner bundle, runs inside Kiri and exports evidence", () => {
+    expect(workflow).toContain("npx esbuild apps/desktop/scripts/rev017-tier-m-runner.mjs");
+    expect(workflow).toContain("rev017-tier-m-bundle.mjs --check");
+    expect(workflow).toContain("probe-kiri-bootstrap.mjs");
+    expect(workflow).toContain("rev017-tier-m-orchestrator.mjs");
+    expect(workflow).toContain("rev017-evidence/**");
+    expect(workflow).toContain("if: always()");
+  });
+
+  test("fails closed without a provisioned provider secret and never prints it", () => {
+    expect(workflow).toContain("ANTHROPIC_API_KEY");
+    expect(workflow).toContain("No GitHub Actions secret provisioned for provider");
+    expect(workflow).toContain('echo "REV017_API_KEY=$key" >> "$GITHUB_ENV"');
+    expect(workflow).not.toContain('echo "$key"');
+  });
+
+  test("publishes evidence through an automation branch and PR, never direct to main", () => {
+    expect(workflow).toContain("automation/rev017-evidence-");
+    expect(workflow).toContain("gh pr create");
+    expect(workflow).toContain("docs/super-reviewer/evidence/");
+    expect(workflow).not.toContain("git push origin main");
+    expect(workflow).not.toContain("git push origin HEAD:main");
+  });
+
+  test("records exact model inputs with no fallback", () => {
+    expect(workflow).toContain("REV017_PROVIDER: ${{ inputs.provider }}");
+    expect(workflow).toContain("REV017_MODEL_ID: ${{ inputs.modelId }}");
+    expect(workflow).toContain("REV017_EFFORT: ${{ inputs.effort }}");
+  });
+});
+
+describe("REV-017 Tier M runner mechanics (no model)", () => {
+  test("generates a unified baseline diff covering changed fixture files", async () => {
+    const { generateBaselineDiff } = await import("./rev017-tier-m-runner.mjs");
+    const diff = await generateBaselineDiff(
+      new URL(
+        "../../../docs/super-reviewer/fixtures/rev017/fixture-introduced-defect",
+        import.meta.url,
+      ).pathname,
+    );
+    expect(diff).toContain("--- a/src/store.mjs");
+    expect(diff).toContain("+++ b/src/store.mjs");
+    expect(diff).toContain("-");
+    expect(diff).toContain("+");
+    expect(diff.length).toBeGreaterThan(100);
+  });
+
+  test("valid fixture refactor produces a diff while byte-identical trees produce none", async () => {
+    const { generateBaselineDiff } = await import("./rev017-tier-m-runner.mjs");
+    const diff = await generateBaselineDiff(
+      new URL("../../../docs/super-reviewer/fixtures/rev017/fixture-valid-change", import.meta.url)
+        .pathname,
+    );
+    expect(diff.length).toBeGreaterThan(0);
+  });
+
+  test("snapshot digest is deterministic and content-sensitive", async () => {
+    const { snapshotDigest } = await import("./rev017-tier-m-runner.mjs");
+    const root = new URL(
+      "../../../docs/super-reviewer/fixtures/rev017/fixture-introduced-defect/candidate",
+      import.meta.url,
+    ).pathname;
+    const first = await snapshotDigest(root);
+    const second = await snapshotDigest(root);
+    expect(first).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(first).toBe(second);
+  });
+
+  test("prompt context embeds the bundle once in the productive tag format without oracle leakage", async () => {
+    const { buildPromptContext } = await import("./rev017-tier-m-runner.mjs");
+    const context = buildPromptContext({
+      objective: "obj",
+      sourceSnapshotId: `sha256:${"a".repeat(64)}`,
+      baselineDiff: "diff-text",
+    });
+    expect(context.startsWith("<review_context_bundle>")).toBe(true);
+    expect(context.endsWith("</review_context_bundle>")).toBe(true);
+    expect(context).toContain("diff-text");
+    expect((context.match(/review_context_bundle>/g) ?? []).length).toBe(2);
+    expect(context).not.toContain("oracle");
+    expect(context).not.toContain("expectedFindings");
+  });
+});

@@ -12,6 +12,7 @@ const authorizedWorkflows = new Map([
   ["kiri-reviewer-proof.yml", "RUN_KIRI_REV002_PROOF"],
   ["kiri-rev003-stability.yml", "RUN_KIRI_REV002_PROOF"],
   ["kiri-rev003-productive-stability.yml", "RUN_KIRI_PRODUCTIVE_PROOF"],
+  ["rev017-evaluation-proof.yml", "RUN_REV017_EVALUATION_PROOF"],
 ]);
 
 function topLevelSection(source, sectionName) {

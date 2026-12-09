@@ -1,0 +1,125 @@
+name: REV-017 Tier M evaluation proof
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Explicitly authorize a real-model REV-017 evaluation on an ephemeral runner by entering RUN_REV017_EVALUATION_PROOF."
+        required: true
+        type: string
+      provider:
+        description: "Pi provider id for the exact review model."
+        required: true
+        type: string
+        default: "anthropic"
+      modelId:
+        description: "Exact model id within the provider (no fallback is ever substituted)."
+        required: true
+        type: string
+        default: "claude-opus-4-7"
+      effort:
+        description: "Thinking effort passed to the reviewer child session."
+        required: true
+        type: string
+        default: "high"
+
+permissions:
+  contents: write
+
+jobs:
+  linux-x64:
+    if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_REV017_EVALUATION_PROOF'
+    name: linux-x64-tier-m
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the Tier M runner bundle
+        run: |
+          mkdir -p rev017-payload
+          npx esbuild apps/desktop/scripts/rev017-tier-m-runner.mjs \
+            --bundle --platform=node --format=esm --target=node24 \
+            --outfile=rev017-payload/rev017-tier-m-bundle.mjs \
+            --banner:js="import{createRequire as __rev017CreateRequire}from'node:module';var require=__rev017CreateRequire(import.meta.url);"
+          cp -r docs/super-reviewer/fixtures/rev017 rev017-payload/fixtures
+          node rev017-payload/rev017-tier-m-bundle.mjs --check
+
+      - name: Run REV-002 Kiri bootstrap proof
+        run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-linux-x64-deb.json --run-id gh-${{ github.run_id }}-rev017-bootstrap --expect-arch x86_64
+
+      - name: Resolve provider credential
+        run: |
+          case "${{ inputs.provider }}" in
+            anthropic) key="${ANTHROPIC_API_KEY:-}" ;;
+            openai) key="${OPENAI_API_KEY:-}" ;;
+            google) key="${GOOGLE_API_KEY:-}" ;;
+            openrouter) key="${OPENROUTER_API_KEY:-}" ;;
+            *) key="" ;;
+          esac
+          if [ -z "$key" ]; then
+            echo "No GitHub Actions secret provisioned for provider '${{ inputs.provider }}'."
+            echo "Provision the repository secret before dispatching: anthropic ANTHROPIC_API_KEY, openai OPENAI_API_KEY, google GOOGLE_API_KEY, openrouter OPENROUTER_API_KEY."
+            exit 1
+          fi
+          echo "REV017_API_KEY=$key" >> "$GITHUB_ENV"
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+
+      - name: Run the REV-017 Tier M proof inside Kiri
+        run: >
+          node apps/desktop/scripts/rev017-tier-m-orchestrator.mjs
+          --payload-dir rev017-payload
+          --evidence-dir rev017-evidence
+          --output rev017-tier-m-outer-report.json
+          --run-id gh-${{ github.run_id }}-rev017
+          --attempt-id attempt-${{ github.run_attempt }}
+        env:
+          REV017_PROVIDER: ${{ inputs.provider }}
+          REV017_MODEL_ID: ${{ inputs.modelId }}
+          REV017_EFFORT: ${{ inputs.effort }}
+
+      - name: Upload REV-017 Tier M evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rev017-tier-m-evidence
+          path: |
+            rev017-tier-m-outer-report.json
+            rev017-evidence/**
+          if-no-files-found: warn
+
+      - name: Publish evidence report to an automation branch
+        if: always()
+        run: |
+          if [ ! -f rev017-evidence/rev017-tier-m-report.json ]; then
+            echo "no inner report produced; skipping evidence publication"
+            exit 0
+          fi
+          branch="automation/rev017-evidence-${{ github.run_id }}"
+          evidence_file="docs/super-reviewer/evidence/$(date -u +%Y-%m-%d)-rev017-tier-m-gh${{ github.run_id }}.json"
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git switch -C "$branch"
+          cp rev017-evidence/rev017-tier-m-report.json "$evidence_file"
+          cp rev017-tier-m-outer-report.json "docs/super-reviewer/evidence/$(date -u +%Y-%m-%d)-rev017-tier-m-outer-gh${{ github.run_id }}.json" 2>/dev/null || true
+          git add docs/super-reviewer/evidence/
+          git diff --cached --quiet || git commit -m "REV-017 Tier M evaluation evidence for run ${{ github.run_id }} (SHA ${{ github.sha }})"
+          git push origin "HEAD:$branch"
+          gh pr create \
+            --title "REV-017 Tier M evaluation evidence — run ${{ github.run_id }}" \
+            --body "Automated evidence commit for the manually dispatched REV-017 Tier M proof run ${{ github.run_id }} on SHA ${{ github.sha }}. Refs #1188." \
+            --base main --head "$branch" || echo "PR creation failed or already exists"
+        env:
+          GH_TOKEN: ${{ github.token }}

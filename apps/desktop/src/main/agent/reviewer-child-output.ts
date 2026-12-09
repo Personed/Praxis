@@ -1,3 +1,8 @@
+import { createReadStream } from "node:fs";
+import { realpath, stat } from "node:fs/promises";
+import { isAbsolute, relative, resolve } from "node:path";
+import { createInterface } from "node:readline";
+
 import { z } from "zod";
 
 const nonEmpty = z.string().refine((value) => value.trim().length > 0, {
@@ -110,6 +115,55 @@ export function parseReviewerChildOutput(text: string): ParsedReviewerChildOutpu
     );
   }
   return parsed.data;
+}
+
+function containsPath(root: string, candidate: string): boolean {
+  const rel = relative(root, candidate);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+async function fileCoversLine(path: string, lineEnd: number): Promise<boolean> {
+  const input = createReadStream(path);
+  const lines = createInterface({ input, crlfDelay: Number.POSITIVE_INFINITY });
+  let lineNumber = 0;
+  try {
+    for await (const _line of lines) {
+      lineNumber += 1;
+      if (lineNumber >= lineEnd) return true;
+    }
+    return false;
+  } finally {
+    lines.close();
+    input.destroy();
+  }
+}
+
+/**
+ * Validates that every finding location names a real file inside the reviewed
+ * snapshot and that its line range exists. Pure filesystem check shared by the
+ * productive ledger collection and the REV-017 Tier M evaluation harness.
+ */
+export async function validateReviewerFindingLocations(
+  snapshotRoot: string,
+  findings: ReadonlyArray<{ file: string; lineEnd: number }>,
+): Promise<void> {
+  const realRoot = await realpath(resolve(snapshotRoot));
+  for (const finding of findings) {
+    const resolved = resolve(realRoot, finding.file);
+    if (!containsPath(realRoot, resolved)) {
+      throw new Error("Reviewer finding location escapes the reviewed source snapshot");
+    }
+    const realLocation = await realpath(resolved).catch(() => undefined);
+    if (!realLocation || !containsPath(realRoot, realLocation)) {
+      throw new Error("Reviewer finding location does not exist inside the reviewed snapshot");
+    }
+    if (!(await stat(realLocation)).isFile()) {
+      throw new Error("Reviewer finding location is not a snapshot file");
+    }
+    if (!(await fileCoversLine(realLocation, finding.lineEnd))) {
+      throw new Error("Reviewer finding line range exceeds the reviewed snapshot file");
+    }
+  }
 }
 
 export function reviewerOutputContractPrompt(): string {

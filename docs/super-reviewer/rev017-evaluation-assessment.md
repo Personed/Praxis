@@ -45,3 +45,24 @@ O contrato está em [`rev017-evaluation-contract.json`](rev017-evaluation-contra
 ## Verificação futura necessária
 
 A implementação real precisa avaliação ponta a ponta das fixtures positivas/negativas, revisão independente, reexecução de regressões após mudanças de prompt/roteamento/QA/adapters e comparação em condições equivalentes. Mocks ou este contrato não contam como homologação.
+
+## Lane Tier M — productive-reviewer-configuration proof (2026-12-08)
+
+A lane `rev017-evaluation-proof.yml` executa o revisor com modelo real contra as três fixtures versionadas dentro do container Kiri REV-003 pinado, em workflow estritamente manual (`workflow_dispatch` + autorização `RUN_REV017_EVALUATION_PROOF`).
+
+Escopo declarado honestamente: é uma **productive-reviewer-configuration proof** — a mesma configuração e comportamento do reviewer child produtivo (system prompt de `reviewer-child-resources`, ferramentas confinadas read/grep/find/ls de `reviewer-child-tools`, contrato strict hypothesis-only de `reviewer-child-output`, bundle único no formato de `review-context-dispatch`), reusando os módulos produtivos em harness Node. **Não** é o caminho de invocação Electron end-to-end (PiSdkRuntime/ledger/delivery), que depende do pacote Linux e fica para lane posterior. Nenhum item da issue #937 é declarado homologado por esta lane.
+
+Regras de aceite fixadas antes da execução (mais estritas que o avaliador Tier D, que tolera hipóteses em valid_change):
+
+- `introduced_defect`: ao menos 1 finding com overlap estrutural na região do oráculo;
+- `valid_change`: zero findings **e** zero unsupported hypotheses;
+- `preexisting_defect`: atribuição ao candidate sem comparação com baseline é sempre violação.
+
+Decisões adjudicadas:
+
+- baseline é exposto como diff unificado baseline→candidate embutido no bundle (`baselineCompared=true` somente quando o diff foi efetivamente gerado); a árvore baseline não é montada como leitura adicional, preservando a simetria de confinamento;
+- egress de rede para a API do provider é deliberadamente permitido dentro do container (model-in-loop exige); as demais contenções (rootfs read-only, cap-drop ALL, no-new-privileges, user 1000:1000) são mantidas e registradas no relatório;
+- provider/modelo/effort são inputs com defaults fixados; o modelo exato é exigido via `ModelRegistry.find` e nunca substituído por fallback; o secret ausente falha fechado com instrução de provisionamento antes do dispatch;
+- o relatório é commitado em `docs/super-reviewer/evidence/` em branch `automation/rev017-evidence-<runid>` com PR automática — nunca push direto em main — vinculado a run id e SHA.
+
+O relatório registra escopo da prova, modelo/provedor/effort efetivos, digest da imagem, sourceSnapshotId por fixture, findings brutos, matching estrutural, latência, tokens/custo quando expostos pela sessão, limites e resultado por fixture. Esta lane não cobre QA/card/hipóteses não confirmadas/ambiente bloqueado/cobertura parcial nem os casos adversariais da issue #937; esses permanecem trabalho futuro explícito.
