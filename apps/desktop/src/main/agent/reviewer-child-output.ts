@@ -11,6 +11,32 @@ const nonEmpty = z.string().refine((value) => value.trim().length > 0, {
 const severitySchema = z.enum(["critical", "high", "medium", "low", "info"]);
 const attributionSchema = z.enum(["candidate", "preexisting", "unknown"]);
 
+export const REVIEWER_DEFECT_KINDS = [
+  "persistence regression",
+  "logic error",
+  "security regression",
+  "input validation error",
+  "concurrency error",
+  "resource leak",
+  "performance regression",
+  "compatibility regression",
+  "other defect",
+] as const;
+
+const defectKindSchema = z.enum(REVIEWER_DEFECT_KINDS);
+
+const REVIEWER_DEFECT_KIND_GUIDANCE = [
+  "persistence regression = data loss, overwrite, corruption, durability, or state-merge mistakes",
+  "logic error = incorrect computation, control flow, boundary, or state transition behavior",
+  "security regression = missing validation, authorization, escaping, sanitization, or exposure of protected data",
+  "input validation error = malformed input accepted or valid input rejected",
+  "concurrency error = race, deadlock, atomicity, or ordering violation",
+  "resource leak = unclosed handles, listeners, processes, or unbounded retention",
+  "performance regression = material time, memory, or complexity regression",
+  "compatibility regression = breakage of an established API, format, protocol, or behavior contract",
+  "other defect = only when no controlled category fits",
+];
+
 function validSnapshotRelativePath(path: string): boolean {
   return (
     path.trim().length > 0 &&
@@ -29,9 +55,9 @@ const findingSchema = z
     }),
     lineStart: z.number().int().min(1),
     lineEnd: z.number().int().min(1),
-    kind: nonEmpty,
+    kind: defectKindSchema,
     detail: nonEmpty,
-    evidence: nonEmpty.optional(),
+    evidence: nonEmpty,
     expectedBehavior: nonEmpty,
     observedBehavior: nonEmpty,
     condition: nonEmpty,
@@ -187,8 +213,10 @@ export async function validateReviewerFindingLocations(
 export function reviewerOutputContractPrompt(): string {
   return [
     "Return ONLY one valid JSON object with no prose, either bare or inside one JSON fence that is the entire response, using this exact shape:",
-    '{"schemaVersion":1,"summary":"short summary","scope":{"objective":"review objective","sourceSnapshotId":"sha256:...","baseline":{"status":"available","reference":"HEAD sha"}},"findings":[{"title":"short title","severity":"critical|high|medium|low|info","file":"snapshot/relative/path","lineStart":1,"lineEnd":1,"kind":"defect category","detail":"what is wrong","evidence":"supporting observation","expectedBehavior":"what should happen","observedBehavior":"what happens","condition":"when this happens","impact":"why it matters","classification":"hypothesis","attribution":"candidate|preexisting|unknown"}],"unsupportedHypotheses":[{"title":"possible issue","detail":"what could not be established","reason":"why evidence is insufficient"}],"limitations":["explicit limitation"]}',
+    '{"schemaVersion":1,"summary":"short summary","scope":{"objective":"review objective","sourceSnapshotId":"sha256:...","baseline":{"status":"available","reference":"HEAD sha"}},"findings":[{"title":"short title","severity":"critical|high|medium|low|info","file":"snapshot/relative/path","lineStart":1,"lineEnd":1,"kind":"logic error","detail":"what is wrong","evidence":"supporting observation","expectedBehavior":"what should happen","observedBehavior":"what happens","condition":"when this happens","impact":"why it matters","classification":"hypothesis","attribution":"candidate|preexisting|unknown"}],"unsupportedHypotheses":[{"title":"possible issue","detail":"what could not be established","reason":"why evidence is insufficient"}],"limitations":["explicit limitation"]}',
     "Use an empty findings array when no defect is supported. file must name an existing file inside the snapshot and the line range must exist in that file; absolute paths, drive-qualified paths, dot segments, and parent traversal are invalid. classification=confirmed is forbidden in this read-only slice because no reproduction test is recorded.",
+    `Classify every finding kind as exactly one entry from this closed controlled vocabulary, choosing the most specific category: ${REVIEWER_DEFECT_KIND_GUIDANCE.join("; ")}.`,
+    "Presume the candidate is correct unless a defect is concretely supported. Never report speculative, stylistic, hypothetical, or merely possible issues as findings. Every finding requires evidence that cites concrete snapshot content plus a causal explanation of actual incorrect behavior; if that support is absent, omit the finding. Do not use unsupportedHypotheses to retain generic speculation when the candidate appears correct.",
     "Copy the admitted review objective into scope.objective as exactly as possible. The host validates semantic preservation after normalizing whitespace, letter case, and punctuation; omitting or summarizing the objective is a contract failure.",
   ].join("\n");
 }

@@ -270,6 +270,8 @@ describe("rev-e2e runner mechanics", () => {
     expect(source).toContain("writeJsonAtomic(reportPath, report)");
     expect(source).toContain("scope: execution.scope");
     expect(source).toContain("objectiveEchoValidation");
+    expect(source).toContain("defectKindContract");
+    expect(source).toContain("findingEvidenceContract");
     expect(source).toContain("server = await startLocalModelServer");
     expect(source).toContain("server?.stop()");
   });

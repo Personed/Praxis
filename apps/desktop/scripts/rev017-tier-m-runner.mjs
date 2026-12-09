@@ -21,6 +21,7 @@ import {
 import { createTwoFilesPatch } from "diff";
 import {
   parseReviewerChildOutput,
+  REVIEWER_DEFECT_KINDS,
   reviewerObjectivesEquivalent,
   validateReviewerFindingLocations,
 } from "../src/main/agent/reviewer-child-output";
@@ -328,6 +329,9 @@ async function main() {
       expectedFixtureCount: fixtureIds.length,
       objectiveEchoValidation:
         "semantic preservation: reviewer output scope.objective is compared with the admitted objective after NFKC normalization, lowercasing, punctuation/symbol canonicalization, and whitespace collapse; omission/truncation remains a contract failure",
+      defectKindContract: `closed controlled vocabulary enforced by the reviewer output schema: ${REVIEWER_DEFECT_KINDS.join(", ")}`,
+      findingEvidenceContract:
+        "findings require nonempty evidence citing concrete snapshot content; unsupported hypotheses remain explicit and do not count as supported findings",
       model: {
         provider: selection.provider,
         modelId: selection.modelId,

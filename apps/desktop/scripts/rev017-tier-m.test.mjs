@@ -226,6 +226,8 @@ describe("REV Tier M incremental reporting", () => {
     expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain('"classification":"hypothesis" exactly');
     expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain("Copy the admitted review objective");
     expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain("do not omit, truncate, or summarize");
+    expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain("closed controlled vocabulary");
+    expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain("concrete snapshot evidence");
   });
 
   test("runner writes per-fixture state and rewrites the aggregate incrementally", () => {
@@ -234,6 +236,8 @@ describe("REV Tier M incremental reporting", () => {
     expect(source).toContain("writeJsonAtomic(reportPath, report)");
     expect(source).toContain("reviewerObjectivesEquivalent(objective, parsed.scope.objective)");
     expect(source).toContain("objectiveEchoValidation");
+    expect(source).toContain("defectKindContract");
+    expect(source).toContain("findingEvidenceContract");
     expect(source).toContain("server = await startLocalModelServer");
     expect(source).toContain("server?.stop()");
   });

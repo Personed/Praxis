@@ -106,6 +106,26 @@ describe("reviewer child output parser", () => {
     expect(() => parseReviewerChildOutput(JSON.stringify(value))).toThrow(/structured contract/);
   });
 
+  it("rejects defect kinds outside the controlled vocabulary", () => {
+    const value = JSON.parse(validOutput()) as {
+      findings: Array<{ kind: string }>;
+    };
+    const finding = value.findings[0];
+    if (!finding) throw new Error("missing finding fixture");
+    finding.kind = "code change";
+    expect(() => parseReviewerChildOutput(JSON.stringify(value))).toThrow(/structured contract/);
+  });
+
+  it("rejects findings without concrete evidence", () => {
+    const value = JSON.parse(validOutput()) as {
+      findings: Array<{ evidence?: string }>;
+    };
+    const finding = value.findings[0];
+    if (!finding) throw new Error("missing finding fixture");
+    delete finding.evidence;
+    expect(() => parseReviewerChildOutput(JSON.stringify(value))).toThrow(/structured contract/);
+  });
+
   it("rejects inverted line ranges", () => {
     const value = JSON.parse(validOutput()) as {
       findings: Array<{ lineStart: number; lineEnd: number }>;
@@ -139,5 +159,15 @@ describe("reviewer objective echo validation", () => {
   it("instructs the reviewer to copy the objective exactly", () => {
     expect(reviewerOutputContractPrompt()).toContain("Copy the admitted review objective");
     expect(reviewerOutputContractPrompt()).toContain("omitting or summarizing the objective");
+  });
+
+  it("declares the closed defect-kind taxonomy and presumption of innocence", () => {
+    const prompt = reviewerOutputContractPrompt();
+    expect(prompt).toContain("closed controlled vocabulary");
+    expect(prompt).toContain("persistence regression = data loss, overwrite");
+    expect(prompt).toContain("Presume the candidate is correct");
+    expect(prompt).toContain("concrete snapshot content");
+    expect(prompt).toContain("Never report speculative");
+    expect(prompt).toContain("Do not use unsupportedHypotheses");
   });
 });

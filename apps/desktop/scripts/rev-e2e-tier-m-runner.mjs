@@ -41,6 +41,7 @@ import { ReviewDeliveryStore } from "../src/main/agent/review-delivery-store";
 import { ReviewExecutionStore } from "../src/main/agent/review-execution-store";
 import { ReviewLedgerStore } from "../src/main/agent/review-ledger-store";
 import { collectReviewerChildOutput } from "../src/main/agent/reviewer-child-collect";
+import { REVIEWER_DEFECT_KINDS } from "../src/main/agent/reviewer-child-output";
 import { createReviewerChildResources } from "../src/main/agent/reviewer-child-resources";
 import {
   createReviewerSnapshotToolDefinitions,
@@ -583,6 +584,9 @@ async function main() {
       expectedFixtureCount: fixtureIds.length,
       objectiveEchoValidation:
         "semantic preservation: reviewer output scope.objective is compared with the admitted objective after NFKC normalization, lowercasing, punctuation/symbol canonicalization, and whitespace collapse; omission/truncation remains a contract failure",
+      defectKindContract: `closed controlled vocabulary enforced by the reviewer output schema: ${REVIEWER_DEFECT_KINDS.join(", ")}`,
+      findingEvidenceContract:
+        "findings require nonempty evidence citing concrete snapshot content; unsupported hypotheses remain explicit and do not count as supported findings",
       model: {
         provider: selection.provider,
         modelId: selection.modelId,
