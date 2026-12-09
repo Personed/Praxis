@@ -41,17 +41,26 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(probe).toContain('env[PROBE_ENV] === "1"');
     expect(probe).toContain("plumbing-only packaged smoke");
     expect(probe).toContain("not verdict-quality evidence");
-    expect(probe).toContain("pending-callsite-adjudication");
+    expect(probe).toContain("productive-callsite");
+    expect(probe).toContain("productive-review-start-ipc-handler");
+    expect(probe).toContain("UI click-through is not exercised");
+    expect(probe).toContain("websocket RPC transport");
     expect(probe).toContain('provider !== "mock"');
     expect(probe).toContain("gguf: false");
     expect(probe).toContain("secrets: false");
-    expect(probe).toContain("synthetic durable origin session/run");
-    expect(probe).toContain("prepareReviewContextInvocation");
-    expect(probe).toContain("startReviewContextExecution");
-    expect(probe).toContain("collectReviewerChildOutput");
+    expect(probe).toContain("synthetic durable workspace origin session");
+    expect(probe).toContain("review:start");
+    expect(probe).toContain("model:upsert-custom-provider");
+    expect(probe).toContain("invokeProductIpcOverWebsocket");
+    expect(probe).toContain("report.invocation.transport = admissionResult.transport");
     expect(probe).toContain("ReviewDeliveryStore");
     expect(probe).toContain("capture artifact durable across reopen");
+    expect(probe).not.toContain("pending-callsite-adjudication");
+    expect(probe).not.toContain("prepareReviewContextInvocation");
+    expect(probe).not.toContain("startReviewContextExecution");
+    expect(probe).not.toContain("collectReviewerChildOutput");
     expect(sidecar).toContain("runReviewSmokeProbeEntrypoint");
+    expect(sidecar).toContain("rpcPort: rpc.port");
   });
 
   it("records main-window readiness in the Rust shell only for the explicit probe mode", () => {

@@ -4,36 +4,22 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { dirname, resolve } from "node:path";
 
-import { createAgentSession, SessionManager } from "@earendil-works/pi-coding-agent";
-
 import { listAgentEventRawPage } from "../main/agent/agent-event-store";
-import { getModelRegistry } from "../main/agent/model-service";
 import { ReviewArtifactStore } from "../main/agent/review-artifact-store";
 import { canonicalSourceSnapshotContentDirectory } from "../main/agent/review-canonical-snapshots";
 import { validateReviewContextBundle } from "../main/agent/review-context-bundle";
-import { resolveReviewContextDispatch } from "../main/agent/review-context-dispatch";
-import {
-  settleReviewContextExecution,
-  startReviewContextExecution,
-} from "../main/agent/review-context-execution";
-import {
-  defaultReviewContextArtifactRoot,
-  prepareReviewContextInvocation,
-} from "../main/agent/review-context-invocation";
+import { defaultReviewContextArtifactRoot } from "../main/agent/review-context-invocation";
 import { ReviewDeliveryStore } from "../main/agent/review-delivery-store";
 import {
   type ReviewExecutionScope,
   ReviewExecutionStore,
 } from "../main/agent/review-execution-store";
 import { ReviewLedgerStore } from "../main/agent/review-ledger-store";
-import { collectReviewerChildOutput } from "../main/agent/reviewer-child-collect";
-import { createReviewerChildResources } from "../main/agent/reviewer-child-resources";
-import {
-  createReviewerSnapshotToolDefinitions,
-  REVIEWER_CHILD_TOOL_NAMES,
-} from "../main/agent/reviewer-child-tools";
 import { databasePath, getDatabase } from "../main/db/database";
+import { IPC_CHANNELS } from "../main/ipc/channels";
+import type { AgentReviewAdmission } from "../shared/contracts";
 import { app } from "./electron-shim";
+import { invokeProductIpcOverWebsocket } from "./rev003-consumer-probe-transport";
 
 const PROBE_ENV = "MODUS_REVIEW_SMOKE_PROBE";
 const WORKSPACE_ENV = "MODUS_REVIEW_SMOKE_WORKSPACE";
@@ -87,14 +73,18 @@ function baseReport(reportPath: string, workspace: string): SmokeReport {
     schemaVersion: 1,
     kind: "linux-packaged-review-smoke",
     probeScope:
-      "plumbing-only packaged smoke: the deterministic mock provider exercises the productive reviewer-child seam and durable review pipeline; it is not verdict-quality evidence. The invocation layer is isolated and must be replaced by the adjudicated productive callsite before AC3/AC6 closure.",
+      "plumbing-only packaged smoke: the deterministic mock provider exercises the productive review:start admission, reviewer-child execution, and durable review pipeline; it is not verdict-quality evidence. UI click-through is not exercised.",
     invocation: {
-      mode: "review-context-components",
-      status: "pending-callsite-adjudication",
+      mode: "productive-review-start-ipc-handler",
+      status: "productive-callsite",
       declaration:
-        "current harness invokes the productive REV review-context components directly inside the packaged sidecar; UI click-through and final productive callsite routing are not claimed",
+        "the harness invokes the registered productive IPC handler review:start over the real renderer/host-to-sidecar websocket RPC transport; UI click-through is not exercised",
+      modelConfiguration:
+        "the deterministic mock provider is configured through the productive model:upsert-custom-provider IPC handler",
       origin:
-        "synthetic durable origin session/run seeded in the disposable probe SQLite home; no user-created origin session is claimed",
+        "synthetic durable workspace origin session seeded in the disposable probe SQLite home; no user-created origin session is claimed; the reviewer child session and review run are product-created",
+      capture:
+        "capture import is harness-level artifact-store plumbing using the terminal review result payload; automatic product capture of diff reviews is not claimed",
     },
     provider: {
       kind: "mock",
@@ -159,27 +149,17 @@ async function waitForMainWindowReady(reportPath: string, report: SmokeReport): 
   );
 }
 
-function insertOrigin(workspace: string): void {
+function insertOrigin(workspace: string, compositeModelId: string): void {
   const db = getDatabase();
   const at = now();
   db.prepare(`insert into workspaces (id, root_path, display_name, last_opened_at, created_at)
     values ('workspace', ?, 'Workspace', ?, ?)`).run(workspace, at, at);
-  db.prepare(`insert into agent_sessions (id, workspace_id, title, cwd, status, parent_session_id, created_at, updated_at)
-    values ('origin', 'workspace', 'Origin', ?, 'running', null, ?, ?)`).run(workspace, at, at);
-  db.prepare(`insert into agent_sessions (id, workspace_id, title, cwd, status, parent_session_id, created_at, updated_at)
-    values ('child', 'workspace', 'Reviewer', ?, 'idle', 'origin', ?, ?)`).run(workspace, at, at);
-  db.prepare(`insert into agent_runs (id, session_id, user_message_id, prompt, status, started_at)
-    values ('agent-run', 'origin', 'user-message', 'review this', 'running', ?)`).run(at);
-  db.prepare(`insert into agent_events (id, session_id, type, payload_json, created_at)
-    values (?, 'origin', 'message.started', ?, ?)`).run(
-    `event-${randomUUID()}`,
-    JSON.stringify({
-      type: "message.started",
-      sessionId: "origin",
-      runId: "agent-run",
-      messageId: "user-message",
-      role: "user",
-    }),
+  db.prepare(`insert into agent_sessions (
+    id, workspace_id, title, cwd, status, runtime, model, parent_session_id, created_at, updated_at
+  ) values ('origin', 'workspace', 'Origin', ?, 'idle', 'pi-sdk', ?, null, ?, ?)`).run(
+    workspace,
+    compositeModelId,
+    at,
     at,
   );
 }
@@ -346,69 +326,74 @@ async function startMockProvider(): Promise<{
   };
 }
 
-function registerMockProvider(port: number): { compositeModelId: string; modelId: string } {
+type ProbeRpcTransport = { rpcPort: number; rpcToken: string };
+
+async function invokeProductiveIpc<T>(
+  transport: ProbeRpcTransport,
+  channel: string,
+  args: unknown[],
+): Promise<{ value: T; transport: string }> {
+  const result = await invokeProductIpcOverWebsocket<T>({
+    port: transport.rpcPort,
+    token: transport.rpcToken,
+    channel,
+    args,
+    timeoutMs: 30_000,
+  });
+  return { value: result.value, transport: result.transport };
+}
+
+async function configureMockProviderThroughProductIpc(
+  transport: ProbeRpcTransport,
+  baseUrl: string,
+): Promise<string> {
+  const provider = "review-smoke-mock";
   const modelId = "deterministic-reviewer";
-  getModelRegistry().registerProvider("review-smoke-mock", {
-    name: "Review smoke deterministic mock",
-    baseUrl: `http://127.0.0.1:${port}/v1`,
-    apiKey: "mock-no-secret",
-    api: "openai-completions",
-    models: [
-      {
-        id: modelId,
-        name: modelId,
-        api: "openai-completions",
-        reasoning: false,
-        input: ["text"],
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        contextWindow: 32768,
-        maxTokens: 4096,
-      },
-    ],
-  });
-  return { compositeModelId: `review-smoke-mock/${modelId}`, modelId };
+  await invokeProductiveIpc<unknown>(transport, IPC_CHANNELS.modelUpsertCustomProvider, [
+    {
+      provider,
+      name: "Review smoke deterministic mock",
+      baseUrl,
+      apiKey: "mock-no-secret",
+      api: "openai-completions",
+      authHeader: true,
+      models: [
+        {
+          id: modelId,
+          name: modelId,
+          api: "openai-completions",
+          reasoning: false,
+          input: ["text"],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: 32768,
+          maxTokens: 4096,
+        },
+      ],
+    },
+  ]);
+  return `${provider}/${modelId}`;
 }
 
-async function runReviewerChildAtSeam(input: {
-  contentDir: string;
-  prompt: string;
-  compositeModelId: string;
-}): Promise<{ text: string }> {
-  const registry = getModelRegistry();
-  const [provider, ...modelParts] = input.compositeModelId.split("/");
-  if (!provider) throw new Error(`invalid mock reviewer model id: ${input.compositeModelId}`);
-  const model = registry.find(provider, modelParts.join("/"));
-  if (!model) throw new Error(`mock reviewer model unavailable: ${input.compositeModelId}`);
-  const { loader, settingsManager } = createReviewerChildResources(input.contentDir);
-  await loader.reload();
-  const { session } = await createAgentSession({
-    cwd: input.contentDir,
-    agentDir: input.contentDir,
-    model,
-    authStorage: registry.authStorage,
-    modelRegistry: registry,
-    resourceLoader: loader,
-    sessionManager: SessionManager.inMemory(),
-    settingsManager,
-    tools: [...REVIEWER_CHILD_TOOL_NAMES],
-    customTools: createReviewerSnapshotToolDefinitions(input.contentDir),
-  });
-  let text = "";
-  const unsubscribe = session.subscribe((event) => {
-    if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
-      text += event.assistantMessageEvent.delta;
-    }
-  });
-  try {
-    await session.prompt(input.prompt, { source: "rpc" });
-  } finally {
-    unsubscribe();
-    session.dispose();
+function reviewRequestEvents(sessionId: string) {
+  return listAgentEventRawPage(sessionId, { afterCursor: 0 }).events.filter(
+    ({ event }) => event.type === "review.requested",
+  );
+}
+
+async function waitForPublishedReview(scope: ReviewExecutionScope): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    if (reviewEvents(scope.originSessionId).length > 0) return;
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
   }
-  return { text };
+  throw new Error("productive review did not publish review.result within 30000ms");
 }
 
-async function runPhase(reportPath: string, workspace: string): Promise<void> {
+async function runPhase(
+  reportPath: string,
+  workspace: string,
+  transport: ProbeRpcTransport,
+): Promise<void> {
   const report = baseReport(reportPath, workspace);
   try {
     await waitForMainWindowReady(reportPath, report);
@@ -417,122 +402,167 @@ async function runPhase(reportPath: string, workspace: string): Promise<void> {
 
     const artifactRoot = defaultReviewContextArtifactRoot();
     report.paths.artifactRoot = artifactRoot;
-    insertOrigin(workspace);
-    report.phases.originSeeded = true;
-
     const selectionServer = await startMockProvider();
-    let compositeModelId = "";
     try {
-      compositeModelId = registerMockProvider(selectionServer.port).compositeModelId;
       report.provider.endpoint = `http://127.0.0.1:${selectionServer.port}/v1`;
-      const prepared = await prepareReviewContextInvocation({
-        artifactRoot,
-        workspaceRoot: workspace,
-        workspaceId: "workspace",
-        originSessionId: "origin",
-        originAgentRunId: "agent-run",
-        originMessageId: "user-message",
-        mode: "build",
-        objective: "review this",
-        childModelId: compositeModelId,
-        reviewerPolicy: {
-          name: "reviewer",
-          readOnly: true,
-          tools: ["read"],
-          disallowedTools: ["write"],
-          isolation: "shared",
-        },
-      });
-      const scope = {
-        runId: prepared.runId,
-        originSessionId: "origin",
-        originAgentRunId: "agent-run",
+      const compositeModelId = await configureMockProviderThroughProductIpc(
+        transport,
+        `http://127.0.0.1:${selectionServer.port}/v1`,
+      );
+      report.phases.modelConfigured = compositeModelId;
+      insertOrigin(workspace, compositeModelId);
+      report.phases.originSeeded = true;
+
+      const admissionResult = await invokeProductiveIpc<AgentReviewAdmission>(
+        transport,
+        IPC_CHANNELS.reviewStart,
+        [{ cwd: workspace, sessionId: "origin", workspaceId: "workspace" }],
+      );
+      const admission = admissionResult.value;
+      report.invocation.transport = admissionResult.transport;
+      report.runId = admission.reviewId;
+      report.phases.admission = {
+        reviewId: admission.reviewId,
+        childSessionId: admission.childSessionId,
+        contextSnapshotId: admission.contextSnapshotId,
+        status: admission.status,
       };
-      report.runId = prepared.runId;
-      report.phases.admission = true;
-      check(report, "review run admitted", true);
+      check(report, "productive review:start admitted", admission.status === "admitted");
+      check(
+        report,
+        "admission child session differs from origin",
+        admission.childSessionId !== "origin",
+      );
 
       const db = getDatabase();
       const ledger = new ReviewLedgerStore(db);
-      const admitted = ledger.getRun(scope);
-      check(report, "source snapshot persisted", typeof admitted.sourceSnapshotId === "string");
-      report.phases.snapshotPersisted = admitted.sourceSnapshotId;
-      const bundle = await validateReviewContextBundle(
-        prepared.reference.contextSnapshotId,
-        artifactRoot,
-      );
-      check(report, "context bundle validated", Boolean(bundle.contextBundle));
-      report.phases.bundleValidated = prepared.reference.contextSnapshotId;
-
-      const execution = startReviewContextExecution(
-        {
-          ...scope,
-          sourceSnapshotId: admitted.sourceSnapshotId as string,
-          sessionScope: "child",
-        },
-        {
-          contextSnapshotId: admitted.contextSnapshotId as string,
-          originMessageId: "user-message",
-        },
-      );
-      report.reviewScope = execution.scope;
-      report.attemptId = execution.attemptId;
-      report.phases.executionStarted = execution.attemptId;
+      const admitted = ledger.getRunById(admission.reviewId);
       check(
         report,
-        "execution attempt running",
-        new ReviewExecutionStore(db).getAttempt(execution.scope, execution.attemptId).state ===
-          "running",
+        "workspace-action origin persisted",
+        admitted.originKind === "workspace_review_action",
       );
+      check(
+        report,
+        "factual request cursor persisted",
+        typeof admitted.originRequestEventCursor === "number" && admitted.originAgentRunId === null,
+      );
+      check(
+        report,
+        "product-created child session persisted",
+        admitted.childSessionId === admission.childSessionId,
+      );
+      check(report, "source snapshot persisted", typeof admitted.sourceSnapshotId === "string");
+      report.phases.snapshotPersisted = admitted.sourceSnapshotId;
+      const bundle = await validateReviewContextBundle(admission.contextSnapshotId, artifactRoot);
+      check(report, "context bundle validated", Boolean(bundle.contextBundle));
+      report.phases.bundleValidated = admission.contextSnapshotId;
 
-      const dispatch = await resolveReviewContextDispatch({
-        reference: {
-          artifactRoot,
-          contextSnapshotId: prepared.reference.contextSnapshotId,
-          reviewRunId: prepared.runId,
-        },
-        origin: {
-          originSessionId: "origin",
-          originAgentRunId: "agent-run",
-          originMessageId: "user-message",
-        },
-        workspaceRoot: workspace,
-        readOnly: true,
-        isolation: "shared",
-      });
+      const scope: ReviewExecutionScope = {
+        runId: admission.reviewId,
+        originSessionId: "origin",
+        originAgentRunId: null,
+        sourceSnapshotId: admitted.sourceSnapshotId as string,
+        sessionScope: admission.childSessionId,
+      };
+      report.reviewScope = scope;
       const contentDir = canonicalSourceSnapshotContentDirectory(
         artifactRoot,
         admitted.sourceSnapshotId as string,
       );
+      check(report, "snapshot content directory exists", existsSync(contentDir));
+      report.phases.snapshotContentDirectory = contentDir;
+      const childSession = db
+        .prepare(
+          "select cwd, parent_session_id as parentSessionId, subagent_readonly as subagentReadonly, model from agent_sessions where id = ?",
+        )
+        .get(admission.childSessionId) as
+        | { cwd: string; parentSessionId: string; subagentReadonly: number; model: string | null }
+        | undefined;
       check(
         report,
-        "snapshot content directory resolved",
-        contentDir === dispatch.sourceContentDirectory,
+        "reviewer child confined to canonical snapshot copy",
+        childSession?.cwd === contentDir,
       );
-      const child = await runReviewerChildAtSeam({
-        contentDir: dispatch.sourceContentDirectory,
-        prompt: `${dispatch.promptContext}\n\n${dispatch.objective}`,
-        compositeModelId,
-      });
-      const collected = await collectReviewerChildOutput(execution.scope, {
-        text: child.text,
-        objective: dispatch.objective,
-        baseline: dispatch.baseline,
-        sourceContentDirectory: dispatch.sourceContentDirectory,
-      });
-      report.phases.reviewerOutputCollected = {
-        summary: collected.summary,
-        findingIds: collected.findingIds,
-      };
-      check(report, "reviewer output collected into ledger", collected.findingIds.length > 0);
+      check(
+        report,
+        "reviewer child is read-only under the origin session",
+        childSession?.parentSessionId === "origin" && childSession.subagentReadonly === 1,
+      );
+      check(
+        report,
+        "reviewer child uses the deterministic mock model",
+        childSession?.model === compositeModelId,
+      );
+      check(
+        report,
+        "admitted model selection is the deterministic mock",
+        admitted.modelSelection.providerId === "review-smoke-mock" &&
+          admitted.modelSelection.modelId === "deterministic-reviewer",
+      );
 
-      const captureBytes = Buffer.from(child.text, "utf8");
+      const executionStore = new ReviewExecutionStore(db);
+      const startedAttempt = executionStore.listAttempts(scope).attempts.at(-1);
+      if (startedAttempt) report.attemptId = startedAttempt.attemptId;
+      report.phases.executionStarted = startedAttempt?.attemptId ?? null;
+      check(report, "execution attempt persisted", typeof startedAttempt?.attemptId === "string");
+
+      await waitForPublishedReview(scope);
+      const delivery = new ReviewDeliveryStore(db);
+      const result = delivery.getResult(scope);
+      if (!result) throw new Error("productive review result is missing after publication");
+      report.resultId = result.resultId;
+      report.phases.executionSettled = result.executionStatus;
+      check(report, "execution settled completed", result.executionStatus === "completed");
+
+      const findingRows = db
+        .prepare(
+          "select finding_json as findingJson from review_findings where review_id = ? order by sequence",
+        )
+        .all(admission.reviewId) as Array<{ findingJson: string }>;
+      const findings = findingRows.map(
+        (row) =>
+          JSON.parse(row.findingJson) as {
+            title?: unknown;
+            severity?: unknown;
+            confidence?: unknown;
+            locations?: Array<{ path?: unknown; startLine?: unknown }>;
+          },
+      );
+      report.phases.reviewerOutputCollected = {
+        summary: result.summary,
+        findingCount: findings.length,
+        severities: findings.map((finding) => finding.severity),
+        confidences: findings.map((finding) => finding.confidence),
+      };
+      check(report, "reviewer output collected into ledger", findings.length > 0);
+      check(
+        report,
+        "deterministic fixture finding persisted with snapshot location",
+        findings[0]?.title === "Store rewrite drops the merge of persisted entries" &&
+          findings[0].locations?.[0]?.path === "src/store.mjs" &&
+          findings[0].locations[0]?.startLine === 4,
+      );
+
+      const capturePayload = JSON.stringify(
+        {
+          schemaVersion: 1,
+          kind: "packaged-review-terminal-result",
+          note: "harness artifact-store plumbing; automatic product capture is not claimed",
+          result,
+        },
+        null,
+        2,
+      );
+      const captureBytes = Buffer.from(capturePayload, "utf8");
+      const captureAttemptId = result.attemptId ?? report.attemptId;
+      if (!captureAttemptId) throw new Error("productive review result lacks an attempt id");
       const artifacts = new ReviewArtifactStore(artifactRoot, db);
       const imported = await artifacts.importArtifact(
-        execution.scope,
+        scope,
         {
           artifactId: "capture-1",
-          attemptId: execution.attemptId,
+          attemptId: captureAttemptId,
           kind: "capture",
           mediaType: "application/json",
           sizeBytes: captureBytes.length,
@@ -548,24 +578,24 @@ async function runPhase(reportPath: string, workspace: string): Promise<void> {
       report.phases.captureImported = imported.artifactId;
       check(report, "capture artifact imported", imported.artifactId === "capture-1");
 
-      const sealed = settleReviewContextExecution(execution, {
-        status: "completed",
-        summary: collected.summary,
-      });
-      report.resultId = sealed.resultId;
-      report.phases.executionSettled = sealed.executionStatus;
-      check(report, "execution settled completed", sealed.executionStatus === "completed");
-
-      const delivery = new ReviewDeliveryStore(db);
-      const first = delivery.publish(scope);
+      const resultEvents = reviewEvents("origin");
+      const firstCursor = (resultEvents[0]?.event as { eventCursor?: number }).eventCursor;
       const replay = delivery.publish(scope);
       report.phases.published = {
-        eventCursor: first.event.eventCursor,
-        reviewResultType: first.event.type,
+        eventCursor: firstCursor,
+        reviewResultType: resultEvents[0]?.event.type,
       };
-      check(report, "published once on original session", first.shouldNotify === true);
+      check(
+        report,
+        "productive path published review.result on original session",
+        resultEvents.length === 1,
+      );
+      check(
+        report,
+        "workspace review request recorded once",
+        reviewRequestEvents("origin").length === 1,
+      );
       check(report, "same-process redelivery deduplicated", replay.shouldNotify === false);
-      check(report, "exactly one review.result event", reviewEvents("origin").length === 1);
       report.phases.readyForCrossProcessVerify = true;
     } finally {
       await selectionServer.close().catch(() => undefined);
@@ -635,6 +665,7 @@ export function reviewSmokeProbeActivated(env: NodeJS.ProcessEnv = process.env):
 
 export async function runReviewSmokeProbeEntrypoint(
   env: NodeJS.ProcessEnv = process.env,
+  transport?: ProbeRpcTransport,
 ): Promise<void> {
   if (!reviewSmokeProbeActivated(env)) return;
   const workspace = env[WORKSPACE_ENV];
@@ -654,5 +685,8 @@ export async function runReviewSmokeProbeEntrypoint(
   if (phase !== "run") {
     throw new Error(`unsupported review smoke phase: ${phase}`);
   }
-  await runPhase(resolve(reportPath), resolve(workspace));
+  if (!transport) {
+    throw new Error("review smoke probe requires the sidecar RPC transport");
+  }
+  await runPhase(resolve(reportPath), resolve(workspace), transport);
 }

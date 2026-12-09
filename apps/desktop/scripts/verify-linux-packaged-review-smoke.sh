@@ -147,9 +147,12 @@ path = os.environ["REPORT"]
 report = json.load(open(path))
 required_phases = [
     "boot",
+    "modelConfigured",
+    "originSeeded",
     "admission",
     "snapshotPersisted",
     "bundleValidated",
+    "snapshotContentDirectory",
     "executionStarted",
     "reviewerOutputCollected",
     "captureImported",
@@ -169,8 +172,12 @@ if not report.get("boot", {}).get("mainWindowReadyObserved"):
     raise SystemExit("run report lacks main-window-ready evidence")
 if report.get("provider", {}).get("kind") != "mock" or report.get("provider", {}).get("gguf") is not False:
     raise SystemExit("run report does not declare the deterministic zero-GGUF mock provider")
-if report.get("invocation", {}).get("status") != "pending-callsite-adjudication":
-    raise SystemExit("run report does not honestly declare the pending productive-callsite adjudication")
+if report.get("invocation", {}).get("status") != "productive-callsite":
+    raise SystemExit("run report does not declare the productive review:start callsite")
+if report.get("invocation", {}).get("mode") != "productive-review-start-ipc-handler":
+    raise SystemExit("run report does not use the productive review:start IPC handler")
+if report.get("invocation", {}).get("transport") != "renderer_or_host_to_sidecar_websocket_rpc_dispatch":
+    raise SystemExit("run report does not evidence the real websocket RPC transport")
 print("run-report-phases=" + ",".join(required_phases))
 print("run-report-outcome=pass")
 PY
@@ -320,4 +327,4 @@ echo "verify-scope=${verify_scope:-unavailable}"
 echo "--- final review smoke report ---"
 cat "$report"
 check_orphans
-echo "packaged-review-smoke=pass boot, plumbing, cross-process reopen, workspace immutability, and orphan checks validated"
+echo "packaged-review-smoke=pass boot, productive review:start plumbing, cross-process reopen, workspace immutability, and orphan checks validated"

@@ -217,7 +217,10 @@ async function main(): Promise<void> {
   process.on("SIGINT", () => void shutdown());
   startupTimeline.mark("sidecar.ready");
   console.log("MODUS_SIDECAR_READY");
-  void runReviewSmokeProbeEntrypoint(process.env).catch((error: unknown) => {
+  void runReviewSmokeProbeEntrypoint(process.env, {
+    rpcPort: rpc.port,
+    rpcToken: token,
+  }).catch((error: unknown) => {
     console.error("[review-smoke-probe] unhandled failure", error);
   });
 }
