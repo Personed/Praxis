@@ -2,13 +2,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runFixtureQa, parseE2eArgs as runnerParseArgs } from "./rev-e2e-harness.mjs";
+import {
+  RUN_PHASE_TIMEOUT_MS,
+  runFixtureQa,
+  parseE2eArgs as runnerParseArgs,
+} from "./rev-e2e-harness.mjs";
 import {
   containerCreateArgs,
   derivedImageTag,
   imageBuildArgs,
+  PROOF_TIMEOUT_MS,
   parseArgs,
 } from "./rev-e2e-tier-m-orchestrator.mjs";
+import { revE2eTierMOutcome } from "./rev-tier-m-report.mjs";
 
 const workflow = readFileSync(
   join(import.meta.dirname, "../../../.github/workflows/rev-e2e-proof.yml"),
@@ -51,6 +57,17 @@ describe("rev-e2e orchestrator parseArgs", () => {
         ]),
       /unsafe/,
     );
+  });
+
+  it("uses a CPU-realistic proof timeout and reports non-clean waits explicitly", () => {
+    const source = readFileSync(
+      join(import.meta.dirname, "rev-e2e-tier-m-orchestrator.mjs"),
+      "utf8",
+    );
+    expect(PROOF_TIMEOUT_MS).toBe(3_600_000);
+    expect(source).toContain("proof container wait did not complete cleanly");
+    expect(source).toContain("container still running");
+    expect(source).toContain("report.finalContainerState?.running === false");
   });
 });
 
@@ -187,6 +204,26 @@ describe("rev-e2e registry-published image input", () => {
   });
 });
 
+describe("rev-e2e incremental reporting", () => {
+  it("partial e2e progress is never reported as pass", () => {
+    const outcome = revE2eTierMOutcome([{ status: "evaluated", pass: true }], {
+      complete: false,
+      expectedFixtureCount: 3,
+    });
+    expect(outcome.pass).toBe(false);
+    expect(outcome.evaluatedCount).toBe(1);
+  });
+
+  it("contract failure is counted as fixture evidence and fails the aggregate honestly", () => {
+    const outcome = revE2eTierMOutcome(
+      [{ status: "evaluated", pass: true }, { status: "contract_failed" }],
+      { complete: true, expectedFixtureCount: 2 },
+    );
+    expect(outcome.contractFailedCount).toBe(1);
+    expect(outcome.pass).toBe(false);
+  });
+});
+
 describe("rev-e2e runner mechanics", () => {
   it("parses --check as a boolean flag", () => {
     expect(runnerParseArgs(["--check"]).check).toBe(true);
@@ -207,6 +244,18 @@ describe("rev-e2e runner mechanics", () => {
     );
     expect(facts.baseline.outcome).toBe("pass");
     expect(facts.candidate.outcome).toBe("fail");
+  });
+
+  it("allows enough time for a corrective model retry within one fixture", () => {
+    expect(RUN_PHASE_TIMEOUT_MS).toBe(900_000);
+  });
+
+  it("keeps terminal fixture failures as evidence instead of aborting the aggregate", () => {
+    const source = readFileSync(join(import.meta.dirname, "rev-e2e-tier-m-runner.mjs"), "utf8");
+    expect(source).toContain('runState.result?.status === "contract_failed"');
+    expect(source).toContain('runState.result?.status === "infrastructure_failed"');
+    expect(source).toContain("REVIEWER_CONTRACT_RETRY_SUFFIX");
+    expect(source).toContain("writeJsonAtomic(reportPath, report)");
   });
 });
 
@@ -252,5 +301,30 @@ describe("rev local model wiring", () => {
     expect(config.baseUrl).toContain("127.0.0.1");
     expect(config.models[0].reasoning).toBe(false);
     expect(config.models[0].cost.input).toBe(0);
+  });
+
+  it("stopChildProcess reports kill failure without throwing", async () => {
+    const { stopChildProcess } = await import("./rev-local-model.mjs");
+    const cleanup = stopChildProcess({
+      exitCode: null,
+      kill() {
+        throw new Error("kill EACCES");
+      },
+    });
+    expect(cleanup).toMatchObject({ attempted: true, ok: false, error: "kill EACCES" });
+  });
+
+  it("stopChildProcess does not signal an already exited server", async () => {
+    const { stopChildProcess } = await import("./rev-local-model.mjs");
+    let called = false;
+    const cleanup = stopChildProcess({
+      exitCode: 0,
+      kill() {
+        called = true;
+        return true;
+      },
+    });
+    expect(called).toBe(false);
+    expect(cleanup).toMatchObject({ attempted: false, ok: true, reason: "already-exited" });
   });
 });

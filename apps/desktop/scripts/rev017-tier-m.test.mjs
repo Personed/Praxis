@@ -1,9 +1,12 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { describe, expect, test } from "vitest";
-
+import { REVIEWER_CONTRACT_RETRY_SUFFIX } from "./rev-reviewer-contract-retry.mjs";
+import { rev017TierMOutcome, writeJsonAtomic } from "./rev-tier-m-report.mjs";
 import { evaluateTierMOutcome } from "./rev017-tier-m-evaluate.mjs";
-import { containerCreateArgs, parseArgs } from "./rev017-tier-m-orchestrator.mjs";
+import { containerCreateArgs, PROOF_TIMEOUT_MS, parseArgs } from "./rev017-tier-m-orchestrator.mjs";
 
 const workflow = readFileSync(
   new URL("../../../.github/workflows/rev017-evaluation-proof.yml", import.meta.url),
@@ -192,6 +195,58 @@ describe("REV-017 Tier M orchestrator", () => {
     );
     expect(source).not.toContain("REV017_API_KEY");
     expect(source).not.toContain("ANTHROPIC_API_KEY");
+  });
+
+  test("uses a CPU-realistic proof timeout and reports non-clean waits explicitly", () => {
+    const source = readFileSync(
+      new URL("./rev017-tier-m-orchestrator.mjs", import.meta.url),
+      "utf8",
+    );
+    expect(PROOF_TIMEOUT_MS).toBe(3_600_000);
+    expect(source).toContain("proof container wait did not complete cleanly");
+    expect(source).toContain("container still running");
+    expect(source).toContain("report.finalContainerState?.running === false");
+  });
+});
+
+describe("REV Tier M incremental reporting", () => {
+  test("corrective retry explicitly requires classification hypothesis", () => {
+    expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain('"classification":"hypothesis" exactly');
+  });
+
+  test("runner writes per-fixture state and rewrites the aggregate incrementally", () => {
+    const source = readFileSync(new URL("./rev017-tier-m-runner.mjs", import.meta.url), "utf8");
+    expect(source).toContain("state-${fixtureId}.json");
+    expect(source).toContain("writeJsonAtomic(reportPath, report)");
+  });
+
+  test("partial REV-017 progress is never reported as pass", () => {
+    const outcome = rev017TierMOutcome([{ status: "evaluated", evaluation: { pass: true } }], {
+      complete: false,
+      expectedFixtureCount: 3,
+    });
+    expect(outcome.pass).toBe(false);
+    expect(outcome.evaluatedCount).toBe(1);
+  });
+
+  test("contract failure is counted as fixture evidence and fails the aggregate honestly", () => {
+    const outcome = rev017TierMOutcome(
+      [{ status: "evaluated", evaluation: { pass: true } }, { status: "contract_failed" }],
+      { complete: true, expectedFixtureCount: 2 },
+    );
+    expect(outcome.contractFailedCount).toBe(1);
+    expect(outcome.pass).toBe(false);
+  });
+
+  test("atomic report writes produce complete parseable JSON", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rev-tier-m-report-"));
+    try {
+      const target = join(dir, "report.json");
+      await writeJsonAtomic(target, { ok: true });
+      expect(JSON.parse(readFileSync(target, "utf8"))).toEqual({ ok: true });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

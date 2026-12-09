@@ -15,7 +15,7 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
-const proofTimeoutMs = 600_000;
+export const PROOF_TIMEOUT_MS = 3_600_000;
 const PINNED_IMAGE =
   "ghcr.io/personed/praxis-rev003-evidence@sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773";
 
@@ -332,7 +332,7 @@ async function main() {
     const start = await kiri(["start", containerName], 30_000);
     if (!start.ok) throw new Error(`proof container start failed: ${clip(start.stderr, 1000)}`);
 
-    const wait = await kiri(["wait", containerName], proofTimeoutMs + 30_000);
+    const wait = await kiri(["wait", containerName], PROOF_TIMEOUT_MS + 30_000);
     report.containerWait = { ok: wait.ok, exit: wait.stdout.trim().split(/\r?\n/).at(-1) };
 
     const state = await kiri(
@@ -344,6 +344,16 @@ async function main() {
       running: running === "true",
       exitCode: Number.parseInt(exitText ?? "", 10),
     };
+    if (!wait.ok || running === "true") {
+      const detail =
+        running === "true"
+          ? "container still running"
+          : `kiri wait status ${wait.status ?? "unknown"}`;
+      errors.push({
+        kind: "infrastructure",
+        message: `proof container wait did not complete cleanly (${detail})`,
+      });
+    }
 
     const logs = await kiri(["logs", "--tail", "200", containerName], 30_000);
     report.containerLogs = { stdout: clip(logs.stdout), stderr: clip(logs.stderr) };
@@ -367,7 +377,10 @@ async function main() {
         proofScope: inner.proofScope,
       };
       report.outcome =
-        report.finalContainerState?.exitCode === 0 && inner.outcome?.pass === true
+        wait.ok &&
+        report.finalContainerState?.running === false &&
+        report.finalContainerState?.exitCode === 0 &&
+        inner.outcome?.pass === true
           ? "pass"
           : "failed";
     } else {

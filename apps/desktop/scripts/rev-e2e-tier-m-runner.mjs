@@ -19,8 +19,8 @@
 
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdir, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
@@ -47,12 +47,14 @@ import {
   REVIEWER_CHILD_TOOL_NAMES,
 } from "../src/main/agent/reviewer-child-tools";
 import { getDatabase } from "../src/main/db/database";
-import { parseE2eArgs, runFixtureQa } from "./rev-e2e-harness.mjs";
+import { parseE2eArgs, RUN_PHASE_TIMEOUT_MS, runFixtureQa } from "./rev-e2e-harness.mjs";
 import {
   localModelConfig,
   registerLocalProvider,
   startLocalModelServer,
 } from "./rev-local-model.mjs";
+import { REVIEWER_CONTRACT_RETRY_SUFFIX } from "./rev-reviewer-contract-retry.mjs";
+import { revE2eTierMOutcome, writeJsonAtomic } from "./rev-tier-m-report.mjs";
 import { loadFixture } from "./rev017-harness.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -175,6 +177,12 @@ function checkPush(result, name, pass) {
   result.checks.push({ name, pass: Boolean(pass) });
 }
 
+function writeJsonSyncAtomic(path, value) {
+  const temporaryPath = `${path}.${process.pid}.tmp`;
+  writeFileSync(temporaryPath, JSON.stringify(value));
+  renameSync(temporaryPath, path);
+}
+
 // Phase "run": admission → snapshot → bundle → seam with the model-in-loop
 // reviewer → ledger collection → capture/export → settle → publication.
 // Everything flows through the productive getDatabase() singleton, whose file
@@ -293,10 +301,11 @@ async function phaseRun({ fixtureDir, root, outRoot }) {
   } catch (error) {
     result.status = "infrastructure_failed";
     result.error = error instanceof Error ? error.message : String(error);
-    writeFileSync(join(outRoot, `state-${manifest.fixtureId}.json`), JSON.stringify({ result }));
+    writeJsonSyncAtomic(join(outRoot, `state-${manifest.fixtureId}.json`), { result });
     return 1;
   }
-  result.latencyMs = executionResult.latencyMs;
+  let totalLatencyMs = executionResult.latencyMs;
+  result.latencyMs = totalLatencyMs;
   if (executionResult.stats?.tokens) {
     result.tokens = executionResult.stats.tokens;
     result.cost = executionResult.stats.cost;
@@ -317,10 +326,12 @@ async function phaseRun({ fixtureDir, root, outRoot }) {
     try {
       executionResult = await runReviewerChildAtSeam({
         contentDir: dispatch.sourceContentDirectory,
-        prompt: `${dispatch.promptContext}\n\n${dispatch.objective}\n\nIMPORTANT: your response must be exactly one JSON object matching the required reviewer output schema — no prose, no markdown fences, no commentary.`,
+        prompt: `${dispatch.promptContext}\n\n${dispatch.objective}\n\n${REVIEWER_CONTRACT_RETRY_SUFFIX}`,
         selection,
       });
       result.retried = true;
+      totalLatencyMs += executionResult.latencyMs;
+      result.latencyMs = totalLatencyMs;
       collected = await collectReviewerChildOutput(execution.scope, {
         text: executionResult.text,
         objective: dispatch.objective,
@@ -331,7 +342,7 @@ async function phaseRun({ fixtureDir, root, outRoot }) {
       result.status = "contract_failed";
       result.error = error instanceof Error ? error.message : String(error);
       result.rawOutput = executionResult.text.slice(0, 4000);
-      writeFileSync(join(outRoot, `state-${manifest.fixtureId}.json`), JSON.stringify({ result }));
+      writeJsonSyncAtomic(join(outRoot, `state-${manifest.fixtureId}.json`), { result });
       return 1;
     }
   }
@@ -376,20 +387,17 @@ async function phaseRun({ fixtureDir, root, outRoot }) {
   checkPush(result, "exactly one review.result event", reviewEvents("origin").length === 1);
 
   result.status = "run_complete";
-  writeFileSync(
-    join(outRoot, `state-${manifest.fixtureId}.json`),
-    JSON.stringify({
-      result,
-      reopen: {
-        scope,
-        runId: prepared.runId,
-        resultId: sealed.resultId,
-        attemptId: execution.attemptId,
-        artifactStoreRoot,
-        captureSize: captureBytes.length,
-      },
-    }),
-  );
+  writeJsonSyncAtomic(join(outRoot, `state-${manifest.fixtureId}.json`), {
+    result,
+    reopen: {
+      scope,
+      runId: prepared.runId,
+      resultId: sealed.resultId,
+      attemptId: execution.attemptId,
+      artifactStoreRoot,
+      captureSize: captureBytes.length,
+    },
+  });
   return 0;
 }
 
@@ -420,7 +428,7 @@ async function phaseVerify({ statePath }) {
 
   result.status = "evaluated";
   result.pass = result.checks.every((entry) => entry.pass);
-  writeFileSync(statePath, JSON.stringify({ result, reopen }));
+  writeJsonSyncAtomic(statePath, { result, reopen });
   return result.pass ? 0 : 1;
 }
 
@@ -442,31 +450,76 @@ async function runFixtureInChildProcesses({ fixtureDir, fixtureWorkRoot, outRoot
     "--out",
     outRoot,
   ];
+  let runPhaseError;
   try {
-    await execFileAsync(process.execPath, runArgs, { env, timeout: 600_000, maxBuffer: 16 << 20 });
+    await execFileAsync(process.execPath, runArgs, {
+      env,
+      timeout: RUN_PHASE_TIMEOUT_MS,
+      maxBuffer: 16 << 20,
+    });
   } catch (error) {
-    if (!error.code || error.code === 0) throw error;
-    // non-zero exit: state file carries the failure classification
+    runPhaseError = error instanceof Error ? error.message : String(error);
   }
   if (!readFileSyncSafe(statePath)) {
     return {
       fixtureId: fixtureDir.split("/").pop(),
       status: "infrastructure_failed",
-      error: "run phase produced no state",
+      error: `run phase produced no state${runPhaseError ? `: ${runPhaseError}` : ""}`,
       checks: [],
     };
   }
+  let runState;
+  try {
+    runState = JSON.parse(readFileSync(statePath, "utf8"));
+  } catch (error) {
+    return {
+      fixtureId: fixtureDir.split("/").pop(),
+      status: "infrastructure_failed",
+      error: `run phase produced unreadable state: ${error instanceof Error ? error.message : error}`,
+      checks: [],
+    };
+  }
+  if (
+    runState.result?.status === "contract_failed" ||
+    runState.result?.status === "infrastructure_failed"
+  ) {
+    return runState.result;
+  }
+  if (!runState.reopen) {
+    return {
+      ...runState.result,
+      status: "infrastructure_failed",
+      error: "run phase produced no reopening state",
+    };
+  }
   const verifyArgs = [process.argv[1], "--phase", "verify", "--state-path", statePath];
+  let verifyPhaseError;
   try {
     await execFileAsync(process.execPath, verifyArgs, {
       env,
       timeout: 120_000,
       maxBuffer: 16 << 20,
     });
-  } catch {
-    // verify phase nonzero exit means a failed check; the state file carries it
+  } catch (error) {
+    verifyPhaseError = error instanceof Error ? error.message : String(error);
   }
-  const final = JSON.parse(readFileSync(statePath, "utf8"));
+  let final;
+  try {
+    final = JSON.parse(readFileSync(statePath, "utf8"));
+  } catch (error) {
+    return {
+      ...runState.result,
+      status: "infrastructure_failed",
+      error: `verify phase produced unreadable state: ${error instanceof Error ? error.message : error}`,
+    };
+  }
+  if (final.result?.status !== "evaluated") {
+    return {
+      ...final.result,
+      status: "infrastructure_failed",
+      error: `verify phase did not produce an evaluation${verifyPhaseError ? `: ${verifyPhaseError}` : ""}`,
+    };
+  }
   return final.result;
 }
 
@@ -519,57 +572,65 @@ async function main() {
     .sort();
 
   const fixtures = [];
-  for (const fixtureId of fixtureIds) {
-    const fixtureWorkRoot = join(workRoot, `run-${fixtureId}`);
-    mkdirSync(fixtureWorkRoot, { recursive: true });
-    fixtures.push(
-      await runFixtureInChildProcesses({
-        fixtureDir: join(fixturesRoot, fixtureId),
-        fixtureWorkRoot,
-        outRoot,
+  const reportPath = join(outRoot, "rev-e2e-tier-m-report.json");
+  let runnerError;
+  const writeProgress = async ({ complete, final = false, modelServerCleanup }) => {
+    const report = {
+      schemaVersion: 1,
+      kind: "rev-e2e-tier-m-proof",
+      proofScope:
+        "REV end-to-end Tier M — productive review chain (admission, snapshot, bundle, execution seam, ledger collection, capture/export, publication, reopening across a real process boundary, cleanup) over real SQLite/git with the model-in-loop reviewer child at the seam, running on the production electron-shim in Node; NOT the Electron end-to-end invocation path. Reviewer findings remain hypothesis-only by design; defect reproduction is evidenced by independent fixture QA facts",
+      startedAt,
+      completedAt: new Date().toISOString(),
+      complete,
+      final,
+      expectedFixtureCount: fixtureIds.length,
+      model: {
+        provider: selection.provider,
+        modelId: selection.modelId,
+        effort: selection.effort,
+        serving:
+          "local quantized model served by pinned llama.cpp llama-server on loopback inside the container — no API keys, no external provider; the container runs with --network none",
+        fallback: "none — exact model required",
+        qualityScope:
+          "evidence measures the behavior of this specific small local model; it proves the model-in-loop plumbing and chain behavior, not frontier-model review quality",
+      },
+      modelServerCleanup,
+      runnerError,
+      fixtures,
+      outcome: revE2eTierMOutcome(fixtures, {
+        complete,
+        expectedFixtureCount: fixtureIds.length,
       }),
-    );
+    };
+    await writeJsonAtomic(reportPath, report);
+    return report;
+  };
+
+  await writeProgress({ complete: false });
+  try {
+    for (const fixtureId of fixtureIds) {
+      const fixtureWorkRoot = join(workRoot, `run-${fixtureId}`);
+      mkdirSync(fixtureWorkRoot, { recursive: true });
+      fixtures.push(
+        await runFixtureInChildProcesses({
+          fixtureDir: join(fixturesRoot, fixtureId),
+          fixtureWorkRoot,
+          outRoot,
+        }),
+      );
+      await writeProgress({ complete: false });
+    }
+  } catch (error) {
+    runnerError = error instanceof Error ? error.message : String(error);
   }
 
-  server.stop();
-  const evaluated = fixtures.filter((fixture) => fixture.status === "evaluated");
-  const report = {
-    schemaVersion: 1,
-    kind: "rev-e2e-tier-m-proof",
-    proofScope:
-      "REV end-to-end Tier M — productive review chain (admission, snapshot, bundle, execution seam, ledger collection, capture/export, publication, reopening across a real process boundary, cleanup) over real SQLite/git with the model-in-loop reviewer child at the seam, running on the production electron-shim in Node; NOT the Electron end-to-end invocation path. Reviewer findings remain hypothesis-only by design; defect reproduction is evidenced by independent fixture QA facts",
-    startedAt,
-    completedAt: new Date().toISOString(),
-    model: {
-      provider: selection.provider,
-      modelId: selection.modelId,
-      effort: selection.effort,
-      serving:
-        "local quantized model served by pinned llama.cpp llama-server on loopback inside the container — no API keys, no external provider; the container runs with --network none",
-      fallback: "none — exact model required",
-      qualityScope:
-        "evidence measures the behavior of this specific small local model; it proves the model-in-loop plumbing and chain behavior, not frontier-model review quality",
-    },
-    fixtures,
-    outcome: {
-      evaluatedCount: evaluated.length,
-      passedCount: fixtures.filter((fixture) => fixture.pass === true).length,
-      infrastructureFailedCount: fixtures.filter(
-        (fixture) => fixture.status === "infrastructure_failed",
-      ).length,
-      contractFailedCount: fixtures.filter((fixture) => fixture.status === "contract_failed")
-        .length,
-    },
-  };
-  report.outcome.pass =
-    report.outcome.evaluatedCount === fixtures.length &&
-    report.outcome.passedCount === fixtures.length &&
-    fixtures.length > 0;
-
-  await writeFile(
-    join(outRoot, "rev-e2e-tier-m-report.json"),
-    `${JSON.stringify(report, null, 2)}\n`,
-  );
+  const modelServerCleanup = server.stop();
+  const report = await writeProgress({
+    complete: fixtures.length === fixtureIds.length && !runnerError,
+    final: true,
+    modelServerCleanup,
+  });
   rmSync(workRoot, { recursive: true, force: true });
   console.log(
     JSON.stringify({
@@ -578,7 +639,7 @@ async function main() {
       passed: report.outcome.passedCount,
     }),
   );
-  if (!report.outcome.pass) process.exitCode = 1;
+  if (runnerError || !report.outcome.pass) process.exitCode = 1;
 }
 
 main().catch((error) => {

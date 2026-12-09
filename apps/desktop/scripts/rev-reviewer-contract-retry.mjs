@@ -1,0 +1,8 @@
+// Corrective retry suffix shared by the REV Tier M lanes. The strict contract
+// requires the literal classification=hypothesis on every finding; small local
+// models need this repeated explicitly after an invalid first response.
+
+export const REVIEWER_CONTRACT_RETRY_SUFFIX = [
+  "IMPORTANT: your response must be exactly one JSON object matching the required reviewer output schema — no prose, no markdown fences, no commentary.",
+  'Every finding object MUST include "classification":"hypothesis" exactly; never omit the field and never use any other classification value.',
+].join("\n");

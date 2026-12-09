@@ -9,7 +9,7 @@
 // Env:   REV_MODEL_ID (logical local model id), REV_MODEL_PATH (gguf in container), REV_LLAMA_SERVER_BIN
 
 import { createHash } from "node:crypto";
-import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 
 import {
@@ -33,6 +33,8 @@ import {
   registerLocalProvider,
   startLocalModelServer,
 } from "./rev-local-model.mjs";
+import { REVIEWER_CONTRACT_RETRY_SUFFIX } from "./rev-reviewer-contract-retry.mjs";
+import { rev017TierMOutcome, writeJsonAtomic } from "./rev-tier-m-report.mjs";
 import { loadFixture } from "./rev017-harness.mjs";
 import { evaluateTierMOutcome } from "./rev017-tier-m-evaluate.mjs";
 
@@ -220,7 +222,8 @@ async function evaluateFixture({ fixtureDir, selection, workRoot }) {
     result.error = error instanceof Error ? error.message : String(error);
     return result;
   }
-  result.latencyMs = execution.latencyMs;
+  let totalLatencyMs = execution.latencyMs;
+  result.latencyMs = totalLatencyMs;
   if (execution.stats?.tokens) {
     result.tokens = execution.stats.tokens;
     result.cost = execution.stats.cost;
@@ -237,10 +240,12 @@ async function evaluateFixture({ fixtureDir, selection, workRoot }) {
     try {
       execution = await runReviewerOnSnapshot({
         snapshotRoot,
-        prompt: `${prompt}\n\nIMPORTANT: your response must be exactly one JSON object matching the required reviewer output schema — no prose, no markdown fences, no commentary.`,
+        prompt: `${prompt}\n\n${REVIEWER_CONTRACT_RETRY_SUFFIX}`,
         selection,
       });
       result.retried = true;
+      totalLatencyMs += execution.latencyMs;
+      result.latencyMs = totalLatencyMs;
       result.rawOutput = execution.text;
       parsed = parseReviewerChildOutput(execution.text);
     } catch (error) {
@@ -311,59 +316,65 @@ async function main() {
     .sort();
 
   const fixtures = [];
-  for (const fixtureId of fixtureIds) {
-    fixtures.push(
-      await evaluateFixture({
+  const reportPath = join(outRoot, "rev017-tier-m-report.json");
+  let runnerError;
+  const writeProgress = async ({ complete, final = false, modelServerCleanup }) => {
+    const report = {
+      schemaVersion: 1,
+      kind: "rev017-tier-m-evaluation-proof",
+      proofScope:
+        "productive-reviewer-configuration proof — same configuration/behavior as the productive reviewer child (system prompt, confined read-only tools, strict output contract, single-shot bundle prompt), not the Electron end-to-end invocation path (which depends on the Linux package, later lane)",
+      startedAt,
+      completedAt: new Date().toISOString(),
+      complete,
+      final,
+      expectedFixtureCount: fixtureIds.length,
+      model: {
+        provider: selection.provider,
+        modelId: selection.modelId,
+        effort: selection.effort,
+        serving:
+          "local quantized model served by pinned llama.cpp llama-server on loopback inside the container — no API keys, no external provider",
+        fallback: "none — exact model required, any substitution is impossible by construction",
+        qualityScope:
+          "evidence measures the behavior of this specific small local model; it proves the model-in-loop plumbing and chain behavior, not frontier-model review quality",
+      },
+      networkDecision:
+        "container runs with --network none: the model is local on loopback, so the previous egress relaxation is reverted — containment is strictly stronger than the API-key design; all other containment (read-only rootfs, cap-drop ALL, no-new-privileges, user 1000:1000) is retained",
+      modelServerCleanup,
+      runnerError,
+      fixtures,
+      outcome: rev017TierMOutcome(fixtures, {
+        complete,
+        expectedFixtureCount: fixtureIds.length,
+      }),
+    };
+    await writeJsonAtomic(reportPath, report);
+    return report;
+  };
+
+  await writeProgress({ complete: false });
+  try {
+    for (const fixtureId of fixtureIds) {
+      const fixtureResult = await evaluateFixture({
         fixtureDir: join(fixturesRoot, fixtureId),
         selection,
         workRoot,
-      }),
-    );
+      });
+      fixtures.push(fixtureResult);
+      await writeJsonAtomic(join(outRoot, `state-${fixtureId}.json`), { result: fixtureResult });
+      await writeProgress({ complete: false });
+    }
+  } catch (error) {
+    runnerError = error instanceof Error ? error.message : String(error);
   }
 
-  server.stop();
-  const evaluated = fixtures.filter((fixture) => fixture.status === "evaluated");
-  const report = {
-    schemaVersion: 1,
-    kind: "rev017-tier-m-evaluation-proof",
-    proofScope:
-      "productive-reviewer-configuration proof — same configuration/behavior as the productive reviewer child (system prompt, confined read-only tools, strict output contract, single-shot bundle prompt), not the Electron end-to-end invocation path (which depends on the Linux package, later lane)",
-    startedAt,
-    completedAt: new Date().toISOString(),
-    model: {
-      provider: selection.provider,
-      modelId: selection.modelId,
-      effort: selection.effort,
-      serving:
-        "local quantized model served by pinned llama.cpp llama-server on loopback inside the container — no API keys, no external provider",
-      fallback: "none — exact model required, any substitution is impossible by construction",
-      qualityScope:
-        "evidence measures the behavior of this specific small local model; it proves the model-in-loop plumbing and chain behavior, not frontier-model review quality",
-    },
-    networkDecision:
-      "container runs with --network none: the model is local on loopback, so the previous egress relaxation is reverted — containment is strictly stronger than the API-key design; all other containment (read-only rootfs, cap-drop ALL, no-new-privileges, user 1000:1000) is retained",
-    fixtures,
-    outcome: {
-      evaluatedCount: evaluated.length,
-      passedCount: evaluated.filter((fixture) => fixture.evaluation?.pass).length,
-      failedCount: evaluated.filter((fixture) => fixture.evaluation && !fixture.evaluation.pass)
-        .length,
-      infrastructureFailedCount: fixtures.filter(
-        (fixture) => fixture.status === "infrastructure_failed",
-      ).length,
-      contractFailedCount: fixtures.filter((fixture) => fixture.status === "contract_failed")
-        .length,
-    },
-  };
-  report.outcome.pass =
-    report.outcome.evaluatedCount === fixtures.length &&
-    report.outcome.failedCount === 0 &&
-    fixtures.length > 0;
-
-  await writeFile(
-    join(outRoot, "rev017-tier-m-report.json"),
-    `${JSON.stringify(report, null, 2)}\n`,
-  );
+  const modelServerCleanup = server.stop();
+  const report = await writeProgress({
+    complete: fixtures.length === fixtureIds.length && !runnerError,
+    final: true,
+    modelServerCleanup,
+  });
   await rm(workRoot, { recursive: true, force: true });
   console.log(
     JSON.stringify({
@@ -372,7 +383,7 @@ async function main() {
       passed: report.outcome.passedCount,
     }),
   );
-  if (!report.outcome.pass) process.exitCode = 1;
+  if (runnerError || !report.outcome.pass) process.exitCode = 1;
 }
 
 main().catch((error) => {

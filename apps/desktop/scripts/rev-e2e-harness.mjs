@@ -5,6 +5,8 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
+export const RUN_PHASE_TIMEOUT_MS = 900_000;
+
 export function parseE2eArgs(argv) {
   const args = {};
   for (let index = 0; index < argv.length; index += 1) {

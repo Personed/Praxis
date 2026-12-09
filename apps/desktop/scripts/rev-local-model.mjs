@@ -91,6 +91,33 @@ async function waitForHealth(port, child, timeoutMs = 120_000) {
   );
 }
 
+/** Best-effort llama-server cleanup. Exported for tests; never throws. */
+export function stopChildProcess(child) {
+  const cleanup = { attempted: false, ok: true };
+  if (child.exitCode !== null) {
+    cleanup.reason = "already-exited";
+    return cleanup;
+  }
+  cleanup.attempted = true;
+  try {
+    cleanup.ok = child.kill("SIGTERM") === true;
+    if (!cleanup.ok) cleanup.reason = "kill-returned-false";
+  } catch (error) {
+    cleanup.ok = false;
+    cleanup.error = error instanceof Error ? error.message : String(error);
+  }
+  cleanup.detached = true;
+  try {
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+    child.unref?.();
+  } catch (error) {
+    cleanup.detached = false;
+    cleanup.detachError = error instanceof Error ? error.message : String(error);
+  }
+  return cleanup;
+}
+
 /** Starts llama-server as a child process and waits for health. */
 export async function startLocalModelServer({ modelPath, serverBin, port = LOCAL_SERVER_PORT }) {
   const child = spawn(serverBin, llamaServerArgs({ modelPath, port }), {
@@ -111,8 +138,6 @@ export async function startLocalModelServer({ modelPath, serverBin, port = LOCAL
   return {
     port,
     child,
-    stop: () => {
-      if (child.exitCode === null) child.kill("SIGTERM");
-    },
+    stop: () => stopChildProcess(child),
   };
 }
