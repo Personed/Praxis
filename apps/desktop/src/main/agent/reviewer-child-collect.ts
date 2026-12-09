@@ -5,6 +5,7 @@ import type { ReviewExecutionScope } from "./review-execution-store";
 import { ReviewFindingStore } from "./review-finding-store";
 import {
   parseReviewerChildOutput,
+  reviewerObjectivesEquivalent,
   validateReviewerFindingLocations,
 } from "./reviewer-child-output";
 
@@ -28,7 +29,7 @@ export async function collectReviewerChildOutput(
   if (parsed.scope.sourceSnapshotId !== scope.sourceSnapshotId) {
     throw new Error("Reviewer child output does not match the reviewed source snapshot");
   }
-  if (parsed.scope.objective !== input.objective) {
+  if (!reviewerObjectivesEquivalent(input.objective, parsed.scope.objective)) {
     throw new Error("Reviewer child output does not preserve the admitted review objective");
   }
   if (!isDeepStrictEqual(parsed.scope.baseline, input.baseline)) {

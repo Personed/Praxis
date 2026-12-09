@@ -268,6 +268,8 @@ describe("rev-e2e runner mechanics", () => {
     expect(source).toContain('runState.result?.status === "infrastructure_failed"');
     expect(source).toContain("REVIEWER_CONTRACT_RETRY_SUFFIX");
     expect(source).toContain("writeJsonAtomic(reportPath, report)");
+    expect(source).toContain("scope: execution.scope");
+    expect(source).toContain("objectiveEchoValidation");
     expect(source).toContain("server = await startLocalModelServer");
     expect(source).toContain("server?.stop()");
   });

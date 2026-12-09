@@ -90,6 +90,24 @@ const reviewerOutputSchema = z
 export type ReviewerStructuredFinding = z.infer<typeof findingSchema>;
 export type ParsedReviewerChildOutput = z.infer<typeof reviewerOutputSchema>;
 
+/**
+ * Normalizes the objective echo for semantic attribution. The reviewer should
+ * copy the objective exactly, but byte identity is not the security property:
+ * whitespace, letter case, and punctuation are canonicalized before comparison.
+ */
+export function normalizeReviewerObjective(value: string): string {
+  return value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function reviewerObjectivesEquivalent(expected: string, actual: string): boolean {
+  return normalizeReviewerObjective(expected) === normalizeReviewerObjective(actual);
+}
+
 function strictJsonCandidate(text: string): string {
   const trimmed = text.trim();
   const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
@@ -171,5 +189,6 @@ export function reviewerOutputContractPrompt(): string {
     "Return ONLY one valid JSON object with no prose, either bare or inside one JSON fence that is the entire response, using this exact shape:",
     '{"schemaVersion":1,"summary":"short summary","scope":{"objective":"review objective","sourceSnapshotId":"sha256:...","baseline":{"status":"available","reference":"HEAD sha"}},"findings":[{"title":"short title","severity":"critical|high|medium|low|info","file":"snapshot/relative/path","lineStart":1,"lineEnd":1,"kind":"defect category","detail":"what is wrong","evidence":"supporting observation","expectedBehavior":"what should happen","observedBehavior":"what happens","condition":"when this happens","impact":"why it matters","classification":"hypothesis","attribution":"candidate|preexisting|unknown"}],"unsupportedHypotheses":[{"title":"possible issue","detail":"what could not be established","reason":"why evidence is insufficient"}],"limitations":["explicit limitation"]}',
     "Use an empty findings array when no defect is supported. file must name an existing file inside the snapshot and the line range must exist in that file; absolute paths, drive-qualified paths, dot segments, and parent traversal are invalid. classification=confirmed is forbidden in this read-only slice because no reproduction test is recorded.",
+    "Copy the admitted review objective into scope.objective as exactly as possible. The host validates semantic preservation after normalizing whitespace, letter case, and punctuation; omitting or summarizing the objective is a contract failure.",
   ].join("\n");
 }

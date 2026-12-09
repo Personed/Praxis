@@ -390,7 +390,7 @@ async function phaseRun({ fixtureDir, root, outRoot }) {
   writeJsonSyncAtomic(join(outRoot, `state-${manifest.fixtureId}.json`), {
     result,
     reopen: {
-      scope,
+      scope: execution.scope,
       runId: prepared.runId,
       resultId: sealed.resultId,
       attemptId: execution.attemptId,
@@ -581,6 +581,8 @@ async function main() {
       complete,
       final,
       expectedFixtureCount: fixtureIds.length,
+      objectiveEchoValidation:
+        "semantic preservation: reviewer output scope.objective is compared with the admitted objective after NFKC normalization, lowercasing, punctuation/symbol canonicalization, and whitespace collapse; omission/truncation remains a contract failure",
       model: {
         provider: selection.provider,
         modelId: selection.modelId,

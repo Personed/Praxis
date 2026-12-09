@@ -222,14 +222,18 @@ describe("REV-017 Tier M orchestrator", () => {
 });
 
 describe("REV Tier M incremental reporting", () => {
-  test("corrective retry explicitly requires classification hypothesis", () => {
+  test("corrective retry explicitly requires classification hypothesis and objective copy", () => {
     expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain('"classification":"hypothesis" exactly');
+    expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain("Copy the admitted review objective");
+    expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain("do not omit, truncate, or summarize");
   });
 
   test("runner writes per-fixture state and rewrites the aggregate incrementally", () => {
     const source = readFileSync(new URL("./rev017-tier-m-runner.mjs", import.meta.url), "utf8");
     expect(source).toContain("state-${fixtureId}.json");
     expect(source).toContain("writeJsonAtomic(reportPath, report)");
+    expect(source).toContain("reviewerObjectivesEquivalent(objective, parsed.scope.objective)");
+    expect(source).toContain("objectiveEchoValidation");
     expect(source).toContain("server = await startLocalModelServer");
     expect(source).toContain("server?.stop()");
   });

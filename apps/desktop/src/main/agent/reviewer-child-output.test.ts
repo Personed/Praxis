@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { parseReviewerChildOutput } from "./reviewer-child-output";
+import {
+  parseReviewerChildOutput,
+  reviewerObjectivesEquivalent,
+  reviewerOutputContractPrompt,
+} from "./reviewer-child-output";
 
 const sourceSnapshotId = `sha256:${"a".repeat(64)}`;
 
@@ -111,5 +115,29 @@ describe("reviewer child output parser", () => {
     finding.lineStart = 9;
     finding.lineEnd = 4;
     expect(() => parseReviewerChildOutput(JSON.stringify(value))).toThrow(/lineEnd/);
+  });
+});
+
+describe("reviewer objective echo validation", () => {
+  it("accepts whitespace, case, and punctuation-only differences", () => {
+    expect(
+      reviewerObjectivesEquivalent(
+        "Review the snapshot: identify defects, carefully!",
+        " review   THE snapshot identify DEFECTS carefully ",
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects omitted or truncated objective text", () => {
+    const objective = "Review the immutable source snapshot. Identify supported defects.";
+    expect(reviewerObjectivesEquivalent(objective, "Review the immutable source snapshot.")).toBe(
+      false,
+    );
+    expect(reviewerObjectivesEquivalent(objective, "Identify supported defects.")).toBe(false);
+  });
+
+  it("instructs the reviewer to copy the objective exactly", () => {
+    expect(reviewerOutputContractPrompt()).toContain("Copy the admitted review objective");
+    expect(reviewerOutputContractPrompt()).toContain("omitting or summarizing the objective");
   });
 });

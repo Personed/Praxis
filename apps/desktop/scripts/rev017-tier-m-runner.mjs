@@ -21,6 +21,7 @@ import {
 import { createTwoFilesPatch } from "diff";
 import {
   parseReviewerChildOutput,
+  reviewerObjectivesEquivalent,
   validateReviewerFindingLocations,
 } from "../src/main/agent/reviewer-child-output";
 import { createReviewerChildResources } from "../src/main/agent/reviewer-child-resources";
@@ -259,7 +260,7 @@ async function evaluateFixture({ fixtureDir, selection, workRoot }) {
   if (parsed.scope.sourceSnapshotId !== sourceSnapshotId) {
     echoFailures.push("output scope.sourceSnapshotId does not match the reviewed snapshot");
   }
-  if (parsed.scope.objective !== objective) {
+  if (!reviewerObjectivesEquivalent(objective, parsed.scope.objective)) {
     echoFailures.push("output scope.objective does not preserve the review objective");
   }
   try {
@@ -325,6 +326,8 @@ async function main() {
       complete,
       final,
       expectedFixtureCount: fixtureIds.length,
+      objectiveEchoValidation:
+        "semantic preservation: reviewer output scope.objective is compared with the admitted objective after NFKC normalization, lowercasing, punctuation/symbol canonicalization, and whitespace collapse; omission/truncation remains a contract failure",
       model: {
         provider: selection.provider,
         modelId: selection.modelId,
