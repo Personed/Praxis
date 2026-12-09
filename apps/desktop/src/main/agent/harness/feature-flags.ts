@@ -16,8 +16,6 @@ export type HarnessFeatureFlags = {
   MODUS_PLUGIN_WASM_SANDBOX: boolean;
   /** tool_filter.enabled: RERANK-03 local tool filter (local-models/). Off by default. */
   MODUS_LOCAL_TOOL_FILTER: boolean;
-  /** REV-006 experimental reviewer context-bundle transport. Off by default. */
-  MODUS_REVIEW_CONTEXT_BUNDLE: boolean;
 };
 
 let overrides: Partial<HarnessFeatureFlags> = {};
@@ -39,7 +37,6 @@ const FEATURE_FLAG_ENVIRONMENT_KEYS: readonly (keyof HarnessFeatureFlags)[] = [
   "MODUS_PLUGIN_ROLLBACK_SAFE_MODE",
   "MODUS_PLUGIN_WASM_SANDBOX",
   "MODUS_LOCAL_TOOL_FILTER",
-  "MODUS_REVIEW_CONTEXT_BUNDLE",
 ];
 
 const FEATURE_FLAG_DEPENDENCIES: Partial<
@@ -112,9 +109,6 @@ function getConfiguredFeatureFlags(): HarnessFeatureFlags {
       parseEnvBool(process.env.MODUS_PLUGIN_WASM_SANDBOX, false),
     MODUS_LOCAL_TOOL_FILTER:
       overrides.MODUS_LOCAL_TOOL_FILTER ?? parseEnvBool(process.env.MODUS_LOCAL_TOOL_FILTER, false),
-    MODUS_REVIEW_CONTEXT_BUNDLE:
-      overrides.MODUS_REVIEW_CONTEXT_BUNDLE ??
-      parseEnvBool(process.env.MODUS_REVIEW_CONTEXT_BUNDLE, false),
   };
 }
 

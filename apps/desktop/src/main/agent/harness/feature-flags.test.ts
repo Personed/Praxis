@@ -24,7 +24,6 @@ const FLAG_ENVIRONMENT_KEYS = [
   "MODUS_PLUGIN_ROLLBACK_SAFE_MODE",
   "MODUS_PLUGIN_WASM_SANDBOX",
   "MODUS_LOCAL_TOOL_FILTER",
-  "MODUS_REVIEW_CONTEXT_BUNDLE",
 ] as const;
 
 describe("Harness feature flag validation", () => {
@@ -44,7 +43,6 @@ describe("Harness feature flag validation", () => {
       MODUS_REPEAT_GUARDS: false,
       MODUS_PLUGINS: false,
       MODUS_LOCAL_TOOL_FILTER: false,
-      MODUS_REVIEW_CONTEXT_BUNDLE: false,
     });
   });
 

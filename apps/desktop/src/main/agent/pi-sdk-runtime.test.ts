@@ -38,6 +38,7 @@ import type {
   TurnSettleOutput,
 } from "./harness/kernel/harness-hooks";
 import type { HarnessKernel } from "./harness/kernel/harness-kernel";
+import { startWorkspaceReviewAction, WORKSPACE_REVIEW_OBJECTIVE } from "./review-action";
 import { canonicalSourceSnapshotContentDirectory } from "./review-canonical-snapshots";
 import { buildReviewContextBundle } from "./review-context-bundle";
 import * as reviewContextDispatch from "./review-context-dispatch";
@@ -866,14 +867,14 @@ async function createReviewContextFixture(
 
 function structuredReviewerOutput(
   sourceSnapshotId: string,
-  options: { withFinding?: boolean; summary?: string } = {},
+  options: { withFinding?: boolean; summary?: string; objective?: string } = {},
 ): string {
   const withFinding = options.withFinding ?? true;
   return JSON.stringify({
     schemaVersion: 1,
     summary: options.summary ?? (withFinding ? "One supported hypothesis" : "No supported defects"),
     scope: {
-      objective: "review objective",
+      objective: options.objective ?? "review objective",
       sourceSnapshotId,
       baseline: { status: "unavailable", reason: "not_git" },
     },
@@ -9038,13 +9039,6 @@ describe("PiSdkRuntime", () => {
     insertSession(parentSessionId, workspaceId, join(userData, "missing.jsonl"));
     mkdirSync(join(cwd, "src"), { recursive: true });
     writeFileSync(join(cwd, "src", "store.mjs"), "export const state = {};\n");
-    const request = recordWorkspaceReviewRequest({
-      sessionId: parentSessionId,
-      workspaceId,
-      cwd,
-      mode: "review",
-      objective: "review objective",
-    });
     const prompt = vi.fn(async (_message: string) => {
       const review = getDatabase()
         .prepare(
@@ -9058,7 +9052,9 @@ describe("PiSdkRuntime", () => {
         message: { role: "assistant" },
         assistantMessageEvent: {
           type: "text_delta",
-          delta: structuredReviewerOutput(review?.sourceSnapshotId as string),
+          delta: structuredReviewerOutput(review?.sourceSnapshotId as string, {
+            objective: WORKSPACE_REVIEW_OBJECTIVE,
+          }),
         },
       });
       mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
@@ -9069,38 +9065,34 @@ describe("PiSdkRuntime", () => {
     const runtime = new PiSdkRuntime();
     const window = createWindowStub();
 
-    const started = await startReviewerExecution({
+    const admission = await startWorkspaceReviewAction({
       window,
       runtime,
-      parentSessionId,
+      sessionId: parentSessionId,
+      cwd,
       workspaceId,
-      workspaceRoot: cwd,
-      mode: "review",
-      objective: "review objective",
-      task: "Review frozen snapshot",
-      childModelId: "mock/model",
-      reviewer: {
-        name: "reviewer",
-        description: "Review code",
-        model: "inherit",
-        readOnly: true,
-        isolation: "shared",
-        source: "builtin",
-        body: "Review only.",
+      turnModelDeps: {
+        defaultModelId: () => "mock/model",
+        isUsable: () => true,
       },
-      origin: { kind: "workspace_review_action", requestEventCursor: request.eventCursor },
       artifactRoot: join(fixtureRoot, "service-review-artifacts"),
     });
 
     expect(getActiveAgentRun(parentSessionId)).toBeUndefined();
-    expect(started.reviewRunId).toBeTruthy();
+    expect(admission).toMatchObject({
+      sessionId: parentSessionId,
+      workspaceId,
+      cwd,
+      status: "admitted",
+    });
+    expect(admission.reviewId).toBeTruthy();
     const waited = await runtime.waitBackground({
       sessionId: parentSessionId,
       timeoutMs: 5_000,
-      subagentIds: [started.session.id],
+      subagentIds: [admission.childSessionId],
     });
     expect(waited.subagents[0]?.reviewResult).toMatchObject({
-      runId: started.reviewRunId,
+      runId: admission.reviewId,
       originSessionId: parentSessionId,
       originAgentRunId: null,
       originMessageId: null,
@@ -9125,11 +9117,11 @@ describe("PiSdkRuntime", () => {
         .prepare(
           "select origin_kind as originKind, origin_agent_run_id as originAgentRunId, child_session_id as childSessionId from review_runs where id = ?",
         )
-        .get(started.reviewRunId),
+        .get(admission.reviewId),
     ).toEqual({
       originKind: "workspace_review_action",
       originAgentRunId: null,
-      childSessionId: started.session.id,
+      childSessionId: admission.childSessionId,
     });
   });
 

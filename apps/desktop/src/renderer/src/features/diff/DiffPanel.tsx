@@ -483,7 +483,8 @@ export function DiffPanel({ cwd, sessionId, workspaceId }: DiffPanelProps) {
               setExpandedCommits(new Set());
             }}
             onRefresh={() => void refresh(activeCwd)}
-            onReview={() => void startReview(activeCwd, sessionId, workspaceId)}
+            onReview={() => void startReview(activeCwd, sessionId, workspaceId, setActionError)}
+            reviewDisabled={!sessionId}
             onSetLayout={setLayout}
             onToggleWhitespace={() => setIgnoreWhitespace(!ignoreWhitespace)}
           />
@@ -777,9 +778,14 @@ async function startReview(
   cwd: string | undefined,
   sessionId: string | undefined,
   workspaceId: string | undefined,
+  onError: (message: string) => void,
 ): Promise<void> {
-  if (!cwd) return;
-  await window.modus.review.start({ cwd, sessionId, workspaceId });
+  if (!cwd || !sessionId) return;
+  try {
+    await window.modus.review.start({ cwd, sessionId, workspaceId });
+  } catch (error) {
+    onError(error instanceof Error ? error.message : String(error));
+  }
 }
 
 export function toggleKey(set: Set<string>, key: string): Set<string> {
@@ -1046,6 +1052,7 @@ function OverflowMenu({
   onCollapseAll,
   onRefresh,
   onReview,
+  reviewDisabled,
 }: {
   layout: "split" | "unified";
   ignoreWhitespace: boolean;
@@ -1054,6 +1061,7 @@ function OverflowMenu({
   onCollapseAll(): void;
   onRefresh(): void;
   onReview(): void;
+  reviewDisabled: boolean;
 }) {
   return (
     <Menu.Root>
@@ -1121,7 +1129,11 @@ function OverflowMenu({
 
             <div className="my-1 h-px bg-hairline" />
 
-            <MenuAction icon={<IconReportSearch size={15} stroke={1.7} />} onClick={onReview}>
+            <MenuAction
+              disabled={reviewDisabled}
+              icon={<IconReportSearch size={15} stroke={1.7} />}
+              onClick={onReview}
+            >
               Review with Agent
             </MenuAction>
           </Menu.Popup>
@@ -1136,15 +1148,18 @@ function MenuAction({
   onClick,
   shortcut,
   icon,
+  disabled,
 }: {
   children: ReactNode;
   onClick(): void;
   shortcut?: string;
   icon?: ReactNode;
+  disabled?: boolean;
 }) {
   return (
     <Menu.Item
-      className="flex cursor-default items-center gap-2.5 rounded-md px-2.5 py-1.5 text-fg text-sm outline-none select-none data-highlighted:bg-hover"
+      className="flex cursor-default items-center gap-2.5 rounded-md px-2.5 py-1.5 text-fg text-sm outline-none select-none data-disabled:cursor-not-allowed data-disabled:opacity-45 data-highlighted:bg-hover"
+      disabled={disabled}
       onClick={onClick}
     >
       {icon ? <span className="flex size-4 items-center justify-center">{icon}</span> : null}

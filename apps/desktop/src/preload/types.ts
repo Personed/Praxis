@@ -13,7 +13,7 @@ import type {
   AgentEvent,
   AgentInfo,
   AgentMode,
-  AgentReviewDepth,
+  AgentReviewAdmission,
   AgentReviewResult,
   AgentRollbackResult,
   AgentRunInfo,
@@ -614,10 +614,10 @@ export type ModusApi = {
   review: {
     start(input: {
       cwd: string;
-      sessionId?: string;
+      sessionId: string;
       workspaceId?: string;
-      depth?: AgentReviewDepth;
-    }): Promise<AgentReviewResult>;
+    }): Promise<AgentReviewAdmission>;
+    /** Legacy read-only history; new REV reviews are delivered through `review.result`. */
     list(cwd: string): Promise<AgentReviewResult[]>;
   };
   checkpoint: {

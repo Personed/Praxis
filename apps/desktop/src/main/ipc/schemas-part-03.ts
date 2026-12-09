@@ -88,13 +88,13 @@ export const limitsNoInputSchema = z.undefined();
 
 export const updateNoInputSchema = z.undefined();
 
-export const reviewStartSchema = z.object({
-  cwd: nonEmptyString,
-  sessionId: optionalNonEmptyString,
-  workspaceId: optionalNonEmptyString,
-  depth: z.enum(["fast", "standard", "deep"]).optional(),
-  rev003ProbePreparationTimeoutMs: z.number().int().min(100).max(60_000).optional(),
-});
+export const reviewStartSchema = z
+  .object({
+    cwd: nonEmptyString,
+    sessionId: nonEmptyString,
+    workspaceId: optionalNonEmptyString,
+  })
+  .strict();
 
 export const configureProviderSchema = z.object({
   provider: nonEmptyString,

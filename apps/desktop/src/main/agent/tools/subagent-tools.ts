@@ -13,7 +13,6 @@ import type { ToolProfileName } from "../../../shared/tools";
 import { SUBAGENT_TOOL_UI } from "../../../shared/tools";
 import { getActiveAgentRun } from "../agent-run-store";
 import { getAgentSession } from "../agent-store";
-import { isFeatureFlagEnabled } from "../harness/feature-flags";
 import { classifyHarnessTask } from "../harness/task-classifier";
 import { listModels } from "../model-service";
 import { startReviewerExecution } from "../review-execution-service";
@@ -208,10 +207,8 @@ const taskTool: ToolDefinition = defineTool({
             isolation: configured?.isolation ?? "shared",
           }
         : undefined;
-    const useReviewExecution =
-      isFeatureFlagEnabled("MODUS_REVIEW_CONTEXT_BUNDLE") && configured?.name === "reviewer";
     let result: Awaited<ReturnType<SubagentToolOps["runSubagent"]>>;
-    if (useReviewExecution && configured) {
+    if (configured?.name === "reviewer") {
       const parent = getAgentSession(ownerId);
       if (!parent) throw new Error("Review context requires the persisted origin session");
       const explicitChildModelId =

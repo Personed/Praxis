@@ -149,6 +149,18 @@ export type ReaIntegrationStatus = {
   settingsError?: boolean;
 };
 
+/** Admission returned by the asynchronous productive workspace-review path. */
+export type AgentReviewAdmission = {
+  reviewId: string;
+  sessionId: string;
+  workspaceId: string;
+  cwd: string;
+  childSessionId: string;
+  contextSnapshotId: string;
+  status: "admitted";
+};
+
+/** Legacy depth label retained only to decode pre-cutover historical reviews/events. */
 export type AgentReviewDepth = "fast" | "standard" | "deep";
 
 export type AgentReviewIssue = {
@@ -160,6 +172,7 @@ export type AgentReviewIssue = {
   detail: string;
 };
 
+/** Historical pre-cutover review result retained for `review:list` and legacy events. */
 export type AgentReviewResult = {
   id: string;
   sessionId?: string;

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getActiveAgentRun } from "../agent-run-store";
 import { getAgentSession } from "../agent-store";
-import { resetFeatureFlagOverrides, setFeatureFlagOverrides } from "../harness/feature-flags";
 import { prepareReviewContextInvocation } from "../review-context-invocation";
 import { toolRegistry } from "./registry";
 import {
@@ -32,7 +31,6 @@ vi.mock("../agent-run-store", () => ({
 }));
 
 afterEach(() => {
-  resetFeatureFlagOverrides();
   reviewContextMocks.prepare.mockReset();
   vi.mocked(getAgentSession).mockReset();
   vi.mocked(getActiveAgentRun).mockReset();
@@ -115,7 +113,7 @@ describe("task routing event and explicit roles", () => {
       {
         description: "Review auth",
         prompt: "PRIVATE TASK PROMPT",
-        subagent: "reviewer",
+        subagent: "oracle",
       },
       new AbortController().signal,
       undefined,
@@ -125,7 +123,7 @@ describe("task routing event and explicit roles", () => {
     expect(dispatch).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        subagentType: "reviewer",
+        subagentType: "oracle",
         subagent: expect.objectContaining({ readOnly: true }),
       }),
     );
@@ -135,7 +133,7 @@ describe("task routing event and explicit roles", () => {
       sessionId: "parent-session",
       runId: "run-current",
       taskType: "reviewer",
-      selectedRole: "reviewer",
+      selectedRole: "oracle",
       reasonCodes: ["explicit_subagent"],
     });
     expect(JSON.stringify(event)).not.toContain("PRIVATE TASK PROMPT");
@@ -145,8 +143,7 @@ describe("task routing event and explicit roles", () => {
     );
   });
 
-  it("passes a factual review context reference only for reviewer when the flag is enabled", async () => {
-    setFeatureFlagOverrides({ MODUS_REVIEW_CONTEXT_BUNDLE: true });
+  it("passes a factual review context reference for reviewer dispatch", async () => {
     vi.mocked(getActiveAgentRun).mockReturnValue({
       id: "run-current",
       userMessageId: "user-message",
@@ -216,7 +213,6 @@ describe("task routing event and explicit roles", () => {
   });
 
   it("marks preparation failed when a context-enabled reviewer dispatch is rejected", async () => {
-    setFeatureFlagOverrides({ MODUS_REVIEW_CONTEXT_BUNDLE: true });
     vi.mocked(getActiveAgentRun).mockReturnValue({
       id: "run-current",
       userMessageId: "user-message",
@@ -305,7 +301,6 @@ describe("task routing event and explicit roles", () => {
   });
 
   it("preserves the contractual generic fallback only when subagent is omitted", async () => {
-    setFeatureFlagOverrides({ MODUS_REVIEW_CONTEXT_BUNDLE: true });
     const dispatch = vi.fn(async () => ({ session: { id: "child-session" } }));
     registerSubagentTools({ runSubagent: dispatch } as never);
     setAgentToolContext({

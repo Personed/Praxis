@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   startPlanBuild: vi.fn(),
   assertPlanBuildSessionAvailable: vi.fn(),
   startProviderAuth: vi.fn(),
-  startAgentReview: vi.fn(),
+  startWorkspaceReviewAction: vi.fn(),
   getAgent: vi.fn(),
   getDefaultModelId: vi.fn(),
   isUsableModelId: vi.fn(),
@@ -59,8 +59,8 @@ vi.mock("../agent/tools/plan-tools", () => ({
   registerPlanTools: vi.fn(),
 }));
 vi.mock("../agent/runtime-registry", () => ({ getAgentRuntime: mocks.getAgentRuntime }));
-vi.mock("../agent/review-service", () => ({
-  startAgentReview: mocks.startAgentReview,
+vi.mock("../agent/review-action", () => ({
+  startWorkspaceReviewAction: mocks.startWorkspaceReviewAction,
 }));
 vi.mock("../plan/plan-store", () => ({
   fingerprintPlanSource: mocks.fingerprintPlanSource,
@@ -558,7 +558,7 @@ describe("agent:prompt preserves the session model", () => {
   });
 });
 
-describe("reviewStart preserves the session model", () => {
+describe("reviewStart admits a workspace review", () => {
   const sender = { mainFrame: { url: "file:///app/index.html" } };
   const trustedEvent = { sender, senderFrame: sender.mainFrame };
 
@@ -567,7 +567,9 @@ describe("reviewStart preserves the session model", () => {
     mocks.getAgentSession.mockReset();
     mocks.getAgent.mockReset();
     mocks.getAgentRuntime.mockReset();
-    mocks.startAgentReview.mockReset().mockResolvedValue({ id: "review-1" });
+    mocks.startWorkspaceReviewAction
+      .mockReset()
+      .mockResolvedValue({ reviewId: "review-1", status: "admitted" });
     mocks.getDefaultModelId.mockReset().mockReturnValue("openai/current-default");
     mocks.isUsableModelId.mockReset().mockReturnValue(true);
     mocks.fromWebContents.mockReturnValue(mocks.senderWindow);
@@ -575,11 +577,9 @@ describe("reviewStart preserves the session model", () => {
     registerAppIpc();
   });
 
-  it("passes the exact stored session model to the dedicated review", async () => {
-    mocks.getAgentSession.mockReturnValue({
-      id: "session-1",
-      model: "byok/session-model",
-    });
+  it("passes the trusted window, productive runtime, and exact input to workspace admission", async () => {
+    const runtime = { ensure: vi.fn(), runSubagent: vi.fn() };
+    mocks.getAgentRuntime.mockReturnValue(runtime);
     const handler = mocks.handlers.get(IPC_CHANNELS.reviewStart);
     if (!handler) throw new Error("Review start IPC handler was not registered.");
 
@@ -588,108 +588,74 @@ describe("reviewStart preserves the session model", () => {
       {
         cwd: "/fixture",
         sessionId: "session-1",
+        workspaceId: "workspace-1",
       } as never,
     );
 
-    expect(mocks.startAgentReview).toHaveBeenCalledWith(
-      expect.objectContaining({ modelId: "byok/session-model" }),
-    );
-    expect(mocks.getDefaultModelId).not.toHaveBeenCalled();
-  });
-
-  it("preserves a linked session's selected model for review over its agent setting", async () => {
-    mocks.getAgentSession.mockReturnValue({
-      id: "session-1",
-      agentId: "agent-1",
-      model: "byok/session-selection",
-    });
-    mocks.getAgent.mockReturnValue({ modelId: "byok/agent-model" });
-    const handler = mocks.handlers.get(IPC_CHANNELS.reviewStart);
-    if (!handler) throw new Error("Review start IPC handler was not registered.");
-
-    await handler(
-      trustedEvent as never,
-      {
-        cwd: "/fixture",
+    expect(mocks.startWorkspaceReviewAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        window: mocks.senderWindow,
+        runtime,
         sessionId: "session-1",
-      } as never,
-    );
-
-    expect(mocks.startAgentReview).toHaveBeenCalledWith(
-      expect.objectContaining({ modelId: "byok/session-selection" }),
-    );
-    expect(mocks.getDefaultModelId).not.toHaveBeenCalled();
-  });
-
-  it("restores an unlinked legacy branch before choosing the review model", async () => {
-    mocks.getAgentSession.mockReturnValue({ id: "session-1" });
-    const ensure = vi.fn().mockResolvedValue({ id: "session-1", model: "byok/legacy-model" });
-    mocks.getAgentRuntime.mockReturnValue({ ensure });
-    const handler = mocks.handlers.get(IPC_CHANNELS.reviewStart);
-    if (!handler) throw new Error("Review start IPC handler was not registered.");
-
-    await handler(
-      trustedEvent as never,
-      {
         cwd: "/fixture",
-        sessionId: "session-1",
-      } as never,
+        workspaceId: "workspace-1",
+      }),
     );
-
-    expect(ensure).toHaveBeenCalledWith(mocks.senderWindow, "session-1");
-    expect(mocks.startAgentReview).toHaveBeenCalledWith(
-      expect.objectContaining({ modelId: "byok/legacy-model" }),
-    );
-    expect(mocks.getDefaultModelId).not.toHaveBeenCalled();
   });
 
-  it("closes probe preparation timeout control outside probe mode and forwards it inside the boundary", async () => {
-    const handler = mocks.handlers.get(IPC_CHANNELS.reviewStart);
-    if (!handler) throw new Error("Review start IPC handler was not registered.");
-    const input = {
-      cwd: "/fixture",
-      rev003ProbePreparationTimeoutMs: 500,
-    };
-
-    await expect(handler(trustedEvent as never, input as never)).rejects.toThrow(
-      /outside probe mode/,
-    );
-    expect(mocks.startAgentReview).not.toHaveBeenCalled();
-
-    const previous = process.env.MODUS_REV003_CONSUMER_PROBE;
-    process.env.MODUS_REV003_CONSUMER_PROBE = "1";
-    try {
-      await handler(trustedEvent as never, input as never);
-      expect(mocks.startAgentReview).toHaveBeenCalledWith(
-        expect.objectContaining({ rev003ProbePreparationTimeoutMs: 500 }),
-      );
-    } finally {
-      if (previous === undefined) delete process.env.MODUS_REV003_CONSUMER_PROBE;
-      else process.env.MODUS_REV003_CONSUMER_PROBE = previous;
-    }
-  });
-
-  it("does not start a review on the default when the stored model is unavailable", async () => {
-    mocks.getAgentSession.mockReturnValue({
-      id: "session-1",
-      model: "byok/removed-model",
-    });
-    mocks.isUsableModelId.mockReturnValue(false);
+  it("rejects removed legacy review controls and missing session identity before admission", async () => {
     const handler = mocks.handlers.get(IPC_CHANNELS.reviewStart);
     if (!handler) throw new Error("Review start IPC handler was not registered.");
 
     await expect(
       handler(
         trustedEvent as never,
-        {
-          cwd: "/fixture",
-          sessionId: "session-1",
-        } as never,
+        { cwd: "/fixture", sessionId: "session-1", depth: "deep" } as never,
       ),
-    ).rejects.toThrow("Selected model is unavailable: byok/removed-model");
+    ).rejects.toThrow(/Invalid IPC payload/);
+    await expect(
+      handler(
+        trustedEvent as never,
+        { cwd: "/fixture", sessionId: "session-1", rev003ProbePreparationTimeoutMs: 500 } as never,
+      ),
+    ).rejects.toThrow(/Invalid IPC payload/);
+    await expect(handler(trustedEvent as never, { cwd: "/fixture" } as never)).rejects.toThrow(
+      /Invalid IPC payload/,
+    );
+    expect(mocks.startWorkspaceReviewAction).not.toHaveBeenCalled();
+  });
 
-    expect(mocks.startAgentReview).not.toHaveBeenCalled();
-    expect(mocks.getDefaultModelId).not.toHaveBeenCalled();
+  it("emits only the factual requested event and returns the asynchronous admission", async () => {
+    mocks.startWorkspaceReviewAction.mockImplementation(async (input) => {
+      input.onRequest?.({
+        requestId: "request-1",
+        eventCursor: 41,
+        event: {
+          type: "review.requested",
+          sessionId: "session-1",
+          requestId: "request-1",
+          workspaceId: "workspace-1",
+          cwd: "/fixture",
+          mode: "review",
+          objective: "objective",
+        },
+      });
+      return { reviewId: "review-1", status: "admitted" };
+    });
+    const handler = mocks.handlers.get(IPC_CHANNELS.reviewStart);
+    if (!handler) throw new Error("Review start IPC handler was not registered.");
+
+    const result = await handler(
+      trustedEvent as never,
+      { cwd: "/fixture", sessionId: "session-1", workspaceId: "workspace-1" } as never,
+    );
+
+    expect(result).toEqual({ reviewId: "review-1", status: "admitted" });
+    expect(mocks.senderWindow.webContents.send).toHaveBeenCalledWith(
+      IPC_CHANNELS.agentEvent,
+      expect.objectContaining({ type: "review.requested", eventCursor: 41 }),
+    );
+    expect(mocks.recordAgentEvent).not.toHaveBeenCalled();
   });
 });
 

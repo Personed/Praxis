@@ -45,7 +45,7 @@ import {
   refreshProviderLimits,
   setCodexLimitsEnabled,
 } from "../agent/provider-limits-service";
-import { startAgentReview } from "../agent/review-service";
+import { startWorkspaceReviewAction } from "../agent/review-action";
 import { rollbackToUserMessage } from "../agent/rollback-service";
 import { getAgentRuntime } from "../agent/runtime-registry";
 import { SessionBranchError, switchSessionBranch } from "../agent/session-branch";
@@ -54,7 +54,6 @@ import { deleteAgentSessionTree } from "../agent/session-lifecycle";
 import { getReaSessionManager } from "../agent/tools/rea-tools";
 import {
   resolveAgentTurnModel,
-  resolveExplicitTurnModel,
   type TurnModelDeps,
   userTurnPromptInput,
 } from "../agent/user-turn-model";
@@ -798,71 +797,21 @@ export function registerAppIpc({
   ipcMain.handle(IPC_CHANNELS.reviewStart, async (event, input) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(reviewStartSchema, input, IPC_CHANNELS.reviewStart);
-    if (
-      parsed.rev003ProbePreparationTimeoutMs !== undefined &&
-      process.env.MODUS_REV003_CONSUMER_PROBE !== "1"
-    ) {
-      throw new Error(
-        "REV-003 probe preparation timeout control is unavailable outside probe mode",
-      );
-    }
-    const session = parsed.sessionId ? getAgentSession(parsed.sessionId) : undefined;
-    if (parsed.sessionId) {
-      const startedEvent = {
-        type: "review.started",
-        sessionId: parsed.sessionId,
-        reviewId: "pending",
-      } as const;
-      recordAgentEvent(startedEvent);
-      getSenderWindow(event).webContents.send(IPC_CHANNELS.agentEvent, startedEvent);
-    }
-    try {
-      const agentModelId = session?.agentId ? getAgent(session.agentId)?.modelId : undefined;
-      let reviewModelId = session
-        ? resolveAgentTurnModel(
-            agentModelId,
-            session.model,
-            session.agentId !== undefined,
-            turnModelDeps,
-          )
-        : undefined;
-      if (session && reviewModelId === undefined) {
-        const restored = await getAgentRuntime().ensure(getSenderWindow(event), session.id);
-        reviewModelId = resolveExplicitTurnModel(restored.model, turnModelDeps);
-      }
-      const review = await startAgentReview({
-        cwd: parsed.cwd,
-        ...(parsed.sessionId !== undefined ? { sessionId: parsed.sessionId } : {}),
-        ...(parsed.workspaceId !== undefined ? { workspaceId: parsed.workspaceId } : {}),
-        ...(parsed.depth !== undefined ? { depth: parsed.depth } : {}),
-        ...(parsed.rev003ProbePreparationTimeoutMs !== undefined
-          ? { rev003ProbePreparationTimeoutMs: parsed.rev003ProbePreparationTimeoutMs }
-          : {}),
-        ...(reviewModelId !== undefined ? { modelId: reviewModelId } : {}),
-      });
-      if (parsed.sessionId) {
-        const completedEvent = {
-          type: "review.completed",
-          sessionId: parsed.sessionId,
-          review,
-        } as const;
-        recordAgentEvent(completedEvent);
-        getSenderWindow(event).webContents.send(IPC_CHANNELS.agentEvent, completedEvent);
-      }
-      return review;
-    } catch (error) {
-      if (parsed.sessionId) {
-        const failedEvent = {
-          type: "review.failed",
-          sessionId: parsed.sessionId,
-          reviewId: "pending",
-          message: error instanceof Error ? error.message : String(error),
-        } as const;
-        recordAgentEvent(failedEvent);
-        getSenderWindow(event).webContents.send(IPC_CHANNELS.agentEvent, failedEvent);
-      }
-      throw error;
-    }
+    const window = getSenderWindow(event);
+    return await startWorkspaceReviewAction({
+      window,
+      runtime: getAgentRuntime(),
+      sessionId: parsed.sessionId,
+      cwd: parsed.cwd,
+      ...(parsed.workspaceId !== undefined ? { workspaceId: parsed.workspaceId } : {}),
+      turnModelDeps,
+      onRequest: (request) => {
+        window.webContents.send(IPC_CHANNELS.agentEvent, {
+          ...request.event,
+          eventCursor: request.eventCursor,
+        });
+      },
+    });
   });
 
   ipcMain.handle(IPC_CHANNELS.mcpList, (event) => {

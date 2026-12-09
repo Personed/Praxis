@@ -141,9 +141,8 @@ function strictJsonCandidate(text: string): string {
 }
 
 /**
- * Parses the reviewer child's machine-readable output. Unlike the legacy
- * startAgentReview parser, malformed output fails closed and never falls back
- * to host-side heuristic findings.
+ * Parses the reviewer child's machine-readable output. Malformed output fails
+ * closed and never falls back to host-side heuristic findings.
  */
 export function parseReviewerChildOutput(text: string): ParsedReviewerChildOutput {
   let value: unknown;

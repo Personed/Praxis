@@ -1,6 +1,6 @@
 /** Probe-only product IPC client. It deliberately crosses the real renderer
  * WebSocket/RPC transport into the sidecar IPC registry; direct internal calls
- * to startAgentReview or stores are outside this boundary. */
+ * to product services or stores are outside this boundary. */
 
 export type ProductIpcTransportResult<T = unknown> = {
   value: T;
