@@ -40,7 +40,7 @@ export async function collectReviewerChildOutput(
   const findings = new ReviewFindingStore();
   const findingIds: string[] = [];
   parsed.findings.forEach((finding, index) => {
-    const findingId = `reviewer-finding-${index + 1}`;
+    const findingId = `reviewer-finding-${scope.runId}-${index + 1}`;
     findings.recordFinding(scope, {
       findingId,
       title: finding.title,

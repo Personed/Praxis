@@ -119,11 +119,42 @@ type RunRow = Omit<ReviewRun, "modelSelection"> &
   Omit<ReviewModelSelection, "source"> & { modelSelectionSource: ReviewModelSelectionSource };
 type LifecycleCursor = ReviewLedgerScope & { after: number; through: number };
 
+const selectRun = `
+  select r.id as runId, r.schema_version as schemaVersion,
+    r.origin_kind as originKind, r.origin_session_id as originSessionId,
+    r.origin_agent_run_id as originAgentRunId, r.origin_message_id as originMessageId,
+    r.origin_request_event_cursor as originRequestEventCursor, r.workspace_id as workspaceId, r.mode,
+    r.provider_id as providerId, r.model_id as modelId, r.effort_id as effortId,
+    r.model_selection_source as modelSelectionSource,
+    r.environment_profile_id as environmentProfileId, r.policy_snapshot_id as policySnapshotId,
+    r.context_snapshot_id as contextSnapshotId, r.source_snapshot_id as sourceSnapshotId,
+    r.child_session_id as childSessionId, r.review_verdict as reviewVerdict,
+    r.coverage_status as coverageStatus, r.test_verdict as testVerdict,
+    r.evidence_status as evidenceStatus, r.patch_status as patchStatus,
+    r.created_at as createdAt, e.created_at as updatedAt, e.to_status as executionStatus,
+    e.sequence as lifecycleSequence
+  from review_runs r join review_lifecycle_events e on e.review_id = r.id
+`;
+
 const selectEvent = `select review_id as runId, sequence, id, from_status as "from",
   to_status as "to", event_json as eventJson, created_at as createdAt from review_lifecycle_events`;
 
 function readEvent({ eventJson, ...row }: LifecycleRow): ReviewLifecycleEvent {
   return { schemaVersion: 1, ...row, change: JSON.parse(eventJson) };
+}
+
+function readRun(row: RunRow): ReviewRun {
+  const { providerId, modelId, effortId, modelSelectionSource, ...run } = row;
+  return {
+    ...run,
+    modelSelection: {
+      providerId,
+      modelId,
+      effortId,
+      source: modelSelectionSource,
+      fallback: "forbidden",
+    },
+  };
 }
 
 export function requireReviewLedgerIdentity(value: string | null | undefined): void {
@@ -416,39 +447,24 @@ export class ReviewLedgerStore {
     return { events, nextCursor };
   }
 
+  /** Resolve the durable admitted row by its global run id before narrowing to an origin scope. */
+  getRunById(runId: string): ReviewRun {
+    requireReviewLedgerIdentity(runId);
+    const row = this.db
+      .prepare(`${selectRun} where r.id = ? order by e.sequence desc limit 1`)
+      .get(runId) as RunRow | undefined;
+    if (!row) throw new Error("Review run is unavailable");
+    return readRun(row);
+  }
+
   private findRun(scope: ReviewLedgerScope): ReviewRun | undefined {
     const row = this.db
-      .prepare(`
-      select r.id as runId, r.schema_version as schemaVersion,
-        r.origin_kind as originKind, r.origin_session_id as originSessionId,
-        r.origin_agent_run_id as originAgentRunId, r.origin_message_id as originMessageId,
-        r.origin_request_event_cursor as originRequestEventCursor, r.workspace_id as workspaceId, r.mode,
-        r.provider_id as providerId, r.model_id as modelId, r.effort_id as effortId,
-        r.model_selection_source as modelSelectionSource,
-        r.environment_profile_id as environmentProfileId, r.policy_snapshot_id as policySnapshotId,
-        r.context_snapshot_id as contextSnapshotId, r.source_snapshot_id as sourceSnapshotId,
-        r.child_session_id as childSessionId, r.review_verdict as reviewVerdict,
-        r.coverage_status as coverageStatus, r.test_verdict as testVerdict,
-        r.evidence_status as evidenceStatus, r.patch_status as patchStatus,
-        r.created_at as createdAt, e.created_at as updatedAt, e.to_status as executionStatus,
-        e.sequence as lifecycleSequence
-      from review_runs r join review_lifecycle_events e on e.review_id = r.id
-      where r.id = ? and r.origin_session_id = ? and r.origin_agent_run_id is ?
-      order by e.sequence desc limit 1
-    `)
+      .prepare(
+        `${selectRun} where r.id = ? and r.origin_session_id = ? and r.origin_agent_run_id is ?
+        order by e.sequence desc limit 1`,
+      )
       .get(scope.runId, scope.originSessionId, scope.originAgentRunId) as RunRow | undefined;
-    if (!row) return undefined;
-    const { providerId, modelId, effortId, modelSelectionSource, ...run } = row;
-    return {
-      ...run,
-      modelSelection: {
-        providerId,
-        modelId,
-        effortId,
-        source: modelSelectionSource,
-        fallback: "forbidden",
-      },
-    };
+    return row ? readRun(row) : undefined;
   }
 
   private bindExecutionIdentity(run: ReviewRun, change: ReviewLifecycleChange): void {

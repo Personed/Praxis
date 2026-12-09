@@ -41,6 +41,7 @@ import type { HarnessKernel } from "./harness/kernel/harness-kernel";
 import { canonicalSourceSnapshotContentDirectory } from "./review-canonical-snapshots";
 import { buildReviewContextBundle } from "./review-context-bundle";
 import * as reviewContextDispatch from "./review-context-dispatch";
+import { startReviewerExecution } from "./review-execution-service";
 import { ReviewLedgerStore } from "./review-ledger-store";
 
 let userData: string;
@@ -260,6 +261,7 @@ const { getAgentSession, updateAgentSessionStatus, updateAgentSessionWorktree } 
 const { getActiveAgentRun, getAgentRun, createAgentRun, updateAgentRunStatus } = await import(
   "./agent-run-store"
 );
+const { recordWorkspaceReviewRequest } = await import("./review-request");
 const mcpCitations = await import("./harness/mcp-citation-registry");
 const projectMemory = await import("../memory/project-memory-service");
 const { writePlan, readPlanById, fingerprintPlanSource } = await import("../plan/plan-store");
@@ -726,7 +728,10 @@ function insertSession(
     );
 }
 
-async function createReviewContextFixture(bindLedger = false): Promise<{
+async function createReviewContextFixture(
+  bindLedger = false,
+  originKind: "agent_tool_invocation" | "workspace_review_action" = "agent_tool_invocation",
+): Promise<{
   artifactRoot: string;
   artifactPath: string;
   contextSnapshotId: string;
@@ -743,21 +748,46 @@ async function createReviewContextFixture(bindLedger = false): Promise<{
   const parentSessionId = `session-${crypto.randomUUID()}`;
   const workspaceId = `workspace-${crypto.randomUUID()}`;
   insertSession(parentSessionId, workspaceId, join(userData, "missing.jsonl"));
-  const origin = createAgentRun({
-    sessionId: parentSessionId,
-    userMessageId: "message",
-    prompt: "Review frozen snapshot",
-  });
+  const origin =
+    originKind === "agent_tool_invocation"
+      ? createAgentRun({
+          sessionId: parentSessionId,
+          userMessageId: "message",
+          prompt: "Review frozen snapshot",
+        })
+      : null;
+  const request =
+    originKind === "workspace_review_action"
+      ? recordWorkspaceReviewRequest({
+          sessionId: parentSessionId,
+          workspaceId,
+          cwd,
+          mode: "review",
+          objective: "review objective",
+        })
+      : null;
   const scope = {
     runId: crypto.randomUUID(),
     originSessionId: parentSessionId,
-    originAgentRunId: origin.id,
+    originAgentRunId: origin?.id ?? null,
   };
+  const originScope =
+    originKind === "agent_tool_invocation"
+      ? {
+          originKind: "agent_tool_invocation" as const,
+          originMessageId: "message",
+          originRequestEventCursor: null,
+        }
+      : {
+          originKind: "workspace_review_action" as const,
+          originMessageId: null,
+          originRequestEventCursor: request?.eventCursor ?? 0,
+        };
   const built = await buildReviewContextBundle({
     artifactRoot,
     workspaceRoot: cwd,
     snapshotParent,
-    scope: { ...scope, originMessageId: "message" },
+    scope: { ...scope, ...originScope },
     objective: "review objective",
     acceptanceCriteria: ["criterion"],
     instructionRefs: ["instruction"],
@@ -767,9 +797,7 @@ async function createReviewContextFixture(bindLedger = false): Promise<{
       readPage: () => ({
         snapshot: {
           ...scope,
-          originKind: "agent_tool_invocation" as const,
-          originMessageId: "message",
-          originRequestEventCursor: null,
+          ...originScope,
           eventCursor: 1,
           entryCount: 1,
         },
@@ -793,9 +821,7 @@ async function createReviewContextFixture(bindLedger = false): Promise<{
     const ledger = new ReviewLedgerStore(getDatabase());
     ledger.admit({
       ...scope,
-      originKind: "agent_tool_invocation",
-      originMessageId: "message",
-      originRequestEventCursor: null,
+      ...originScope,
       workspaceId,
       mode: "review",
       modelSelection: {
@@ -8942,7 +8968,7 @@ describe("PiSdkRuntime", () => {
     expect(waited.subagents).toEqual([
       expect.objectContaining({
         status: "completed",
-        output: expect.stringContaining('"findingId": "reviewer-finding-1"'),
+        output: expect.stringContaining(`"findingId": "reviewer-finding-${bundle.reviewRunId}-1"`),
         reviewResult: expect.objectContaining({
           runId: bundle.reviewRunId,
           originSessionId: parentSessionId,
@@ -9004,6 +9030,107 @@ describe("PiSdkRuntime", () => {
         .get(bundle.reviewRunId),
     ).toEqual({ verdict: "hypotheses_only", coverage: "partial" });
     expect(prompt).toHaveBeenCalledTimes(1);
+  });
+
+  it("executes a workspace-action review through the shared service without an origin agent run", async () => {
+    const parentSessionId = `session-${crypto.randomUUID()}`;
+    const workspaceId = `workspace-${crypto.randomUUID()}`;
+    insertSession(parentSessionId, workspaceId, join(userData, "missing.jsonl"));
+    mkdirSync(join(cwd, "src"), { recursive: true });
+    writeFileSync(join(cwd, "src", "store.mjs"), "export const state = {};\n");
+    const request = recordWorkspaceReviewRequest({
+      sessionId: parentSessionId,
+      workspaceId,
+      cwd,
+      mode: "review",
+      objective: "review objective",
+    });
+    const prompt = vi.fn(async (_message: string) => {
+      const review = getDatabase()
+        .prepare(
+          "select source_snapshot_id as sourceSnapshotId from review_runs where origin_session_id = ? order by rowid desc limit 1",
+        )
+        .get(parentSessionId) as { sourceSnapshotId: string } | undefined;
+      expect(review?.sourceSnapshotId).toMatch(/^sha256:/);
+      mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
+      mocks.emitPiEvent({
+        type: "message_update",
+        message: { role: "assistant" },
+        assistantMessageEvent: {
+          type: "text_delta",
+          delta: structuredReviewerOutput(review?.sourceSnapshotId as string),
+        },
+      });
+      mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
+    });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({ prompt }),
+    }));
+    const runtime = new PiSdkRuntime();
+    const window = createWindowStub();
+
+    const started = await startReviewerExecution({
+      window,
+      runtime,
+      parentSessionId,
+      workspaceId,
+      workspaceRoot: cwd,
+      mode: "review",
+      objective: "review objective",
+      task: "Review frozen snapshot",
+      childModelId: "mock/model",
+      reviewer: {
+        name: "reviewer",
+        description: "Review code",
+        model: "inherit",
+        readOnly: true,
+        isolation: "shared",
+        source: "builtin",
+        body: "Review only.",
+      },
+      origin: { kind: "workspace_review_action", requestEventCursor: request.eventCursor },
+      artifactRoot: join(fixtureRoot, "service-review-artifacts"),
+    });
+
+    expect(getActiveAgentRun(parentSessionId)).toBeUndefined();
+    expect(started.reviewRunId).toBeTruthy();
+    const waited = await runtime.waitBackground({
+      sessionId: parentSessionId,
+      timeoutMs: 5_000,
+      subagentIds: [started.session.id],
+    });
+    expect(waited.subagents[0]?.reviewResult).toMatchObject({
+      runId: started.reviewRunId,
+      originSessionId: parentSessionId,
+      originAgentRunId: null,
+      originMessageId: null,
+      executionStatus: "completed",
+    });
+    expect(window.webContents.send).toHaveBeenCalledWith(
+      "agent:event",
+      expect.objectContaining({
+        type: "review.result",
+        sessionId: parentSessionId,
+        runId: null,
+        eventCursor: expect.any(Number),
+      }),
+    );
+    expect(
+      getDatabase()
+        .prepare("select count(*) as count from agent_runs where session_id = ?")
+        .get(parentSessionId),
+    ).toEqual({ count: 0 });
+    expect(
+      getDatabase()
+        .prepare(
+          "select origin_kind as originKind, origin_agent_run_id as originAgentRunId, child_session_id as childSessionId from review_runs where id = ?",
+        )
+        .get(started.reviewRunId),
+    ).toEqual({
+      originKind: "workspace_review_action",
+      originAgentRunId: null,
+      childSessionId: started.session.id,
+    });
   });
 
   it("fails closed without heuristic findings when reviewer output is malformed", async () => {
@@ -9400,6 +9527,35 @@ describe("PiSdkRuntime", () => {
       "agent:event",
       expect.objectContaining({ type: "subagent.started" }),
     );
+  });
+
+  it("rejects a review run whose admitted origin session is not the parent", async () => {
+    const bundle = await createReviewContextFixture(true);
+    const otherParentSessionId = `session-${crypto.randomUUID()}`;
+    const parentWorkspaceId = getAgentSession(bundle.parentSessionId)?.workspaceId;
+    expect(parentWorkspaceId).toBeTruthy();
+    insertSession(
+      otherParentSessionId,
+      parentWorkspaceId as string,
+      join(userData, "other-missing.jsonl"),
+    );
+    const runtime = new PiSdkRuntime();
+
+    await expect(
+      runtime.runSubagent(createWindowStub(), {
+        parentSessionId: otherParentSessionId,
+        task: "Review frozen snapshot",
+        prompt: "Review the frozen tree.",
+        subagentType: "reviewer",
+        subagent: { name: "reviewer", body: "", model: "inherit", readOnly: true },
+        reviewContextBundle: {
+          artifactRoot: bundle.artifactRoot,
+          contextSnapshotId: bundle.contextSnapshotId,
+          reviewRunId: bundle.reviewRunId,
+        },
+      }),
+    ).rejects.toThrow(/origin session does not match/);
+    expect(mocks.createAgentSession).not.toHaveBeenCalled();
   });
 
   it("rejects an inconsistent review bundle before child creation", async () => {

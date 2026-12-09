@@ -281,6 +281,7 @@ import { planBuildStartBusyBlocked } from "./plan-build-admission";
 import { planBuildCompletionStatus, planBuildQaAcceptsBuilt } from "./plan-build-finalization";
 import { planModePreamble, profileForMode } from "./plan-prompt";
 import { PromptQueue } from "./prompt-queue";
+import type { ReviewContextOrigin } from "./review-context-bundle";
 import {
   type ResolvedReviewContextDispatch,
   type ReviewContextBundleReference,
@@ -292,7 +293,7 @@ import {
   startReviewContextExecution,
 } from "./review-context-execution";
 import { ReviewDeliveryStore } from "./review-delivery-store";
-import { ReviewLedgerStore } from "./review-ledger-store";
+import { ReviewLedgerStore, type ReviewRun } from "./review-ledger-store";
 import { collectReviewerChildOutput } from "./reviewer-child-collect";
 import { createReviewerChildResources } from "./reviewer-child-resources";
 import {
@@ -6164,39 +6165,68 @@ export class PiSdkRuntime implements AgentRuntime {
         : (inheritedModel ?? undefined);
     if (childModel !== undefined) requireUsableSelectedModel(childModel);
     let reviewContext: ResolvedReviewContextDispatch | undefined;
-    const originRun = input.reviewContextBundle ? getActiveAgentRun(parent.id) : undefined;
+    let reviewOrigin: ReviewContextOrigin | undefined;
+    let admittedReview: ReviewRun | undefined;
+    let originRun: ReturnType<typeof getActiveAgentRun> | undefined;
     if (input.reviewContextBundle) {
-      if (!originRun?.userMessageId)
-        throw new Error("Review context requires an active origin turn");
+      const reviewRunId = input.reviewContextBundle.reviewRunId;
+      if (reviewRunId) {
+        admittedReview = new ReviewLedgerStore().getRunById(reviewRunId);
+        if (admittedReview.originSessionId !== parent.id) {
+          throw new Error("Review context origin session does not match the parent session");
+        }
+      }
+      if (!admittedReview || admittedReview.originKind === "agent_tool_invocation") {
+        originRun = getActiveAgentRun(parent.id);
+        if (!originRun?.userMessageId) {
+          throw new Error("Review context requires an active origin turn");
+        }
+        if (
+          admittedReview &&
+          (originRun.id !== admittedReview.originAgentRunId ||
+            originRun.userMessageId !== admittedReview.originMessageId)
+        ) {
+          throw new Error("Review context origin turn changed before child dispatch");
+        }
+      }
+      reviewOrigin = admittedReview
+        ? {
+            originKind: admittedReview.originKind,
+            originSessionId: admittedReview.originSessionId,
+            originAgentRunId: admittedReview.originAgentRunId,
+            originMessageId: admittedReview.originMessageId,
+            originRequestEventCursor: admittedReview.originRequestEventCursor,
+          }
+        : {
+            originSessionId: parent.id,
+            originAgentRunId: originRun?.id ?? null,
+            originMessageId: originRun?.userMessageId ?? null,
+          };
       reviewContext = await resolveReviewContextDispatch({
         reference: input.reviewContextBundle,
-        origin: {
-          originSessionId: parent.id,
-          originAgentRunId: originRun.id,
-          originMessageId: originRun.userMessageId,
-        },
+        origin: reviewOrigin,
         workspaceRoot: parent.cwd,
         readOnly: input.subagent?.readOnly,
         ...(input.subagent?.isolation ? { isolation: input.subagent.isolation } : {}),
       });
-      if (getActiveAgentRun(parent.id)?.id !== originRun.id) {
+      if (
+        (!admittedReview || admittedReview.originKind === "agent_tool_invocation") &&
+        getActiveAgentRun(parent.id)?.id !== originRun?.id
+      ) {
         throw new Error("Review context origin turn changed before child dispatch");
       }
-      const reviewRunId = input.reviewContextBundle.reviewRunId;
       if (!reviewRunId || !childModel) {
         throw new Error("Review context requires the admitted run and factual child model");
       }
-      const admitted = new ReviewLedgerStore().getRun({
-        runId: reviewRunId,
-        originSessionId: parent.id,
-        originAgentRunId: originRun.id,
-      });
+      if (!admittedReview) {
+        throw new Error("Review context requires the admitted review");
+      }
       const selectedModel = requireUsableSelectedModel(childModel);
       const selectedThinking = resolveModelThinking(selectedModel);
       if (
-        admitted.modelSelection.providerId !== selectedModel.provider ||
-        admitted.modelSelection.modelId !== selectedModel.id ||
-        admitted.modelSelection.effortId !== selectedThinking.variant
+        admittedReview.modelSelection.providerId !== selectedModel.provider ||
+        admittedReview.modelSelection.modelId !== selectedModel.id ||
+        admittedReview.modelSelection.effortId !== selectedThinking.variant
       ) {
         throw new Error("Reviewer child model does not match the admitted review selection");
       }
@@ -6235,20 +6265,26 @@ export class PiSdkRuntime implements AgentRuntime {
       });
       const reviewRunId = input.reviewContextBundle?.reviewRunId;
       if (reviewContext && reviewRunId !== undefined) {
-        if (!originRun?.userMessageId || getActiveAgentRun(parent.id)?.id !== originRun.id) {
+        if (!admittedReview) {
+          throw new Error("Review context requires the admitted review");
+        }
+        if (
+          admittedReview.originKind === "agent_tool_invocation" &&
+          (!originRun?.userMessageId || getActiveAgentRun(parent.id)?.id !== originRun.id)
+        ) {
           throw new Error("Review context origin turn changed before child execution");
         }
         reviewExecution = startReviewContextExecution(
           {
             runId: reviewRunId,
             originSessionId: parent.id,
-            originAgentRunId: originRun.id,
+            originAgentRunId: admittedReview.originAgentRunId,
             sourceSnapshotId: reviewContext.sourceSnapshotId,
             sessionScope: session.id,
           },
           {
             contextSnapshotId: reviewContext.contextSnapshotId,
-            originMessageId: originRun.userMessageId,
+            originMessageId: admittedReview.originMessageId,
           },
         );
       }

@@ -17,7 +17,7 @@ type OwnedAttemptRow = ReviewExecutionScope & { attemptId: string; pid: number; 
 
 export function startReviewContextExecution(
   scope: ReviewExecutionScope,
-  input: { contextSnapshotId: string; originMessageId: string },
+  input: { contextSnapshotId: string; originMessageId: string | null },
 ): ReviewContextExecution {
   const db = getDatabase();
   const ledger = new ReviewLedgerStore(db);

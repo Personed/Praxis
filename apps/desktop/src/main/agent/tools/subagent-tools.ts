@@ -16,10 +16,7 @@ import { getAgentSession } from "../agent-store";
 import { isFeatureFlagEnabled } from "../harness/feature-flags";
 import { classifyHarnessTask } from "../harness/task-classifier";
 import { listModels } from "../model-service";
-import {
-  defaultReviewContextArtifactRoot,
-  prepareReviewContextInvocation,
-} from "../review-context-invocation";
+import { startReviewerExecution } from "../review-execution-service";
 import type { AgentRuntime } from "../runtime";
 import { resolveAvailableSubagent } from "../subagents-config";
 import { toolRegistry } from "./registry";
@@ -211,11 +208,10 @@ const taskTool: ToolDefinition = defineTool({
             isolation: configured?.isolation ?? "shared",
           }
         : undefined;
-    let reviewContextInvocation:
-      | Awaited<ReturnType<typeof prepareReviewContextInvocation>>
-      | undefined;
-    let reviewerChildModelId: string | undefined;
-    if (isFeatureFlagEnabled("MODUS_REVIEW_CONTEXT_BUNDLE") && configured?.name === "reviewer") {
+    const useReviewExecution =
+      isFeatureFlagEnabled("MODUS_REVIEW_CONTEXT_BUNDLE") && configured?.name === "reviewer";
+    let result: Awaited<ReturnType<SubagentToolOps["runSubagent"]>>;
+    if (useReviewExecution && configured) {
       const parent = getAgentSession(ownerId);
       if (!parent) throw new Error("Review context requires the persisted origin session");
       const explicitChildModelId =
@@ -224,49 +220,32 @@ const taskTool: ToolDefinition = defineTool({
       if (!childModelId) {
         throw new Error("Review context requires the factual child model selection");
       }
-      reviewerChildModelId = childModelId;
-      reviewContextInvocation = await prepareReviewContextInvocation({
-        artifactRoot: defaultReviewContextArtifactRoot(),
-        workspaceRoot: parent.cwd,
+      const started = await startReviewerExecution({
+        window: context.window,
+        runtime: currentOps(),
+        parentSessionId: ownerId,
         workspaceId: parent.workspaceId,
-        originSessionId: ownerId,
-        originAgentRunId: activeRun.id,
-        originMessageId: activeRun.userMessageId,
+        workspaceRoot: parent.cwd,
         mode: taskMode,
         objective: params.prompt,
+        task: params.description.trim(),
         childModelId,
-        reviewerPolicy: {
-          name: configured.name,
-          readOnly: configured.readOnly,
-          ...(configured.tools ? { tools: configured.tools } : {}),
-          ...(configured.disallowedTools ? { disallowedTools: configured.disallowedTools } : {}),
-          isolation: configured.isolation,
+        reviewer: configured,
+        origin: {
+          kind: "agent_tool_invocation",
+          agentRunId: activeRun.id,
+          messageId: activeRun.userMessageId,
         },
       });
-    }
-    const dispatchSubagentConfig =
-      subagentConfig && reviewerChildModelId
-        ? { ...subagentConfig, model: reviewerChildModelId }
-        : subagentConfig;
-    let result: Awaited<ReturnType<SubagentToolOps["runSubagent"]>>;
-    try {
+      result = { session: started.session };
+    } else {
       result = await currentOps().runSubagent(context.window, {
         parentSessionId: ownerId,
         task: params.description.trim(),
         prompt: params.prompt,
         subagentType: configured?.name ?? "task",
-        ...(dispatchSubagentConfig ? { subagent: dispatchSubagentConfig } : {}),
-        ...(reviewContextInvocation
-          ? { reviewContextBundle: reviewContextInvocation.reference }
-          : {}),
+        ...(subagentConfig ? { subagent: subagentConfig } : {}),
       });
-    } catch (error) {
-      try {
-        reviewContextInvocation?.markPreparationFailed();
-      } catch {
-        // Preserve the dispatch rejection as the tool failure.
-      }
-      throw error;
     }
     return toResult(
       [
