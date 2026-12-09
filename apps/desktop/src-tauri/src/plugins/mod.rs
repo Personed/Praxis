@@ -37,6 +37,7 @@ pub mod subagent_worktrees;
 pub mod subagents;
 pub mod permissions;
 pub mod plugin_boot_probe;
+pub mod review_smoke_probe;
 pub mod sidecar_rpc;
 pub mod sqlite;
 pub mod workspaces;

@@ -1611,11 +1611,13 @@ pub fn run() {
         .initialization_script(&init_script)
         .on_page_load(move |_window, payload| {
           if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+            plugins::review_smoke_probe::record_boot_event("main-window-ready");
             language_page_load.emit_current();
             appearance_page_load.emit_current();
           }
         })
         .build()?;
+      plugins::review_smoke_probe::record_boot_event("window-built");
       appearance_runtime.attach_window(window.clone());
       window_controls_runtime.attach_window(window.clone());
       let language_focus = ui_language_runtime.clone();

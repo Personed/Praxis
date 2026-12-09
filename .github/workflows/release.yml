@@ -99,6 +99,10 @@ jobs:
         if: runner.os == 'Linux'
         run: apps/desktop/scripts/verify-linux-deb-installation-probe.sh
 
+      - name: Validate packaged Linux review smoke
+        if: runner.os == 'Linux'
+        run: apps/desktop/scripts/verify-linux-packaged-review-smoke.sh
+
       - name: Verify macOS ad-hoc signature
         if: runner.os == 'macOS'
         run: |
