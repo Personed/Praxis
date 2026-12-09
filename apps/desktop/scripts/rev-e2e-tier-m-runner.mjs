@@ -15,7 +15,7 @@
 // userData path (and thus modus.sqlite) per fixture.
 //
 // Usage: node rev-e2e-tier-m-runner.mjs --fixtures <dir> --out <dir> [--check]
-// Env:   REV017_PROVIDER, REV017_MODEL_ID, REV017_EFFORT, REV017_API_KEY
+// Env:   REV_MODEL_ID (logical local model id), REV_MODEL_PATH (gguf in container), REV_LLAMA_SERVER_BIN
 
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -48,6 +48,11 @@ import {
 } from "../src/main/agent/reviewer-child-tools";
 import { getDatabase } from "../src/main/db/database";
 import { parseE2eArgs, runFixtureQa } from "./rev-e2e-harness.mjs";
+import {
+  localModelConfig,
+  registerLocalProvider,
+  startLocalModelServer,
+} from "./rev-local-model.mjs";
 import { loadFixture } from "./rev017-harness.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -100,19 +105,18 @@ function insertOrigin(db, workspace) {
 }
 
 export function configureModelAuth() {
-  const provider = process.env.REV017_PROVIDER;
-  const modelId = process.env.REV017_MODEL_ID;
-  const effort = process.env.REV017_EFFORT;
-  const apiKey = process.env.REV017_API_KEY;
-  if (!provider || !modelId || !effort) {
-    throw new Error("REV017_PROVIDER, REV017_MODEL_ID and REV017_EFFORT are required");
-  }
-  if (!apiKey) {
-    throw new Error("REV017_API_KEY is required — provision the provider credential secret");
-  }
+  const config = localModelConfig();
   const registry = getModelRegistry();
-  registry.authStorage.setRuntimeApiKey(provider, apiKey);
-  return { provider, modelId, effort, registry, compositeModelId: `${provider}/${modelId}` };
+  registerLocalProvider(registry, { modelId: config.modelId });
+  return {
+    provider: "local",
+    modelId: config.modelId,
+    effort: "off",
+    registry,
+    compositeModelId: `local/${config.modelId}`,
+    modelPath: config.modelPath,
+    serverBin: config.serverBin,
+  };
 }
 
 async function runReviewerChildAtSeam({ contentDir, prompt, selection }) {
@@ -134,7 +138,7 @@ async function runReviewerChildAtSeam({ contentDir, prompt, selection }) {
     tools: [...REVIEWER_CHILD_TOOL_NAMES],
     customTools: createReviewerSnapshotToolDefinitions(contentDir),
   };
-  if (selection.effort !== "default") {
+  if (selection.effort !== "default" && selection.effort !== "off") {
     sessionOptions.thinkingLevel = selection.effort;
   }
   const { session } = await createAgentSession(sessionOptions);
@@ -306,12 +310,30 @@ async function phaseRun({ fixtureDir, root, outRoot }) {
       baseline: dispatch.baseline,
       sourceContentDirectory: dispatch.sourceContentDirectory,
     });
-  } catch (error) {
-    result.status = "contract_failed";
-    result.error = error instanceof Error ? error.message : String(error);
-    result.rawOutput = executionResult.text.slice(0, 4000);
-    writeFileSync(join(outRoot, `state-${manifest.fixtureId}.json`), JSON.stringify({ result }));
-    return 1;
+  } catch {
+    // Local small models sometimes miss the strict schema on the first try:
+    // one corrective retry is adjudicated before declaring contract_failed.
+    result.firstOutputInvalid = true;
+    try {
+      executionResult = await runReviewerChildAtSeam({
+        contentDir: dispatch.sourceContentDirectory,
+        prompt: `${dispatch.promptContext}\n\n${dispatch.objective}\n\nIMPORTANT: your response must be exactly one JSON object matching the required reviewer output schema — no prose, no markdown fences, no commentary.`,
+        selection,
+      });
+      result.retried = true;
+      collected = await collectReviewerChildOutput(execution.scope, {
+        text: executionResult.text,
+        objective: dispatch.objective,
+        baseline: dispatch.baseline,
+        sourceContentDirectory: dispatch.sourceContentDirectory,
+      });
+    } catch (error) {
+      result.status = "contract_failed";
+      result.error = error instanceof Error ? error.message : String(error);
+      result.rawOutput = executionResult.text.slice(0, 4000);
+      writeFileSync(join(outRoot, `state-${manifest.fixtureId}.json`), JSON.stringify({ result }));
+      return 1;
+    }
   }
   result.reviewerSummary = collected.summary;
   result.findingIds = collected.findingIds;
@@ -480,6 +502,10 @@ async function main() {
   // Orchestration mode: validate model selection once here so a missing
   // credential fails fast before any model spend.
   const selection = configureModelAuth();
+  const server = await startLocalModelServer({
+    modelPath: selection.modelPath,
+    serverBin: selection.serverBin,
+  });
   const fixturesRoot = resolve(args.fixtures);
   const outRoot = resolve(args.out);
   await mkdir(outRoot, { recursive: true });
@@ -505,6 +531,7 @@ async function main() {
     );
   }
 
+  server.stop();
   const evaluated = fixtures.filter((fixture) => fixture.status === "evaluated");
   const report = {
     schemaVersion: 1,
@@ -517,7 +544,11 @@ async function main() {
       provider: selection.provider,
       modelId: selection.modelId,
       effort: selection.effort,
+      serving:
+        "local quantized model served by pinned llama.cpp llama-server on loopback inside the container — no API keys, no external provider; the container runs with --network none",
       fallback: "none — exact model required",
+      qualityScope:
+        "evidence measures the behavior of this specific small local model; it proves the model-in-loop plumbing and chain behavior, not frontier-model review quality",
     },
     fixtures,
     outcome: {

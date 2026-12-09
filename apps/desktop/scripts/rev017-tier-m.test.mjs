@@ -176,21 +176,22 @@ describe("REV-017 Tier M orchestrator", () => {
     expect(text).toContain("no-new-privileges:true");
     expect(text).toContain("--user 1000:1000");
     expect(text).toContain("type=volume,source=v,target=/work");
-    // API key passes by name only — the value never enters the args array.
-    expect(args).toContain("REV017_API_KEY");
-    expect(args.filter((entry) => entry === "REV017_API_KEY")).toHaveLength(1);
+    // No API keys exist in the local-model design: no secret is ever passed.
+    expect(JSON.stringify(args)).not.toContain("REV017_API_KEY");
     expect(text).not.toContain("sk-");
-    expect(JSON.stringify(args)).not.toMatch(/REV017_API_KEY=/);
+    // The container runs with --network none: the model is local on loopback.
+    expect(text).toContain("--network none");
+    // Model identity passes as non-secret configuration.
+    expect(text).toContain("REV_MODEL_ID=");
   });
 
-  test("orchestrator source never interpolates the API key value into command args", () => {
+  test("orchestrator source never references provider API keys", () => {
     const source = readFileSync(
       new URL("./rev017-tier-m-orchestrator.mjs", import.meta.url),
       "utf8",
     );
-    expect(source).not.toContain("REV017_API_KEY=${");
-    expect(source).toContain("--preserve-env=REV017_API_KEY");
-    expect(source).toContain('"--env",\n    "REV017_API_KEY"');
+    expect(source).not.toContain("REV017_API_KEY");
+    expect(source).not.toContain("ANTHROPIC_API_KEY");
   });
 });
 
@@ -214,11 +215,12 @@ describe("REV-017 Tier M workflow", () => {
     expect(workflow).toContain("if: always()");
   });
 
-  test("fails closed without a provisioned provider secret and never prints it", () => {
-    expect(workflow).toContain("ANTHROPIC_API_KEY");
-    expect(workflow).toContain("No GitHub Actions secret provisioned for provider");
-    expect(workflow).toContain('echo "REV017_API_KEY=$key" >> "$GITHUB_ENV"');
-    expect(workflow).not.toContain('echo "$key"');
+  test("requires no secrets and verifies the pinned model sha256 fail-closed", () => {
+    expect(workflow).not.toContain("secrets.ANTHROPIC_API_KEY");
+    expect(workflow).not.toContain("REV017_API_KEY");
+    expect(workflow).toContain("sha256sum -c -");
+    expect(workflow).toContain("inputs.modelSha256");
+    expect(workflow).toContain("actions/cache");
   });
 
   test("publishes evidence through an automation branch and PR, never direct to main", () => {
@@ -229,10 +231,10 @@ describe("REV-017 Tier M workflow", () => {
     expect(workflow).not.toContain("git push origin HEAD:main");
   });
 
-  test("records exact model inputs with no fallback", () => {
-    expect(workflow).toContain("REV017_PROVIDER: ${{ inputs.provider }}");
-    expect(workflow).toContain("REV017_MODEL_ID: ${{ inputs.modelId }}");
-    expect(workflow).toContain("REV017_EFFORT: ${{ inputs.effort }}");
+  test("passes the pinned local model identity with no fallback", () => {
+    expect(workflow).toContain("REV_MODEL_ID: ${{ inputs.modelFile }}");
+    expect(workflow).toContain("qwen2.5-coder-3b-instruct-q4_k_m.gguf");
+    expect(workflow).toContain("724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7");
   });
 });
 

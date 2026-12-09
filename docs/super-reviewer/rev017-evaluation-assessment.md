@@ -78,3 +78,15 @@ O relatório registra escopo da prova, modelo/provedor/effort efetivos, digest d
 - Captura/exportação usa bytes reais da execução (a saída do reviewer), não bytes sintéticos.
 
 **Desvio de imagem declarado:** a imagem REV-003 pinada não contém git, e a materialização produtiva do snapshot invoca o binário git real (capture dirty/untracked). A lane usa imagem derivada `apps/desktop/rev-e2e-image/Dockerfile` — `FROM` o digest REV-003 pinado exato + `git=1:2.39.5-0+deb12u3` pinado do mesmo snapshot Debian 20261201 — construída dentro do Kiri no próprio workflow (`kiri build`), com digest base e id derivado registrados no relatório. Fallback documentado se `kiri build` não for suportado: workflow separado de build+publish para ghcr no padrão REV-003 com pin de digest em PR de follow-up.
+
+## Migração para modelo local sem API keys (2026-12-08)
+
+**Decisão do usuário (verbatim):** "Implementar caminho com modelo local (sem nenhuma key)". As lanes Tier M (`rev017-evaluation-proof` e `rev-e2e-proof`) passam a rodar com modelo local dentro do container Kiri — nenhum secret de provider é exigido ou usado.
+
+**Arquitetura adjudicada:**
+- Modelo default: **Qwen2.5-Coder-3B-Instruct GGUF Q4_K_M** (~2.1GB), pinado por sha256 (`724fb256…30b7`), download no workflow com `actions/cache` e verificação sha256 fail-closed. Inputs permitem override para 7B/1.5B.
+- Runtime: **llama.cpp `llama-server` compilado na imagem derivada** (multi-stage no mesmo digest base REV-003 — glibc-correct por construção; prebuilt upstream é ubuntu-24.04/glibc-2.39, incompatível com bookworm/2.36). llama.cpp pinado: b13086, commit `626a6557dca28917d34cc430521077ebc149e453`, tarball sha256 `eafba153…2b0f` verificado no Dockerfile.
+- Wiring Pi: `registerProvider("local", { baseUrl: "http://127.0.0.1:8080/v1", api: "openai-completions", … })` dinâmico in-process — zero alteração de código produtivo; a derivação de modelo passa pelo caminho produtivo (`findModel`/`deriveReviewerChildModelSelection`) na lane e2e.
+- **Rede revertida para `--network none`**: o modelo é local em loopback, portanto o relaxamento de egress do desenho anterior é revertido e a contenção fica estritamente mais forte. Registrado no relatório de cada proof.
+- Retry: 1x com instrução corretiva antes de declarar `contract_failed` (modelos pequenos ocasionalmente perdem o schema strict na primeira tentativa).
+- Escopo de qualidade declarado em todo relatório: a evidência mede o comportamento deste modelo local pequeno específico — prova o plumbing model-in-loop e a cadeia, não a qualidade de frontier models.

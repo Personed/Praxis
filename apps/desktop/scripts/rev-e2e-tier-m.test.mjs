@@ -69,23 +69,10 @@ describe("rev-e2e container containment", () => {
     expect(args).toContain("1000:1000");
   });
 
-  it("passes the API key by name only, never by value", () => {
-    const envIndex = args.indexOf("REV017_API_KEY");
-    expect(envIndex).toBeGreaterThan(-1);
-    expect(args[envIndex - 1]).toBe("--env");
-    expect(args.join(" ")).not.toMatch(/REV017_API_KEY=/);
-  });
-
-  it("never interpolates secret values into args even when set", () => {
-    process.env.REV017_API_KEY = "unit-test-secret-value";
-    const withSecret = containerCreateArgs({
-      containerName: "c",
-      volumeName: "v",
-      runId: "r",
-      image: "img",
-    });
-    expect(withSecret.join(" ")).not.toContain("unit-test-secret-value");
-    delete process.env.REV017_API_KEY;
+  it("carries no API keys and runs with --network none", () => {
+    expect(JSON.stringify(args)).not.toContain("REV017_API_KEY");
+    expect(args.join(" ")).toContain("--network none");
+    expect(args.join(" ")).toContain("REV_MODEL_ID=");
   });
 
   it("runs the e2e bundle inside the container", () => {
@@ -147,9 +134,11 @@ describe("rev-e2e workflow", () => {
     expect(workflow).toContain("node rev-e2e-payload/rev-e2e-tier-m-bundle.mjs --check");
   });
 
-  it("fails closed when the provider secret is absent", () => {
-    expect(workflow).toContain("Provision the repository secret before dispatching");
-    expect(workflow).toContain("secrets.ANTHROPIC_API_KEY");
+  it("requires no secrets and verifies the pinned model sha256 fail-closed", () => {
+    expect(workflow).not.toContain("secrets.ANTHROPIC_API_KEY");
+    expect(workflow).not.toContain("REV017_API_KEY");
+    expect(workflow).toContain("sha256sum -c -");
+    expect(workflow).toContain("inputs.modelSha256");
   });
 
   it("publishes evidence through an automation branch, never direct to main", () => {
@@ -183,5 +172,50 @@ describe("rev-e2e runner mechanics", () => {
     );
     expect(facts.baseline.outcome).toBe("pass");
     expect(facts.candidate.outcome).toBe("fail");
+  });
+});
+
+describe("rev local model wiring", () => {
+  it("builds llama-server args for loopback serving", async () => {
+    const { llamaServerArgs } = await import("./rev-local-model.mjs");
+    const args = llamaServerArgs({ modelPath: "/work/model.gguf" });
+    expect(args).toContain("--model");
+    expect(args).toContain("/work/model.gguf");
+    expect(args).toContain("127.0.0.1");
+    expect(args).toContain("--temp");
+    expect(args).not.toContain("0.0.0.0");
+  });
+
+  it("local model config requires the logical model id", async () => {
+    const { localModelConfig } = await import("./rev-local-model.mjs");
+    expect(() => localModelConfig({})).toThrow("REV_MODEL_ID");
+    const config = localModelConfig({ REV_MODEL_ID: "test-model" });
+    expect(config.modelId).toBe("test-model");
+    expect(config.modelPath).toBe("/work/model.gguf");
+    expect(config.serverBin).toBe("/opt/llama/bin/llama-server");
+  });
+
+  it("registers an openai-completions provider with zero cost", async () => {
+    const { registerLocalProvider, LOCAL_PROVIDER } = await import("./rev-local-model.mjs");
+    const registered = [];
+    const fakeRegistry = {
+      registerProvider(name, config) {
+        registered.push({ name, config });
+      },
+      find(provider, id) {
+        const hit = registered.find(
+          (entry) =>
+            entry.name === provider && entry.config.models.some((model) => model.id === id),
+        );
+        return hit ? { provider, id } : undefined;
+      },
+    };
+    const model = registerLocalProvider(fakeRegistry, { modelId: "m" });
+    expect(model.provider).toBe(LOCAL_PROVIDER);
+    const { config } = registered[0];
+    expect(config.api).toBe("openai-completions");
+    expect(config.baseUrl).toContain("127.0.0.1");
+    expect(config.models[0].reasoning).toBe(false);
+    expect(config.models[0].cost.input).toBe(0);
   });
 });

@@ -7,7 +7,7 @@
 // flags as the REV-017 Tier M lane.
 //
 // Usage: node rev-e2e-tier-m-orchestrator.mjs --payload-dir <dir> --evidence-dir <dir> --output <file> --run-id <id> --attempt-id <id>
-// Env:   REV017_API_KEY (required, never logged), REV017_PROVIDER, REV017_MODEL_ID, REV017_EFFORT
+// Env:   REV_MODEL_ID (logical local model id), REV_MODEL_PATH (optional gguf path in container)
 
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -80,8 +80,6 @@ async function command(executable, args, options = {}) {
 function recordCommand(commands, result) {
   commands.push({
     executable: result.executable,
-    // args never carry secret values: the API key reaches the container only
-    // through --env REV017_API_KEY name-only passthrough.
     args: result.args,
     ok: result.ok,
     status: result.status,
@@ -126,20 +124,19 @@ export function containerCreateArgs({ containerName, volumeName, runId, image })
     "no-new-privileges:true",
     "--user",
     "1000:1000",
+    // The model is local on loopback: no network is needed at all, so the
+    // previous provider-egress relaxation is reverted and containment is
+    // strictly stronger than the API-key design.
+    "--network",
+    "none",
     "--tmpfs",
     "/tmp:rw,nosuid,nodev,size=512m,mode=1777",
     "--mount",
     `type=volume,source=${volumeName},target=/work`,
-    // Name-only passthrough: the value is read from the client environment by
-    // the container runtime and never appears in command arguments or reports.
     "--env",
-    "REV017_API_KEY",
+    `REV_MODEL_ID=${process.env.REV_MODEL_ID ?? ""}`,
     "--env",
-    `REV017_PROVIDER=${process.env.REV017_PROVIDER ?? "anthropic"}`,
-    "--env",
-    `REV017_MODEL_ID=${process.env.REV017_MODEL_ID ?? ""}`,
-    "--env",
-    `REV017_EFFORT=${process.env.REV017_EFFORT ?? "high"}`,
+    `REV_MODEL_PATH=${process.env.REV_MODEL_PATH ?? "/work/model.gguf"}`,
     image,
     "sh",
     "-eu",
@@ -159,15 +156,15 @@ async function main() {
   const user = process.env.USER ?? "runner";
   const image = derivedImageTag(args.runId);
 
-  if (!process.env.REV017_API_KEY) {
+  if (!existsSync(join(payloadRoot, "rev-e2e-tier-m-bundle.mjs"))) {
+    errors.push({ kind: "configuration", message: "payload lacks rev-e2e-tier-m-bundle.mjs" });
+  }
+  if (!existsSync(join(payloadRoot, "model.gguf"))) {
     errors.push({
       kind: "configuration",
       message:
-        "REV017_API_KEY is absent on the host — provision the provider credential secret before dispatch",
+        "payload lacks model.gguf — the pinned local model must be downloaded before dispatch",
     });
-  }
-  if (!existsSync(join(payloadRoot, "rev-e2e-tier-m-bundle.mjs"))) {
-    errors.push({ kind: "configuration", message: "payload lacks rev-e2e-tier-m-bundle.mjs" });
   }
   if (!existsSync(join(payloadRoot, "fixtures"))) {
     errors.push({ kind: "configuration", message: "payload lacks fixtures/ directory" });
@@ -197,7 +194,7 @@ async function main() {
       noNewPrivileges: true,
       user: "1000:1000",
       network:
-        "default egress deliberately allowed for the model provider API — model-in-loop requirement; documented as a scoped relaxation",
+        "none — the model is local on loopback; the previous provider-egress relaxation is reverted and containment is strictly stronger than the API-key design",
     },
     imageDerivation: {
       strategy:
@@ -215,17 +212,7 @@ async function main() {
       commands,
       await command(
         "sudo",
-        [
-          "-u",
-          user,
-          // Preserve the client-side variable by name only: the API key value
-          // never enters the args array, recorded reports or process listings.
-          "--preserve-env=REV017_API_KEY",
-          "env",
-          "KIRI_SOCKET=/run/kiri/docker.sock",
-          "kiri",
-          ...kiriArgs,
-        ],
+        ["-u", user, "env", "KIRI_SOCKET=/run/kiri/docker.sock", "kiri", ...kiriArgs],
         { timeout },
       ),
     );

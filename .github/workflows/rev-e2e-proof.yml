@@ -7,21 +7,21 @@ on:
         description: "Explicitly authorize a real-model REV end-to-end Tier M proof on an ephemeral runner by entering RUN_REV_E2E_PROOF."
         required: true
         type: string
-      provider:
-        description: "Pi provider id for the exact review model."
+      modelFile:
+        description: "HuggingFace file name of the pinned GGUF within the Qwen2.5-Coder-Instruct-GGUF repo (3B default; override to qwen2.5-coder-7b-instruct-q4_k_m.gguf or 1.5b for other sizes — sha256 must match)."
         required: true
         type: string
-        default: "anthropic"
-      modelId:
-        description: "Exact model id within the provider (no fallback is ever substituted)."
+        default: "qwen2.5-coder-3b-instruct-q4_k_m.gguf"
+      modelRepo:
+        description: "HuggingFace repo hosting the pinned GGUF."
         required: true
         type: string
-        default: "claude-opus-4-7"
-      effort:
-        description: "Thinking effort passed to the reviewer child session."
+        default: "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF"
+      modelSha256:
+        description: "Pinned sha256 of the GGUF file — verified fail-closed after download."
         required: true
         type: string
-        default: "high"
+        default: "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7"
 
 permissions:
   contents: write
@@ -55,29 +55,24 @@ jobs:
           cp apps/desktop/rev-e2e-image/Dockerfile rev-e2e-payload/image-context/Dockerfile
           node rev-e2e-payload/rev-e2e-tier-m-bundle.mjs --check
 
+      - name: Cache the pinned local model
+        id: model-cache
+        uses: actions/cache@v4
+        with:
+          path: model-cache
+          key: rev-local-model-${{ inputs.modelSha256 }}
+
+      - name: Download and verify the pinned local model
+        run: |
+          mkdir -p model-cache
+          if [ ! -f model-cache/model.gguf ]; then
+            curl -fSL --retry 3 "https://huggingface.co/${{ inputs.modelRepo }}/resolve/main/${{ inputs.modelFile }}" -o model-cache/model.gguf
+          fi
+          echo "${{ inputs.modelSha256 }}  model-cache/model.gguf" | sha256sum -c -
+          cp model-cache/model.gguf rev-e2e-payload/model.gguf
+
       - name: Run REV-002 Kiri bootstrap proof
         run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-linux-x64-deb.json --run-id gh-${{ github.run_id }}-rev-e2e-bootstrap --expect-arch x86_64
-
-      - name: Resolve provider credential
-        run: |
-          case "${{ inputs.provider }}" in
-            anthropic) key="${ANTHROPIC_API_KEY:-}" ;;
-            openai) key="${OPENAI_API_KEY:-}" ;;
-            google) key="${GOOGLE_API_KEY:-}" ;;
-            openrouter) key="${OPENROUTER_API_KEY:-}" ;;
-            *) key="" ;;
-          esac
-          if [ -z "$key" ]; then
-            echo "No GitHub Actions secret provisioned for provider '${{ inputs.provider }}'."
-            echo "Provision the repository secret before dispatching: anthropic ANTHROPIC_API_KEY, openai OPENAI_API_KEY, google GOOGLE_API_KEY, openrouter OPENROUTER_API_KEY."
-            exit 1
-          fi
-          echo "REV017_API_KEY=$key" >> "$GITHUB_ENV"
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
 
       - name: Run the REV end-to-end Tier M proof inside Kiri
         run: >
@@ -88,9 +83,7 @@ jobs:
           --run-id gh-${{ github.run_id }}-rev-e2e
           --attempt-id attempt-${{ github.run_attempt }}
         env:
-          REV017_PROVIDER: ${{ inputs.provider }}
-          REV017_MODEL_ID: ${{ inputs.modelId }}
-          REV017_EFFORT: ${{ inputs.effort }}
+          REV_MODEL_ID: ${{ inputs.modelFile }}
 
       - name: Upload REV e2e Tier M evidence
         if: always()

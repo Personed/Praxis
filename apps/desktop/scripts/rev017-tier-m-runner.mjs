@@ -6,7 +6,7 @@
 // declares that scope honestly.
 //
 // Usage: node rev017-tier-m-runner.mjs --fixtures <dir> --out <dir> [--check]
-// Env:   REV017_PROVIDER, REV017_MODEL_ID, REV017_EFFORT, REV017_API_KEY
+// Env:   REV_MODEL_ID (logical local model id), REV_MODEL_PATH (gguf in container), REV_LLAMA_SERVER_BIN
 
 import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -28,6 +28,11 @@ import {
   createReviewerSnapshotToolDefinitions,
   REVIEWER_CHILD_TOOL_NAMES,
 } from "../src/main/agent/reviewer-child-tools";
+import {
+  localModelConfig,
+  registerLocalProvider,
+  startLocalModelServer,
+} from "./rev-local-model.mjs";
 import { loadFixture } from "./rev017-harness.mjs";
 import { evaluateTierMOutcome } from "./rev017-tier-m-evaluate.mjs";
 
@@ -126,28 +131,20 @@ export function buildPromptContext({ objective, sourceSnapshotId, baselineDiff }
 }
 
 function resolveModel() {
-  const provider = process.env.REV017_PROVIDER;
-  const modelId = process.env.REV017_MODEL_ID;
-  const effort = process.env.REV017_EFFORT;
-  const apiKey = process.env.REV017_API_KEY;
-  if (!provider || !modelId || !effort) {
-    throw new Error("REV017_PROVIDER, REV017_MODEL_ID and REV017_EFFORT are required");
-  }
-  if (!apiKey) {
-    throw new Error(
-      `REV017_API_KEY is required: provision the provider credential secret before dispatch (provider=${provider})`,
-    );
-  }
+  const config = localModelConfig();
   const authStorage = AuthStorage.inMemory();
-  authStorage.setRuntimeApiKey(provider, apiKey);
   const modelRegistry = ModelRegistry.inMemory(authStorage);
-  const model = modelRegistry.find(provider, modelId);
-  if (!model) {
-    throw new Error(
-      `exact model not found in registry: ${provider}/${modelId} — no fallback is ever substituted`,
-    );
-  }
-  return { provider, modelId, effort, authStorage, modelRegistry, model };
+  const model = registerLocalProvider(modelRegistry, { modelId: config.modelId });
+  return {
+    provider: "local",
+    modelId: config.modelId,
+    effort: "off",
+    authStorage,
+    modelRegistry,
+    model,
+    modelPath: config.modelPath,
+    serverBin: config.serverBin,
+  };
 }
 
 async function runReviewerOnSnapshot({ snapshotRoot, prompt, selection }) {
@@ -233,10 +230,24 @@ async function evaluateFixture({ fixtureDir, selection, workRoot }) {
   let parsed;
   try {
     parsed = parseReviewerChildOutput(execution.text);
-  } catch (error) {
-    result.status = "contract_failed";
-    result.error = error instanceof Error ? error.message : String(error);
-    return result;
+  } catch {
+    // Local small models sometimes miss the strict schema on the first try:
+    // one corrective retry is adjudicated before declaring contract_failed.
+    result.firstOutputInvalid = true;
+    try {
+      execution = await runReviewerOnSnapshot({
+        snapshotRoot,
+        prompt: `${prompt}\n\nIMPORTANT: your response must be exactly one JSON object matching the required reviewer output schema — no prose, no markdown fences, no commentary.`,
+        selection,
+      });
+      result.retried = true;
+      result.rawOutput = execution.text;
+      parsed = parseReviewerChildOutput(execution.text);
+    } catch (error) {
+      result.status = "contract_failed";
+      result.error = error instanceof Error ? error.message : String(error);
+      return result;
+    }
   }
 
   const echoFailures = [];
@@ -290,6 +301,10 @@ async function main() {
 
   const startedAt = new Date().toISOString();
   const selection = resolveModel();
+  const server = await startLocalModelServer({
+    modelPath: selection.modelPath,
+    serverBin: selection.serverBin,
+  });
   const fixtureIds = (await readdir(fixturesRoot, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory() && entry.name.startsWith("fixture-"))
     .map((entry) => entry.name)
@@ -306,6 +321,7 @@ async function main() {
     );
   }
 
+  server.stop();
   const evaluated = fixtures.filter((fixture) => fixture.status === "evaluated");
   const report = {
     schemaVersion: 1,
@@ -318,10 +334,14 @@ async function main() {
       provider: selection.provider,
       modelId: selection.modelId,
       effort: selection.effort,
+      serving:
+        "local quantized model served by pinned llama.cpp llama-server on loopback inside the container — no API keys, no external provider",
       fallback: "none — exact model required, any substitution is impossible by construction",
+      qualityScope:
+        "evidence measures the behavior of this specific small local model; it proves the model-in-loop plumbing and chain behavior, not frontier-model review quality",
     },
     networkDecision:
-      "egress to the model provider is deliberately allowed inside the Kiri container (model-in-loop requires the API); all other containment (read-only rootfs, cap-drop ALL, no-new-privileges, user 1000:1000) is retained",
+      "container runs with --network none: the model is local on loopback, so the previous egress relaxation is reverted — containment is strictly stronger than the API-key design; all other containment (read-only rootfs, cap-drop ALL, no-new-privileges, user 1000:1000) is retained",
     fixtures,
     outcome: {
       evaluatedCount: evaluated.length,
