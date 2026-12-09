@@ -7,7 +7,7 @@ if [[ "$(uname -s)" != "Linux" ]]; then
 fi
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-repo_root=$(cd "$script_dir/../../../.." && pwd)
+repo_root=$(cd "$script_dir/../../.." && pwd)
 fixture="$repo_root/docs/super-reviewer/fixtures/rev017/fixture-introduced-defect"
 if [[ ! -d "$fixture/baseline" || ! -d "$fixture/candidate" ]]; then
   echo "REV-017 introduced-defect fixture is missing: $fixture" >&2
@@ -196,7 +196,7 @@ PY
 check_orphans() {
   local orphans=""
   for _ in $(seq 1 20); do
-    orphans=$(pgrep -af '(^|/)modus( |$)|/usr/lib/modus/|(^|/)kiri( |$)|/run/kiri/' 2>/dev/null || true)
+    orphans=$(pgrep -af '(^|/)modus( |$)|/usr/lib/[Mm]odus/|(^|/)kiri( |$)|/run/kiri/' 2>/dev/null || true)
     if [[ -z "$orphans" ]]; then
       break
     fi

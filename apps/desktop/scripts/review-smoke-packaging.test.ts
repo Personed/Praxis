@@ -22,6 +22,7 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(script).toContain("MODUS_REVIEW_SMOKE_PROBE=1");
     expect(script).toContain("MODUS_REVIEW_SMOKE_PROVIDER=mock");
     expect(script).toContain('MODUS_REVIEW_SMOKE_PHASE="$phase"');
+    expect(script).toContain('repo_root=$(cd "$script_dir/../../.." && pwd)');
     expect(script).toContain("fixture-introduced-defect");
     expect(script).toContain("readyForCrossProcessVerify");
     expect(script).toContain("crossProcessReopenVerified");
@@ -30,6 +31,7 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(script).toContain("pgrep -af");
     expect(script).toContain("docker -H unix:///run/kiri/docker.sock ps -q");
     expect(script).toContain("snapshot-staging-clean=pass");
+    expect(script).toContain("/usr/lib/[Mm]odus/");
     expect(script).toContain("orphan-check=pass");
   });
 
