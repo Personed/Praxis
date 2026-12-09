@@ -101,7 +101,12 @@ describe("rev-e2e derivative image build", () => {
 
   it("Dockerfile pins the bookworm git package", () => {
     expect(dockerfile).toContain("git=1:2.39.5-0+deb12u3");
-    expect(dockerfile).toContain("snapshot.debian.org/archive/debian/20261201T205452Z");
+    expect(dockerfile).toContain("snapshot.debian.org/archive/debian/20261208T203211Z");
+  });
+
+  it("Dockerfile disables the apt freshness check scoped to the pinned snapshot", () => {
+    expect(dockerfile).toContain("Acquire::Check-Valid-Until");
+    expect(dockerfile).toContain("apt.conf.d/90snapshot-pin");
   });
 
   it("Dockerfile drops back to the unprivileged user", () => {

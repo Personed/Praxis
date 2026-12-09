@@ -11,6 +11,12 @@
 # commit/tarball sha256 and the derived image id are recorded in proof reports;
 # this deviation from the REV-003 pinned image is declared in
 # docs/super-reviewer/rev017-evaluation-assessment.md.
+# The apt freshness check (Valid-Until) is disabled scoped to this image:
+# with a timestamp-pinned snapshot, rollback is already impossible by
+# construction — the client fetches exactly that signed snapshot. The check
+# only adds deterministic future breakage as real time passes; integrity
+# comes from the temporal pin, the signed Release files and the pinned
+# package versions.
 
 # syntax=docker/dockerfile:1
 FROM ghcr.io/personed/praxis-rev003-evidence@sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773 AS llama-build
@@ -22,10 +28,11 @@ ARG LLAMA_TARBALL_URL=https://codeload.github.com/ggml-org/llama.cpp/tar.gz/626a
 RUN set -eux; \
     rm -f /etc/apt/sources.list.d/debian.sources; \
     { \
-      printf '%s\n' "deb http://snapshot.debian.org/archive/debian/20261201T205452Z/ bookworm main"; \
-      printf '%s\n' "deb http://snapshot.debian.org/archive/debian/20261201T205452Z/ bookworm-updates main"; \
-      printf '%s\n' "deb http://snapshot.debian.org/archive/debian-security/20261201T194039Z/ bookworm-security main"; \
+      printf '%s\n' "deb http://snapshot.debian.org/archive/debian/20261208T203211Z/ bookworm main"; \
+      printf '%s\n' "deb http://snapshot.debian.org/archive/debian/20261208T203211Z/ bookworm-updates main"; \
+      printf '%s\n' "deb http://snapshot.debian.org/archive/debian-security/20261209T031800Z/ bookworm-security main"; \
     } > /etc/apt/sources.list; \
+    printf '%s\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/90snapshot-pin; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
       build-essential=12.9 \
@@ -57,10 +64,11 @@ USER 0:0
 RUN set -eux; \
     rm -f /etc/apt/sources.list.d/debian.sources; \
     { \
-      printf '%s\n' "deb http://snapshot.debian.org/archive/debian/20261201T205452Z/ bookworm main"; \
-      printf '%s\n' "deb http://snapshot.debian.org/archive/debian/20261201T205452Z/ bookworm-updates main"; \
-      printf '%s\n' "deb http://snapshot.debian.org/archive/debian-security/20261201T194039Z/ bookworm-security main"; \
+      printf '%s\n' "deb http://snapshot.debian.org/archive/debian/20261208T203211Z/ bookworm main"; \
+      printf '%s\n' "deb http://snapshot.debian.org/archive/debian/20261208T203211Z/ bookworm-updates main"; \
+      printf '%s\n' "deb http://snapshot.debian.org/archive/debian-security/20261209T031800Z/ bookworm-security main"; \
     } > /etc/apt/sources.list; \
+    printf '%s\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/90snapshot-pin; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
       git=1:2.39.5-0+deb12u3 \
