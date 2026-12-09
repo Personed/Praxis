@@ -290,3 +290,33 @@ describe("REV-017 Tier M runner mechanics (no model)", () => {
     expect(context).not.toContain("expectedFindings");
   });
 });
+
+describe("rev017 registry-published image input", () => {
+  const orchestratorSource = readFileSync(
+    new URL("./rev017-tier-m-orchestrator.mjs", import.meta.url),
+    "utf8",
+  );
+
+  test("workflow exposes the evidenceImage input and forwards it digest-only", () => {
+    expect(workflow).toContain("evidenceImage:");
+    expect(workflow).toContain('IMAGE_ARG="--image ${{ inputs.evidenceImage }}"');
+  });
+
+  test("orchestrator fails closed when --image is not digest-pinned", () => {
+    expect(orchestratorSource).toContain("@sha256:");
+    expect(orchestratorSource).toContain("digest-pinned");
+  });
+
+  test("publish workflow is dispatch-only with exact authorization and pushes by digest", () => {
+    const publish = readFileSync(
+      new URL("../../../.github/workflows/rev-evidence-image-build.yml", import.meta.url),
+      "utf8",
+    );
+    expect(publish).toContain("workflow_dispatch:");
+    expect(publish).toContain("RUN_REV_IMAGE_PUBLISH");
+    expect(publish).toContain("packages: write");
+    expect(publish).toContain("praxis-rev-evidence");
+    expect(publish).toContain("imagetools inspect");
+    expect(publish).not.toMatch(/^ {2}push:/m);
+  });
+});

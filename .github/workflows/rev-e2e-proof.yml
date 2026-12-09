@@ -7,6 +7,10 @@ on:
         description: "Explicitly authorize a real-model REV end-to-end Tier M proof on an ephemeral runner by entering RUN_REV_E2E_PROOF."
         required: true
         type: string
+      evidenceImage:
+        description: "Digest-pinned derivative evidence image (ghcr ...@sha256:...) from rev-evidence-image-build.yml — omit to attempt in-Kiri build"
+        required: false
+        type: string
       modelFile:
         description: "HuggingFace file name of the pinned GGUF within the Qwen2.5-Coder-Instruct-GGUF repo (3B default; override to qwen2.5-coder-7b-instruct-q4_k_m.gguf or 1.5b for other sizes — sha256 must match)."
         required: true
@@ -76,7 +80,10 @@ jobs:
 
       - name: Run the REV end-to-end Tier M proof inside Kiri
         run: >
-          node apps/desktop/scripts/rev-e2e-tier-m-orchestrator.mjs
+          IMAGE_ARG=""
+          if [ -n "${{ inputs.evidenceImage }}" ]; then IMAGE_ARG="--image ${{ inputs.evidenceImage }}"; fi
+          node apps/desktop/scripts/rev-e2e-tier-m-orchestrator.mjs \
+          ${IMAGE_ARG}
           --payload-dir rev-e2e-payload
           --evidence-dir rev-e2e-evidence
           --output rev-e2e-tier-m-outer-report.json

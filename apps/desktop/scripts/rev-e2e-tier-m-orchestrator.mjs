@@ -157,7 +157,10 @@ async function main() {
   const errors = [];
   const cleanup = [];
   const user = process.env.USER ?? "runner";
-  const image = derivedImageTag(args.runId);
+  if (args.image !== undefined && !args.image.includes("@sha256:")) {
+    throw new Error("--image must be digest-pinned (@sha256:) — mutable tags are not allowed");
+  }
+  const image = args.image ?? derivedImageTag(args.runId);
 
   if (!existsSync(join(payloadRoot, "rev-e2e-tier-m-bundle.mjs"))) {
     errors.push({ kind: "configuration", message: "payload lacks rev-e2e-tier-m-bundle.mjs" });
@@ -173,7 +176,7 @@ async function main() {
     errors.push({ kind: "configuration", message: "payload lacks fixtures/ directory" });
   }
   const buildContext = join(payloadRoot, "image-context");
-  if (!existsSync(join(buildContext, "Dockerfile"))) {
+  if (!args.image && !existsSync(join(buildContext, "Dockerfile"))) {
     errors.push({ kind: "configuration", message: "payload lacks image-context/Dockerfile" });
   }
 
@@ -228,14 +231,25 @@ async function main() {
   try {
     if (errors.length > 0) throw new Error(errors[0].message);
 
-    // Build the derivative image inside Kiri. Fast fail with a clear error if
-    // the build capability is absent — the documented fallback is the
-    // registry-built derivative image flow.
-    const build = await kiri(imageBuildArgs({ contextDir: buildContext, tag: image }), 600_000);
-    if (!build.ok) {
-      throw new Error(
-        `derivative image kiri build failed (capability may be unsupported — see documented fallback): ${clip(build.stderr, 1000)}`,
-      );
+    if (args.image) {
+      // Registry-built derivative image (fallback (b) adjudication): the image
+      // was built outside Kiri by rev-evidence-image-build.yml and is pulled by
+      // its immutable digest — the Dockerfile pins the REV-003 base by digest.
+      const pull = await kiri(["pull", image], 600_000);
+      if (!pull.ok) throw new Error(`derived image pull failed: ${clip(pull.stderr, 1000)}`);
+      report.imageDerivation.strategy =
+        "registry-published derivative image pulled by digest (fallback (b): kiri build capability absent in the microVM); built by rev-evidence-image-build.yml from the committed Dockerfile";
+      report.imageDerivation.pulledReference = image;
+    } else {
+      // Build the derivative image inside Kiri. Fast fail with a clear error if
+      // the build capability is absent — the documented fallback is the
+      // registry-built derivative image flow.
+      const build = await kiri(imageBuildArgs({ contextDir: buildContext, tag: image }), 600_000);
+      if (!build.ok) {
+        throw new Error(
+          `derivative image kiri build failed (capability may be unsupported — see documented fallback): ${clip(build.stderr, 1000)}`,
+        );
+      }
     }
     const inspect = await kiri(
       ["image", "inspect", image, "--format", "{{.Id}}|{{.Architecture}}|{{.Os}}"],

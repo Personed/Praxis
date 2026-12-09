@@ -152,6 +152,9 @@ async function main() {
   const outputPath = resolve(args.output);
   const evidenceRoot = resolve(args.evidenceDir);
   const payloadRoot = resolve(args.payloadDir);
+  if (args.image !== undefined && !args.image.includes("@sha256:")) {
+    throw new Error("--image must be digest-pinned (@sha256:) — mutable tags are not allowed");
+  }
   const image = args.image ?? derivedImageTag(args.runId);
   const commands = [];
   const errors = [];
@@ -225,6 +228,11 @@ async function main() {
     if (args.image) {
       const pull = await kiri(["pull", image], 240_000);
       if (!pull.ok) throw new Error(`evidence image pull failed: ${clip(pull.stderr, 1000)}`);
+      report.imageDerivation = {
+        strategy:
+          "registry-published derivative image pulled by digest (fallback (b): kiri build capability absent in the microVM); built by rev-evidence-image-build.yml from the committed Dockerfile",
+        pulledReference: image,
+      };
     } else {
       // Build the derivative image inside Kiri from the committed Dockerfile —
       // the pinned REV-003 base lacks llama-server, which the local-model lane

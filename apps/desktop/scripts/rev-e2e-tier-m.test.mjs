@@ -152,6 +152,36 @@ describe("rev-e2e workflow", () => {
   });
 });
 
+describe("rev-e2e registry-published image input", () => {
+  it("workflow exposes the evidenceImage input and forwards it digest-only", () => {
+    expect(workflow).toContain("evidenceImage:");
+    expect(workflow).toContain('IMAGE_ARG="--image ${{ inputs.evidenceImage }}"');
+  });
+
+  it("fails closed when --image is not digest-pinned", async () => {
+    const { spawnSync } = await import("node:child_process");
+    const result = spawnSync(
+      process.execPath,
+      [
+        new URL("./rev-e2e-tier-m-orchestrator.mjs", import.meta.url).pathname,
+        "--payload-dir",
+        "/nonexistent",
+        "--evidence-dir",
+        "/nonexistent",
+        "--output",
+        "/tmp/unused-report.json",
+        "--run-id",
+        "test",
+        "--image",
+        "ghcr.io/personed/praxis-rev-evidence:mutable-tag",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(result.status).not.toBe(0);
+    expect(`${result.stdout}${result.stderr}`).toContain("digest-pinned");
+  });
+});
+
 describe("rev-e2e runner mechanics", () => {
   it("parses --check as a boolean flag", () => {
     expect(runnerParseArgs(["--check"]).check).toBe(true);

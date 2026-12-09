@@ -1,0 +1,53 @@
+name: REV evidence derivative image build and publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Type RUN_REV_IMAGE_PUBLISH to authorize the publish"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    if: inputs.authorization == 'RUN_REV_IMAGE_PUBLISH'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Build and push the derivative evidence image
+        id: build
+        run: |
+          set -euo pipefail
+          IMAGE=ghcr.io/personed/praxis-rev-evidence
+          TAG=$(date -u +%Y%m%d)-$(git rev-parse --short HEAD)
+          docker buildx build \
+            --platform linux/amd64 \
+            --file apps/desktop/rev-e2e-image/Dockerfile \
+            --tag "$IMAGE:$TAG" \
+            --push \
+            apps/desktop/rev-e2e-image
+          DIGEST=$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{.Manifest.Digest}}')
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "reference=$IMAGE@$DIGEST" >> "$GITHUB_OUTPUT"
+
+      - name: Report the pinned reference
+        run: |
+          echo "## Derivative evidence image published" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Pinned reference for the Tier M lane input \`evidenceImage\`:" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ steps.build.outputs.reference }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "reference=${{ steps.build.outputs.reference }}"
