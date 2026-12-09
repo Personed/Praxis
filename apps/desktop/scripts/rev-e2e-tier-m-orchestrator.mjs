@@ -141,10 +141,10 @@ export function containerCreateArgs({ containerName, volumeName, runId, image })
     "sh",
     "-eu",
     "-c",
-    // Output goes to the tmpfs /tmp (mode 1777, writable by user 1000): the
-    // volume payload is root-owned because docker-compatible cp writes through
-    // the daemon as root — /work is read-only input for the container.
-    "node /work/rev-e2e-tier-m-bundle.mjs --fixtures /work/fixtures --out /tmp/out",
+    // Output goes to the persistent volume so evidence survives container stop;
+    // the root helper pre-creates /work/out owned by user 1000. The rest of the
+    // volume payload remains root-owned read input for the proof container.
+    "node /work/rev-e2e-tier-m-bundle.mjs --fixtures /work/fixtures --out /work/out",
   ];
 }
 
@@ -201,6 +201,8 @@ async function main() {
       user: "1000:1000",
       network:
         "none — the model is local on loopback; the previous provider-egress relaxation is reverted and containment is strictly stronger than the API-key design",
+      writableEvidenceOutput:
+        "/work/out only, pre-created by the root helper and owned by 1000:1000; the remaining /work payload is root-owned",
     },
     imageDerivation: {
       strategy:
@@ -293,7 +295,7 @@ async function main() {
         "--network",
         "none",
         "--user",
-        "1000:1000",
+        "0:0",
         "--mount",
         `type=volume,source=${volumeName},target=/work`,
         image,
@@ -312,6 +314,16 @@ async function main() {
     const copyIn = await kiri(["cp", `${payloadRoot}/.`, `${helperName}:/work/`], 120_000);
     if (!copyIn.ok)
       throw new Error(`payload copy into volume failed: ${clip(copyIn.stderr, 1000)}`);
+
+    const outputPreparation = await kiri(
+      ["exec", helperName, "sh", "-c", "mkdir -p /work/out && chown 1000:1000 /work/out"],
+      30_000,
+    );
+    if (!outputPreparation.ok) {
+      throw new Error(
+        `evidence output preparation failed: ${clip(outputPreparation.stderr, 1000)}`,
+      );
+    }
 
     await kiri(["rm", "-f", helperName], 30_000);
 
@@ -352,7 +364,7 @@ async function main() {
     report.containerLogs = { stdout: clip(logs.stdout), stderr: clip(logs.stderr) };
 
     await mkdir(evidenceRoot, { recursive: true });
-    const copy = await kiri(["cp", `${containerName}:/tmp/out/.`, evidenceRoot], 120_000);
+    const copy = await kiri(["cp", `${containerName}:/work/out/.`, evidenceRoot], 120_000);
     report.evidenceExport = { ok: copy.ok, stderr: clip(copy.stderr, 1000) };
     if (!copy.ok) {
       errors.push({

@@ -555,10 +555,6 @@ async function main() {
   // Orchestration mode: validate model selection once here so a missing
   // credential fails fast before any model spend.
   const selection = configureModelAuth();
-  const server = await startLocalModelServer({
-    modelPath: selection.modelPath,
-    serverBin: selection.serverBin,
-  });
   const fixturesRoot = resolve(args.fixtures);
   const outRoot = resolve(args.out);
   await mkdir(outRoot, { recursive: true });
@@ -608,24 +604,46 @@ async function main() {
   };
 
   await writeProgress({ complete: false });
+  let server;
   try {
+    server = await startLocalModelServer({
+      modelPath: selection.modelPath,
+      serverBin: selection.serverBin,
+    });
     for (const fixtureId of fixtureIds) {
       const fixtureWorkRoot = join(workRoot, `run-${fixtureId}`);
       mkdirSync(fixtureWorkRoot, { recursive: true });
-      fixtures.push(
-        await runFixtureInChildProcesses({
+      let fixtureResult;
+      try {
+        fixtureResult = await runFixtureInChildProcesses({
           fixtureDir: join(fixturesRoot, fixtureId),
           fixtureWorkRoot,
           outRoot,
-        }),
-      );
+        });
+      } catch (error) {
+        fixtureResult = {
+          fixtureId,
+          status: "infrastructure_failed",
+          error: error instanceof Error ? error.message : String(error),
+          checks: [],
+        };
+      }
+      fixtures.push(fixtureResult);
+      const fixtureStatePath = join(outRoot, `state-${fixtureId}.json`);
+      let priorFixtureState = {};
+      try {
+        priorFixtureState = JSON.parse(readFileSync(fixtureStatePath, "utf8"));
+      } catch {
+        // Missing or unreadable child state is replaced by the runner-level result.
+      }
+      writeJsonSyncAtomic(fixtureStatePath, { ...priorFixtureState, result: fixtureResult });
       await writeProgress({ complete: false });
     }
   } catch (error) {
     runnerError = error instanceof Error ? error.message : String(error);
   }
 
-  const modelServerCleanup = server.stop();
+  const modelServerCleanup = server?.stop();
   const report = await writeProgress({
     complete: fixtures.length === fixtureIds.length && !runnerError,
     final: true,

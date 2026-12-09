@@ -130,7 +130,7 @@ export async function startLocalModelServer({ modelPath, serverBin, port = LOCAL
   try {
     await waitForHealth(port, child);
   } catch (error) {
-    child.kill("SIGTERM");
+    stopChildProcess(child);
     throw new Error(
       `${error instanceof Error ? error.message : error}\nserver stderr: ${stderr.slice(-1000)}`,
     );

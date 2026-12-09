@@ -207,6 +207,18 @@ describe("REV-017 Tier M orchestrator", () => {
     expect(source).toContain("container still running");
     expect(source).toContain("report.finalContainerState?.running === false");
   });
+
+  test("persists evidence through /work/out prepared for user 1000", () => {
+    const source = readFileSync(
+      new URL("./rev017-tier-m-orchestrator.mjs", import.meta.url),
+      "utf8",
+    );
+    expect(source).toContain("--out /work/out");
+    expect(source).not.toContain("--out /tmp/out");
+    expect(source).toContain('"0:0"');
+    expect(source).toContain("mkdir -p /work/out && chown 1000:1000 /work/out");
+    expect(source).toContain("${containerName}:/work/out/.");
+  });
 });
 
 describe("REV Tier M incremental reporting", () => {
@@ -218,6 +230,8 @@ describe("REV Tier M incremental reporting", () => {
     const source = readFileSync(new URL("./rev017-tier-m-runner.mjs", import.meta.url), "utf8");
     expect(source).toContain("state-${fixtureId}.json");
     expect(source).toContain("writeJsonAtomic(reportPath, report)");
+    expect(source).toContain("server = await startLocalModelServer");
+    expect(source).toContain("server?.stop()");
   });
 
   test("partial REV-017 progress is never reported as pass", () => {

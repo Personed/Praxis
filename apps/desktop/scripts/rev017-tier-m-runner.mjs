@@ -306,10 +306,6 @@ async function main() {
 
   const startedAt = new Date().toISOString();
   const selection = resolveModel();
-  const server = await startLocalModelServer({
-    modelPath: selection.modelPath,
-    serverBin: selection.serverBin,
-  });
   const fixtureIds = (await readdir(fixturesRoot, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory() && entry.name.startsWith("fixture-"))
     .map((entry) => entry.name)
@@ -354,13 +350,27 @@ async function main() {
   };
 
   await writeProgress({ complete: false });
+  let server;
   try {
+    server = await startLocalModelServer({
+      modelPath: selection.modelPath,
+      serverBin: selection.serverBin,
+    });
     for (const fixtureId of fixtureIds) {
-      const fixtureResult = await evaluateFixture({
-        fixtureDir: join(fixturesRoot, fixtureId),
-        selection,
-        workRoot,
-      });
+      let fixtureResult;
+      try {
+        fixtureResult = await evaluateFixture({
+          fixtureDir: join(fixturesRoot, fixtureId),
+          selection,
+          workRoot,
+        });
+      } catch (error) {
+        fixtureResult = {
+          fixtureId,
+          status: "infrastructure_failed",
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
       fixtures.push(fixtureResult);
       await writeJsonAtomic(join(outRoot, `state-${fixtureId}.json`), { result: fixtureResult });
       await writeProgress({ complete: false });
@@ -369,7 +379,7 @@ async function main() {
     runnerError = error instanceof Error ? error.message : String(error);
   }
 
-  const modelServerCleanup = server.stop();
+  const modelServerCleanup = server?.stop();
   const report = await writeProgress({
     complete: fixtures.length === fixtureIds.length && !runnerError,
     final: true,

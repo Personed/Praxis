@@ -69,6 +69,18 @@ describe("rev-e2e orchestrator parseArgs", () => {
     expect(source).toContain("container still running");
     expect(source).toContain("report.finalContainerState?.running === false");
   });
+
+  it("persists evidence through /work/out prepared for user 1000", () => {
+    const source = readFileSync(
+      join(import.meta.dirname, "rev-e2e-tier-m-orchestrator.mjs"),
+      "utf8",
+    );
+    expect(source).toContain("--out /work/out");
+    expect(source).not.toContain("--out /tmp/out");
+    expect(source).toContain('"0:0"');
+    expect(source).toContain("mkdir -p /work/out && chown 1000:1000 /work/out");
+    expect(source).toContain("${containerName}:/work/out/.");
+  });
 });
 
 describe("rev-e2e container containment", () => {
@@ -256,6 +268,8 @@ describe("rev-e2e runner mechanics", () => {
     expect(source).toContain('runState.result?.status === "infrastructure_failed"');
     expect(source).toContain("REVIEWER_CONTRACT_RETRY_SUFFIX");
     expect(source).toContain("writeJsonAtomic(reportPath, report)");
+    expect(source).toContain("server = await startLocalModelServer");
+    expect(source).toContain("server?.stop()");
   });
 });
 
