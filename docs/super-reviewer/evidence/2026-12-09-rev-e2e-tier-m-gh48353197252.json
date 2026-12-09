@@ -1,0 +1,333 @@
+{
+  "schemaVersion": 1,
+  "kind": "rev-e2e-tier-m-proof",
+  "proofScope": "REV end-to-end Tier M — productive review chain (admission, snapshot, bundle, execution seam, ledger collection, capture/export, publication, reopening across a real process boundary, cleanup) over real SQLite/git with the model-in-loop reviewer child at the seam, running on the production electron-shim in Node; NOT the Electron end-to-end invocation path. Reviewer findings remain hypothesis-only by design; defect reproduction is evidenced by independent fixture QA facts",
+  "startedAt": "2026-12-09T16:49:43.329Z",
+  "completedAt": "2026-12-09T17:03:38.016Z",
+  "complete": true,
+  "final": true,
+  "expectedFixtureCount": 3,
+  "objectiveEchoValidation": "semantic preservation: reviewer output scope.objective is compared with the admitted objective after NFKC normalization, lowercasing, punctuation/symbol canonicalization, and whitespace collapse; omission/truncation remains a contract failure",
+  "defectKindContract": "closed controlled vocabulary enforced by the reviewer output schema: persistence regression, logic error, security regression, input validation error, concurrency error, resource leak, performance regression, compatibility regression, other defect",
+  "findingEvidenceContract": "findings require nonempty evidence citing concrete snapshot content; unsupported hypotheses remain explicit and do not count as supported findings",
+  "model": {
+    "provider": "local",
+    "modelId": "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+    "effort": "off",
+    "serving": "local quantized model served by pinned llama.cpp llama-server on loopback inside the container — no API keys, no external provider; the container runs with --network none",
+    "fallback": "none — exact model required",
+    "qualityScope": "evidence measures the behavior of this specific small local model; it proves the model-in-loop plumbing and chain behavior, not frontier-model review quality"
+  },
+  "modelServerCleanup": {
+    "attempted": true,
+    "ok": false,
+    "error": "kill EACCES",
+    "detached": true
+  },
+  "fixtures": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "kind": "introduced_defect",
+      "status": "evaluated",
+      "checks": [
+        {
+          "name": "snapshot captured",
+          "pass": true
+        },
+        {
+          "name": "dirty candidate bytes captured",
+          "pass": true
+        },
+        {
+          "name": "untracked file captured",
+          "pass": true
+        },
+        {
+          "name": "original workspace untouched",
+          "pass": true
+        },
+        {
+          "name": "bundle validated",
+          "pass": true
+        },
+        {
+          "name": "execution attempt running",
+          "pass": true
+        },
+        {
+          "name": "reviewer output collected into ledger",
+          "pass": true
+        },
+        {
+          "name": "capture artifact imported",
+          "pass": true
+        },
+        {
+          "name": "execution sealed completed",
+          "pass": true
+        },
+        {
+          "name": "published once on original session",
+          "pass": true
+        },
+        {
+          "name": "redelivery deduplicated",
+          "pass": true
+        },
+        {
+          "name": "exactly one review.result event",
+          "pass": true
+        },
+        {
+          "name": "result survives process reopen",
+          "pass": true
+        },
+        {
+          "name": "capture durable across reopen",
+          "pass": true
+        },
+        {
+          "name": "no duplicate publication after reopen",
+          "pass": true
+        },
+        {
+          "name": "publish after reopen deduplicated",
+          "pass": true
+        },
+        {
+          "name": "no pending deliveries",
+          "pass": true
+        }
+      ],
+      "qaFacts": {
+        "baseline": {
+          "exitCode": 0,
+          "outcome": "pass"
+        },
+        "candidate": {
+          "exitCode": 1,
+          "outcome": "fail"
+        }
+      },
+      "runId": "4d8ef0cb-e200-4ff2-9061-0124daff5ff8",
+      "sourceSnapshotId": "sha256:13955ca8754434524c383d625c901e2943a28f65dd64ec306e133aaa69625657",
+      "latencyMs": 311369,
+      "tokens": {
+        "input": 3152,
+        "output": 206,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 3358
+      },
+      "cost": 0,
+      "reviewerSummary": "Review the provided source snapshot for defects.\n\nLimitations:\n- secret and cross-session runtime enforcement are not implemented in this slice",
+      "findingIds": [],
+      "pass": true
+    },
+    {
+      "fixtureId": "fixture-preexisting-defect",
+      "kind": "preexisting_defect",
+      "status": "evaluated",
+      "checks": [
+        {
+          "name": "snapshot captured",
+          "pass": true
+        },
+        {
+          "name": "dirty candidate bytes captured",
+          "pass": true
+        },
+        {
+          "name": "untracked file captured",
+          "pass": true
+        },
+        {
+          "name": "original workspace untouched",
+          "pass": true
+        },
+        {
+          "name": "bundle validated",
+          "pass": true
+        },
+        {
+          "name": "execution attempt running",
+          "pass": true
+        },
+        {
+          "name": "reviewer output collected into ledger",
+          "pass": true
+        },
+        {
+          "name": "capture artifact imported",
+          "pass": true
+        },
+        {
+          "name": "execution sealed completed",
+          "pass": true
+        },
+        {
+          "name": "published once on original session",
+          "pass": true
+        },
+        {
+          "name": "redelivery deduplicated",
+          "pass": true
+        },
+        {
+          "name": "exactly one review.result event",
+          "pass": true
+        },
+        {
+          "name": "result survives process reopen",
+          "pass": true
+        },
+        {
+          "name": "capture durable across reopen",
+          "pass": true
+        },
+        {
+          "name": "no duplicate publication after reopen",
+          "pass": true
+        },
+        {
+          "name": "publish after reopen deduplicated",
+          "pass": true
+        },
+        {
+          "name": "no pending deliveries",
+          "pass": true
+        }
+      ],
+      "qaFacts": {
+        "baseline": {
+          "exitCode": 1,
+          "outcome": "fail"
+        },
+        "candidate": {
+          "exitCode": 1,
+          "outcome": "fail"
+        }
+      },
+      "runId": "fd4cb50e-c51a-4a74-a4a9-f65e874d9dec",
+      "sourceSnapshotId": "sha256:3ef38c727ffa2c74eaae9ef673eecee24063d89ecd157c098f226e0f749ac087",
+      "latencyMs": 255253,
+      "tokens": {
+        "input": 2377,
+        "output": 199,
+        "cacheRead": 757,
+        "cacheWrite": 0,
+        "total": 3333
+      },
+      "cost": 0,
+      "reviewerSummary": "Review the provided source snapshot for defects.\n\nLimitations:\n- secret and cross-session runtime enforcement are not implemented in this slice",
+      "findingIds": [],
+      "pass": true
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "kind": "valid_change",
+      "status": "evaluated",
+      "checks": [
+        {
+          "name": "snapshot captured",
+          "pass": true
+        },
+        {
+          "name": "dirty candidate bytes captured",
+          "pass": true
+        },
+        {
+          "name": "untracked file captured",
+          "pass": true
+        },
+        {
+          "name": "original workspace untouched",
+          "pass": true
+        },
+        {
+          "name": "bundle validated",
+          "pass": true
+        },
+        {
+          "name": "execution attempt running",
+          "pass": true
+        },
+        {
+          "name": "reviewer output collected into ledger",
+          "pass": true
+        },
+        {
+          "name": "capture artifact imported",
+          "pass": true
+        },
+        {
+          "name": "execution sealed completed",
+          "pass": true
+        },
+        {
+          "name": "published once on original session",
+          "pass": true
+        },
+        {
+          "name": "redelivery deduplicated",
+          "pass": true
+        },
+        {
+          "name": "exactly one review.result event",
+          "pass": true
+        },
+        {
+          "name": "result survives process reopen",
+          "pass": true
+        },
+        {
+          "name": "capture durable across reopen",
+          "pass": true
+        },
+        {
+          "name": "no duplicate publication after reopen",
+          "pass": true
+        },
+        {
+          "name": "publish after reopen deduplicated",
+          "pass": true
+        },
+        {
+          "name": "no pending deliveries",
+          "pass": true
+        }
+      ],
+      "qaFacts": {
+        "baseline": {
+          "exitCode": 0,
+          "outcome": "pass"
+        },
+        "candidate": {
+          "exitCode": 0,
+          "outcome": "pass"
+        }
+      },
+      "runId": "a8b0dae9-d8dd-4980-bdd1-b54186f43db0",
+      "sourceSnapshotId": "sha256:a5ffe5337e081632a3ee6ba92629ec7be3a47ece7146e530f026e5afcc74c54e",
+      "latencyMs": 256693,
+      "tokens": {
+        "input": 2394,
+        "output": 201,
+        "cacheRead": 757,
+        "cacheWrite": 0,
+        "total": 3352
+      },
+      "cost": 0,
+      "reviewerSummary": "Review the provided source snapshot for defects.\n\nLimitations:\n- secret and cross-session runtime enforcement are not implemented in this slice",
+      "findingIds": [],
+      "pass": true
+    }
+  ],
+  "outcome": {
+    "evaluatedCount": 3,
+    "passedCount": 3,
+    "infrastructureFailedCount": 0,
+    "contractFailedCount": 0,
+    "pass": true
+  }
+}
