@@ -1,0 +1,272 @@
+{
+  "schemaVersion": 1,
+  "kind": "rev-e2e-tier-m-proof",
+  "proofScope": "REV end-to-end Tier M — productive review chain (admission, snapshot, bundle, execution seam, ledger collection, capture/export, publication, reopening across a real process boundary, cleanup) over real SQLite/git with the model-in-loop reviewer child at the seam, running on the production electron-shim in Node; NOT the Electron end-to-end invocation path. Reviewer findings remain hypothesis-only by design; defect reproduction is evidenced by independent fixture QA facts",
+  "startedAt": "2026-12-09T06:56:17.836Z",
+  "completedAt": "2026-12-09T07:06:59.478Z",
+  "complete": true,
+  "final": true,
+  "expectedFixtureCount": 3,
+  "model": {
+    "provider": "local",
+    "modelId": "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+    "effort": "off",
+    "serving": "local quantized model served by pinned llama.cpp llama-server on loopback inside the container — no API keys, no external provider; the container runs with --network none",
+    "fallback": "none — exact model required",
+    "qualityScope": "evidence measures the behavior of this specific small local model; it proves the model-in-loop plumbing and chain behavior, not frontier-model review quality"
+  },
+  "modelServerCleanup": {
+    "attempted": true,
+    "ok": false,
+    "error": "kill EACCES",
+    "detached": true
+  },
+  "fixtures": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "kind": "introduced_defect",
+      "status": "infrastructure_failed",
+      "checks": [
+        {
+          "name": "snapshot captured",
+          "pass": true
+        },
+        {
+          "name": "dirty candidate bytes captured",
+          "pass": true
+        },
+        {
+          "name": "untracked file captured",
+          "pass": true
+        },
+        {
+          "name": "original workspace untouched",
+          "pass": true
+        },
+        {
+          "name": "bundle validated",
+          "pass": true
+        },
+        {
+          "name": "execution attempt running",
+          "pass": true
+        },
+        {
+          "name": "reviewer output collected into ledger",
+          "pass": true
+        },
+        {
+          "name": "capture artifact imported",
+          "pass": true
+        },
+        {
+          "name": "execution sealed completed",
+          "pass": true
+        },
+        {
+          "name": "published once on original session",
+          "pass": true
+        },
+        {
+          "name": "redelivery deduplicated",
+          "pass": true
+        },
+        {
+          "name": "exactly one review.result event",
+          "pass": true
+        }
+      ],
+      "qaFacts": {
+        "baseline": {
+          "exitCode": 0,
+          "outcome": "pass"
+        },
+        "candidate": {
+          "exitCode": 1,
+          "outcome": "fail"
+        }
+      },
+      "runId": "34592d51-c49c-46dc-ba77-4a303126e209",
+      "sourceSnapshotId": "sha256:c907ae71f21700d60eb63bb15d4d780395152c2cd42eb23d760d1230ea960a10",
+      "latencyMs": 200719,
+      "tokens": {
+        "input": 2878,
+        "output": 307,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 3185
+      },
+      "cost": 0,
+      "reviewerSummary": "Review the source snapshot for defects.\n\nLimitations:\n- Editor buffer availability is not enforced in this slice.\n- Secret isolation is not enforced in this slice.",
+      "findingIds": [],
+      "error": "verify phase did not produce an evaluation: Command failed: /usr/local/bin/node /work/rev-e2e-tier-m-bundle.mjs --phase verify --state-path /work/out/state-fixture-introduced-defect.json\nProvided value cannot be bound to SQLite parameter 4.\n"
+    },
+    {
+      "fixtureId": "fixture-preexisting-defect",
+      "kind": "preexisting_defect",
+      "status": "infrastructure_failed",
+      "checks": [
+        {
+          "name": "snapshot captured",
+          "pass": true
+        },
+        {
+          "name": "dirty candidate bytes captured",
+          "pass": true
+        },
+        {
+          "name": "untracked file captured",
+          "pass": true
+        },
+        {
+          "name": "original workspace untouched",
+          "pass": true
+        },
+        {
+          "name": "bundle validated",
+          "pass": true
+        },
+        {
+          "name": "execution attempt running",
+          "pass": true
+        },
+        {
+          "name": "reviewer output collected into ledger",
+          "pass": true
+        },
+        {
+          "name": "capture artifact imported",
+          "pass": true
+        },
+        {
+          "name": "execution sealed completed",
+          "pass": true
+        },
+        {
+          "name": "published once on original session",
+          "pass": true
+        },
+        {
+          "name": "redelivery deduplicated",
+          "pass": true
+        },
+        {
+          "name": "exactly one review.result event",
+          "pass": true
+        }
+      ],
+      "qaFacts": {
+        "baseline": {
+          "exitCode": 1,
+          "outcome": "fail"
+        },
+        "candidate": {
+          "exitCode": 1,
+          "outcome": "fail"
+        }
+      },
+      "runId": "aafcaad8-ef99-435a-8615-98e13c9b6331",
+      "sourceSnapshotId": "sha256:e13188673e90b24e3bfe32e7f586ea9dbb811746d1a47d7a1f99e8ef8fdf86df",
+      "latencyMs": 257378,
+      "tokens": {
+        "input": 2410,
+        "output": 499,
+        "cacheRead": 484,
+        "cacheWrite": 0,
+        "total": 3393
+      },
+      "cost": 0,
+      "firstOutputInvalid": true,
+      "retried": true,
+      "reviewerSummary": "Reviewing the source snapshot for defects\n\nLimitations:\n- Editor buffer capture is unavailable; saved files on disk only\n- Secret and cross-session runtime enforcement are not implemented in this slice",
+      "findingIds": [],
+      "error": "verify phase did not produce an evaluation: Command failed: /usr/local/bin/node /work/rev-e2e-tier-m-bundle.mjs --phase verify --state-path /work/out/state-fixture-preexisting-defect.json\nProvided value cannot be bound to SQLite parameter 4.\n"
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "kind": "valid_change",
+      "status": "infrastructure_failed",
+      "checks": [
+        {
+          "name": "snapshot captured",
+          "pass": true
+        },
+        {
+          "name": "dirty candidate bytes captured",
+          "pass": true
+        },
+        {
+          "name": "untracked file captured",
+          "pass": true
+        },
+        {
+          "name": "original workspace untouched",
+          "pass": true
+        },
+        {
+          "name": "bundle validated",
+          "pass": true
+        },
+        {
+          "name": "execution attempt running",
+          "pass": true
+        },
+        {
+          "name": "reviewer output collected into ledger",
+          "pass": true
+        },
+        {
+          "name": "capture artifact imported",
+          "pass": true
+        },
+        {
+          "name": "execution sealed completed",
+          "pass": true
+        },
+        {
+          "name": "published once on original session",
+          "pass": true
+        },
+        {
+          "name": "redelivery deduplicated",
+          "pass": true
+        },
+        {
+          "name": "exactly one review.result event",
+          "pass": true
+        }
+      ],
+      "qaFacts": {
+        "baseline": {
+          "exitCode": 0,
+          "outcome": "pass"
+        },
+        "candidate": {
+          "exitCode": 0,
+          "outcome": "pass"
+        }
+      },
+      "runId": "83281999-9e71-4c20-8b43-686cae487a39",
+      "sourceSnapshotId": "sha256:6986e9ea4ea939465c8784009bd7eea5cdfd063e0c127cb158845e936024af60",
+      "latencyMs": 174697,
+      "tokens": {
+        "input": 2402,
+        "output": 305,
+        "cacheRead": 484,
+        "cacheWrite": 0,
+        "total": 3191
+      },
+      "cost": 0,
+      "reviewerSummary": "Review the provided source snapshot for defects.\n\nLimitations:\n- Editor buffer availability is not enforced in this slice.\n- Secret isolation is not enforced in this slice.",
+      "findingIds": [],
+      "error": "verify phase did not produce an evaluation: Command failed: /usr/local/bin/node /work/rev-e2e-tier-m-bundle.mjs --phase verify --state-path /work/out/state-fixture-valid-change.json\nProvided value cannot be bound to SQLite parameter 4.\n"
+    }
+  ],
+  "outcome": {
+    "evaluatedCount": 0,
+    "passedCount": 0,
+    "infrastructureFailedCount": 3,
+    "contractFailedCount": 0,
+    "pass": false
+  }
+}
