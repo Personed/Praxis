@@ -9023,6 +9023,22 @@ describe("PiSdkRuntime", () => {
       )
       .get(bundle.reviewRunId) as { confidence: string; severity: string } | undefined;
     expect(finding).toEqual({ confidence: "hypothesis", severity: "high" });
+    const reviewerOutput = getDatabase()
+      .prepare(
+        "select output_json as outputJson, unsupported_hypothesis_count as unsupportedCount from reviewer_child_outputs where review_id = ?",
+      )
+      .get(bundle.reviewRunId) as { outputJson: string; unsupportedCount: number } | undefined;
+    expect(reviewerOutput?.unsupportedCount).toBe(0);
+    expect(JSON.parse(reviewerOutput?.outputJson ?? "{}")).toMatchObject({
+      findings: [
+        {
+          kind: "persistence regression",
+          detail: "The save path can discard state.",
+          evidence: "The write ordering is visible in the frozen file.",
+          attribution: "candidate",
+        },
+      ],
+    });
     expect(
       getDatabase()
         .prepare(
@@ -9170,6 +9186,59 @@ describe("PiSdkRuntime", () => {
         .prepare("select count(*) as count from review_findings where review_id = ?")
         .get(bundle.reviewRunId),
     ).toEqual({ count: 0 });
+  });
+
+  it("retries once after malformed reviewer output and persists explicit retry telemetry", async () => {
+    const bundle = await createReviewContextFixture(true);
+    const prompt = vi.fn(async (message: string) => {
+      const corrective = message.includes(
+        "IMPORTANT: your response must be exactly one JSON object",
+      );
+      mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
+      mocks.emitPiEvent({
+        type: "message_update",
+        message: { role: "assistant" },
+        assistantMessageEvent: {
+          type: "text_delta",
+          delta: corrective ? structuredReviewerOutput(bundle.sourceSnapshotId) : "not json",
+        },
+      });
+      mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
+    });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({ prompt }),
+    }));
+    const runtime = new PiSdkRuntime();
+    const started = await runtime.runSubagent(createWindowStub(), {
+      parentSessionId: bundle.parentSessionId,
+      task: "Review frozen snapshot",
+      prompt: "Review the frozen tree.",
+      subagentType: "reviewer",
+      subagent: { name: "reviewer", body: "", model: "inherit", readOnly: true },
+      reviewContextBundle: {
+        artifactRoot: bundle.artifactRoot,
+        contextSnapshotId: bundle.contextSnapshotId,
+        reviewRunId: bundle.reviewRunId,
+      },
+    });
+
+    const waited = await runtime.waitBackground({
+      sessionId: bundle.parentSessionId,
+      timeoutMs: 5_000,
+      subagentIds: [started.session.id],
+    });
+    expect(waited.subagents[0]).toMatchObject({
+      status: "completed",
+      reviewResult: expect.objectContaining({ executionStatus: "completed" }),
+    });
+    expect(prompt).toHaveBeenCalledTimes(2);
+    expect(
+      getDatabase()
+        .prepare(
+          "select contract_retry_count as retryCount, unsupported_hypothesis_count as unsupportedCount from reviewer_child_outputs where review_id = ?",
+        )
+        .get(bundle.reviewRunId),
+    ).toEqual({ retryCount: 1, unsupportedCount: 0 });
   });
 
   it("rejects structured reviewer output that does not preserve the admitted objective", async () => {

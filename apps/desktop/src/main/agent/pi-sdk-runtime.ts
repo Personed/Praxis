@@ -294,12 +294,16 @@ import {
 } from "./review-context-execution";
 import { ReviewDeliveryStore } from "./review-delivery-store";
 import { ReviewLedgerStore, type ReviewRun } from "./review-ledger-store";
-import { collectReviewerChildOutput } from "./reviewer-child-collect";
+import {
+  collectReviewerChildOutput,
+  validateReviewerChildOutputSemantics,
+} from "./reviewer-child-collect";
 import { createReviewerChildResources } from "./reviewer-child-resources";
 import {
   createReviewerSnapshotToolDefinitions,
   REVIEWER_CHILD_TOOL_NAMES,
 } from "./reviewer-child-tools";
+import { REVIEWER_CONTRACT_RETRY_SUFFIX } from "./reviewer-contract-retry";
 import { PI_ROOT_LEAF } from "./rollback-service";
 import {
   isRunCancellationRequested,
@@ -6410,7 +6414,7 @@ export class PiSdkRuntime implements AgentRuntime {
       }
     }
 
-    const childRun = listAgentRuns(session.id).at(-1);
+    let childRun = listAgentRuns(session.id).at(-1);
     let failed =
       Boolean(promptError) ||
       Boolean(reviewContextError) ||
@@ -6449,6 +6453,54 @@ export class PiSdkRuntime implements AgentRuntime {
       return;
     }
 
+    let contractRetryCount: 0 | 1 = 0;
+    if (
+      input.reviewExecution &&
+      input.reviewContext &&
+      !failed &&
+      childRun?.status === "completed"
+    ) {
+      let firstOutputValid = true;
+      try {
+        await validateReviewerChildOutputSemantics(input.reviewExecution.scope, {
+          text: output,
+          objective: input.reviewContext.objective,
+          baseline: input.reviewContext.baseline,
+          sourceContentDirectory: input.reviewContext.sourceContentDirectory,
+        });
+      } catch {
+        firstOutputValid = false;
+      }
+      if (!firstOutputValid) {
+        const retryUserMessageId = `subagent-user:${randomUUID()}`;
+        this.reviewerInitialPromptTokens.set(session.id, retryUserMessageId);
+        try {
+          await this.prompt(window, {
+            sessionId: session.id,
+            message: `${composeSubagentPrompt(input)}\n\n${REVIEWER_CONTRACT_RETRY_SUFFIX}`,
+            context: [],
+            delivery: "normal",
+            userMessageId: retryUserMessageId,
+            ...(childModel ? { model: childModel } : {}),
+          });
+          contractRetryCount = 1;
+          childRun = listAgentRuns(session.id).at(-1);
+          output =
+            lastAssistantOutput(session.id) ??
+            "Reviewer corrective retry finished without assistant output.";
+          if (childRun?.status !== "completed") {
+            failed = true;
+            output = `Reviewer corrective retry did not complete: ${childRun?.error ?? childRun?.status ?? "missing run"}`;
+          }
+        } catch (error) {
+          failed = true;
+          output = `Reviewer corrective retry failed before completion: ${
+            error instanceof Error ? error.message : String(error)
+          }`;
+        }
+      }
+    }
+
     if (
       input.reviewExecution &&
       input.reviewContext &&
@@ -6461,14 +6513,15 @@ export class PiSdkRuntime implements AgentRuntime {
           objective: input.reviewContext.objective,
           baseline: input.reviewContext.baseline,
           sourceContentDirectory: input.reviewContext.sourceContentDirectory,
+          contractRetryCount,
         });
         output = collected.normalizedOutput;
         reviewSummary = collected.summary;
       } catch (error) {
         failed = true;
-        output = `Reviewer child output did not satisfy the structured contract: ${
-          error instanceof Error ? error.message : String(error)
-        }`;
+        output = `Reviewer child output did not satisfy the structured contract${
+          contractRetryCount === 1 ? " after one schema-corrective retry" : ""
+        }: ${error instanceof Error ? error.message : String(error)}`;
         reviewSummary = output;
       }
     }

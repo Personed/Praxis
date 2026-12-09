@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { dirname, resolve } from "node:path";
 
 import { listAgentEventRawPage } from "../main/agent/agent-event-store";
+import { evaluateTierMOutcome } from "../main/agent/rev017-evaluation";
 import { ReviewArtifactStore } from "../main/agent/review-artifact-store";
 import { canonicalSourceSnapshotContentDirectory } from "../main/agent/review-canonical-snapshots";
 import { validateReviewContextBundle } from "../main/agent/review-context-bundle";
@@ -15,6 +16,7 @@ import {
   ReviewExecutionStore,
 } from "../main/agent/review-execution-store";
 import { ReviewLedgerStore } from "../main/agent/review-ledger-store";
+import { ReviewerChildOutputStore } from "../main/agent/reviewer-child-output-store";
 import { databasePath, getDatabase } from "../main/db/database";
 import { IPC_CHANNELS } from "../main/ipc/channels";
 import type { AgentReviewAdmission } from "../shared/contracts";
@@ -26,7 +28,15 @@ const WORKSPACE_ENV = "MODUS_REVIEW_SMOKE_WORKSPACE";
 const REPORT_ENV = "MODUS_REVIEW_SMOKE_REPORT";
 const PROVIDER_ENV = "MODUS_REVIEW_SMOKE_PROVIDER";
 const PHASE_ENV = "MODUS_REVIEW_SMOKE_PHASE";
+const MODEL_ENDPOINT_ENV = "MODUS_REVIEW_SMOKE_MODEL_ENDPOINT";
+const MODEL_ID_ENV = "MODUS_REVIEW_SMOKE_MODEL_ID";
+const MODEL_REPO_ENV = "MODUS_REVIEW_SMOKE_MODEL_REPO";
+const MODEL_FILE_ENV = "MODUS_REVIEW_SMOKE_MODEL_FILE";
+const MODEL_SHA256_ENV = "MODUS_REVIEW_SMOKE_MODEL_SHA256";
+const FIXTURE_MANIFEST_ENV = "MODUS_REVIEW_SMOKE_FIXTURE_MANIFEST";
 const BOOT_EVENT = "main-window-ready";
+
+type ProviderMode = "mock" | "local";
 const BOOT_TIMEOUT_MS = 30_000;
 
 type Check = { name: string; pass: boolean };
@@ -68,31 +78,115 @@ function writeReport(path: string, report: SmokeReport): void {
   renameSync(temporary, path);
 }
 
-function baseReport(reportPath: string, workspace: string): SmokeReport {
+function smokeProviderMode(env: NodeJS.ProcessEnv = process.env): ProviderMode {
+  const provider = env[PROVIDER_ENV] ?? "mock";
+  if (provider !== "mock" && provider !== "local") {
+    throw new Error(`unsupported review smoke provider: ${provider}`);
+  }
+  return provider;
+}
+
+function requiredEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required for the local review smoke provider`);
+  return value;
+}
+
+function requiredLoopbackEndpoint(): string {
+  const endpoint = requiredEnv(MODEL_ENDPOINT_ENV);
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    throw new Error(`${MODEL_ENDPOINT_ENV} must be a valid loopback URL`);
+  }
+  if (url.protocol !== "http:" || (url.hostname !== "127.0.0.1" && url.hostname !== "localhost")) {
+    throw new Error(`${MODEL_ENDPOINT_ENV} must be an http loopback URL`);
+  }
+  return endpoint;
+}
+
+type FixtureManifest = {
+  fixtureId: string;
+  kind: "introduced_defect" | "valid_change" | "preexisting_defect";
+  oracle: {
+    acceptance?: {
+      minLineOverlap?: number;
+      minKeywordCoverage?: number;
+      requireKindMatch?: boolean;
+    };
+    regions?: Array<{
+      file: string;
+      lineStart: number;
+      lineEnd: number;
+      kind: string;
+      keywords?: string[];
+    }>;
+  };
+};
+
+function loadFixtureManifest(): FixtureManifest {
+  const path = requiredEnv(FIXTURE_MANIFEST_ENV);
+  const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<FixtureManifest>;
+  if (
+    (parsed.kind !== "introduced_defect" &&
+      parsed.kind !== "valid_change" &&
+      parsed.kind !== "preexisting_defect") ||
+    typeof parsed.fixtureId !== "string" ||
+    !parsed.oracle ||
+    typeof parsed.oracle !== "object"
+  ) {
+    throw new Error(`review smoke fixture manifest is invalid: ${path}`);
+  }
+  return { fixtureId: parsed.fixtureId, kind: parsed.kind, oracle: parsed.oracle };
+}
+
+function baseReport(
+  reportPath: string,
+  workspace: string,
+  providerMode: ProviderMode,
+): SmokeReport {
+  const local = providerMode === "local";
   return {
     schemaVersion: 1,
     kind: "linux-packaged-review-smoke",
-    probeScope:
-      "plumbing-only packaged smoke: the deterministic mock provider exercises the productive review:start admission, reviewer-child execution, and durable review pipeline; it is not verdict-quality evidence. UI click-through is not exercised.",
+    probeScope: local
+      ? "packaged verdict smoke: a real pinned local GGUF reviewer exercises the productive review:start admission, reviewer-child execution, durable review pipeline, and strict REV-017 verdict evaluation in the installed app; it measures this small local model, not frontier-model quality. UI click-through is not exercised."
+      : "plumbing-only packaged smoke: the deterministic mock provider exercises the productive review:start admission, reviewer-child execution, and durable review pipeline; it is not verdict-quality evidence. UI click-through is not exercised.",
     invocation: {
       mode: "productive-review-start-ipc-handler",
       status: "productive-callsite",
       declaration:
         "the harness invokes the registered productive IPC handler review:start over the real renderer/host-to-sidecar websocket RPC transport; UI click-through is not exercised",
-      modelConfiguration:
-        "the deterministic mock provider is configured through the productive model:upsert-custom-provider IPC handler",
+      modelConfiguration: local
+        ? "the pinned local GGUF OpenAI-compatible endpoint is configured through the productive model:upsert-custom-provider IPC handler"
+        : "the deterministic mock provider is configured through the productive model:upsert-custom-provider IPC handler",
       origin:
         "synthetic durable workspace origin session seeded in the disposable probe SQLite home; no user-created origin session is claimed; the reviewer child session and review run are product-created",
       capture:
         "capture import is harness-level artifact-store plumbing using the terminal review result payload; automatic product capture of diff reviews is not claimed",
     },
-    provider: {
-      kind: "mock",
-      deterministic: true,
-      gguf: false,
-      secrets: false,
-      endpoint: "loopback",
-    },
+    provider: local
+      ? {
+          kind: "local",
+          deterministic: false,
+          gguf: true,
+          secrets: false,
+          endpoint: "loopback",
+          modelId: process.env[MODEL_ID_ENV],
+          modelRepo: process.env[MODEL_REPO_ENV],
+          modelFile: process.env[MODEL_FILE_ENV],
+          modelSha256: process.env[MODEL_SHA256_ENV],
+          qualityScope:
+            "evidence measures the behavior of this specific pinned small local model in the installed package; it is not frontier-model review-quality evidence",
+        }
+      : {
+          kind: "mock",
+          deterministic: true,
+          gguf: false,
+          secrets: false,
+          endpoint: "loopback",
+        },
     boot: {
       processAliveAtReport: true,
       mainWindowReadyObserved: false,
@@ -343,24 +437,26 @@ async function invokeProductiveIpc<T>(
   return { value: result.value, transport: result.transport };
 }
 
-async function configureMockProviderThroughProductIpc(
+async function configureProviderThroughProductIpc(
   transport: ProbeRpcTransport,
-  baseUrl: string,
+  input: { mode: ProviderMode; baseUrl: string; modelId: string },
 ): Promise<string> {
-  const provider = "review-smoke-mock";
-  const modelId = "deterministic-reviewer";
+  const provider = input.mode === "local" ? "review-smoke-local" : "review-smoke-mock";
   await invokeProductiveIpc<unknown>(transport, IPC_CHANNELS.modelUpsertCustomProvider, [
     {
       provider,
-      name: "Review smoke deterministic mock",
-      baseUrl,
-      apiKey: "mock-no-secret",
+      name:
+        input.mode === "local"
+          ? "Review smoke pinned local model"
+          : "Review smoke deterministic mock",
+      baseUrl: input.baseUrl,
+      apiKey: input.mode === "local" ? "local-no-key" : "mock-no-secret",
       api: "openai-completions",
       authHeader: true,
       models: [
         {
-          id: modelId,
-          name: modelId,
+          id: input.modelId,
+          name: input.modelId,
           api: "openai-completions",
           reasoning: false,
           input: ["text"],
@@ -371,7 +467,7 @@ async function configureMockProviderThroughProductIpc(
       ],
     },
   ]);
-  return `${provider}/${modelId}`;
+  return `${provider}/${input.modelId}`;
 }
 
 function reviewRequestEvents(sessionId: string) {
@@ -380,21 +476,31 @@ function reviewRequestEvents(sessionId: string) {
   );
 }
 
-async function waitForPublishedReview(scope: ReviewExecutionScope): Promise<void> {
-  const deadline = Date.now() + 30_000;
+async function waitForPublishedReview(
+  scope: ReviewExecutionScope,
+  timeoutMs = 30_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (reviewEvents(scope.originSessionId).length > 0) return;
     await new Promise((resolveWait) => setTimeout(resolveWait, 100));
   }
-  throw new Error("productive review did not publish review.result within 30000ms");
+  throw new Error(`productive review did not publish review.result within ${timeoutMs}ms`);
 }
 
 async function runPhase(
   reportPath: string,
   workspace: string,
   transport: ProbeRpcTransport,
+  providerMode: ProviderMode,
 ): Promise<void> {
-  const report = baseReport(reportPath, workspace);
+  const report = baseReport(reportPath, workspace, providerMode);
+  const fixtureManifest = providerMode === "local" ? loadFixtureManifest() : null;
+  if (fixtureManifest) {
+    report.fixture.id = fixtureManifest.fixtureId;
+    report.fixture.kind = fixtureManifest.kind;
+    report.fixture.manifest = process.env[FIXTURE_MANIFEST_ENV];
+  }
   try {
     await waitForMainWindowReady(reportPath, report);
     report.phases.boot = "main-window-ready";
@@ -402,13 +508,22 @@ async function runPhase(
 
     const artifactRoot = defaultReviewContextArtifactRoot();
     report.paths.artifactRoot = artifactRoot;
-    const selectionServer = await startMockProvider();
+    const selectionServer = providerMode === "mock" ? await startMockProvider() : null;
+    const closeProvider = selectionServer ? selectionServer.close : async () => undefined;
     try {
-      report.provider.endpoint = `http://127.0.0.1:${selectionServer.port}/v1`;
-      const compositeModelId = await configureMockProviderThroughProductIpc(
-        transport,
-        `http://127.0.0.1:${selectionServer.port}/v1`,
-      );
+      const endpoint =
+        providerMode === "local"
+          ? requiredLoopbackEndpoint()
+          : `http://127.0.0.1:${selectionServer?.port}/v1`;
+      const modelId =
+        providerMode === "local" ? requiredEnv(MODEL_ID_ENV) : "deterministic-reviewer";
+      report.provider.endpoint = endpoint;
+      const compositeModelId = await configureProviderThroughProductIpc(transport, {
+        mode: providerMode,
+        baseUrl: endpoint,
+        modelId,
+      });
+      report.provider.modelId = modelId;
       report.phases.modelConfigured = compositeModelId;
       insertOrigin(workspace, compositeModelId);
       report.phases.originSeeded = true;
@@ -491,14 +606,20 @@ async function runPhase(
       );
       check(
         report,
-        "reviewer child uses the deterministic mock model",
+        providerMode === "local"
+          ? "reviewer child uses the pinned local model"
+          : "reviewer child uses the deterministic mock model",
         childSession?.model === compositeModelId,
       );
       check(
         report,
-        "admitted model selection is the deterministic mock",
-        admitted.modelSelection.providerId === "review-smoke-mock" &&
-          admitted.modelSelection.modelId === "deterministic-reviewer",
+        providerMode === "local"
+          ? "admitted model selection is the pinned local model"
+          : "admitted model selection is the deterministic mock",
+        admitted.modelSelection.providerId ===
+          (providerMode === "local" ? "review-smoke-local" : "review-smoke-mock") &&
+          admitted.modelSelection.modelId ===
+            (providerMode === "local" ? requiredEnv(MODEL_ID_ENV) : "deterministic-reviewer"),
       );
 
       const executionStore = new ReviewExecutionStore(db);
@@ -507,7 +628,7 @@ async function runPhase(
       report.phases.executionStarted = startedAttempt?.attemptId ?? null;
       check(report, "execution attempt persisted", typeof startedAttempt?.attemptId === "string");
 
-      await waitForPublishedReview(scope);
+      await waitForPublishedReview(scope, providerMode === "local" ? 840_000 : 30_000);
       const delivery = new ReviewDeliveryStore(db);
       const result = delivery.getResult(scope);
       if (!result) throw new Error("productive review result is missing after publication");
@@ -535,14 +656,40 @@ async function runPhase(
         severities: findings.map((finding) => finding.severity),
         confidences: findings.map((finding) => finding.confidence),
       };
-      check(report, "reviewer output collected into ledger", findings.length > 0);
-      check(
-        report,
-        "deterministic fixture finding persisted with snapshot location",
-        findings[0]?.title === "Store rewrite drops the merge of persisted entries" &&
-          findings[0].locations?.[0]?.path === "src/store.mjs" &&
-          findings[0].locations[0]?.startLine === 4,
-      );
+      const reviewerOutput = new ReviewerChildOutputStore(db).getOutput(scope);
+      check(report, "reviewer output collected into ledger", reviewerOutput !== null);
+      if (providerMode === "mock") {
+        check(
+          report,
+          "deterministic fixture finding persisted with snapshot location",
+          findings[0]?.title === "Store rewrite drops the merge of persisted entries" &&
+            findings[0].locations?.[0]?.path === "src/store.mjs" &&
+            findings[0].locations[0]?.startLine === 4,
+        );
+      }
+      if (fixtureManifest) {
+        if (!reviewerOutput) {
+          throw new Error("schema-valid reviewer child output was not persisted");
+        }
+        const evaluation = evaluateTierMOutcome({
+          kind: fixtureManifest.kind,
+          oracle: fixtureManifest.oracle,
+          findings: reviewerOutput.output.findings,
+          baselineCompared: reviewerOutput.output.scope.baseline.status === "available",
+          unsupportedCount: reviewerOutput.unsupportedHypothesisCount,
+        });
+        report.phases.verdictEvaluated = {
+          ...evaluation,
+          fixtureKind: fixtureManifest.kind,
+          unsupportedHypothesisCount: reviewerOutput.unsupportedHypothesisCount,
+          contractRetryCount: reviewerOutput.contractRetryCount,
+          correctiveRetryTelemetry:
+            "at most one schema-corrective reviewer retry is explicit product behavior and is persisted in reviewer_child_outputs.contract_retry_count",
+        };
+        report.phases.structuredFindings = reviewerOutput.output.findings;
+        report.phases.unsupportedHypotheses = reviewerOutput.output.unsupportedHypotheses;
+        check(report, "strict REV-017 verdict passes in packaged app", evaluation.pass);
+      }
 
       const capturePayload = JSON.stringify(
         {
@@ -598,7 +745,7 @@ async function runPhase(
       check(report, "same-process redelivery deduplicated", replay.shouldNotify === false);
       report.phases.readyForCrossProcessVerify = true;
     } finally {
-      await selectionServer.close().catch(() => undefined);
+      await closeProvider().catch(() => undefined);
     }
     report.outcome = report.checks.every((entry) => entry.pass) ? "pass" : "fail";
   } catch (error) {
@@ -670,13 +817,10 @@ export async function runReviewSmokeProbeEntrypoint(
   if (!reviewSmokeProbeActivated(env)) return;
   const workspace = env[WORKSPACE_ENV];
   const reportPath = env[REPORT_ENV];
-  const provider = env[PROVIDER_ENV] ?? "mock";
+  const provider = smokeProviderMode(env);
   const phase = env[PHASE_ENV] ?? "run";
   if (!workspace || !reportPath) {
     throw new Error(`${WORKSPACE_ENV} and ${REPORT_ENV} are required in review smoke probe mode`);
-  }
-  if (provider !== "mock") {
-    throw new Error(`unsupported review smoke provider: ${provider}`);
   }
   if (phase === "verify") {
     await verifyPhase(resolve(reportPath), resolve(workspace));
@@ -688,5 +832,5 @@ export async function runReviewSmokeProbeEntrypoint(
   if (!transport) {
     throw new Error("review smoke probe requires the sidecar RPC transport");
   }
-  await runPhase(resolve(reportPath), resolve(workspace), transport);
+  await runPhase(resolve(reportPath), resolve(workspace), transport, provider);
 }

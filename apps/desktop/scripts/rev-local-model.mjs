@@ -119,7 +119,11 @@ export function stopChildProcess(child) {
 }
 
 /** Starts llama-server as a child process and waits for health. */
-export async function startLocalModelServer({ modelPath, serverBin, port = LOCAL_SERVER_PORT }) {
+export async function startLocalModelServer({
+  modelPath,
+  serverBin = DEFAULT_LLAMA_SERVER_BIN,
+  port = LOCAL_SERVER_PORT,
+}) {
   const child = spawn(serverBin, llamaServerArgs({ modelPath, port }), {
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -138,6 +142,7 @@ export async function startLocalModelServer({ modelPath, serverBin, port = LOCAL
   return {
     port,
     child,
+    stderr: () => stderr,
     stop: () => stopChildProcess(child),
   };
 }

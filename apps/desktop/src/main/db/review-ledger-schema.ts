@@ -280,6 +280,14 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       unique (review_id, sequence)
     );
 
+    create table if not exists reviewer_child_outputs (
+      review_id text primary key not null references review_runs(id) on delete cascade,
+      output_json text not null check (json_valid(output_json)),
+      unsupported_hypothesis_count integer not null check (unsupported_hypothesis_count >= 0),
+      contract_retry_count integer not null default 0 check (contract_retry_count in (0, 1)),
+      created_at text not null
+    );
+
     create table if not exists review_assessments (
       review_id text not null references review_runs(id) on delete cascade,
       sequence integer not null check (sequence >= 1),
@@ -353,5 +361,12 @@ export function migrateReviewLedger(db: DatabaseSync): void {
   }
   if (!hasColumn(db, "review_artifacts", "capture_policy_id")) {
     db.exec("alter table review_artifacts add column capture_policy_id text");
+  }
+  if (!hasColumn(db, "reviewer_child_outputs", "contract_retry_count")) {
+    db.exec(`
+      alter table reviewer_child_outputs
+      add column contract_retry_count integer not null default 0
+        check (contract_retry_count in (0, 1))
+    `);
   }
 }

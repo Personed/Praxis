@@ -338,6 +338,7 @@ async function phaseRun({ fixtureDir, root, outRoot }) {
         objective: dispatch.objective,
         baseline: dispatch.baseline,
         sourceContentDirectory: dispatch.sourceContentDirectory,
+        contractRetryCount: 1,
       });
     } catch (error) {
       result.status = "contract_failed";

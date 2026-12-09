@@ -1,0 +1,140 @@
+name: Packaged review smoke image build
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Type RUN_REVIEW_SMOKE_IMAGE_PUBLISH to authorize building and publishing the Lane V derivative evidence image."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    if: inputs.authorization == 'RUN_REVIEW_SMOKE_IMAGE_PUBLISH'
+    name: linux-x64-packaged-review-smoke-image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - uses: swatinem/rust-cache@v2
+
+      - name: Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev xvfb xauth dbus-user-session
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build sidecar, renderer and service binaries
+        run: npm --workspace @modus/desktop run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Stage bundled binaries (node, pty-host, supervisors, codegraph)
+        run: node apps/desktop/scripts/stage-bundle-bin.mjs
+
+      - name: Validate Linux modus package namespace
+        run: |
+          sudo apt-get update
+          node apps/desktop/scripts/verify-modus-package-namespace.mjs
+
+      - name: Tauri build
+        run: npm --workspace @modus/desktop exec -- tauri build
+        env:
+          MODUS_REA_RUST_TARGET: x86_64-unknown-linux-gnu
+
+      - name: Prepare the Lane V image context and provenance inputs
+        run: |
+          set -euo pipefail
+          package=$(find target -path '*/bundle/deb/*.deb' -type f | sort | head -n 1)
+          test -n "$package"
+          mkdir -p review-smoke-image-context
+          cp "$package" review-smoke-image-context/modus.deb
+          cp apps/desktop/review-smoke-image/Dockerfile review-smoke-image-context/Dockerfile
+          package_sha=$(sha256sum review-smoke-image-context/modus.deb | awk '{print $1}')
+          dockerfile_sha=$(sha256sum review-smoke-image-context/Dockerfile | awk '{print $1}')
+          echo "PACKAGE_SHA=$package_sha" >> "$GITHUB_ENV"
+          echo "DOCKERFILE_SHA=$dockerfile_sha" >> "$GITHUB_ENV"
+          echo "package_sha=$package_sha"
+          echo "dockerfile_sha=$dockerfile_sha"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Build and push the Lane V derivative evidence image
+        id: build
+        run: |
+          set -euo pipefail
+          image=ghcr.io/personed/praxis-review-smoke-evidence
+          tag="$(date -u +%Y%m%d)-$(git rev-parse --short HEAD)-${{ github.run_id }}"
+          docker buildx build \
+            --platform linux/amd64 \
+            --file review-smoke-image-context/Dockerfile \
+            --tag "$image:$tag" \
+            --build-arg "MODUS_DEB_SHA256=${PACKAGE_SHA}" \
+            --build-arg "MODUS_SOURCE_SHA=${{ github.sha }}" \
+            --build-arg "MODUS_IMAGE_BUILD_RUN_ID=${{ github.run_id }}" \
+            --build-arg "MODUS_DOCKERFILE_SHA256=${DOCKERFILE_SHA}" \
+            --push \
+            review-smoke-image-context
+          digest=$(docker buildx imagetools inspect "$image:$tag" --format '{{.Manifest.Digest}}')
+          echo "$digest" | grep -E '^sha256:[0-9a-f]{64}$'
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "reference=$image@$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Write image provenance report
+        run: |
+          cat > review-smoke-image-provenance.json <<EOF
+          {
+            "schemaVersion": 1,
+            "kind": "packaged-review-smoke-image-build-provenance",
+            "sourceSha": "${{ github.sha }}",
+            "runId": "${{ github.run_id }}",
+            "attemptId": "${{ github.run_attempt }}",
+            "packageSha256": "${PACKAGE_SHA}",
+            "dockerfileSha256": "${DOCKERFILE_SHA}",
+            "imageReference": "${{ steps.build.outputs.reference }}",
+            "imageDigest": "${{ steps.build.outputs.digest }}",
+            "installation": "exact workflow-built .deb installed at image build time",
+            "baseImage": "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
+          }
+          EOF
+          cat review-smoke-image-provenance.json
+
+      - name: Upload image provenance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packaged-review-smoke-image-provenance
+          path: review-smoke-image-provenance.json
+          if-no-files-found: warn
+
+      - name: Report the pinned reference
+        if: success()
+        run: |
+          echo "## Lane V derivative evidence image published" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Digest-pinned reference for the review smoke proof input \`evidenceImage\`:" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ steps.build.outputs.reference }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "reference=${{ steps.build.outputs.reference }}"

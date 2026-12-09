@@ -8,6 +8,7 @@ import {
   reviewerObjectivesEquivalent,
   validateReviewerFindingLocations,
 } from "./reviewer-child-output";
+import { ReviewerChildOutputStore } from "./reviewer-child-output-store";
 
 export type CollectedReviewerChildOutput = {
   normalizedOutput: string;
@@ -20,11 +21,10 @@ function summaryWithLimitations(summary: string, limitations: readonly string[])
   return `${summary}\n\nLimitations:\n${limitations.map((limitation) => `- ${limitation}`).join("\n")}`;
 }
 
-/** Converts strict reviewer output into host-owned ledger facts; malformed output throws. */
-export async function collectReviewerChildOutput(
+export async function validateReviewerChildOutputSemantics(
   scope: ReviewExecutionScope,
   input: { text: string; objective: string; baseline: unknown; sourceContentDirectory: string },
-): Promise<CollectedReviewerChildOutput> {
+): Promise<ReturnType<typeof parseReviewerChildOutput>> {
   const parsed = parseReviewerChildOutput(input.text);
   if (parsed.scope.sourceSnapshotId !== scope.sourceSnapshotId) {
     throw new Error("Reviewer child output does not match the reviewed source snapshot");
@@ -36,6 +36,21 @@ export async function collectReviewerChildOutput(
     throw new Error("Reviewer child output does not preserve the reviewed source baseline");
   }
   await validateReviewerFindingLocations(input.sourceContentDirectory, parsed.findings);
+  return parsed;
+}
+
+/** Converts strict reviewer output into host-owned ledger facts; malformed output throws. */
+export async function collectReviewerChildOutput(
+  scope: ReviewExecutionScope,
+  input: {
+    text: string;
+    objective: string;
+    baseline: unknown;
+    sourceContentDirectory: string;
+    contractRetryCount?: 0 | 1;
+  },
+): Promise<CollectedReviewerChildOutput> {
+  const parsed = await validateReviewerChildOutputSemantics(scope, input);
 
   const findings = new ReviewFindingStore();
   const findingIds: string[] = [];
@@ -55,6 +70,10 @@ export async function collectReviewerChildOutput(
       evidenceArtifactIds: [],
     });
     findingIds.push(findingId);
+  });
+
+  new ReviewerChildOutputStore().recordOutput(scope, parsed, {
+    contractRetryCount: input.contractRetryCount ?? 0,
   });
 
   new ReviewAssessmentStore().recordAssessment(scope, {

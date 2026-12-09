@@ -7,7 +7,10 @@ import { describe, expect, it } from "vitest";
 const workflowsDir = new URL("../../../.github/workflows/", import.meta.url).pathname;
 
 const REV_WORKFLOWS = readdirSync(workflowsDir).filter(
-  (name) => name.startsWith("rev") && name.endsWith(".yml"),
+  (name) =>
+    (name.startsWith("rev") && name.endsWith(".yml")) ||
+    name === "review-smoke-proof.yml" ||
+    name === "review-smoke-image-build.yml",
 );
 
 /**
@@ -49,6 +52,8 @@ describe("REV proof workflow bash syntax", () => {
     expect(REV_WORKFLOWS).toContain("rev017-evaluation-proof.yml");
     expect(REV_WORKFLOWS).toContain("rev-e2e-proof.yml");
     expect(REV_WORKFLOWS).toContain("rev-evidence-image-build.yml");
+    expect(REV_WORKFLOWS).toContain("review-smoke-proof.yml");
+    expect(REV_WORKFLOWS).toContain("review-smoke-image-build.yml");
   });
 
   it.each(REV_WORKFLOWS)("%s: every multi-line run block parses with bash -n", (name) => {

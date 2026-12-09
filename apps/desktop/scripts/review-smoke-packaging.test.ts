@@ -45,7 +45,7 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(probe).toContain("productive-review-start-ipc-handler");
     expect(probe).toContain("UI click-through is not exercised");
     expect(probe).toContain("websocket RPC transport");
-    expect(probe).toContain('provider !== "mock"');
+    expect(probe).toContain('provider !== "mock" && provider !== "local"');
     expect(probe).toContain("gguf: false");
     expect(probe).toContain("secrets: false");
     expect(probe).toContain("synthetic durable workspace origin session");
@@ -71,5 +71,77 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(rustProbe).toContain("performs no filesystem I/O");
     expect(shell).toContain('record_boot_event("main-window-ready")');
     expect(shell).toContain('record_boot_event("window-built")');
+  });
+
+  it("defines the Lane V manual verdict proof as a confined packaged-app workflow", () => {
+    const workflow = source("../../../.github/workflows/review-smoke-proof.yml");
+    const orchestrator = source("./review-smoke-proof-orchestrator.mjs");
+    const runner = source("./review-smoke-container-runner.mjs");
+    const dockerfile = source("../review-smoke-image/Dockerfile");
+    const probe = source("../src/sidecar/review-smoke-probe.ts");
+
+    expect(workflow).toContain("workflow_dispatch");
+    expect(workflow).toContain("RUN_REVIEW_SMOKE_PROOF");
+    expect(workflow).toContain("qwen2.5-coder-7b-instruct-q4_k_m.gguf");
+    expect(workflow).toContain("509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c");
+    expect(workflow).toContain("fixture-introduced-defect");
+    expect(workflow).toContain("fixture-valid-change");
+    expect(workflow).toContain("probe-kiri-bootstrap.mjs");
+    expect(workflow).toContain("review-smoke-proof-orchestrator.mjs");
+    expect(workflow).toContain("evidenceImage");
+    expect(workflow).toContain("ghcr\\.io/personed/praxis-review-smoke-evidence@sha256:");
+
+    expect(dockerfile).toContain("ubuntu:24.04@sha256:");
+    expect(dockerfile).toContain("--mount=type=bind,source=modus.deb");
+    expect(dockerfile).toContain("apt-get install");
+    expect(dockerfile).toContain("llama-server");
+    expect(dockerfile).toContain("xvfb");
+    expect(dockerfile).toContain("USER 1000:1000");
+    expect(dockerfile).toContain("/opt/modus-provenance.json");
+    expect(dockerfile).toContain("MODUS_DOCKERFILE_SHA256");
+
+    expect(orchestrator).toContain('"--network"');
+    expect(orchestrator).toContain('"none"');
+    expect(orchestrator).toContain('"--read-only"');
+    expect(orchestrator).toContain('"--cap-drop"');
+    expect(orchestrator).toContain('"ALL"');
+    expect(orchestrator).toContain("review-smoke-proof-report.json");
+    expect(orchestrator).toContain("packageSha256");
+    expect(orchestrator).toContain("modelSha256");
+    expect(orchestrator).toContain("derivedImageId");
+    expect(orchestrator).toContain("must be digest-pinned");
+    expect(orchestrator).toContain("registry-published derivative image pulled by digest");
+    expect(orchestrator).toContain("image provenance");
+    expect(orchestrator).not.toContain("kiri build inside the proof workflow");
+    expect(orchestrator).not.toContain("imageBuildArgs");
+
+    expect(runner).toContain("fixture-introduced-defect");
+    expect(runner).toContain("fixture-valid-change");
+    expect(runner).toContain('MODUS_REVIEW_SMOKE_PROVIDER: "local"');
+    expect(runner).toContain("strict REV-017 verdict evaluation did not pass");
+    expect(runner).toContain("workspaceFingerprint");
+    expect(runner).toContain("orphanProcesses");
+    expect(runner).toContain("startLocalModelServer");
+    expect(runner).toContain("./rev-local-model.mjs");
+
+    expect(probe).toContain("packaged verdict smoke");
+    expect(probe).toContain("strict REV-017 verdict passes in packaged app");
+    expect(probe).toContain("ReviewerChildOutputStore");
+    expect(probe).toContain("evaluateTierMOutcome");
+    expect(probe).toContain("MODUS_REVIEW_SMOKE_MODEL_ENDPOINT");
+  });
+
+  it("defines the Lane V derivative image publish workflow with build-time package provenance", () => {
+    const workflow = source("../../../.github/workflows/review-smoke-image-build.yml");
+    expect(workflow).toContain("workflow_dispatch");
+    expect(workflow).toContain("RUN_REVIEW_SMOKE_IMAGE_PUBLISH");
+    expect(workflow).toContain("packages: write");
+    expect(workflow).toContain("docker buildx build");
+    expect(workflow).toContain("--push");
+    expect(workflow).toContain("MODUS_DEB_SHA256");
+    expect(workflow).toContain("MODUS_SOURCE_SHA");
+    expect(workflow).toContain("MODUS_DOCKERFILE_SHA256");
+    expect(workflow).toContain("ghcr.io/personed/praxis-review-smoke-evidence");
+    expect(workflow).toContain("Digest-pinned reference");
   });
 });
