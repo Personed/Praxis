@@ -66,3 +66,15 @@ Decisões adjudicadas:
 - o relatório é commitado em `docs/super-reviewer/evidence/` em branch `automation/rev017-evidence-<runid>` com PR automática — nunca push direto em main — vinculado a run id e SHA.
 
 O relatório registra escopo da prova, modelo/provedor/effort efetivos, digest da imagem, sourceSnapshotId por fixture, findings brutos, matching estrutural, latência, tokens/custo quando expostos pela sessão, limites e resultado por fixture. Esta lane não cobre QA/card/hipóteses não confirmadas/ambiente bloqueado/cobertura parcial nem os casos adversariais da issue #937; esses permanecem trabalho futuro explícito.
+
+## Lane REV end-to-end Tier M — suíte REV com modelo real (2026-12-08)
+
+**Escopo declarado:** a lane `rev-e2e-proof.yml` (dispatch-only, `RUN_REV_E2E_PROOF`) executa a cadeia produtiva de revisão ponta-a-ponta — admissão, snapshot dirty/untracked, bundle, seam de execução, coleta no ledger, captura/exportação, publicação na sessão original, reabertura e limpeza — sobre SQLite e git reais, com o reviewer child model-in-loop real no seam (em vez da saída sintética do Tier D), rodando sobre o electron-shim de produção em Node. NÃO é o caminho de invocação Electron end-to-end (que depende de pacote Linux, lane posterior). Os workspaces de input são as fixtures REV-017 montadas como repositórios git reais (baseline commitado + candidate dirty + arquivo staged + untracked).
+
+**Decisões adjudicadas:**
+- Reprodução de defeito/caso sem defeito: fatos QA das fixtures (`run.mjs` baseline/candidate executados independentemente) + reviewer hypothesis-only satisfazem o critério; a semântica produtiva do reviewer é hypothesis-only por design (REV-006 Slice 1) e reprodução-pelo-reviewer (REV-008) é escopo futuro explícito.
+- `preexisting` incluído na lane além de introduced/valid (custo marginal, cobertura de atribuição).
+- Reabertura atravessa um limite de processo real: cada fixture executa a cadeia em um processo filho dedicado (`--phase run`) e um segundo processo (`--phase verify`) abre o mesmo arquivo SQLite fresco — `XDG_CONFIG_HOME` direciona o userData do shim por fixture.
+- Captura/exportação usa bytes reais da execução (a saída do reviewer), não bytes sintéticos.
+
+**Desvio de imagem declarado:** a imagem REV-003 pinada não contém git, e a materialização produtiva do snapshot invoca o binário git real (capture dirty/untracked). A lane usa imagem derivada `apps/desktop/rev-e2e-image/Dockerfile` — `FROM` o digest REV-003 pinado exato + `git=1:2.39.5-0+deb12u3` pinado do mesmo snapshot Debian 20261201 — construída dentro do Kiri no próprio workflow (`kiri build`), com digest base e id derivado registrados no relatório. Fallback documentado se `kiri build` não for suportado: workflow separado de build+publish para ghcr no padrão REV-003 com pin de digest em PR de follow-up.

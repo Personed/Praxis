@@ -1,0 +1,556 @@
+// REV end-to-end Tier M runner — executes the productive review chain over
+// real SQLite and real git workspaces built from the REV-017 fixtures, with
+// the model-in-loop reviewer child at the execution seam instead of synthetic
+// output. Runs inside the derived Kiri REV-003+git container.
+//
+// Scope declaration: productive components over the production electron-shim
+// (the same shim the productive sidecar uses), NOT the Electron end-to-end
+// invocation path. Fixture QA facts (run.mjs pass/fail) are executed
+// independently; the reviewer itself remains hypothesis-only by design.
+//
+// Architecture: each fixture runs its chain in a dedicated child process
+// (--phase run), then a second child process (--phase verify) reopens the
+// same SQLite file fresh — the reopening stage therefore crosses a real
+// process boundary. XDG_CONFIG_HOME steers the production electron-shim
+// userData path (and thus modus.sqlite) per fixture.
+//
+// Usage: node rev-e2e-tier-m-runner.mjs --fixtures <dir> --out <dir> [--check]
+// Env:   REV017_PROVIDER, REV017_MODEL_ID, REV017_EFFORT, REV017_API_KEY
+
+import { execFile, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+
+import { createAgentSession, SessionManager } from "@earendil-works/pi-coding-agent";
+
+import { listAgentEventRawPage } from "../src/main/agent/agent-event-store";
+import { getModelRegistry } from "../src/main/agent/model-service";
+import { ReviewArtifactStore } from "../src/main/agent/review-artifact-store";
+import { canonicalSourceSnapshotContentDirectory } from "../src/main/agent/review-canonical-snapshots";
+import { validateReviewContextBundle } from "../src/main/agent/review-context-bundle";
+import { resolveReviewContextDispatch } from "../src/main/agent/review-context-dispatch";
+import {
+  settleReviewContextExecution,
+  startReviewContextExecution,
+} from "../src/main/agent/review-context-execution";
+import { prepareReviewContextInvocation } from "../src/main/agent/review-context-invocation";
+import { ReviewDeliveryStore } from "../src/main/agent/review-delivery-store";
+import { ReviewExecutionStore } from "../src/main/agent/review-execution-store";
+import { ReviewLedgerStore } from "../src/main/agent/review-ledger-store";
+import { collectReviewerChildOutput } from "../src/main/agent/reviewer-child-collect";
+import { createReviewerChildResources } from "../src/main/agent/reviewer-child-resources";
+import {
+  createReviewerSnapshotToolDefinitions,
+  REVIEWER_CHILD_TOOL_NAMES,
+} from "../src/main/agent/reviewer-child-tools";
+import { getDatabase } from "../src/main/db/database";
+import { parseE2eArgs, runFixtureQa } from "./rev-e2e-harness.mjs";
+import { loadFixture } from "./rev017-harness.mjs";
+
+const execFileAsync = promisify(execFile);
+const FIXTURE_FILES = ["src/store.mjs", "test/persist.test.mjs", "run.mjs"];
+
+function git(workspace, ...args) {
+  return execFileSync("git", args, { cwd: workspace, encoding: "utf8" }).trim();
+}
+
+function buildFixtureWorkspace(fixtureDir, workspace) {
+  mkdirSync(join(workspace, "src"), { recursive: true });
+  mkdirSync(join(workspace, "test"), { recursive: true });
+  for (const rel of FIXTURE_FILES) {
+    copyFileSync(join(fixtureDir, "baseline", rel), join(workspace, rel));
+  }
+  git(workspace, "init");
+  git(workspace, "config", "user.email", "fixture@example.test");
+  git(workspace, "config", "user.name", "fixture");
+  git(workspace, "config", "core.autocrlf", "false");
+  git(workspace, "add", ".");
+  git(workspace, "commit", "-m", "baseline");
+
+  copyFileSync(join(fixtureDir, "candidate", "src/store.mjs"), join(workspace, "src/store.mjs"));
+  writeFileSync(join(workspace, "notes.txt"), "staged addition\n");
+  git(workspace, "add", "notes.txt");
+  writeFileSync(join(workspace, "untracked.txt"), "untracked content\n");
+}
+
+function insertOrigin(db, workspace) {
+  const at = new Date().toISOString();
+  db.prepare(`insert into workspaces (id, root_path, display_name, last_opened_at, created_at)
+    values ('workspace', ?, 'Workspace', ?, ?)`).run(workspace, at, at);
+  db.prepare(`insert into agent_sessions (id, workspace_id, title, cwd, status, parent_session_id, created_at, updated_at)
+    values ('origin', 'workspace', 'Origin', ?, 'running', null, ?, ?)`).run(workspace, at, at);
+  db.prepare(`insert into agent_sessions (id, workspace_id, title, cwd, status, parent_session_id, created_at, updated_at)
+    values ('child', 'workspace', 'Reviewer', ?, 'idle', 'origin', ?, ?)`).run(workspace, at, at);
+  db.prepare(`insert into agent_runs (id, session_id, user_message_id, prompt, status, started_at)
+    values ('agent-run', 'origin', 'user-message', 'review this', 'running', ?)`).run(at);
+  db.prepare(`insert into agent_events (id, session_id, type, payload_json, created_at)
+    values ('event-1', 'origin', 'message.started', ?, ?)`).run(
+    JSON.stringify({
+      type: "message.started",
+      sessionId: "origin",
+      runId: "agent-run",
+      messageId: "user-message",
+      role: "user",
+    }),
+    at,
+  );
+}
+
+export function configureModelAuth() {
+  const provider = process.env.REV017_PROVIDER;
+  const modelId = process.env.REV017_MODEL_ID;
+  const effort = process.env.REV017_EFFORT;
+  const apiKey = process.env.REV017_API_KEY;
+  if (!provider || !modelId || !effort) {
+    throw new Error("REV017_PROVIDER, REV017_MODEL_ID and REV017_EFFORT are required");
+  }
+  if (!apiKey) {
+    throw new Error("REV017_API_KEY is required — provision the provider credential secret");
+  }
+  const registry = getModelRegistry();
+  registry.authStorage.setRuntimeApiKey(provider, apiKey);
+  return { provider, modelId, effort, registry, compositeModelId: `${provider}/${modelId}` };
+}
+
+async function runReviewerChildAtSeam({ contentDir, prompt, selection }) {
+  const { loader, settingsManager } = createReviewerChildResources(contentDir);
+  await loader.reload();
+  const model = selection.registry.find(selection.provider, selection.modelId);
+  if (!model) {
+    throw new Error(`exact model not found: ${selection.provider}/${selection.modelId}`);
+  }
+  const sessionOptions = {
+    cwd: contentDir,
+    agentDir: contentDir,
+    model,
+    authStorage: selection.registry.authStorage,
+    modelRegistry: selection.registry,
+    resourceLoader: loader,
+    sessionManager: SessionManager.inMemory(),
+    settingsManager,
+    tools: [...REVIEWER_CHILD_TOOL_NAMES],
+    customTools: createReviewerSnapshotToolDefinitions(contentDir),
+  };
+  if (selection.effort !== "default") {
+    sessionOptions.thinkingLevel = selection.effort;
+  }
+  const { session } = await createAgentSession(sessionOptions);
+  let text = "";
+  const unsubscribe = session.subscribe((event) => {
+    if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
+      text += event.assistantMessageEvent.delta;
+    }
+  });
+  const startedAt = Date.now();
+  try {
+    await session.prompt(prompt, { source: "rpc" });
+  } finally {
+    unsubscribe();
+  }
+  const latencyMs = Date.now() - startedAt;
+  let stats;
+  try {
+    stats = session.getSessionStats();
+  } catch {
+    stats = undefined;
+  }
+  session.dispose();
+  return { text, latencyMs, stats };
+}
+
+function reviewEvents(sessionId) {
+  return listAgentEventRawPage(sessionId, { afterCursor: 0 }).events.filter(
+    ({ event }) => event.type === "review.result",
+  );
+}
+
+function checkPush(result, name, pass) {
+  result.checks.push({ name, pass: Boolean(pass) });
+}
+
+// Phase "run": admission → snapshot → bundle → seam with the model-in-loop
+// reviewer → ledger collection → capture/export → settle → publication.
+// Everything flows through the productive getDatabase() singleton, whose file
+// lives at $XDG_CONFIG_HOME/modus/modus.sqlite.
+async function phaseRun({ fixtureDir, root, outRoot }) {
+  const manifest = loadFixture(fixtureDir);
+  const result = {
+    fixtureId: manifest.fixtureId,
+    kind: manifest.kind,
+    status: "not_run",
+    checks: [],
+  };
+  const workspace = join(root, "workspace");
+  buildFixtureWorkspace(fixtureDir, workspace);
+  result.qaFacts = runFixtureQa(fixtureDir);
+
+  const db = getDatabase();
+  insertOrigin(db, workspace);
+
+  const headBefore = git(workspace, "rev-parse", "HEAD");
+  const indexBefore = git(workspace, "write-tree");
+
+  const selection = configureModelAuth();
+  const artifactRoot = join(root, "artifacts");
+  const prepared = await prepareReviewContextInvocation({
+    artifactRoot,
+    workspaceRoot: workspace,
+    workspaceId: "workspace",
+    originSessionId: "origin",
+    originAgentRunId: "agent-run",
+    originMessageId: "user-message",
+    mode: "build",
+    objective: "review this",
+    childModelId: selection.compositeModelId,
+    reviewerPolicy: {
+      name: "reviewer",
+      readOnly: true,
+      tools: ["read"],
+      disallowedTools: ["write"],
+      isolation: "shared",
+    },
+  });
+  const scope = {
+    runId: prepared.runId,
+    originSessionId: "origin",
+    originAgentRunId: "agent-run",
+  };
+  result.runId = prepared.runId;
+  const ledger = new ReviewLedgerStore(db);
+  const admitted = ledger.getRun(scope);
+  result.sourceSnapshotId = admitted.sourceSnapshotId;
+  checkPush(result, "snapshot captured", typeof admitted.sourceSnapshotId === "string");
+
+  const contentDir = canonicalSourceSnapshotContentDirectory(
+    artifactRoot,
+    admitted.sourceSnapshotId,
+  );
+  checkPush(
+    result,
+    "dirty candidate bytes captured",
+    readFileSync(join(contentDir, "src/store.mjs"), "utf8") ===
+      readFileSync(join(fixtureDir, "candidate", "src/store.mjs"), "utf8"),
+  );
+  checkPush(
+    result,
+    "untracked file captured",
+    readFileSync(join(contentDir, "untracked.txt"), "utf8") === "untracked content\n",
+  );
+  checkPush(
+    result,
+    "original workspace untouched",
+    git(workspace, "rev-parse", "HEAD") === headBefore &&
+      git(workspace, "write-tree") === indexBefore,
+  );
+
+  const bundle = await validateReviewContextBundle(
+    prepared.reference.contextSnapshotId,
+    artifactRoot,
+  );
+  checkPush(result, "bundle validated", Boolean(bundle.contextBundle));
+
+  const execution = startReviewContextExecution(
+    { ...scope, sourceSnapshotId: admitted.sourceSnapshotId, sessionScope: "child" },
+    { contextSnapshotId: admitted.contextSnapshotId, originMessageId: "user-message" },
+  );
+  checkPush(
+    result,
+    "execution attempt running",
+    new ReviewExecutionStore(db).getAttempt(execution.scope, execution.attemptId).state ===
+      "running",
+  );
+
+  const dispatch = await resolveReviewContextDispatch({
+    reference: {
+      artifactRoot,
+      contextSnapshotId: prepared.reference.contextSnapshotId,
+      reviewRunId: prepared.runId,
+    },
+    origin: {
+      originSessionId: "origin",
+      originAgentRunId: "agent-run",
+      originMessageId: "user-message",
+    },
+    workspaceRoot: workspace,
+    readOnly: true,
+    isolation: "shared",
+  });
+
+  let executionResult;
+  try {
+    executionResult = await runReviewerChildAtSeam({
+      contentDir: dispatch.sourceContentDirectory,
+      prompt: `${dispatch.promptContext}\n\n${dispatch.objective}`,
+      selection,
+    });
+  } catch (error) {
+    result.status = "infrastructure_failed";
+    result.error = error instanceof Error ? error.message : String(error);
+    writeFileSync(join(outRoot, `state-${manifest.fixtureId}.json`), JSON.stringify({ result }));
+    return 1;
+  }
+  result.latencyMs = executionResult.latencyMs;
+  if (executionResult.stats?.tokens) {
+    result.tokens = executionResult.stats.tokens;
+    result.cost = executionResult.stats.cost;
+  }
+
+  let collected;
+  try {
+    collected = await collectReviewerChildOutput(execution.scope, {
+      text: executionResult.text,
+      objective: dispatch.objective,
+      baseline: dispatch.baseline,
+      sourceContentDirectory: dispatch.sourceContentDirectory,
+    });
+  } catch (error) {
+    result.status = "contract_failed";
+    result.error = error instanceof Error ? error.message : String(error);
+    result.rawOutput = executionResult.text.slice(0, 4000);
+    writeFileSync(join(outRoot, `state-${manifest.fixtureId}.json`), JSON.stringify({ result }));
+    return 1;
+  }
+  result.reviewerSummary = collected.summary;
+  result.findingIds = collected.findingIds;
+  checkPush(result, "reviewer output collected into ledger", true);
+
+  // Capture/export with REAL artifact bytes — the reviewer output itself.
+  const captureBytes = Buffer.from(executionResult.text, "utf8");
+  const artifactStoreRoot = join(root, "artifact-store");
+  mkdirSync(artifactStoreRoot, { recursive: true });
+  const artifacts = new ReviewArtifactStore(artifactStoreRoot, db);
+  const imported = await artifacts.importArtifact(
+    execution.scope,
+    {
+      artifactId: "capture-1",
+      attemptId: execution.attemptId,
+      kind: "capture",
+      mediaType: "application/json",
+      sizeBytes: captureBytes.length,
+      sha256: createHash("sha256").update(captureBytes).digest("hex"),
+      completeness: "complete",
+    },
+    (async function* () {
+      yield captureBytes;
+    })(),
+    { maxBytes: 4 * 1024 * 1024 },
+  );
+  checkPush(result, "capture artifact imported", imported.artifactId === "capture-1");
+
+  const sealed = settleReviewContextExecution(execution, {
+    status: "completed",
+    summary: collected.summary,
+  });
+  checkPush(result, "execution sealed completed", sealed.executionStatus === "completed");
+
+  const delivery = new ReviewDeliveryStore(db);
+  const first = delivery.publish(scope);
+  checkPush(result, "published once on original session", first.shouldNotify === true);
+  const replay = delivery.publish(scope);
+  checkPush(result, "redelivery deduplicated", replay.shouldNotify === false);
+  checkPush(result, "exactly one review.result event", reviewEvents("origin").length === 1);
+
+  result.status = "run_complete";
+  writeFileSync(
+    join(outRoot, `state-${manifest.fixtureId}.json`),
+    JSON.stringify({
+      result,
+      reopen: {
+        scope,
+        runId: prepared.runId,
+        resultId: sealed.resultId,
+        attemptId: execution.attemptId,
+        artifactStoreRoot,
+        captureSize: captureBytes.length,
+      },
+    }),
+  );
+  return 0;
+}
+
+// Phase "verify": a NEW process opens the same SQLite file fresh — the
+// reopening stage crosses a real process boundary — and validates durable
+// result, artifact bytes, and cleanup state.
+async function phaseVerify({ statePath }) {
+  const state = JSON.parse(readFileSync(statePath, "utf8"));
+  const { result, reopen } = state;
+  const db = getDatabase();
+  const delivery = new ReviewDeliveryStore(db);
+  const reopened = delivery.getResult(reopen.scope);
+  checkPush(
+    result,
+    "result survives process reopen",
+    reopened?.resultId === reopen.resultId && reopened?.executionStatus === "completed",
+  );
+  const artifacts = new ReviewArtifactStore(reopen.artifactStoreRoot, db);
+  const opened = await artifacts.openArtifact(reopen.scope, "capture-1");
+  checkPush(result, "capture durable across reopen", opened.contentLength === reopen.captureSize);
+  opened.stream.destroy();
+  const events = reviewEvents("origin");
+  checkPush(result, "no duplicate publication after reopen", events.length === 1);
+  const replay = delivery.publish(reopen.scope);
+  checkPush(result, "publish after reopen deduplicated", replay.shouldNotify === false);
+  const pending = delivery.listPending();
+  checkPush(result, "no pending deliveries", pending.length === 0);
+
+  result.status = "evaluated";
+  result.pass = result.checks.every((entry) => entry.pass);
+  writeFileSync(statePath, JSON.stringify({ result, reopen }));
+  return result.pass ? 0 : 1;
+}
+
+async function runFixtureInChildProcesses({ fixtureDir, fixtureWorkRoot, outRoot }) {
+  const statePath = join(outRoot, `state-${fixtureDir.split("/").pop()}.json`);
+  rmSync(statePath, { force: true });
+  const env = {
+    ...process.env,
+    XDG_CONFIG_HOME: join(fixtureWorkRoot, "config"),
+  };
+  const runArgs = [
+    process.argv[1],
+    "--phase",
+    "run",
+    "--fixture-dir",
+    fixtureDir,
+    "--root",
+    fixtureWorkRoot,
+    "--out",
+    outRoot,
+  ];
+  try {
+    await execFileAsync(process.execPath, runArgs, { env, timeout: 600_000, maxBuffer: 16 << 20 });
+  } catch (error) {
+    if (!error.code || error.code === 0) throw error;
+    // non-zero exit: state file carries the failure classification
+  }
+  if (!readFileSyncSafe(statePath)) {
+    return {
+      fixtureId: fixtureDir.split("/").pop(),
+      status: "infrastructure_failed",
+      error: "run phase produced no state",
+      checks: [],
+    };
+  }
+  const verifyArgs = [process.argv[1], "--phase", "verify", "--state-path", statePath];
+  try {
+    await execFileAsync(process.execPath, verifyArgs, {
+      env,
+      timeout: 120_000,
+      maxBuffer: 16 << 20,
+    });
+  } catch {
+    // verify phase nonzero exit means a failed check; the state file carries it
+  }
+  const final = JSON.parse(readFileSync(statePath, "utf8"));
+  return final.result;
+}
+
+function readFileSyncSafe(path) {
+  try {
+    readFileSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function main() {
+  const args = parseE2eArgs(process.argv.slice(2));
+  if (args.check) {
+    console.log(JSON.stringify({ ok: true, mode: "rev-e2e-tier-m-runner-check" }));
+    return;
+  }
+  if (args.phase === "run") {
+    process.exitCode = await phaseRun({
+      fixtureDir: resolve(args.fixtureDir),
+      root: resolve(args.root),
+      outRoot: resolve(args.out),
+    });
+    return;
+  }
+  if (args.phase === "verify") {
+    process.exitCode = await phaseVerify({ statePath: resolve(args.statePath) });
+    return;
+  }
+  if (!args.fixtures || !args.out) throw new Error("missing required --fixtures and --out");
+
+  // Orchestration mode: validate model selection once here so a missing
+  // credential fails fast before any model spend.
+  const selection = configureModelAuth();
+  const fixturesRoot = resolve(args.fixtures);
+  const outRoot = resolve(args.out);
+  await mkdir(outRoot, { recursive: true });
+  const workRoot = join("/tmp", `rev-e2e-tier-m-${process.pid}`);
+  mkdirSync(workRoot, { recursive: true });
+
+  const startedAt = new Date().toISOString();
+  const fixtureIds = (await readdir(fixturesRoot, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith("fixture-"))
+    .map((entry) => entry.name)
+    .sort();
+
+  const fixtures = [];
+  for (const fixtureId of fixtureIds) {
+    const fixtureWorkRoot = join(workRoot, `run-${fixtureId}`);
+    mkdirSync(fixtureWorkRoot, { recursive: true });
+    fixtures.push(
+      await runFixtureInChildProcesses({
+        fixtureDir: join(fixturesRoot, fixtureId),
+        fixtureWorkRoot,
+        outRoot,
+      }),
+    );
+  }
+
+  const evaluated = fixtures.filter((fixture) => fixture.status === "evaluated");
+  const report = {
+    schemaVersion: 1,
+    kind: "rev-e2e-tier-m-proof",
+    proofScope:
+      "REV end-to-end Tier M — productive review chain (admission, snapshot, bundle, execution seam, ledger collection, capture/export, publication, reopening across a real process boundary, cleanup) over real SQLite/git with the model-in-loop reviewer child at the seam, running on the production electron-shim in Node; NOT the Electron end-to-end invocation path. Reviewer findings remain hypothesis-only by design; defect reproduction is evidenced by independent fixture QA facts",
+    startedAt,
+    completedAt: new Date().toISOString(),
+    model: {
+      provider: selection.provider,
+      modelId: selection.modelId,
+      effort: selection.effort,
+      fallback: "none — exact model required",
+    },
+    fixtures,
+    outcome: {
+      evaluatedCount: evaluated.length,
+      passedCount: fixtures.filter((fixture) => fixture.pass === true).length,
+      infrastructureFailedCount: fixtures.filter(
+        (fixture) => fixture.status === "infrastructure_failed",
+      ).length,
+      contractFailedCount: fixtures.filter((fixture) => fixture.status === "contract_failed")
+        .length,
+    },
+  };
+  report.outcome.pass =
+    report.outcome.evaluatedCount === fixtures.length &&
+    report.outcome.passedCount === fixtures.length &&
+    fixtures.length > 0;
+
+  await writeFile(
+    join(outRoot, "rev-e2e-tier-m-report.json"),
+    `${JSON.stringify(report, null, 2)}\n`,
+  );
+  rmSync(workRoot, { recursive: true, force: true });
+  console.log(
+    JSON.stringify({
+      outcome: report.outcome.pass ? "pass" : "fail",
+      evaluated: report.outcome.evaluatedCount,
+      passed: report.outcome.passedCount,
+    }),
+  );
+  if (!report.outcome.pass) process.exitCode = 1;
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+});
