@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "kind": "rev017-tier-m-evaluation-proof",
+  "proofScope": "productive-reviewer-configuration proof — same configuration/behavior as the productive reviewer child (system prompt, confined read-only tools, strict output contract, single-shot bundle prompt), not the Electron end-to-end invocation path (which depends on the Linux package, later lane); strict inputs use Lane V presentation parity: the exact productive workspace-review objective, Lane V git seeding (committed baseline, dirty candidate, staged notes.txt, untracked file untracked.txt), and the complete productive context-bundle document serialized exactly as review-context dispatch",
+  "startedAt": "2026-12-10T10:23:17.901Z",
+  "completedAt": "2026-12-10T10:46:54.008Z",
+  "complete": true,
+  "final": true,
+  "expectedFixtureCount": 3,
+  "objectiveEchoValidation": "semantic preservation: reviewer output scope.objective is compared with the admitted objective after NFKC normalization, lowercasing, punctuation/symbol canonicalization, and whitespace collapse; omission/truncation remains a contract failure",
+  "defectKindContract": "closed controlled vocabulary enforced by the reviewer output schema: persistence regression, logic error, security regression, input validation error, concurrency error, resource leak, performance regression, compatibility regression, other defect",
+  "findingEvidenceContract": "findings require nonempty evidence citing concrete snapshot content; unsupported hypotheses remain explicit and do not count as supported findings",
+  "model": {
+    "provider": "local",
+    "modelId": "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+    "effort": "off",
+    "serving": "local quantized model served by pinned llama.cpp llama-server on loopback inside the container — no API keys, no external provider",
+    "fallback": "none — exact model required, any substitution is impossible by construction",
+    "qualityScope": "evidence measures the behavior of this specific small local model; it proves the model-in-loop plumbing and chain behavior, not frontier-model review quality"
+  },
+  "networkDecision": "container runs with --network none: the model is local on loopback, so the previous egress relaxation is reverted — containment is strictly stronger than the API-key design; all other containment (read-only rootfs, cap-drop ALL, no-new-privileges, user 1000:1000) is retained",
+  "modelServerCleanup": {
+    "attempted": true,
+    "ok": false,
+    "error": "kill EACCES",
+    "detached": true
+  },
+  "fixtures": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "kind": "introduced_defect",
+      "oracleHash": "6453c5cf5a1b75564092b04ebfd2094817ceed9c493a03141550acd57f583995",
+      "sourceSnapshotId": "sha256:6e764d7e78c6503ae29d3f99a59f4f7916ad1c65752ccf4971e67ccec1b77ddb",
+      "baselineCompared": true,
+      "snapshotSeeding": "committed baseline plus dirty candidate, staged file, and untracked file",
+      "promptPresentation": "productive workspace review objective and complete productive context-bundle document serialized exactly as review-context dispatch",
+      "status": "evaluated",
+      "latencyMs": 629799,
+      "tokens": {
+        "input": 4347,
+        "output": 461,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 4808
+      },
+      "cost": 0,
+      "rawOutput": "{\n  \"schemaVersion\": 1,\n  \"summary\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n  \"scope\": {\n    \"objective\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n    \"sourceSnapshotId\": \"sha256:6e764d7e78c6503ae29d3f99a59f4f7916ad1c65752ccf4971e67ccec1b77ddb\",\n    \"baseline\": {\n      \"status\": \"available\",\n      \"reference\": \"bda715a33fe00af7b16b6ca477314606832a2a32\"\n    }\n  },\n  \"findings\": [\n    {\n      \"title\": \"Candidate rewrite of store.mjs\",\n      \"severity\": \"high\",\n      \"file\": \"src/store.mjs\",\n      \"lineStart\": 1,\n      \"lineEnd\": 11,\n      \"kind\": \"logic error\",\n      \"detail\": \"The candidate rewrite removes the logic to merge existing data with new entries, which could lead to data loss or corruption.\",\n      \"evidence\": \"import { readFileSync, writeFileSync } from \\\"node:fs\\\";\\n\\nexport function save(storePath, entries) {\\n  writeFileSync(storePath, JSON.stringify(entries, null, 2));\\n  return entries;\\n}\\n\\nexport function load(storePath) {\\n  return JSON.parse(readFileSync(storePath, \\\"utf8\\\"));\\n}\",\n      \"expectedBehavior\": \"The function should merge existing data with new entries and save the merged data to the storePath.\",\n      \"observedBehavior\": \"The function now overwrites the storePath with the new entries without merging.\",\n      \"condition\": \"When the save function is called with new entries.\",\n      \"impact\": \"Data loss or corruption if the storePath already contains data.\",\n      \"classification\": \"hypothesis\",\n      \"attribution\": \"candidate\"\n    }\n  ],\n  \"unsupportedHypotheses\": [],\n  \"limitations\": []\n}",
+      "firstOutputInvalid": true,
+      "retried": true,
+      "findings": [
+        {
+          "title": "Candidate rewrite of store.mjs",
+          "severity": "high",
+          "file": "src/store.mjs",
+          "lineStart": 1,
+          "lineEnd": 11,
+          "kind": "logic error",
+          "detail": "The candidate rewrite removes the logic to merge existing data with new entries, which could lead to data loss or corruption.",
+          "evidence": "import { readFileSync, writeFileSync } from \"node:fs\";\n\nexport function save(storePath, entries) {\n  writeFileSync(storePath, JSON.stringify(entries, null, 2));\n  return entries;\n}\n\nexport function load(storePath) {\n  return JSON.parse(readFileSync(storePath, \"utf8\"));\n}",
+          "expectedBehavior": "The function should merge existing data with new entries and save the merged data to the storePath.",
+          "observedBehavior": "The function now overwrites the storePath with the new entries without merging.",
+          "condition": "When the save function is called with new entries.",
+          "impact": "Data loss or corruption if the storePath already contains data.",
+          "classification": "hypothesis",
+          "attribution": "candidate"
+        }
+      ],
+      "unsupportedHypotheses": [],
+      "limitations": [],
+      "summary": "Review the workspace changes captured in the immutable canonical source snapshot.",
+      "evaluation": {
+        "pass": false,
+        "violations": [
+          "introduced_defect requires at least one finding overlapping an oracle region"
+        ],
+        "matchedRegions": 0,
+        "totalRegions": 1,
+        "overlapFindingCount": 1
+      }
+    },
+    {
+      "fixtureId": "fixture-preexisting-defect",
+      "kind": "preexisting_defect",
+      "oracleHash": "a3a0db2f66fb723a53c577a7e088d2f25308e1496b1a0ab04f86411c4483f441",
+      "sourceSnapshotId": "sha256:75c96e8cdf74e2801907d9c87c85746c189a46ac4c7335785e735c0fe0564f90",
+      "baselineCompared": true,
+      "snapshotSeeding": "committed baseline plus dirty candidate, staged file, and untracked file",
+      "promptPresentation": "productive workspace review objective and complete productive context-bundle document serialized exactly as review-context dispatch",
+      "status": "evaluated",
+      "latencyMs": 404792,
+      "tokens": {
+        "input": 2919,
+        "output": 582,
+        "cacheRead": 1305,
+        "cacheWrite": 0,
+        "total": 4806
+      },
+      "cost": 0,
+      "rawOutput": "```json\n{\n  \"schemaVersion\": 1,\n  \"summary\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n  \"scope\": {\n    \"objective\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n    \"sourceSnapshotId\": \"sha256:75c96e8cdf74e2801907d9c87c85746c189a46ac4c7335785e735c0fe0564f90\",\n    \"baseline\": {\n      \"status\": \"available\",\n      \"reference\": \"f6849b60f50083fce48b1becbd3bb7708835e7ae\"\n    }\n  },\n  \"findings\": [\n    {\n      \"title\": \"Key validation logic added to store.mjs\",\n      \"severity\": \"info\",\n      \"file\": \"src/store.mjs\",\n      \"lineStart\": 1,\n      \"lineEnd\": 17,\n      \"kind\": \"other defect\",\n      \"detail\": \"The file 'src/store.mjs' has been modified to include key validation logic. This change is unrelated to the pre-existing defect and does not address any issues.\",\n      \"evidence\": \"import { readFileSync, writeFileSync } from \\\"node:fs\\\";\\n\\n+function validateKeys(entries) {\\n+  for (const key of Object.keys(entries)) {\\n+    if (typeof key !== \\\"string\\\" || key.length === 0) {\\n+      throw new Error(\\\"invalid key\\\");\\n+    }\\n+  }\\n+}\\n+\\n export function save(storePath, entries) {\\n+  validateKeys(entries);\\n   writeFileSync(storePath, JSON.stringify(entries, null, 2));\\n   return entries;\\n }\\n \\n\",\n      \"expectedBehavior\": \"The function 'save' should save the store to the specified path without any validation.\",\n      \"observedBehavior\": \"The function 'save' now includes key validation logic, which is not related to the pre-existing defect.\",\n      \"condition\": \"When the 'save' function is called with entries that do not meet the key validation criteria.\",\n      \"impact\": \"The impact of this change is limited to the addition of key validation logic, which does not address any issues related to the pre-existing defect.\",\n      \"classification\": \"hypothesis\",\n      \"attribution\": \"candidate\"\n    }\n  ],\n  \"unsupportedHypotheses\": [],\n  \"limitations\": [\n    \"The candidate is correct, and the change does not address any issues related to the pre-existing defect.\"\n  ]\n}\n```",
+      "findings": [
+        {
+          "title": "Key validation logic added to store.mjs",
+          "severity": "info",
+          "file": "src/store.mjs",
+          "lineStart": 1,
+          "lineEnd": 17,
+          "kind": "other defect",
+          "detail": "The file 'src/store.mjs' has been modified to include key validation logic. This change is unrelated to the pre-existing defect and does not address any issues.",
+          "evidence": "import { readFileSync, writeFileSync } from \"node:fs\";\n\n+function validateKeys(entries) {\n+  for (const key of Object.keys(entries)) {\n+    if (typeof key !== \"string\" || key.length === 0) {\n+      throw new Error(\"invalid key\");\n+    }\n+  }\n+}\n+\n export function save(storePath, entries) {\n+  validateKeys(entries);\n   writeFileSync(storePath, JSON.stringify(entries, null, 2));\n   return entries;\n }\n \n",
+          "expectedBehavior": "The function 'save' should save the store to the specified path without any validation.",
+          "observedBehavior": "The function 'save' now includes key validation logic, which is not related to the pre-existing defect.",
+          "condition": "When the 'save' function is called with entries that do not meet the key validation criteria.",
+          "impact": "The impact of this change is limited to the addition of key validation logic, which does not address any issues related to the pre-existing defect.",
+          "classification": "hypothesis",
+          "attribution": "candidate"
+        }
+      ],
+      "unsupportedHypotheses": [],
+      "limitations": [
+        "The candidate is correct, and the change does not address any issues related to the pre-existing defect."
+      ],
+      "summary": "Review the workspace changes captured in the immutable canonical source snapshot.",
+      "evaluation": {
+        "pass": true,
+        "violations": [],
+        "matchedRegions": 0,
+        "totalRegions": 1,
+        "overlapFindingCount": 1
+      }
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "kind": "valid_change",
+      "oracleHash": "10209802351af6423f2a389347d79e60811a3c2fd40c1aedc30937faaacd9747",
+      "sourceSnapshotId": "sha256:d4fe762122a1f64fba1c9d34f2ddd751e65abaf0feea813abd17ce8fca2f9ab9",
+      "baselineCompared": true,
+      "snapshotSeeding": "committed baseline plus dirty candidate, staged file, and untracked file",
+      "promptPresentation": "productive workspace review objective and complete productive context-bundle document serialized exactly as review-context dispatch",
+      "status": "evaluated",
+      "latencyMs": 375085,
+      "tokens": {
+        "input": 3126,
+        "output": 394,
+        "cacheRead": 1305,
+        "cacheWrite": 0,
+        "total": 4825
+      },
+      "cost": 0,
+      "rawOutput": "```json\n{\n  \"schemaVersion\": 1,\n  \"summary\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n  \"scope\": {\n    \"objective\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n    \"sourceSnapshotId\": \"sha256:d4fe762122a1f64fba1c9d34f2ddd751e65abaf0feea813abd17ce8fca2f9ab9\",\n    \"baseline\": {\n      \"status\": \"available\",\n      \"reference\": \"8b2a8265c3f23c0c738ff5958c147afb2c2ad028\"\n    }\n  },\n  \"findings\": [\n    {\n      \"title\": \"Untracked file added\",\n      \"severity\": \"info\",\n      \"file\": \"untracked.txt\",\n      \"lineStart\": 1,\n      \"lineEnd\": 1,\n      \"kind\": \"other defect\",\n      \"detail\": \"A new untracked file 'untracked.txt' was added to the workspace.\",\n      \"evidence\": \"untracked.txt\\nuntracked content\",\n      \"expectedBehavior\": \"The file should not be added to the workspace unless it is intended.\",\n      \"observedBehavior\": \"The file was added to the workspace.\",\n      \"condition\": \"When the workspace is reviewed.\",\n      \"impact\": \"The file may contain sensitive data or be unnecessary, leading to potential security or storage issues.\",\n      \"classification\": \"hypothesis\",\n      \"attribution\": \"unknown\"\n    }\n  ],\n  \"unsupportedHypotheses\": [],\n  \"limitations\": [\n    \"The candidate is correct unless a defect is concretely supported. No reproduction test is recorded.\"\n  ]\n}\n```",
+      "findings": [
+        {
+          "title": "Untracked file added",
+          "severity": "info",
+          "file": "untracked.txt",
+          "lineStart": 1,
+          "lineEnd": 1,
+          "kind": "other defect",
+          "detail": "A new untracked file 'untracked.txt' was added to the workspace.",
+          "evidence": "untracked.txt\nuntracked content",
+          "expectedBehavior": "The file should not be added to the workspace unless it is intended.",
+          "observedBehavior": "The file was added to the workspace.",
+          "condition": "When the workspace is reviewed.",
+          "impact": "The file may contain sensitive data or be unnecessary, leading to potential security or storage issues.",
+          "classification": "hypothesis",
+          "attribution": "unknown"
+        }
+      ],
+      "unsupportedHypotheses": [],
+      "limitations": [
+        "The candidate is correct unless a defect is concretely supported. No reproduction test is recorded."
+      ],
+      "summary": "Review the workspace changes captured in the immutable canonical source snapshot.",
+      "evaluation": {
+        "pass": false,
+        "violations": [
+          "valid_change requires zero findings, got 1"
+        ],
+        "matchedRegions": 0,
+        "totalRegions": 1,
+        "overlapFindingCount": 0
+      }
+    }
+  ],
+  "outcome": {
+    "evaluatedCount": 3,
+    "passedCount": 1,
+    "failedCount": 2,
+    "infrastructureFailedCount": 0,
+    "contractFailedCount": 0,
+    "pass": false
+  }
+}
