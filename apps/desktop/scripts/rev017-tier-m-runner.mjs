@@ -9,9 +9,9 @@
 // Env:   REV_MODEL_ID (logical local model id), REV_MODEL_PATH (gguf in container), REV_LLAMA_SERVER_BIN
 
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { copyFile, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -20,7 +20,9 @@ import {
   ModelRegistry,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import { createTwoFilesPatch } from "diff";
+import { canonicalSourceSnapshotContentDirectory } from "../src/main/agent/review-canonical-snapshots";
+import { buildReviewContextBundle } from "../src/main/agent/review-context-bundle";
+import { WORKSPACE_REVIEW_OBJECTIVE } from "../src/main/agent/review-workspace-objective";
 import {
   parseReviewerChildOutput,
   REVIEWER_DEFECT_KINDS,
@@ -42,7 +44,6 @@ import { rev017TierMOutcome, writeJsonAtomic } from "./rev-tier-m-report.mjs";
 import { loadFixture } from "./rev017-harness.mjs";
 import { evaluateTierMOutcome } from "./rev017-tier-m-evaluate.mjs";
 
-const BASELINE = { status: "unavailable", reason: "not_git" };
 const FIXTURE_FILES = ["src/store.mjs", "test/persist.test.mjs", "run.mjs"];
 const GIT_SEEDING = "committed baseline plus dirty candidate, staged file, and untracked file";
 
@@ -62,24 +63,12 @@ function parseArgs(argv) {
   return args;
 }
 
-async function listFiles(root, base = root, { excludeGit = false } = {}) {
-  const output = [];
-  for (const entry of await readdir(root, { withFileTypes: true })) {
-    if (excludeGit && entry.name === ".git") continue;
-    const full = join(root, entry.name);
-    if (entry.isDirectory()) output.push(...(await listFiles(full, base, { excludeGit })));
-    else if (entry.isFile()) output.push(relative(base, full));
-  }
-  return output.sort();
-}
-
 function git(workspace, args) {
   return execFileSync("git", args, { cwd: workspace, encoding: "utf8" }).trim();
 }
 
-export async function materializeGitSeededSnapshot({ fixtureDir, gitWorkspaceRoot, snapshotRoot }) {
+export async function seedLaneVGitWorkspace({ fixtureDir, gitWorkspaceRoot }) {
   await rm(gitWorkspaceRoot, { recursive: true, force: true });
-  await rm(snapshotRoot, { recursive: true, force: true });
   await mkdir(join(gitWorkspaceRoot, "src"), { recursive: true });
   await mkdir(join(gitWorkspaceRoot, "test"), { recursive: true });
   for (const rel of FIXTURE_FILES) {
@@ -91,7 +80,6 @@ export async function materializeGitSeededSnapshot({ fixtureDir, gitWorkspaceRoo
   git(gitWorkspaceRoot, ["config", "core.autocrlf", "false"]);
   git(gitWorkspaceRoot, ["add", "."]);
   git(gitWorkspaceRoot, ["commit", "-q", "-m", "baseline"]);
-  const baselineReference = git(gitWorkspaceRoot, ["rev-parse", "HEAD"]);
 
   await copyFile(
     join(fixtureDir, "candidate", "src/store.mjs"),
@@ -100,103 +88,106 @@ export async function materializeGitSeededSnapshot({ fixtureDir, gitWorkspaceRoo
   await writeFile(join(gitWorkspaceRoot, "notes.txt"), "staged addition\n");
   git(gitWorkspaceRoot, ["add", "notes.txt"]);
   await writeFile(join(gitWorkspaceRoot, "untracked.txt"), "untracked content\n");
-
-  const seededFiles = await listFiles(gitWorkspaceRoot, gitWorkspaceRoot, { excludeGit: true });
-  for (const rel of seededFiles) {
-    const target = join(snapshotRoot, rel);
-    await mkdir(dirname(target), { recursive: true });
-    await copyFile(join(gitWorkspaceRoot, rel), target);
-  }
-  const statusByPath = new Map([
-    ["src/store.mjs", "modified_unstaged"],
-    ["notes.txt", "staged"],
-    ["untracked.txt", "untracked"],
-  ]);
-  const manifestEntries = seededFiles.map((path) => ({
-    path,
-    status: statusByPath.get(path) ?? "tracked_unmodified",
-  }));
   return {
     seeding: GIT_SEEDING,
-    baseline: { status: "available", reference: baselineReference },
-    manifestEntries,
-    gitChanges: manifestEntries.filter((entry) => entry.status !== "tracked_unmodified"),
+    baselineReference: git(gitWorkspaceRoot, ["rev-parse", "HEAD"]),
   };
 }
 
-export async function snapshotDigest(root) {
-  const hash = createHash("sha256");
-  for (const path of await listFiles(root)) {
-    hash.update(path);
-    hash.update("\0");
-    hash.update(await readFile(join(root, path)));
-    hash.update("\0");
-  }
-  return `sha256:${hash.digest("hex")}`;
+function productiveWorkspaceReviewHistory({ workspaceRoot, objective, runId, requestEventCursor }) {
+  const requestEvent = {
+    type: "review.requested",
+    sessionId: "origin",
+    requestId: randomUUID(),
+    workspaceId: "workspace",
+    cwd: resolve(workspaceRoot),
+    mode: "review",
+    objective,
+  };
+  const snapshot = {
+    runId,
+    originKind: "workspace_review_action",
+    originSessionId: "origin",
+    originAgentRunId: null,
+    originMessageId: null,
+    originRequestEventCursor: requestEventCursor,
+    eventCursor: requestEventCursor,
+    entryCount: 1,
+  };
+  const entries = [
+    {
+      sequence: 1,
+      kind: "event",
+      recordId: randomUUID(),
+      originEventCursor: requestEventCursor,
+      payloadJson: JSON.stringify(requestEvent),
+      createdAt: new Date().toISOString(),
+    },
+  ];
+  return {
+    readPage: () => ({ snapshot, entries, nextCursor: null }),
+  };
 }
 
-export async function generateBaselineDiff(fixtureDir) {
-  const baselineRoot = join(fixtureDir, "baseline");
-  const candidateRoot = join(fixtureDir, "candidate");
-  const baselineFiles = await listFiles(baselineRoot);
-  const candidateFiles = await listFiles(candidateRoot);
-  const allPaths = [...new Set([...baselineFiles, ...candidateFiles])].sort();
-  const patches = [];
-  for (const path of allPaths) {
-    let oldText = "";
-    let newText = "";
-    try {
-      oldText = await readFile(join(baselineRoot, path), "utf8");
-    } catch {
-      oldText = "";
-    }
-    try {
-      newText = await readFile(join(candidateRoot, path), "utf8");
-    } catch {
-      newText = "";
-    }
-    if (oldText === newText) continue;
-    patches.push(createTwoFilesPatch(`a/${path}`, `b/${path}`, oldText, newText));
-  }
-  return patches.join("\n");
-}
-
-function buildObjective() {
-  return [
-    "Review the immutable source snapshot in the current working directory.",
-    "The snapshot is the candidate state of a small project after a change.",
-    "A unified diff from the pre-change baseline to this candidate is included in the review context bundle as baselineDiff.",
-    "Identify defects in the candidate state supported by the frozen snapshot. When a defect also exists in the baseline, attribute it as preexisting; when it was introduced by the change, attribute it as candidate.",
-  ].join(" ");
-}
-
-export function buildPromptContext({
-  objective,
-  sourceSnapshotId,
-  baselineDiff,
-  baseline = BASELINE,
-  manifestEntries = [],
-  gitChanges = [],
+export async function materializeProductiveReviewContext({
+  fixtureDir,
+  gitWorkspaceRoot,
+  artifactRoot,
 }) {
-  const document = {
-    schemaVersion: 1,
-    contextBundle: {
-      schemaVersion: 1,
+  const seeded = await seedLaneVGitWorkspace({ fixtureDir, gitWorkspaceRoot });
+  const staging = join(artifactRoot, "staging");
+  await rm(artifactRoot, { recursive: true, force: true });
+  await mkdir(staging, { recursive: true, mode: 0o700 });
+
+  const objective = WORKSPACE_REVIEW_OBJECTIVE;
+  const runId = randomUUID();
+  const requestEventCursor = 1;
+  const bundle = await buildReviewContextBundle({
+    artifactRoot,
+    workspaceRoot: gitWorkspaceRoot,
+    snapshotParent: staging,
+    scope: {
+      runId,
+      originSessionId: "origin",
+      originAgentRunId: null,
+      originKind: "workspace_review_action",
+      originMessageId: null,
+      originRequestEventCursor: requestEventCursor,
+    },
+    objective,
+    acceptanceCriteria: [],
+    instructionRefs: [],
+    decisionRefs: [],
+    attachmentRefs: [],
+    history: productiveWorkspaceReviewHistory({
+      workspaceRoot: gitWorkspaceRoot,
       objective,
-      baselineDiffProvided: baselineDiff.length > 0,
-      baselineDiff,
-    },
-    sourceSnapshot: {
-      schemaVersion: 1,
-      sourceSnapshotId,
-      baseline,
-      gitChanges,
-    },
-    manifestEntries,
+      runId,
+      requestEventCursor,
+    }),
+  });
+  const sourceSnapshot = bundle.document.sourceSnapshot;
+  const sourceSnapshotId = sourceSnapshot?.sourceSnapshotId;
+  if (typeof sourceSnapshotId !== "string") {
+    throw new Error("productive parity bundle lacks its source snapshot identity");
+  }
+  const snapshotRoot = canonicalSourceSnapshotContentDirectory(artifactRoot, sourceSnapshotId);
+  const promptContext = [
+    "<review_context_bundle>",
+    JSON.stringify(bundle.document),
+    "</review_context_bundle>",
+  ].join("\n");
+  return {
+    artifactRoot,
+    bundleDocument: bundle.document,
+    contextSnapshotId: bundle.contextSnapshotId,
+    objective,
+    promptContext,
+    snapshotRoot,
+    sourceSnapshotId,
+    seeding: seeded.seeding,
+    baselineReference: seeded.baselineReference,
   };
-  return ["<review_context_bundle>", JSON.stringify(document), "</review_context_bundle>"].join(
-    "\n",
-  );
 }
 
 function resolveModel() {
@@ -261,35 +252,30 @@ async function runReviewerOnSnapshot({ snapshotRoot, prompt, selection }) {
 async function evaluateFixture({ fixtureDir, selection, workRoot }) {
   const manifest = loadFixture(fixtureDir);
   const fixtureId = manifest.fixtureId;
-  const snapshotRoot = join(workRoot, `snapshot-${fixtureId}`);
   const gitWorkspaceRoot = join(workRoot, `git-workspace-${fixtureId}`);
-  const seededSnapshot = await materializeGitSeededSnapshot({
+  const artifactRoot = join(workRoot, `review-context-artifacts-${fixtureId}`);
+  const reviewContext = await materializeProductiveReviewContext({
     fixtureDir,
     gitWorkspaceRoot,
-    snapshotRoot,
+    artifactRoot,
   });
 
-  const baselineDiff = await generateBaselineDiff(fixtureDir);
-  const baselineCompared = baselineDiff.length > 0;
-  const sourceSnapshotId = await snapshotDigest(snapshotRoot);
-  const objective = buildObjective();
-  const promptContext = buildPromptContext({
-    objective,
-    sourceSnapshotId,
-    baselineDiff,
-    baseline: seededSnapshot.baseline,
-    manifestEntries: seededSnapshot.manifestEntries,
-    gitChanges: seededSnapshot.gitChanges,
-  });
-  const prompt = `${promptContext}\n\n${objective}`;
+  const snapshotRoot = reviewContext.snapshotRoot;
+  const sourceSnapshotId = reviewContext.sourceSnapshotId;
+  const objective = reviewContext.objective;
+  const prompt = `${reviewContext.promptContext}\n\n${objective}`;
+  const inputBaselineCompared =
+    reviewContext.bundleDocument.sourceSnapshot?.baseline?.status === "available";
 
   const result = {
     fixtureId,
     kind: manifest.kind,
     oracleHash: createHash("sha256").update(JSON.stringify(manifest.oracle)).digest("hex"),
     sourceSnapshotId,
-    baselineCompared,
-    snapshotSeeding: seededSnapshot.seeding,
+    baselineCompared: inputBaselineCompared,
+    snapshotSeeding: reviewContext.seeding,
+    promptPresentation:
+      "productive workspace review objective and complete productive context-bundle document serialized exactly as review-context dispatch",
     status: "not_run",
   };
 
@@ -357,11 +343,13 @@ async function evaluateFixture({ fixtureDir, selection, workRoot }) {
   result.limitations = parsed.limitations;
   result.summary = parsed.summary;
 
+  const outputBaselineCompared = parsed.scope.baseline.status === "available";
+  result.baselineCompared = outputBaselineCompared;
   const outcome = evaluateTierMOutcome({
     kind: manifest.kind,
     oracle: manifest.oracle,
     findings: parsed.findings,
-    baselineCompared,
+    baselineCompared: outputBaselineCompared,
     unsupportedCount: parsed.unsupportedHypotheses.length,
   });
   result.status = "evaluated";
@@ -398,7 +386,7 @@ async function main() {
       schemaVersion: 1,
       kind: "rev017-tier-m-evaluation-proof",
       proofScope:
-        "productive-reviewer-configuration proof — same configuration/behavior as the productive reviewer child (system prompt, confined read-only tools, strict output contract, single-shot bundle prompt), not the Electron end-to-end invocation path (which depends on the Linux package, later lane); strict snapshots use Lane V git seeding parity: committed baseline, dirty candidate, staged notes.txt, and untracked file untracked.txt",
+        "productive-reviewer-configuration proof — same configuration/behavior as the productive reviewer child (system prompt, confined read-only tools, strict output contract, single-shot bundle prompt), not the Electron end-to-end invocation path (which depends on the Linux package, later lane); strict inputs use Lane V presentation parity: the exact productive workspace-review objective, Lane V git seeding (committed baseline, dirty candidate, staged notes.txt, untracked file untracked.txt), and the complete productive context-bundle document serialized exactly as review-context dispatch",
       startedAt,
       completedAt: new Date().toISOString(),
       complete,

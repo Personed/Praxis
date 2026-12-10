@@ -7,7 +7,7 @@ import { REVIEWER_CONTRACT_RETRY_SUFFIX } from "./rev-reviewer-contract-retry.mj
 import { rev017TierMOutcome, writeJsonAtomic } from "./rev-tier-m-report.mjs";
 import { evaluateTierMOutcome } from "./rev017-tier-m-evaluate.mjs";
 import { containerCreateArgs, PROOF_TIMEOUT_MS, parseArgs } from "./rev017-tier-m-orchestrator.mjs";
-import { buildPromptContext, materializeGitSeededSnapshot } from "./rev017-tier-m-runner.mjs";
+import { materializeProductiveReviewContext } from "./rev017-tier-m-runner.mjs";
 
 const workflow = readFileSync(
   new URL("../../../.github/workflows/rev017-evaluation-proof.yml", import.meta.url),
@@ -234,9 +234,14 @@ describe("REV Tier M incremental reporting", () => {
     );
   });
 
-  test("runner uses Lane V git seeding parity in the strict snapshot", () => {
+  test("runner uses productive workspace-review presentation parity", () => {
     const source = readFileSync(new URL("./rev017-tier-m-runner.mjs", import.meta.url), "utf8");
-    expect(source).toContain("materializeGitSeededSnapshot");
+    expect(source).toContain("materializeProductiveReviewContext");
+    expect(source).toContain("buildReviewContextBundle");
+    expect(source).toContain("WORKSPACE_REVIEW_OBJECTIVE");
+    expect(source).toContain("JSON.stringify(bundle.document)");
+    expect(source).toContain('originKind: "workspace_review_action"');
+    expect(source).toContain("originRequestEventCursor: requestEventCursor");
     expect(source).toContain('["init", "-q"]');
     expect(source).toContain('["commit", "-q", "-m", "baseline"]');
     expect(source).toContain(
@@ -245,56 +250,93 @@ describe("REV Tier M incremental reporting", () => {
     expect(source).toContain(
       'writeFile(join(gitWorkspaceRoot, "untracked.txt"), "untracked content\\n")',
     );
-    expect(source).toContain('["src/store.mjs", "modified_unstaged"]');
-    expect(source).toContain('["notes.txt", "staged"]');
-    expect(source).toContain('["untracked.txt", "untracked"]');
-    expect(source).toContain("snapshotSeeding: seededSnapshot.seeding");
-    expect(source).toContain("manifestEntries: seededSnapshot.manifestEntries");
-    expect(source).toContain("gitChanges: seededSnapshot.gitChanges");
+    expect(source).not.toContain("materializeGitSeededSnapshot");
+    expect(source).not.toContain("baselineDiff");
   });
 
-  test("materializes the Lane V git seeding into a clean strict snapshot", async () => {
-    const root = mkdtempSync(join(tmpdir(), "rev017-tier-m-seeding-"));
+  test("materializes the complete productive review context bundle and canonical snapshot", async () => {
+    const root = mkdtempSync(join(tmpdir(), "rev017-tier-m-productive-parity-"));
     try {
-      const fixtureDir = join(
-        import.meta.dirname,
+      const fixtureDir = new URL(
         "../../../docs/super-reviewer/fixtures/rev017/fixture-introduced-defect",
-      );
-      const gitWorkspaceRoot = join(root, "git-workspace");
-      const snapshotRoot = join(root, "snapshot");
-      const seeded = await materializeGitSeededSnapshot({
+        import.meta.url,
+      ).pathname;
+      const reviewContext = await materializeProductiveReviewContext({
         fixtureDir,
-        gitWorkspaceRoot,
-        snapshotRoot,
+        gitWorkspaceRoot: join(root, "git-workspace"),
+        artifactRoot: join(root, "review-context-artifacts"),
       });
+      const objective =
+        "Review the workspace changes captured in the immutable canonical source snapshot.";
 
-      expect(seeded.seeding).toBe(
+      expect(reviewContext.objective).toBe(objective);
+      expect(reviewContext.seeding).toBe(
         "committed baseline plus dirty candidate, staged file, and untracked file",
       );
-      expect(seeded.baseline.status).toBe("available");
-      expect(seeded.baseline.reference).toMatch(/^[0-9a-f]{40}$/);
-      expect(readFileSync(join(snapshotRoot, "untracked.txt"), "utf8")).toBe("untracked content\n");
-      expect(readFileSync(join(snapshotRoot, "notes.txt"), "utf8")).toBe("staged addition\n");
-      expect(existsSync(join(snapshotRoot, ".git"))).toBe(false);
-      expect(seeded.manifestEntries).toEqual(
-        expect.arrayContaining([
-          { path: "src/store.mjs", status: "modified_unstaged" },
-          { path: "notes.txt", status: "staged" },
-          { path: "untracked.txt", status: "untracked" },
-        ]),
+      expect(reviewContext.baselineReference).toMatch(/^[0-9a-f]{40}$/);
+      expect(reviewContext.contextSnapshotId).toMatch(/^sha256:[0-9a-f]{64}$/);
+      expect(reviewContext.sourceSnapshotId).toMatch(/^sha256:[0-9a-f]{64}$/);
+      expect(readFileSync(join(reviewContext.snapshotRoot, "untracked.txt"), "utf8")).toBe(
+        "untracked content\n",
       );
+      expect(readFileSync(join(reviewContext.snapshotRoot, "notes.txt"), "utf8")).toBe(
+        "staged addition\n",
+      );
+      expect(existsSync(join(reviewContext.snapshotRoot, ".git"))).toBe(false);
 
-      const context = buildPromptContext({
-        objective: "review",
-        sourceSnapshotId: `sha256:${"0".repeat(64)}`,
-        baselineDiff: "diff",
-        baseline: seeded.baseline,
-        manifestEntries: seeded.manifestEntries,
-        gitChanges: seeded.gitChanges,
-      });
-      expect(context).toContain('"status":"untracked"');
-      expect(context).toContain('"path":"untracked.txt"');
-      expect(context).toContain('"status":"available"');
+      const document = reviewContext.bundleDocument;
+      expect(document.schemaVersion).toBe(1);
+      expect(document.kind).toBe("rev005-context-bundle-canonical-artifact");
+      expect(document.canonicalHistorySnapshotId).toMatch(/^sha256:[0-9a-f]{64}$/);
+      expect(document.contextBundle.objective).toBe(objective);
+      expect(document.contextBundle.originKind).toBe("workspace_review_action");
+      expect(document.contextBundle.originSessionId).toBe("origin");
+      expect(document.contextBundle.originAgentRunId).toBeNull();
+      expect(document.contextBundle.originMessageId).toBeNull();
+      expect(document.contextBundle.originRequestEventCursor).toBe(1);
+      expect(document.contextBundle.acceptanceCriteria).toEqual([]);
+      expect(document.contextBundle.instructionRefs).toEqual([]);
+      expect(document.contextBundle.decisionRefs).toEqual([]);
+      expect(document.contextBundle.attachmentRefs).toEqual([]);
+      expect(document.historyPages).toHaveLength(1);
+      expect(document.sourceSnapshot.schemaVersion).toBe(1);
+      expect(document.sourceSnapshot.sourceSnapshotId).toBe(reviewContext.sourceSnapshotId);
+      expect(document.sourceSnapshot.baseline.status).toBe("available");
+      expect(document.sourceSnapshot.baseline.reference).toBe(reviewContext.baselineReference);
+      expect(document.sourceSnapshot.captureConsistent).toBe(true);
+      expect(document.sourceSnapshot.mutationDuringCapture).toBe("none_detected");
+      expect(document.editorOverlay.overlayApplied).toBe(false);
+      expect(document.secretBoundary.crossSessionAccess).toBe("not_enforced_in_this_slice");
+      expect(document.unavailabilities).toEqual(document.contextBundle.omissions);
+
+      const manifestByPath = new Map(document.manifestEntries.map((entry) => [entry.path, entry]));
+      expect(manifestByPath.get("src/store.mjs")?.status).toBe("modified_unstaged");
+      expect(manifestByPath.get("notes.txt")?.status).toBe("staged");
+      expect(manifestByPath.get("untracked.txt")?.status).toBe("untracked");
+      for (const entry of document.manifestEntries) {
+        expect(entry.sha256).toMatch(/^[0-9a-f]{64}$/);
+        expect(typeof entry.sizeBytes).toBe("number");
+        expect(typeof entry.mode).toBe("string");
+        expect(typeof entry.binary).toBe("boolean");
+        expect(typeof entry.lfsPointer).toBe("boolean");
+      }
+      const changesByPath = new Map(
+        document.sourceSnapshot.gitChanges.map((entry) => [entry.path, entry]),
+      );
+      expect(changesByPath.get("src/store.mjs")?.unstaged).toBe(true);
+      expect(changesByPath.get("notes.txt")?.staged).toBe(true);
+      expect(changesByPath.get("untracked.txt")?.untracked).toBe(true);
+
+      const expectedPromptContext = [
+        "<review_context_bundle>",
+        JSON.stringify(document),
+        "</review_context_bundle>",
+      ].join("\n");
+      expect(reviewContext.promptContext).toBe(expectedPromptContext);
+      expect(reviewContext.promptContext).not.toContain("baselineDiff");
+      expect(reviewContext.promptContext).not.toContain("oracle");
+      expect(reviewContext.promptContext).not.toContain("expectedFindings");
+      expect((reviewContext.promptContext.match(/review_context_bundle>/g) ?? []).length).toBe(2);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -382,59 +424,6 @@ describe("REV-017 Tier M workflow", () => {
     expect(workflow).toContain("REV_MODEL_ID: ${{ inputs.modelFile }}");
     expect(workflow).toContain("qwen2.5-coder-3b-instruct-q4_k_m.gguf");
     expect(workflow).toContain("724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7");
-  });
-});
-
-describe("REV-017 Tier M runner mechanics (no model)", () => {
-  test("generates a unified baseline diff covering changed fixture files", async () => {
-    const { generateBaselineDiff } = await import("./rev017-tier-m-runner.mjs");
-    const diff = await generateBaselineDiff(
-      new URL(
-        "../../../docs/super-reviewer/fixtures/rev017/fixture-introduced-defect",
-        import.meta.url,
-      ).pathname,
-    );
-    expect(diff).toContain("--- a/src/store.mjs");
-    expect(diff).toContain("+++ b/src/store.mjs");
-    expect(diff).toContain("-");
-    expect(diff).toContain("+");
-    expect(diff.length).toBeGreaterThan(100);
-  });
-
-  test("valid fixture refactor produces a diff while byte-identical trees produce none", async () => {
-    const { generateBaselineDiff } = await import("./rev017-tier-m-runner.mjs");
-    const diff = await generateBaselineDiff(
-      new URL("../../../docs/super-reviewer/fixtures/rev017/fixture-valid-change", import.meta.url)
-        .pathname,
-    );
-    expect(diff.length).toBeGreaterThan(0);
-  });
-
-  test("snapshot digest is deterministic and content-sensitive", async () => {
-    const { snapshotDigest } = await import("./rev017-tier-m-runner.mjs");
-    const root = new URL(
-      "../../../docs/super-reviewer/fixtures/rev017/fixture-introduced-defect/candidate",
-      import.meta.url,
-    ).pathname;
-    const first = await snapshotDigest(root);
-    const second = await snapshotDigest(root);
-    expect(first).toMatch(/^sha256:[0-9a-f]{64}$/);
-    expect(first).toBe(second);
-  });
-
-  test("prompt context embeds the bundle once in the productive tag format without oracle leakage", async () => {
-    const { buildPromptContext } = await import("./rev017-tier-m-runner.mjs");
-    const context = buildPromptContext({
-      objective: "obj",
-      sourceSnapshotId: `sha256:${"a".repeat(64)}`,
-      baselineDiff: "diff-text",
-    });
-    expect(context.startsWith("<review_context_bundle>")).toBe(true);
-    expect(context.endsWith("</review_context_bundle>")).toBe(true);
-    expect(context).toContain("diff-text");
-    expect((context.match(/review_context_bundle>/g) ?? []).length).toBe(2);
-    expect(context).not.toContain("oracle");
-    expect(context).not.toContain("expectedFindings");
   });
 });
 

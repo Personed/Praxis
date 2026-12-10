@@ -6,6 +6,7 @@ import { getAgent } from "../agents/agents-store";
 import { getAgentSession } from "./agent-store";
 import { startReviewerExecution } from "./review-execution-service";
 import { recordWorkspaceReviewRequest, type WorkspaceReviewRequest } from "./review-request";
+import { WORKSPACE_REVIEW_OBJECTIVE } from "./review-workspace-objective";
 import type { AgentRuntime } from "./runtime";
 import { resolveAvailableSubagent } from "./subagents-config";
 import {
@@ -15,9 +16,9 @@ import {
   type TurnModelDeps,
 } from "./user-turn-model";
 
+export { WORKSPACE_REVIEW_OBJECTIVE } from "./review-workspace-objective";
+
 export const WORKSPACE_REVIEW_MODE = "review";
-export const WORKSPACE_REVIEW_OBJECTIVE =
-  "Review the workspace changes captured in the immutable canonical source snapshot.";
 
 /**
  * Productive workspace review admission. The IPC call returns after the factual
