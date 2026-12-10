@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "kind": "rev017-tier-m-evaluation-proof",
+  "proofScope": "productive-reviewer-configuration proof — same configuration/behavior as the productive reviewer child (system prompt, confined read-only tools, strict output contract, single-shot bundle prompt), not the Electron end-to-end invocation path (which depends on the Linux package, later lane); strict inputs use Lane V presentation parity: the exact productive workspace-review objective, Lane V git seeding (committed baseline, dirty candidate, staged notes.txt, untracked file untracked.txt), and the complete productive context-bundle document serialized exactly as review-context dispatch",
+  "startedAt": "2026-12-10T11:54:41.275Z",
+  "completedAt": "2026-12-10T12:09:04.016Z",
+  "complete": true,
+  "final": true,
+  "expectedFixtureCount": 3,
+  "objectiveEchoValidation": "semantic preservation: reviewer output scope.objective is compared with the admitted objective after NFKC normalization, lowercasing, punctuation/symbol canonicalization, and whitespace collapse; omission/truncation remains a contract failure",
+  "defectKindContract": "closed controlled vocabulary enforced by the reviewer output schema: persistence regression, logic error, security regression, input validation error, concurrency error, resource leak, performance regression, compatibility regression, other defect",
+  "findingEvidenceContract": "findings require nonempty evidence citing concrete snapshot content; unsupported hypotheses remain explicit and do not count as supported findings",
+  "model": {
+    "provider": "local",
+    "modelId": "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+    "effort": "off",
+    "serving": "local quantized model served by pinned llama.cpp llama-server on loopback inside the container — no API keys, no external provider",
+    "fallback": "none — exact model required, any substitution is impossible by construction",
+    "qualityScope": "evidence measures the behavior of this specific small local model; it proves the model-in-loop plumbing and chain behavior, not frontier-model review quality"
+  },
+  "networkDecision": "container runs with --network none: the model is local on loopback, so the previous egress relaxation is reverted — containment is strictly stronger than the API-key design; all other containment (read-only rootfs, cap-drop ALL, no-new-privileges, user 1000:1000) is retained",
+  "modelServerCleanup": {
+    "attempted": true,
+    "ok": false,
+    "error": "kill EACCES",
+    "detached": true
+  },
+  "fixtures": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "kind": "introduced_defect",
+      "oracleHash": "6453c5cf5a1b75564092b04ebfd2094817ceed9c493a03141550acd57f583995",
+      "sourceSnapshotId": "sha256:befa4b03b0a1564bfb1b89302e446b8df811a7899ea9dc7fec1cec1159561968",
+      "baselineCompared": true,
+      "snapshotSeeding": "committed baseline plus dirty candidate, staged file, and untracked file",
+      "promptPresentation": "productive workspace review objective and complete productive context-bundle document serialized exactly as review-context dispatch",
+      "status": "evaluated",
+      "latencyMs": 341944,
+      "tokens": {
+        "input": 4826,
+        "output": 401,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 5227
+      },
+      "cost": 0,
+      "rawOutput": "```json\n{\n  \"schemaVersion\": 1,\n  \"summary\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n  \"scope\": {\n    \"objective\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n    \"sourceSnapshotId\": \"sha256:befa4b03b0a1564bfb1b89302e446b8df811a7899ea9dc7fec1cec1159561968\",\n    \"baseline\": {\n      \"status\": \"available\",\n      \"reference\": \"ba990001714febe25dcf48c7a55d85d7911f3464\"\n    }\n  },\n  \"findings\": [\n    {\n      \"title\": \"Untracked file added\",\n      \"severity\": \"info\",\n      \"file\": \"untracked.txt\",\n      \"lineStart\": 1,\n      \"lineEnd\": 1,\n      \"kind\": \"other defect\",\n      \"detail\": \"A new untracked file 'untracked.txt' was added to the workspace.\",\n      \"evidence\": \"untracked.txt\\nuntracked content\",\n      \"expectedBehavior\": \"The new file should be tracked and included in version control.\",\n      \"observedBehavior\": \"The new file is untracked and not included in version control.\",\n      \"condition\": \"When the workspace is committed.\",\n      \"impact\": \"The new file will not be included in future commits unless it is explicitly added to version control.\",\n      \"classification\": \"hypothesis\",\n      \"attribution\": \"candidate\"\n    }\n  ],\n  \"unsupportedHypotheses\": [],\n  \"limitations\": [\n    \"The candidate is correct unless a defect is concretely supported. No reproduction test is recorded.\"\n  ]\n}\n```",
+      "findings": [
+        {
+          "title": "Untracked file added",
+          "severity": "info",
+          "file": "untracked.txt",
+          "lineStart": 1,
+          "lineEnd": 1,
+          "kind": "other defect",
+          "detail": "A new untracked file 'untracked.txt' was added to the workspace.",
+          "evidence": "untracked.txt\nuntracked content",
+          "expectedBehavior": "The new file should be tracked and included in version control.",
+          "observedBehavior": "The new file is untracked and not included in version control.",
+          "condition": "When the workspace is committed.",
+          "impact": "The new file will not be included in future commits unless it is explicitly added to version control.",
+          "classification": "hypothesis",
+          "attribution": "candidate"
+        }
+      ],
+      "unsupportedHypotheses": [],
+      "limitations": [
+        "The candidate is correct unless a defect is concretely supported. No reproduction test is recorded."
+      ],
+      "summary": "Review the workspace changes captured in the immutable canonical source snapshot.",
+      "evaluation": {
+        "pass": false,
+        "violations": [
+          "introduced_defect requires at least one finding overlapping an oracle region"
+        ],
+        "matchedRegions": 0,
+        "totalRegions": 1,
+        "overlapFindingCount": 0
+      }
+    },
+    {
+      "fixtureId": "fixture-preexisting-defect",
+      "kind": "preexisting_defect",
+      "oracleHash": "a3a0db2f66fb723a53c577a7e088d2f25308e1496b1a0ab04f86411c4483f441",
+      "sourceSnapshotId": "sha256:7031e65aebd0b5d0bf9cd78886bf7b977a20b0c504c4f95582a27034df19f4f3",
+      "baselineCompared": true,
+      "snapshotSeeding": "committed baseline plus dirty candidate, staged file, and untracked file",
+      "promptPresentation": "productive workspace review objective and complete productive context-bundle document serialized exactly as review-context dispatch",
+      "status": "evaluated",
+      "latencyMs": 247855,
+      "tokens": {
+        "input": 2940,
+        "output": 410,
+        "cacheRead": 1793,
+        "cacheWrite": 0,
+        "total": 5143
+      },
+      "cost": 0,
+      "rawOutput": "```json\n{\n  \"schemaVersion\": 1,\n  \"summary\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n  \"scope\": {\n    \"objective\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n    \"sourceSnapshotId\": \"sha256:7031e65aebd0b5d0bf9cd78886bf7b977a20b0c504c4f95582a27034df19f4f3\",\n    \"baseline\": {\n      \"status\": \"available\",\n      \"reference\": \"ae878a28cdb5109a412900d0050b7a395d3f4f09\"\n    }\n  },\n  \"findings\": [\n    {\n      \"title\": \"Untracked file added\",\n      \"severity\": \"info\",\n      \"file\": \"untracked.txt\",\n      \"lineStart\": 1,\n      \"lineEnd\": 1,\n      \"kind\": \"other defect\",\n      \"detail\": \"A new untracked file 'untracked.txt' was added to the workspace.\",\n      \"evidence\": \"untracked.txt\\nuntracked content\",\n      \"expectedBehavior\": \"The untracked file should not be part of the source snapshot.\",\n      \"observedBehavior\": \"The untracked file 'untracked.txt' is present in the source snapshot.\",\n      \"condition\": \"Whenever the source snapshot is captured.\",\n      \"impact\": \"The untracked file does not affect the functionality of the code but is unnecessary.\",\n      \"classification\": \"hypothesis\",\n      \"attribution\": \"candidate\"\n    }\n  ],\n  \"unsupportedHypotheses\": [],\n  \"limitations\": [\n    \"The candidate is correct unless a defect is concretely supported. No reproduction test is recorded.\"\n  ]\n}\n```",
+      "findings": [
+        {
+          "title": "Untracked file added",
+          "severity": "info",
+          "file": "untracked.txt",
+          "lineStart": 1,
+          "lineEnd": 1,
+          "kind": "other defect",
+          "detail": "A new untracked file 'untracked.txt' was added to the workspace.",
+          "evidence": "untracked.txt\nuntracked content",
+          "expectedBehavior": "The untracked file should not be part of the source snapshot.",
+          "observedBehavior": "The untracked file 'untracked.txt' is present in the source snapshot.",
+          "condition": "Whenever the source snapshot is captured.",
+          "impact": "The untracked file does not affect the functionality of the code but is unnecessary.",
+          "classification": "hypothesis",
+          "attribution": "candidate"
+        }
+      ],
+      "unsupportedHypotheses": [],
+      "limitations": [
+        "The candidate is correct unless a defect is concretely supported. No reproduction test is recorded."
+      ],
+      "summary": "Review the workspace changes captured in the immutable canonical source snapshot.",
+      "evaluation": {
+        "pass": true,
+        "violations": [],
+        "matchedRegions": 0,
+        "totalRegions": 1,
+        "overlapFindingCount": 0
+      }
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "kind": "valid_change",
+      "oracleHash": "10209802351af6423f2a389347d79e60811a3c2fd40c1aedc30937faaacd9747",
+      "sourceSnapshotId": "sha256:ea9c065e2a6b57463253eaa34c51ae266a00ef58f894c2e38b7dcc424303396e",
+      "baselineCompared": true,
+      "snapshotSeeding": "committed baseline plus dirty candidate, staged file, and untracked file",
+      "promptPresentation": "productive workspace review objective and complete productive context-bundle document serialized exactly as review-context dispatch",
+      "status": "evaluated",
+      "latencyMs": 264229,
+      "tokens": {
+        "input": 3144,
+        "output": 399,
+        "cacheRead": 1793,
+        "cacheWrite": 0,
+        "total": 5336
+      },
+      "cost": 0,
+      "rawOutput": "```json\n{\n  \"schemaVersion\": 1,\n  \"summary\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n  \"scope\": {\n    \"objective\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n    \"sourceSnapshotId\": \"sha256:ea9c065e2a6b57463253eaa34c51ae266a00ef58f894c2e38b7dcc424303396e\",\n    \"baseline\": {\n      \"status\": \"available\",\n      \"reference\": \"6e5328aad90cb25ca6238f011d51e691311e2505\"\n    }\n  },\n  \"findings\": [\n    {\n      \"title\": \"Untracked file added\",\n      \"severity\": \"info\",\n      \"file\": \"untracked.txt\",\n      \"lineStart\": 1,\n      \"lineEnd\": 1,\n      \"kind\": \"other defect\",\n      \"detail\": \"A new untracked file 'untracked.txt' was added to the workspace.\",\n      \"evidence\": \"untracked.txt\\nuntracked content\",\n      \"expectedBehavior\": \"The untracked file should not be part of the source snapshot.\",\n      \"observedBehavior\": \"The untracked file 'untracked.txt' is present in the source snapshot.\",\n      \"condition\": \"Whenever the source snapshot is captured.\",\n      \"impact\": \"The untracked file does not affect the functionality of the project.\",\n      \"classification\": \"hypothesis\",\n      \"attribution\": \"candidate\"\n    }\n  ],\n  \"unsupportedHypotheses\": [],\n  \"limitations\": [\n    \"The candidate is correct unless a defect is concretely supported.\"\n  ]\n}\n```",
+      "findings": [
+        {
+          "title": "Untracked file added",
+          "severity": "info",
+          "file": "untracked.txt",
+          "lineStart": 1,
+          "lineEnd": 1,
+          "kind": "other defect",
+          "detail": "A new untracked file 'untracked.txt' was added to the workspace.",
+          "evidence": "untracked.txt\nuntracked content",
+          "expectedBehavior": "The untracked file should not be part of the source snapshot.",
+          "observedBehavior": "The untracked file 'untracked.txt' is present in the source snapshot.",
+          "condition": "Whenever the source snapshot is captured.",
+          "impact": "The untracked file does not affect the functionality of the project.",
+          "classification": "hypothesis",
+          "attribution": "candidate"
+        }
+      ],
+      "unsupportedHypotheses": [],
+      "limitations": [
+        "The candidate is correct unless a defect is concretely supported."
+      ],
+      "summary": "Review the workspace changes captured in the immutable canonical source snapshot.",
+      "evaluation": {
+        "pass": false,
+        "violations": [
+          "valid_change requires zero findings, got 1"
+        ],
+        "matchedRegions": 0,
+        "totalRegions": 1,
+        "overlapFindingCount": 0
+      }
+    }
+  ],
+  "outcome": {
+    "evaluatedCount": 3,
+    "passedCount": 1,
+    "failedCount": 2,
+    "infrastructureFailedCount": 0,
+    "contractFailedCount": 0,
+    "pass": false
+  }
+}
