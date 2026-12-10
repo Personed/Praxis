@@ -123,6 +123,6 @@ jobs:
           gh pr create \
             --title "Packaged review smoke verdict evidence — run ${{ github.run_id }}" \
             --body "Automated evidence commit for the manually dispatched packaged review smoke verdict proof run ${{ github.run_id }} on SHA ${{ github.sha }}. Refs #1189." \
-            --base main --head "$branch" || echo "PR creation failed or already exists"
+            --base main --head "$branch" || echo "PR creation failed or already exists; known limitation: org policy can require opening the evidence PR manually from $branch"
         env:
           GH_TOKEN: ${{ github.token }}

@@ -180,7 +180,13 @@ function validateRunReport(report) {
     .filter((check) => !check.pass)
     .map((check) => check.name);
   if (report.outcome !== "pass") {
-    throw new Error(`run report outcome is not pass: ${report.error ?? report.outcome}`);
+    const detail = [
+      report.error ?? report.outcome,
+      failedChecks.length > 0 ? `failed checks: ${failedChecks.join(",")}` : null,
+    ]
+      .filter(Boolean)
+      .join("; ");
+    throw new Error(`run report outcome is not pass: ${detail}`);
   }
   if (missing.length > 0) throw new Error(`run report missing phases: ${missing.join(",")}`);
   if (failedChecks.length > 0)
@@ -201,7 +207,13 @@ function validateFinalReport(report) {
     .filter((check) => !check.pass)
     .map((check) => check.name);
   if (report.outcome !== "pass") {
-    throw new Error(`final report outcome is not pass: ${report.error ?? report.outcome}`);
+    const detail = [
+      report.error ?? report.outcome,
+      failedChecks.length > 0 ? `failed checks: ${failedChecks.join(",")}` : null,
+    ]
+      .filter(Boolean)
+      .join("; ");
+    throw new Error(`final report outcome is not pass: ${detail}`);
   }
   if (!("crossProcessReopenVerified" in (report.phases ?? {}))) {
     throw new Error("final report lacks cross-process reopening verification");
@@ -211,12 +223,35 @@ function validateFinalReport(report) {
   }
 }
 
+function runnerAndAncestorPids() {
+  const excluded = new Set([process.pid]);
+  let pid = process.ppid;
+  while (Number.isInteger(pid) && pid > 1 && !excluded.has(pid)) {
+    excluded.add(pid);
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const afterCommand = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      const parentPid = Number(afterCommand[1]);
+      if (!Number.isInteger(parentPid) || parentPid <= 1) break;
+      pid = parentPid;
+    } catch {
+      break;
+    }
+  }
+  return excluded;
+}
+
 function orphanProcesses() {
   try {
+    const excluded = runnerAndAncestorPids();
     return execFileSync("pgrep", ["-af", "/usr/lib/Modus|/usr/bin/modus"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
+    })
+      .trim()
+      .split("\n")
+      .filter((line) => line && !excluded.has(Number.parseInt(line, 10)))
+      .join("\n");
   } catch {
     return "";
   }
@@ -255,6 +290,7 @@ async function runFixture({ fixtureId, fixturesRoot, outRoot, model, runtimeRoot
   }
   writeJson(join(fixtureOut, "run-launcher-log.json"), runApp.logs());
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
+  writeJson(join(fixtureOut, "review-smoke-run-report.json"), report);
   validateRunReport(report);
   const reportHashAfterRun = sha256Text(readFileSync(reportPath, "utf8"));
 
@@ -278,6 +314,7 @@ async function runFixture({ fixtureId, fixturesRoot, outRoot, model, runtimeRoot
   }
   writeJson(join(fixtureOut, "verify-launcher-log.json"), verifyApp.logs());
   const finalReport = JSON.parse(readFileSync(reportPath, "utf8"));
+  writeJson(join(fixtureOut, "review-smoke-verify-report.json"), finalReport);
   validateFinalReport(finalReport);
 
   if (
@@ -386,6 +423,8 @@ async function main() {
     cleanup: {
       llamaServerStop: llamaCleanup ?? { attempted: false, reason: "server did not start" },
       orphanProcesses: orphans || "none",
+      orphanMeasurement:
+        "the runner's own pid and parent chain are excluded as measurement artifacts; any remaining /usr/lib/Modus or /usr/bin/modus process is treated as a leak",
     },
     llamaStderr: (llamaServer?.stderr() ?? llamaStderr).slice(-1000),
     errors,

@@ -90,6 +90,7 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(workflow).toContain("review-smoke-proof-orchestrator.mjs");
     expect(workflow).toContain("evidenceImage");
     expect(workflow).toContain("ghcr\\.io/personed/praxis-review-smoke-evidence@sha256:");
+    expect(workflow).toContain("opening the evidence PR manually");
 
     expect(dockerfile).toContain("ubuntu:24.04@sha256:");
     expect(dockerfile).toContain("--mount=type=bind,source=modus.deb");
@@ -121,6 +122,11 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(runner).toContain("strict REV-017 verdict evaluation did not pass");
     expect(runner).toContain("workspaceFingerprint");
     expect(runner).toContain("orphanProcesses");
+    expect(runner).toContain("runnerAndAncestorPids");
+    expect(runner).toContain("review-smoke-run-report.json");
+    expect(runner).toContain("review-smoke-verify-report.json");
+    expect(runner).toContain("failed checks:");
+    expect(runner).toContain("measurement artifacts");
     expect(runner).toContain("startLocalModelServer");
     expect(runner).toContain("./rev-local-model.mjs");
 
