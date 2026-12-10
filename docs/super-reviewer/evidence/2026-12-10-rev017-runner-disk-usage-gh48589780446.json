@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "kind": "rev017-runner-disk-usage",
+  "unit": "bytes",
+  "measurements": {
+    "AVAILABLE_BEFORE_DOWNLOAD_BYTES": 89704869888,
+    "MEM_AVAILABLE_BEFORE_DOWNLOAD_BYTES": 15181762560,
+    "AVAILABLE_AFTER_HARDLINK_BYTES": 80716791808,
+    "AVAILABLE_AFTER_PROOF_BYTES": 78254465024,
+    "MEM_TOTAL_BYTES": 16758382592,
+    "MEM_AVAILABLE_AFTER_PROOF_BYTES": 15930556416
+  },
+  "diskDeduplication": "rev017-payload/model.gguf is a hardlink to model-cache/model.gguf and the workflow verifies identical inode numbers, so the pinned GGUF occupies one host-side copy instead of two; the Kiri volume copy is the single container-side copy required by docker cp.",
+  "timeoutDerivation": "55 minutes derives from the measured 7B strict proof step of 13m20s scaled by the 14B/7B GGUF size ratio 1.919 (about 25m35s), plus download/setup/image time and headroom; PROOF_TIMEOUT_MS remains 60 minutes as the inner harness bound.",
+  "memoryDerivation": "the local llama-server context is reduced to 8192 tokens because Qwen2.5-Coder-14B at 32768 tokens would require about 6.44GiB of fp16 KV cache in addition to the 8.99GB GGUF; at 8192 tokens the KV bound is about 1.61GiB and the measured strict prompt plus retry remains below 8192 tokens."
+}
