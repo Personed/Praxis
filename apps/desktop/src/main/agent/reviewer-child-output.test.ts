@@ -224,7 +224,17 @@ describe("reviewer objective echo validation", () => {
     expect(prompt).toContain("Correct discard example");
     expect(prompt).toContain("notes.md");
     expect(prompt).toContain("inert plain text with no consumer");
-    expect(prompt).toContain("correct output reports no finding for notes.md");
+    expect(prompt).toContain("Candidate observation considered");
+    expect(prompt).toContain("Decision step: no — the content does not cause incorrect behavior");
+    expect(prompt).toContain("final output contains no finding for notes.md");
+    expect(prompt).toContain("Before emitting any finding, apply this decision procedure");
+    expect(prompt).toContain(
+      "Does this content cause incorrect behavior when the code runs or the change is used? yes/no",
+    );
+    expect(prompt).toContain("Only observations with answer yes may become findings");
+    expect(prompt).toContain("impact would not describe user-visible incorrect behavior");
+    expect(prompt).toContain("A finding that admits having no impact is a contradiction");
+    expect(prompt).toContain("Decision step: yes — this content causes incorrect behavior");
     expect(prompt).toContain("Do not copy this example into your actual output");
     expect(prompt).not.toContain("untracked.txt\\nuntracked content");
   });
