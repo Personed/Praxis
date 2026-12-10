@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,6 +7,7 @@ import { REVIEWER_CONTRACT_RETRY_SUFFIX } from "./rev-reviewer-contract-retry.mj
 import { rev017TierMOutcome, writeJsonAtomic } from "./rev-tier-m-report.mjs";
 import { evaluateTierMOutcome } from "./rev017-tier-m-evaluate.mjs";
 import { containerCreateArgs, PROOF_TIMEOUT_MS, parseArgs } from "./rev017-tier-m-orchestrator.mjs";
+import { buildPromptContext, materializeGitSeededSnapshot } from "./rev017-tier-m-runner.mjs";
 
 const workflow = readFileSync(
   new URL("../../../.github/workflows/rev017-evaluation-proof.yml", import.meta.url),
@@ -228,6 +229,75 @@ describe("REV Tier M incremental reporting", () => {
     expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain("do not omit, truncate, or summarize");
     expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain("closed controlled vocabulary");
     expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain("concrete snapshot evidence");
+    expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain(
+      "Version-control status alone is never a finding",
+    );
+  });
+
+  test("runner uses Lane V git seeding parity in the strict snapshot", () => {
+    const source = readFileSync(new URL("./rev017-tier-m-runner.mjs", import.meta.url), "utf8");
+    expect(source).toContain("materializeGitSeededSnapshot");
+    expect(source).toContain('["init", "-q"]');
+    expect(source).toContain('["commit", "-q", "-m", "baseline"]');
+    expect(source).toContain(
+      'writeFile(join(gitWorkspaceRoot, "notes.txt"), "staged addition\\n")',
+    );
+    expect(source).toContain(
+      'writeFile(join(gitWorkspaceRoot, "untracked.txt"), "untracked content\\n")',
+    );
+    expect(source).toContain('["src/store.mjs", "modified_unstaged"]');
+    expect(source).toContain('["notes.txt", "staged"]');
+    expect(source).toContain('["untracked.txt", "untracked"]');
+    expect(source).toContain("snapshotSeeding: seededSnapshot.seeding");
+    expect(source).toContain("manifestEntries: seededSnapshot.manifestEntries");
+    expect(source).toContain("gitChanges: seededSnapshot.gitChanges");
+  });
+
+  test("materializes the Lane V git seeding into a clean strict snapshot", async () => {
+    const root = mkdtempSync(join(tmpdir(), "rev017-tier-m-seeding-"));
+    try {
+      const fixtureDir = join(
+        import.meta.dirname,
+        "../../../docs/super-reviewer/fixtures/rev017/fixture-introduced-defect",
+      );
+      const gitWorkspaceRoot = join(root, "git-workspace");
+      const snapshotRoot = join(root, "snapshot");
+      const seeded = await materializeGitSeededSnapshot({
+        fixtureDir,
+        gitWorkspaceRoot,
+        snapshotRoot,
+      });
+
+      expect(seeded.seeding).toBe(
+        "committed baseline plus dirty candidate, staged file, and untracked file",
+      );
+      expect(seeded.baseline.status).toBe("available");
+      expect(seeded.baseline.reference).toMatch(/^[0-9a-f]{40}$/);
+      expect(readFileSync(join(snapshotRoot, "untracked.txt"), "utf8")).toBe("untracked content\n");
+      expect(readFileSync(join(snapshotRoot, "notes.txt"), "utf8")).toBe("staged addition\n");
+      expect(existsSync(join(snapshotRoot, ".git"))).toBe(false);
+      expect(seeded.manifestEntries).toEqual(
+        expect.arrayContaining([
+          { path: "src/store.mjs", status: "modified_unstaged" },
+          { path: "notes.txt", status: "staged" },
+          { path: "untracked.txt", status: "untracked" },
+        ]),
+      );
+
+      const context = buildPromptContext({
+        objective: "review",
+        sourceSnapshotId: `sha256:${"0".repeat(64)}`,
+        baselineDiff: "diff",
+        baseline: seeded.baseline,
+        manifestEntries: seeded.manifestEntries,
+        gitChanges: seeded.gitChanges,
+      });
+      expect(context).toContain('"status":"untracked"');
+      expect(context).toContain('"path":"untracked.txt"');
+      expect(context).toContain('"status":"available"');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test("runner writes per-fixture state and rewrites the aggregate incrementally", () => {

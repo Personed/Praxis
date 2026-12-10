@@ -169,5 +169,9 @@ describe("reviewer objective echo validation", () => {
     expect(prompt).toContain("concrete snapshot content");
     expect(prompt).toContain("Never report speculative");
     expect(prompt).toContain("Do not use unsupportedHypotheses");
+    expect(prompt).toContain("Version-control state is review input, never a defect by itself");
+    expect(prompt).toContain("workspace-hygiene observations");
+    expect(prompt).toContain("concrete causal mechanism");
+    expect(prompt).toContain("may contain sensitive data");
   });
 });

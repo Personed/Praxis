@@ -8,4 +8,5 @@ export const REVIEWER_CONTRACT_RETRY_SUFFIX = [
   'Every finding object MUST include "classification":"hypothesis" exactly; never omit the field and never use any other classification value.',
   "Copy the admitted review objective into scope.objective as exactly as possible; do not omit, truncate, or summarize it.",
   "Every finding kind MUST use the closed controlled vocabulary exactly; presume the candidate correct unless concrete snapshot evidence proves actual incorrect behavior.",
+  "Version-control status alone is never a finding: untracked, staged, committed, or dirty state is review input, and workspace-hygiene observations or speculative impacts without causal evidence must not become findings.",
 ].join("\n");

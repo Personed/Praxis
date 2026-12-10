@@ -8,9 +8,11 @@
 // Usage: node rev017-tier-m-runner.mjs --fixtures <dir> --out <dir> [--check]
 // Env:   REV_MODEL_ID (logical local model id), REV_MODEL_PATH (gguf in container), REV_LLAMA_SERVER_BIN
 
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, mkdir, readdir, readFile, rm } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   AuthStorage,
@@ -41,6 +43,8 @@ import { loadFixture } from "./rev017-harness.mjs";
 import { evaluateTierMOutcome } from "./rev017-tier-m-evaluate.mjs";
 
 const BASELINE = { status: "unavailable", reason: "not_git" };
+const FIXTURE_FILES = ["src/store.mjs", "test/persist.test.mjs", "run.mjs"];
+const GIT_SEEDING = "committed baseline plus dirty candidate, staged file, and untracked file";
 
 function parseArgs(argv) {
   const args = {};
@@ -58,14 +62,66 @@ function parseArgs(argv) {
   return args;
 }
 
-async function listFiles(root, base = root) {
+async function listFiles(root, base = root, { excludeGit = false } = {}) {
   const output = [];
   for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (excludeGit && entry.name === ".git") continue;
     const full = join(root, entry.name);
-    if (entry.isDirectory()) output.push(...(await listFiles(full, base)));
+    if (entry.isDirectory()) output.push(...(await listFiles(full, base, { excludeGit })));
     else if (entry.isFile()) output.push(relative(base, full));
   }
   return output.sort();
+}
+
+function git(workspace, args) {
+  return execFileSync("git", args, { cwd: workspace, encoding: "utf8" }).trim();
+}
+
+export async function materializeGitSeededSnapshot({ fixtureDir, gitWorkspaceRoot, snapshotRoot }) {
+  await rm(gitWorkspaceRoot, { recursive: true, force: true });
+  await rm(snapshotRoot, { recursive: true, force: true });
+  await mkdir(join(gitWorkspaceRoot, "src"), { recursive: true });
+  await mkdir(join(gitWorkspaceRoot, "test"), { recursive: true });
+  for (const rel of FIXTURE_FILES) {
+    await copyFile(join(fixtureDir, "baseline", rel), join(gitWorkspaceRoot, rel));
+  }
+  git(gitWorkspaceRoot, ["init", "-q"]);
+  git(gitWorkspaceRoot, ["config", "user.email", "fixture@example.test"]);
+  git(gitWorkspaceRoot, ["config", "user.name", "fixture"]);
+  git(gitWorkspaceRoot, ["config", "core.autocrlf", "false"]);
+  git(gitWorkspaceRoot, ["add", "."]);
+  git(gitWorkspaceRoot, ["commit", "-q", "-m", "baseline"]);
+  const baselineReference = git(gitWorkspaceRoot, ["rev-parse", "HEAD"]);
+
+  await copyFile(
+    join(fixtureDir, "candidate", "src/store.mjs"),
+    join(gitWorkspaceRoot, "src/store.mjs"),
+  );
+  await writeFile(join(gitWorkspaceRoot, "notes.txt"), "staged addition\n");
+  git(gitWorkspaceRoot, ["add", "notes.txt"]);
+  await writeFile(join(gitWorkspaceRoot, "untracked.txt"), "untracked content\n");
+
+  const seededFiles = await listFiles(gitWorkspaceRoot, gitWorkspaceRoot, { excludeGit: true });
+  for (const rel of seededFiles) {
+    const target = join(snapshotRoot, rel);
+    await mkdir(dirname(target), { recursive: true });
+    await copyFile(join(gitWorkspaceRoot, rel), target);
+  }
+  const statusByPath = new Map([
+    ["src/store.mjs", "modified_unstaged"],
+    ["notes.txt", "staged"],
+    ["untracked.txt", "untracked"],
+  ]);
+  const manifestEntries = seededFiles.map((path) => ({
+    path,
+    status: statusByPath.get(path) ?? "tracked_unmodified",
+  }));
+  return {
+    seeding: GIT_SEEDING,
+    baseline: { status: "available", reference: baselineReference },
+    manifestEntries,
+    gitChanges: manifestEntries.filter((entry) => entry.status !== "tracked_unmodified"),
+  };
 }
 
 export async function snapshotDigest(root) {
@@ -114,7 +170,14 @@ function buildObjective() {
   ].join(" ");
 }
 
-export function buildPromptContext({ objective, sourceSnapshotId, baselineDiff }) {
+export function buildPromptContext({
+  objective,
+  sourceSnapshotId,
+  baselineDiff,
+  baseline = BASELINE,
+  manifestEntries = [],
+  gitChanges = [],
+}) {
   const document = {
     schemaVersion: 1,
     contextBundle: {
@@ -126,8 +189,10 @@ export function buildPromptContext({ objective, sourceSnapshotId, baselineDiff }
     sourceSnapshot: {
       schemaVersion: 1,
       sourceSnapshotId,
-      baseline: BASELINE,
+      baseline,
+      gitChanges,
     },
+    manifestEntries,
   };
   return ["<review_context_bundle>", JSON.stringify(document), "</review_context_bundle>"].join(
     "\n",
@@ -197,14 +262,25 @@ async function evaluateFixture({ fixtureDir, selection, workRoot }) {
   const manifest = loadFixture(fixtureDir);
   const fixtureId = manifest.fixtureId;
   const snapshotRoot = join(workRoot, `snapshot-${fixtureId}`);
-  await rm(snapshotRoot, { recursive: true, force: true });
-  await cp(join(fixtureDir, "candidate"), snapshotRoot, { recursive: true });
+  const gitWorkspaceRoot = join(workRoot, `git-workspace-${fixtureId}`);
+  const seededSnapshot = await materializeGitSeededSnapshot({
+    fixtureDir,
+    gitWorkspaceRoot,
+    snapshotRoot,
+  });
 
   const baselineDiff = await generateBaselineDiff(fixtureDir);
   const baselineCompared = baselineDiff.length > 0;
   const sourceSnapshotId = await snapshotDigest(snapshotRoot);
   const objective = buildObjective();
-  const promptContext = buildPromptContext({ objective, sourceSnapshotId, baselineDiff });
+  const promptContext = buildPromptContext({
+    objective,
+    sourceSnapshotId,
+    baselineDiff,
+    baseline: seededSnapshot.baseline,
+    manifestEntries: seededSnapshot.manifestEntries,
+    gitChanges: seededSnapshot.gitChanges,
+  });
   const prompt = `${promptContext}\n\n${objective}`;
 
   const result = {
@@ -213,6 +289,7 @@ async function evaluateFixture({ fixtureDir, selection, workRoot }) {
     oracleHash: createHash("sha256").update(JSON.stringify(manifest.oracle)).digest("hex"),
     sourceSnapshotId,
     baselineCompared,
+    snapshotSeeding: seededSnapshot.seeding,
     status: "not_run",
   };
 
@@ -321,7 +398,7 @@ async function main() {
       schemaVersion: 1,
       kind: "rev017-tier-m-evaluation-proof",
       proofScope:
-        "productive-reviewer-configuration proof — same configuration/behavior as the productive reviewer child (system prompt, confined read-only tools, strict output contract, single-shot bundle prompt), not the Electron end-to-end invocation path (which depends on the Linux package, later lane)",
+        "productive-reviewer-configuration proof — same configuration/behavior as the productive reviewer child (system prompt, confined read-only tools, strict output contract, single-shot bundle prompt), not the Electron end-to-end invocation path (which depends on the Linux package, later lane); strict snapshots use Lane V git seeding parity: committed baseline, dirty candidate, staged notes.txt, and untracked file untracked.txt",
       startedAt,
       completedAt: new Date().toISOString(),
       complete,
@@ -403,7 +480,9 @@ async function main() {
   if (runnerError || !report.outcome.pass) process.exitCode = 1;
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}
