@@ -165,76 +165,50 @@ describe("reviewer objective echo validation", () => {
     const prompt = reviewerOutputContractPrompt();
     expect(prompt).toContain("closed controlled vocabulary");
     expect(prompt).toContain("persistence regression = data loss, overwrite");
-    expect(prompt).toContain('controlled label before " = "');
-    expect(prompt).toContain('never copy or adapt the description after " = "');
-    expect(prompt).toContain('must use kind "persistence regression"');
-    expect(prompt).toContain('kind "state-merge mistakes" is always invalid');
+    expect(prompt).toContain('controlled label before " = " verbatim, never the description');
+    expect(prompt).toContain('is always "persistence regression"');
+    expect(prompt).toContain("purely computational wrong values or control flow");
+    expect(prompt).toContain('"other defect" is the last resort');
     expect(prompt).toContain("Never invent hyphenated or descriptive kinds");
-    expect(prompt).toContain("Choose kind by the failure mechanism");
-    expect(prompt).toContain(
-      "data loss, overwrite, corruption, durability failure, or incorrect state merging",
-    );
-    expect(prompt).toContain('kind MUST be "persistence regression"');
-    expect(prompt).toContain(
-      '"logic error" is only for defects whose consequences are purely computational',
-    );
-    expect(prompt).toContain('"other defect" is the last resort, never a default');
-    expect(prompt).toContain("When multiple kinds apply, choose the most specific one");
-    expect(prompt).toContain("Presume the candidate is correct");
-    expect(prompt).toContain("concrete snapshot content");
-    expect(prompt).toContain("Never report speculative");
-    expect(prompt).toContain("Do not use unsupportedHypotheses");
-    expect(prompt).toContain("Version-control state is review input, never a defect by itself");
-    expect(prompt).toContain("Workspace files are inputs under review");
-    expect(prompt).not.toContain("Negative example that is always invalid");
-    expect(prompt).not.toContain('title "Untracked file added"');
-    expect(prompt).not.toContain("A new untracked file 'untracked.txt' has been added");
-    expect(prompt).not.toContain("listed in the manifest with status 'untracked'");
-    expect(prompt).not.toContain("Never emit that finding or any paraphrase");
-    expect(prompt).toContain("Every finding must quote changed or added file CONTENT");
-    expect(prompt).toContain("code or text lines from the diff hunks");
-    expect(prompt).toContain(
-      "Manifest metadata, git status, and file existence are never evidence",
-    );
-    expect(prompt).toContain("Review the diff hunks: analyze what the changed/added content DOES");
-    expect(prompt).toContain("report defects in their content, never their existence");
-    expect(prompt).toContain("quoted content itself to CAUSE incorrect behavior");
-    expect(prompt).toContain("Quoting content is necessary but not sufficient");
-    expect(prompt).toContain("harmless or inert content");
-    expect(prompt).toContain("plain text, comments, data files without consumers");
-    expect(prompt).toContain("content must actually do something wrong");
-    expect(prompt).toContain(
-      "absence of a file from git tracking, staging, or the baseline is workspace state, never behavior",
-    );
-    expect(prompt).toContain("manifestEntries and gitChanges are metadata");
-    expect(prompt).toContain("not file content");
+    expect(prompt).toContain("when multiple kinds apply, choose the most specific one");
     expect(prompt).toContain("Start with sourceSnapshot.baselineDiff");
     expect(prompt).toContain("unified-diff hunks identify exactly which content changed");
-    expect(prompt).toContain("use the read, grep, find, and ls tools");
-    expect(prompt).toContain("changed or added content lines");
-    expect(prompt).toContain("never to a manifest entry itself");
+    expect(prompt).toContain("Use the read, grep, find, and ls tools");
+    expect(prompt).toContain("manifestEntries and gitChanges are navigation metadata only");
+    expect(prompt).toContain("not file content or evidence");
+    expect(prompt).toContain("For each candidate observation, answer yes/no");
+    expect(prompt).toContain(
+      "Does this exact changed or added content cause user-visible incorrect behavior when the code runs or the change is used?",
+    );
+    expect(prompt).toContain("Emit a finding only when the answer is yes");
+    expect(prompt).toContain(
+      "File existence, git tracking, staging, or absence from baseline is workspace state, never behavior",
+    );
+    expect(prompt).toContain(
+      "Inert content such as plain text, comments, or data files without consumers",
+    );
+    expect(prompt).toContain(
+      "impact would not describe user-visible incorrect behavior, omit the finding",
+    );
+    expect(prompt).toContain(
+      "Evidence must quote changed or added file CONTENT from the diff hunks",
+    );
     expect(prompt).toContain("concrete causal mechanism");
-    expect(prompt).toContain("may contain sensitive data");
-    expect(prompt).toContain("use unsupportedHypotheses only for specific uncertainty");
+    expect(prompt).toContain("Presume the candidate is correct");
+    expect(prompt).toContain(
+      "speculative, stylistic, hypothetical, or merely possible issues are not findings",
+    );
+    expect(prompt).toContain("Use unsupportedHypotheses only for specific uncertainty");
     expect(prompt).toContain("EXAMPLE — not part of the review input");
     expect(prompt).toContain("src/cache-store.mjs");
-    expect(prompt).toContain("Process: the removed merge is the failure mechanism");
-    expect(prompt).toContain("existing cache entries are overwritten and lost");
+    expect(prompt).toContain("Decision step: yes — the removed merge causes persisted entries");
     expect(prompt).toContain('"kind":"persistence regression"');
     expect(prompt).toContain("Correct discard example");
     expect(prompt).toContain("notes.md");
-    expect(prompt).toContain("inert plain text with no consumer");
-    expect(prompt).toContain("Candidate observation considered");
-    expect(prompt).toContain("Decision step: no — the content does not cause incorrect behavior");
-    expect(prompt).toContain("final output contains no finding for notes.md");
-    expect(prompt).toContain("Before emitting any finding, apply this decision procedure");
     expect(prompt).toContain(
-      "Does this content cause incorrect behavior when the code runs or the change is used? yes/no",
+      "Decision step: no — that inert plain text causes no incorrect behavior",
     );
-    expect(prompt).toContain("Only observations with answer yes may become findings");
-    expect(prompt).toContain("impact would not describe user-visible incorrect behavior");
-    expect(prompt).toContain("A finding that admits having no impact is a contradiction");
-    expect(prompt).toContain("Decision step: yes — this content causes incorrect behavior");
+    expect(prompt).toContain("final output contains no finding for notes.md");
     expect(prompt).toContain("Do not copy this example into your actual output");
     expect(prompt).not.toContain("untracked.txt\\nuntracked content");
   });
