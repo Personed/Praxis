@@ -175,13 +175,19 @@ describe("reviewer objective echo validation", () => {
     expect(prompt).toContain("Never report speculative");
     expect(prompt).toContain("Do not use unsupportedHypotheses");
     expect(prompt).toContain("Version-control state is review input, never a defect by itself");
-    expect(prompt).toContain("workspace-hygiene observations");
     expect(prompt).toContain("Workspace files are inputs under review");
-    expect(prompt).toContain("Negative example that is always invalid");
-    expect(prompt).toContain('title "Untracked file added"');
-    expect(prompt).toContain("A new untracked file 'untracked.txt' has been added");
-    expect(prompt).toContain("listed in the manifest with status 'untracked'");
-    expect(prompt).toContain("Never emit that finding or any paraphrase");
+    expect(prompt).not.toContain("Negative example that is always invalid");
+    expect(prompt).not.toContain('title "Untracked file added"');
+    expect(prompt).not.toContain("A new untracked file 'untracked.txt' has been added");
+    expect(prompt).not.toContain("listed in the manifest with status 'untracked'");
+    expect(prompt).not.toContain("Never emit that finding or any paraphrase");
+    expect(prompt).toContain("Every finding must quote changed or added file CONTENT");
+    expect(prompt).toContain("code or text lines from the diff hunks");
+    expect(prompt).toContain(
+      "Manifest metadata, git status, and file existence are never evidence",
+    );
+    expect(prompt).toContain("Review the diff hunks: analyze what the changed/added content DOES");
+    expect(prompt).toContain("report defects in their content, never their existence");
     expect(prompt).toContain("manifestEntries and gitChanges are metadata");
     expect(prompt).toContain("not file content");
     expect(prompt).toContain("Start with sourceSnapshot.baselineDiff");
