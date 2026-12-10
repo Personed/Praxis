@@ -11,7 +11,7 @@ export const LOCAL_SERVER_PORT = 8080;
 export const LOCAL_SERVER_HOST = "127.0.0.1";
 export const DEFAULT_LLAMA_SERVER_BIN = "/opt/llama/bin/llama-server";
 export const DEFAULT_MODEL_PATH = "/work/model.gguf";
-export const LOCAL_MODEL_CONTEXT_WINDOW = 8192;
+export const LOCAL_MODEL_CONTEXT_WINDOW = 16384;
 export const LOCAL_MODEL_BOOT_TIMEOUT_MS = 240_000;
 
 export function localModelConfig(env = process.env) {
@@ -66,7 +66,6 @@ export function llamaServerArgs({ modelPath, port = LOCAL_SERVER_PORT }) {
     "0",
     "--parallel",
     "1",
-    "--log-disable",
   ];
 }
 
@@ -129,6 +128,10 @@ export async function startLocalModelServer({
   const child = spawn(serverBin, llamaServerArgs({ modelPath, port }), {
     stdio: ["ignore", "pipe", "pipe"],
   });
+  let stdout = "";
+  child.stdout.on("data", (chunk) => {
+    stdout = `${stdout}${chunk}`.slice(-4000);
+  });
   let stderr = "";
   child.stderr.on("data", (chunk) => {
     stderr = `${stderr}${chunk}`.slice(-4000);
@@ -144,6 +147,7 @@ export async function startLocalModelServer({
   return {
     port,
     child,
+    stdout: () => stdout,
     stderr: () => stderr,
     stop: () => stopChildProcess(child),
   };

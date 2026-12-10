@@ -285,9 +285,10 @@ describe("rev local model wiring", () => {
     expect(args).toContain("/work/model.gguf");
     expect(args).toContain("127.0.0.1");
     expect(args).toContain("--temp");
-    expect(args[args.indexOf("--ctx-size") + 1]).toBe("8192");
+    expect(args[args.indexOf("--ctx-size") + 1]).toBe("16384");
     expect(args[args.indexOf("--parallel") + 1]).toBe("1");
     expect(args).not.toContain("0.0.0.0");
+    expect(args).not.toContain("--log-disable");
   });
 
   it("local model config requires the logical model id", async () => {
@@ -321,7 +322,7 @@ describe("rev local model wiring", () => {
     expect(config.baseUrl).toContain("127.0.0.1");
     expect(config.models[0].reasoning).toBe(false);
     expect(config.models[0].cost.input).toBe(0);
-    expect(config.models[0].contextWindow).toBe(8192);
+    expect(config.models[0].contextWindow).toBe(16384);
   });
 
   it("stopChildProcess reports kill failure without throwing", async () => {

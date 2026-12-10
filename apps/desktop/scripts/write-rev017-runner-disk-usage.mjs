@@ -41,7 +41,7 @@ export function buildRunnerDiskUsageReport(measurements) {
     timeoutDerivation:
       "55 minutes derives from the measured 7B strict proof step of 13m20s scaled by the 14B/7B GGUF size ratio 1.919 (about 25m35s), plus download/setup/image time and headroom; PROOF_TIMEOUT_MS remains 60 minutes as the inner harness bound.",
     memoryDerivation:
-      "the local llama-server context is reduced to 8192 tokens because Qwen2.5-Coder-14B at 32768 tokens would require about 6.44GiB of fp16 KV cache in addition to the 8.99GB GGUF; at 8192 tokens the KV bound is about 1.61GiB and the measured strict prompt plus retry remains below 8192 tokens.",
+      "the local llama-server context is 16384 tokens because the measured strict prompt is about 4.8k tokens and Pi reserves 4096 tokens of context safety before the 4096-token output cap: 4.8k + 4096 + 4096 is about 12.9k, below 16384. At 16384 tokens the fp16 KV bound is about 3.22GiB; together with the 8.99GB GGUF and runtime overhead this fits within the measured runner memory availability of about 15.9GB after the first 14B proof. MEM_TOTAL_BYTES and MEM_AVAILABLE_AFTER_PROOF_BYTES are recorded in measurements as the proof-time memory verification.",
   };
 }
 

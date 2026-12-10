@@ -381,7 +381,12 @@ async function main() {
   const fixtures = [];
   const reportPath = join(outRoot, "rev017-tier-m-report.json");
   let runnerError;
-  const writeProgress = async ({ complete, final = false, modelServerCleanup }) => {
+  const writeProgress = async ({
+    complete,
+    final = false,
+    modelServerCleanup,
+    llamaServerLogs,
+  }) => {
     const report = {
       schemaVersion: 1,
       kind: "rev017-tier-m-evaluation-proof",
@@ -410,6 +415,7 @@ async function main() {
       networkDecision:
         "container runs with --network none: the model is local on loopback, so the previous egress relaxation is reverted — containment is strictly stronger than the API-key design; all other containment (read-only rootfs, cap-drop ALL, no-new-privileges, user 1000:1000) is retained",
       modelServerCleanup,
+      llamaServerLogs,
       runnerError,
       fixtures,
       outcome: rev017TierMOutcome(fixtures, {
@@ -452,10 +458,19 @@ async function main() {
   }
 
   const modelServerCleanup = server?.stop();
+  const llamaServerLogs = server
+    ? {
+        capture:
+          "last 2000 characters of llama-server stdout/stderr; server logging is enabled so template, context, stop, and generation diagnostics remain available in contract failures",
+        stdoutTail: server.stdout().slice(-2000),
+        stderrTail: server.stderr().slice(-2000),
+      }
+    : undefined;
   const report = await writeProgress({
     complete: fixtures.length === fixtureIds.length && !runnerError,
     final: true,
     modelServerCleanup,
+    llamaServerLogs,
   });
   await rm(workRoot, { recursive: true, force: true });
   console.log(

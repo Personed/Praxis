@@ -383,6 +383,9 @@ describe("REV Tier M incremental reporting", () => {
     expect(source).toContain("findingEvidenceContract");
     expect(source).toContain("server = await startLocalModelServer");
     expect(source).toContain("server?.stop()");
+    expect(source).toContain("llamaServerLogs");
+    expect(source).toContain("stdoutTail");
+    expect(source).toContain("stderrTail");
   });
 
   test("partial REV-017 progress is never reported as pass", () => {
@@ -482,7 +485,9 @@ describe("REV-017 runner disk usage report", () => {
     expect(report.measurements.AVAILABLE_AFTER_PROOF_BYTES).toBe(7);
     expect(report.diskDeduplication).toContain("hardlink");
     expect(report.timeoutDerivation).toContain("13m20s");
-    expect(report.memoryDerivation).toContain("8192 tokens");
+    expect(report.memoryDerivation).toContain("16384 tokens");
+    expect(report.memoryDerivation).toContain("12.9k");
+    expect(report.memoryDerivation).toContain("MEM_AVAILABLE_AFTER_PROOF_BYTES");
     expect(memoryBytes("MemTotal: 1024 kB\nMemAvailable: 512 kB\n")).toEqual({
       MemTotal: 1024 * 1024,
       MemAvailable: 512 * 1024,
