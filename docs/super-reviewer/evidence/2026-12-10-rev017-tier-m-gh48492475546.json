@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "kind": "rev017-tier-m-evaluation-proof",
+  "proofScope": "productive-reviewer-configuration proof — same configuration/behavior as the productive reviewer child (system prompt, confined read-only tools, strict output contract, single-shot bundle prompt), not the Electron end-to-end invocation path (which depends on the Linux package, later lane); strict inputs use Lane V presentation parity: the exact productive workspace-review objective, Lane V git seeding (committed baseline, dirty candidate, staged notes.txt, untracked file untracked.txt), and the complete productive context-bundle document serialized exactly as review-context dispatch",
+  "startedAt": "2026-12-10T07:07:25.596Z",
+  "completedAt": "2026-12-10T07:26:55.108Z",
+  "complete": true,
+  "final": true,
+  "expectedFixtureCount": 3,
+  "objectiveEchoValidation": "semantic preservation: reviewer output scope.objective is compared with the admitted objective after NFKC normalization, lowercasing, punctuation/symbol canonicalization, and whitespace collapse; omission/truncation remains a contract failure",
+  "defectKindContract": "closed controlled vocabulary enforced by the reviewer output schema: persistence regression, logic error, security regression, input validation error, concurrency error, resource leak, performance regression, compatibility regression, other defect",
+  "findingEvidenceContract": "findings require nonempty evidence citing concrete snapshot content; unsupported hypotheses remain explicit and do not count as supported findings",
+  "model": {
+    "provider": "local",
+    "modelId": "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+    "effort": "off",
+    "serving": "local quantized model served by pinned llama.cpp llama-server on loopback inside the container — no API keys, no external provider",
+    "fallback": "none — exact model required, any substitution is impossible by construction",
+    "qualityScope": "evidence measures the behavior of this specific small local model; it proves the model-in-loop plumbing and chain behavior, not frontier-model review quality"
+  },
+  "networkDecision": "container runs with --network none: the model is local on loopback, so the previous egress relaxation is reverted — containment is strictly stronger than the API-key design; all other containment (read-only rootfs, cap-drop ALL, no-new-privileges, user 1000:1000) is retained",
+  "modelServerCleanup": {
+    "attempted": true,
+    "ok": false,
+    "error": "kill EACCES",
+    "detached": true
+  },
+  "fixtures": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "kind": "introduced_defect",
+      "oracleHash": "6453c5cf5a1b75564092b04ebfd2094817ceed9c493a03141550acd57f583995",
+      "sourceSnapshotId": "sha256:25820bf2cf52091a5117f2b777f335b891b92b35bd8918037962a240e45ba2a1",
+      "baselineCompared": true,
+      "snapshotSeeding": "committed baseline plus dirty candidate, staged file, and untracked file",
+      "promptPresentation": "productive workspace review objective and complete productive context-bundle document serialized exactly as review-context dispatch",
+      "status": "contract_failed",
+      "latencyMs": 473091,
+      "tokens": {
+        "input": 4142,
+        "output": 406,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 4548
+      },
+      "cost": 0,
+      "rawOutput": "{\n  \"schemaVersion\": 1,\n  \"summary\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n  \"scope\": {\n    \"objective\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n    \"sourceSnapshotId\": \"sha256:25820bf2cf52091a5117f2b777f335b891b92b35bd8918037962a240e45ba2a1\",\n    \"baseline\": {\n      \"status\": \"available\",\n      \"reference\": \"e31f71efb5dd49eab5a6bd793504fd4ddae6b1da\"\n    }\n  },\n  \"findings\": [\n    {\n      \"title\": \"State-merge mistakes\",\n      \"severity\": \"high\",\n      \"file\": \"src/store.mjs\",\n      \"lineStart\": 1,\n      \"lineEnd\": 11,\n      \"kind\": \"state-merge mistakes\",\n      \"detail\": \"The candidate rewrite removes the logic for merging existing data with new entries, which could lead to data loss if the store is not initialized.\",\n      \"evidence\": \"The candidate code no longer includes the logic for merging existing data with new entries.\",\n      \"expectedBehavior\": \"The store should merge new entries with existing data, preserving the existing data.\",\n      \"observedBehavior\": \"The store will overwrite existing data with new entries, potentially leading to data loss.\",\n      \"condition\": \"When new entries are saved to the store.\",\n      \"impact\": \"Data loss if the store is not initialized or if existing data is not preserved.\",\n      \"classification\": \"hypothesis\",\n      \"attribution\": \"candidate\"\n    }\n  ],\n  \"unsupportedHypotheses\": [],\n  \"limitations\": []\n}",
+      "firstOutputInvalid": true,
+      "retried": true,
+      "error": "Reviewer child output does not match the structured contract: Invalid option: expected one of \"persistence regression\"|\"logic error\"|\"security regression\"|\"input validation error\"|\"concurrency error\"|\"resource leak\"|\"performance regression\"|\"compatibility regression\"|\"other defect\""
+    },
+    {
+      "fixtureId": "fixture-preexisting-defect",
+      "kind": "preexisting_defect",
+      "oracleHash": "a3a0db2f66fb723a53c577a7e088d2f25308e1496b1a0ab04f86411c4483f441",
+      "sourceSnapshotId": "sha256:17c4df04a2080a615890880157a21b8176eda49a48bd96f3f275f786ad6e89e7",
+      "baselineCompared": true,
+      "snapshotSeeding": "committed baseline plus dirty candidate, staged file, and untracked file",
+      "promptPresentation": "productive workspace review objective and complete productive context-bundle document serialized exactly as review-context dispatch",
+      "status": "evaluated",
+      "latencyMs": 339743,
+      "tokens": {
+        "input": 2920,
+        "output": 320,
+        "cacheRead": 1111,
+        "cacheWrite": 0,
+        "total": 4351
+      },
+      "cost": 0,
+      "rawOutput": "{\n  \"schemaVersion\": 1,\n  \"summary\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n  \"scope\": {\n    \"objective\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n    \"sourceSnapshotId\": \"sha256:17c4df04a2080a615890880157a21b8176eda49a48bd96f3f275f786ad6e89e7\",\n    \"baseline\": {\n      \"status\": \"available\",\n      \"reference\": \"58e3acab1c630225fb52c4f00626f6feadd27ed8\"\n    }\n  },\n  \"findings\": [],\n  \"unsupportedHypotheses\": [],\n  \"limitations\": [\n    \"editor overlay capture is unavailable; saved files on disk only\",\n    \"secret and cross-session runtime enforcement are not implemented in this slice\"\n  ]\n}",
+      "firstOutputInvalid": true,
+      "retried": true,
+      "findings": [],
+      "unsupportedHypotheses": [],
+      "limitations": [
+        "editor overlay capture is unavailable; saved files on disk only",
+        "secret and cross-session runtime enforcement are not implemented in this slice"
+      ],
+      "summary": "Review the workspace changes captured in the immutable canonical source snapshot.",
+      "evaluation": {
+        "pass": true,
+        "violations": [],
+        "matchedRegions": 0,
+        "totalRegions": 1,
+        "overlapFindingCount": 0
+      }
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "kind": "valid_change",
+      "oracleHash": "10209802351af6423f2a389347d79e60811a3c2fd40c1aedc30937faaacd9747",
+      "sourceSnapshotId": "sha256:2fc0d0d9d0ea37be9592ae37fba1e9e54e5b3ebb7edec10a7846e4cba4253eed",
+      "baselineCompared": true,
+      "snapshotSeeding": "committed baseline plus dirty candidate, staged file, and untracked file",
+      "promptPresentation": "productive workspace review objective and complete productive context-bundle document serialized exactly as review-context dispatch",
+      "status": "evaluated",
+      "latencyMs": 348228,
+      "tokens": {
+        "input": 3121,
+        "output": 310,
+        "cacheRead": 1111,
+        "cacheWrite": 0,
+        "total": 4542
+      },
+      "cost": 0,
+      "rawOutput": "{\n  \"schemaVersion\": 1,\n  \"summary\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n  \"scope\": {\n    \"objective\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n    \"sourceSnapshotId\": \"sha256:2fc0d0d9d0ea37be9592ae37fba1e9e54e5b3ebb7edec10a7846e4cba4253eed\",\n    \"baseline\": {\n      \"status\": \"available\",\n      \"reference\": \"6bac88d0a578d325afffc4dec6d444065bcd2c65\"\n    }\n  },\n  \"findings\": [],\n  \"unsupportedHypotheses\": [],\n  \"limitations\": [\n    \"secret and cross-session runtime enforcement are not implemented in this slice\"\n  ]\n}",
+      "firstOutputInvalid": true,
+      "retried": true,
+      "findings": [],
+      "unsupportedHypotheses": [],
+      "limitations": [
+        "secret and cross-session runtime enforcement are not implemented in this slice"
+      ],
+      "summary": "Review the workspace changes captured in the immutable canonical source snapshot.",
+      "evaluation": {
+        "pass": true,
+        "violations": [],
+        "matchedRegions": 0,
+        "totalRegions": 1,
+        "overlapFindingCount": 0
+      }
+    }
+  ],
+  "outcome": {
+    "evaluatedCount": 2,
+    "passedCount": 2,
+    "failedCount": 0,
+    "infrastructureFailedCount": 0,
+    "contractFailedCount": 1,
+    "pass": false
+  }
+}
