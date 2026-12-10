@@ -16,7 +16,9 @@ import {
   ReviewExecutionStore,
 } from "../main/agent/review-execution-store";
 import { ReviewLedgerStore } from "../main/agent/review-ledger-store";
+import { validateReviewerChildOutputSemantics } from "../main/agent/reviewer-child-collect";
 import { ReviewerChildOutputStore } from "../main/agent/reviewer-child-output-store";
+import { runAssistantOutput } from "../main/agent/runtime-subagent-helper";
 import { databasePath, getDatabase } from "../main/db/database";
 import { IPC_CHANNELS } from "../main/ipc/channels";
 import type { AgentReviewAdmission } from "../shared/contracts";
@@ -38,6 +40,10 @@ const BOOT_EVENT = "main-window-ready";
 
 type ProviderMode = "mock" | "local";
 const BOOT_TIMEOUT_MS = 30_000;
+const MOCK_PUBLICATION_TIMEOUT_MS = 30_000;
+const LOCAL_PUBLICATION_TIMEOUT_MS = 1_500_000;
+const LOCAL_PUBLICATION_TIMEOUT_DERIVATION =
+  "empirical Lane V budget: observed packaged first reviewer turns took 443-519s in run 48452546395; a schema-corrective retry of similar generation latency plus settlement/publication margin requires more than the former arbitrary 840s harness bound, so the probe budget is 1500s";
 
 type Check = { name: string; pass: boolean };
 type JsonObject = Record<string, unknown>;
@@ -165,6 +171,8 @@ function baseReport(
         "synthetic durable workspace origin session seeded in the disposable probe SQLite home; no user-created origin session is claimed; the reviewer child session and review run are product-created",
       capture:
         "capture import is harness-level artifact-store plumbing using the terminal review result payload; automatic product capture of diff reviews is not claimed",
+      publicationTimeoutMs: local ? LOCAL_PUBLICATION_TIMEOUT_MS : MOCK_PUBLICATION_TIMEOUT_MS,
+      ...(local ? { publicationTimeoutDerivation: LOCAL_PUBLICATION_TIMEOUT_DERIVATION } : {}),
     },
     provider: local
       ? {
@@ -476,16 +484,159 @@ function reviewRequestEvents(sessionId: string) {
   );
 }
 
-async function waitForPublishedReview(
+type LifecycleObservation = {
+  observedAt: string;
+  elapsedMs: number;
+  durableAt?: string;
+};
+
+type ReviewRunLifecycleRow = {
+  id: string;
+  status: string;
+  startedAt: string;
+  completedAt: string | null;
+};
+
+type ReviewLifecycleTelemetry = {
+  waitStartedAt: string;
+  timeoutMs: number;
+  timeoutDerivation?: string;
+  t_firstTurnEnd?: LifecycleObservation;
+  t_retryStart?: LifecycleObservation;
+  t_retryEnd?: LifecycleObservation;
+  t_outputCollected?: LifecycleObservation;
+  t_settled?: LifecycleObservation;
+  t_published?: LifecycleObservation;
+};
+
+function lifecycleObservation(
+  startedAtMs: number,
+  durableAt?: string | null,
+): LifecycleObservation {
+  return {
+    observedAt: now(),
+    elapsedMs: Date.now() - startedAtMs,
+    ...(durableAt ? { durableAt } : {}),
+  };
+}
+
+function reviewRunRows(
+  db: ReturnType<typeof getDatabase>,
+  childSessionId: string,
+): ReviewRunLifecycleRow[] {
+  return db
+    .prepare(
+      `select id, status, started_at as startedAt, completed_at as completedAt
+       from agent_runs where session_id = ? order by rowid`,
+    )
+    .all(childSessionId) as ReviewRunLifecycleRow[];
+}
+
+function observeReviewLifecycle(
+  db: ReturnType<typeof getDatabase>,
   scope: ReviewExecutionScope,
-  timeoutMs = 30_000,
+  telemetry: ReviewLifecycleTelemetry,
+  startedAtMs: number,
+): void {
+  const runs = reviewRunRows(db, scope.sessionScope);
+  const first = runs[0];
+  const retry = runs[1];
+  if (!telemetry.t_firstTurnEnd && first?.completedAt) {
+    telemetry.t_firstTurnEnd = lifecycleObservation(startedAtMs, first.completedAt);
+  }
+  if (!telemetry.t_retryStart && retry) {
+    telemetry.t_retryStart = lifecycleObservation(startedAtMs, retry.startedAt);
+  }
+  if (!telemetry.t_retryEnd && retry?.completedAt) {
+    telemetry.t_retryEnd = lifecycleObservation(startedAtMs, retry.completedAt);
+  }
+  if (
+    !telemetry.t_outputCollected &&
+    db.prepare("select 1 from reviewer_child_outputs where review_id = ?").get(scope.runId)
+  ) {
+    telemetry.t_outputCollected = lifecycleObservation(startedAtMs);
+  }
+  if (
+    !telemetry.t_settled &&
+    db
+      .prepare(
+        `select 1 from review_attempt_settlements s
+         join review_attempts a on a.id = s.attempt_id where a.review_id = ?`,
+      )
+      .get(scope.runId)
+  ) {
+    telemetry.t_settled = lifecycleObservation(startedAtMs);
+  }
+  if (!telemetry.t_published && reviewEvents(scope.originSessionId).length > 0) {
+    telemetry.t_published = lifecycleObservation(startedAtMs);
+  }
+}
+
+async function captureFirstInvalidation(input: {
+  db: ReturnType<typeof getDatabase>;
+  report: SmokeReport;
+  scope: ReviewExecutionScope;
+  bundle: Record<string, unknown>;
+  sourceContentDirectory: string;
+}): Promise<void> {
+  if (input.report.phases.firstOutputInvalidation) return;
+  const runs = reviewRunRows(input.db, input.scope.sessionScope);
+  const first = runs[0];
+  if (!first || runs.length < 2) return;
+  const contextBundle = input.bundle.contextBundle as { objective?: unknown } | undefined;
+  const sourceSnapshot = input.bundle.sourceSnapshot as { baseline?: unknown } | undefined;
+  if (typeof contextBundle?.objective !== "string") {
+    input.report.phases.firstOutputInvalidation = {
+      reason: "context bundle objective unavailable; first invalidation could not be reproduced",
+    };
+    return;
+  }
+  const output = runAssistantOutput(input.scope.sessionScope, first.id);
+  if (!output) {
+    input.report.phases.firstOutputInvalidation = {
+      reason: "first reviewer output unavailable in durable run events",
+      firstRunId: first.id,
+    };
+    return;
+  }
+  try {
+    await validateReviewerChildOutputSemantics(input.scope, {
+      text: output,
+      objective: contextBundle.objective,
+      baseline: sourceSnapshot?.baseline,
+      sourceContentDirectory: input.sourceContentDirectory,
+    });
+    input.report.phases.firstOutputInvalidation = {
+      reason:
+        "first output revalidated successfully; the retry trigger could not be reproduced from durable output",
+      firstRunId: first.id,
+      outputChars: output.length,
+    };
+  } catch (error) {
+    input.report.phases.firstOutputInvalidation = {
+      reason: error instanceof Error ? error.message : String(error),
+      firstRunId: first.id,
+      outputChars: output.length,
+    };
+  }
+}
+
+async function waitForPublishedReview(
+  db: ReturnType<typeof getDatabase>,
+  scope: ReviewExecutionScope,
+  telemetry: ReviewLifecycleTelemetry,
 ): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+  const startedAtMs = Date.now();
+  const deadline = startedAtMs + telemetry.timeoutMs;
   while (Date.now() < deadline) {
-    if (reviewEvents(scope.originSessionId).length > 0) return;
+    observeReviewLifecycle(db, scope, telemetry, startedAtMs);
+    if (telemetry.t_published) return;
     await new Promise((resolveWait) => setTimeout(resolveWait, 100));
   }
-  throw new Error(`productive review did not publish review.result within ${timeoutMs}ms`);
+  observeReviewLifecycle(db, scope, telemetry, startedAtMs);
+  throw new Error(
+    `productive review did not publish review.result within ${telemetry.timeoutMs}ms`,
+  );
 }
 
 async function runPhase(
@@ -628,7 +779,32 @@ async function runPhase(
       report.phases.executionStarted = startedAttempt?.attemptId ?? null;
       check(report, "execution attempt persisted", typeof startedAttempt?.attemptId === "string");
 
-      await waitForPublishedReview(scope, providerMode === "local" ? 840_000 : 30_000);
+      const lifecycleTelemetry: ReviewLifecycleTelemetry = {
+        waitStartedAt: now(),
+        timeoutMs:
+          providerMode === "local" ? LOCAL_PUBLICATION_TIMEOUT_MS : MOCK_PUBLICATION_TIMEOUT_MS,
+        ...(providerMode === "local"
+          ? { timeoutDerivation: LOCAL_PUBLICATION_TIMEOUT_DERIVATION }
+          : {}),
+      };
+      report.phases.lifecycleTelemetry = lifecycleTelemetry;
+      try {
+        await waitForPublishedReview(db, scope, lifecycleTelemetry);
+      } finally {
+        await captureFirstInvalidation({
+          db,
+          report,
+          scope,
+          bundle,
+          sourceContentDirectory: contentDir,
+        }).catch((error) => {
+          report.phases.firstOutputInvalidation = {
+            reason: `first invalidation telemetry capture failed: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          };
+        });
+      }
       const delivery = new ReviewDeliveryStore(db);
       const result = delivery.getResult(scope);
       if (!result) throw new Error("productive review result is missing after publication");

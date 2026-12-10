@@ -53,6 +53,15 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(probe).toContain("model:upsert-custom-provider");
     expect(probe).toContain("invokeProductIpcOverWebsocket");
     expect(probe).toContain("report.invocation.transport = admissionResult.transport");
+    expect(probe).toContain("LOCAL_PUBLICATION_TIMEOUT_MS = 1_500_000");
+    expect(probe).toContain("lifecycleTelemetry");
+    expect(probe).toContain("t_firstTurnEnd");
+    expect(probe).toContain("t_retryStart");
+    expect(probe).toContain("t_retryEnd");
+    expect(probe).toContain("t_outputCollected");
+    expect(probe).toContain("t_settled");
+    expect(probe).toContain("t_published");
+    expect(probe).toContain("firstOutputInvalidation");
     expect(probe).toContain("ReviewDeliveryStore");
     expect(probe).toContain("capture artifact durable across reopen");
     expect(probe).not.toContain("pending-callsite-adjudication");
@@ -134,6 +143,8 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(probe).toContain("strict REV-017 verdict passes in packaged app");
     expect(probe).toContain("ReviewerChildOutputStore");
     expect(probe).toContain("evaluateTierMOutcome");
+    expect(probe).toContain("observed packaged first reviewer turns took 443-519s");
+    expect(probe).toContain("former arbitrary 840s harness bound");
     expect(probe).toContain("MODUS_REVIEW_SMOKE_MODEL_ENDPOINT");
   });
 
