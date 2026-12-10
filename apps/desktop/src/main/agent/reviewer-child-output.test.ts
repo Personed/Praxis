@@ -216,5 +216,16 @@ describe("reviewer objective echo validation", () => {
     expect(prompt).toContain("concrete causal mechanism");
     expect(prompt).toContain("may contain sensitive data");
     expect(prompt).toContain("use unsupportedHypotheses only for specific uncertainty");
+    expect(prompt).toContain("EXAMPLE — not part of the review input");
+    expect(prompt).toContain("src/cache-store.mjs");
+    expect(prompt).toContain("Process: the removed merge is the failure mechanism");
+    expect(prompt).toContain("existing cache entries are overwritten and lost");
+    expect(prompt).toContain('"kind":"persistence regression"');
+    expect(prompt).toContain("Correct discard example");
+    expect(prompt).toContain("notes.md");
+    expect(prompt).toContain("inert plain text with no consumer");
+    expect(prompt).toContain("correct output reports no finding for notes.md");
+    expect(prompt).toContain("Do not copy this example into your actual output");
+    expect(prompt).not.toContain("untracked.txt\\nuntracked content");
   });
 });
