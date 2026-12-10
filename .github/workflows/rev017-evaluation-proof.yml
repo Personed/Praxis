@@ -35,7 +35,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_REV017_EVALUATION_PROOF'
     name: linux-x64-tier-m
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v7
 
@@ -67,12 +67,21 @@ jobs:
 
       - name: Download and verify the pinned local model
         run: |
-          mkdir -p model-cache
+          mkdir -p model-cache rev017-payload
+          available_before_download_bytes="$(df -P . | awk 'NR==2 {print $4 * 1024}')"
+          mem_available_before_download_bytes="$(awk '/^MemAvailable:/ {print $2 * 1024}' /proc/meminfo)"
           if [ ! -f model-cache/model.gguf ]; then
             curl -fSL --retry 3 "https://huggingface.co/${{ inputs.modelRepo }}/resolve/main/${{ inputs.modelFile }}" -o model-cache/model.gguf
           fi
           echo "${{ inputs.modelSha256 }}  model-cache/model.gguf" | sha256sum -c -
-          cp model-cache/model.gguf rev017-payload/model.gguf
+          ln model-cache/model.gguf rev017-payload/model.gguf
+          test "$(stat -c %i model-cache/model.gguf)" = "$(stat -c %i rev017-payload/model.gguf)"
+          available_after_hardlink_bytes="$(df -P . | awk 'NR==2 {print $4 * 1024}')"
+          printf '%s\n' \
+            "AVAILABLE_BEFORE_DOWNLOAD_BYTES=${available_before_download_bytes}" \
+            "MEM_AVAILABLE_BEFORE_DOWNLOAD_BYTES=${mem_available_before_download_bytes}" \
+            "AVAILABLE_AFTER_HARDLINK_BYTES=${available_after_hardlink_bytes}" \
+            > rev017-disk-measurements.env
 
       - name: Run REV-002 Kiri bootstrap proof
         run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-linux-x64-deb.json --run-id gh-${{ github.run_id }}-rev017-bootstrap --expect-arch x86_64
@@ -90,6 +99,12 @@ jobs:
           --attempt-id attempt-${{ github.run_attempt }}
         env:
           REV_MODEL_ID: ${{ inputs.modelFile }}
+
+      - name: Record runner disk usage
+        if: always()
+        run: |
+          mkdir -p rev017-evidence
+          node apps/desktop/scripts/write-rev017-runner-disk-usage.mjs rev017-disk-measurements.env rev017-evidence/rev017-runner-disk-usage.json
 
       - name: Upload REV-017 Tier M evidence
         if: always()
@@ -115,6 +130,7 @@ jobs:
           git switch -C "$branch"
           cp rev017-evidence/rev017-tier-m-report.json "$evidence_file"
           cp rev017-tier-m-outer-report.json "docs/super-reviewer/evidence/$(date -u +%Y-%m-%d)-rev017-tier-m-outer-gh${{ github.run_id }}.json" 2>/dev/null || true
+          cp rev017-evidence/rev017-runner-disk-usage.json "docs/super-reviewer/evidence/$(date -u +%Y-%m-%d)-rev017-runner-disk-usage-gh${{ github.run_id }}.json" 2>/dev/null || true
           git add docs/super-reviewer/evidence/
           git diff --cached --quiet || git commit -m "REV-017 Tier M evaluation evidence for run ${{ github.run_id }} (SHA ${{ github.sha }})"
           git push origin "HEAD:$branch"
