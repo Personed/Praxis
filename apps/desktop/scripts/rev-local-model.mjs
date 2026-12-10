@@ -11,6 +11,8 @@ export const LOCAL_SERVER_PORT = 8080;
 export const LOCAL_SERVER_HOST = "127.0.0.1";
 export const DEFAULT_LLAMA_SERVER_BIN = "/opt/llama/bin/llama-server";
 export const DEFAULT_MODEL_PATH = "/work/model.gguf";
+export const LOCAL_MODEL_CONTEXT_WINDOW = 8192;
+export const LOCAL_MODEL_BOOT_TIMEOUT_MS = 240_000;
 
 export function localModelConfig(env = process.env) {
   const modelPath = env.REV_MODEL_PATH ?? DEFAULT_MODEL_PATH;
@@ -37,7 +39,7 @@ export function registerLocalProvider(modelRegistry, { modelId, port = LOCAL_SER
         reasoning: false,
         input: ["text"],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        contextWindow: 32768,
+        contextWindow: LOCAL_MODEL_CONTEXT_WINDOW,
         maxTokens: 4096,
       },
     ],
@@ -59,7 +61,7 @@ export function llamaServerArgs({ modelPath, port = LOCAL_SERVER_PORT }) {
     "--port",
     String(port),
     "--ctx-size",
-    "32768",
+    String(LOCAL_MODEL_CONTEXT_WINDOW),
     "--temp",
     "0",
     "--parallel",
@@ -132,7 +134,7 @@ export async function startLocalModelServer({
     stderr = `${stderr}${chunk}`.slice(-4000);
   });
   try {
-    await waitForHealth(port, child);
+    await waitForHealth(port, child, LOCAL_MODEL_BOOT_TIMEOUT_MS);
   } catch (error) {
     stopChildProcess(child);
     throw new Error(

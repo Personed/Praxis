@@ -8,6 +8,11 @@ import { rev017TierMOutcome, writeJsonAtomic } from "./rev-tier-m-report.mjs";
 import { evaluateTierMOutcome } from "./rev017-tier-m-evaluate.mjs";
 import { containerCreateArgs, PROOF_TIMEOUT_MS, parseArgs } from "./rev017-tier-m-orchestrator.mjs";
 import { materializeProductiveReviewContext } from "./rev017-tier-m-runner.mjs";
+import {
+  buildRunnerDiskUsageReport,
+  memoryBytes,
+  parseMeasurementEnv,
+} from "./write-rev017-runner-disk-usage.mjs";
 
 const workflow = readFileSync(
   new URL("../../../.github/workflows/rev017-evaluation-proof.yml", import.meta.url),
@@ -438,6 +443,18 @@ describe("REV-017 Tier M workflow", () => {
     expect(workflow).toContain("actions/cache");
   });
 
+  test("deduplicates the pinned GGUF host-side and records runner disk usage", () => {
+    expect(workflow).toContain("ln model-cache/model.gguf rev017-payload/model.gguf");
+    expect(workflow).not.toContain("cp model-cache/model.gguf rev017-payload/model.gguf");
+    expect(workflow).toContain("stat -c %i model-cache/model.gguf");
+    expect(workflow).toContain("AVAILABLE_BEFORE_DOWNLOAD_BYTES");
+    expect(workflow).toContain("AVAILABLE_AFTER_HARDLINK_BYTES");
+    expect(workflow).toContain("MEM_AVAILABLE_BEFORE_DOWNLOAD_BYTES");
+    expect(workflow).toContain("write-rev017-runner-disk-usage.mjs");
+    expect(workflow).toContain("rev017-runner-disk-usage.json");
+    expect(workflow).toContain("timeout-minutes: 55");
+  });
+
   test("publishes evidence through an automation branch and PR, never direct to main", () => {
     expect(workflow).toContain("automation/rev017-evidence-");
     expect(workflow).toContain("gh pr create");
@@ -450,6 +467,26 @@ describe("REV-017 Tier M workflow", () => {
     expect(workflow).toContain("REV_MODEL_ID: ${{ inputs.modelFile }}");
     expect(workflow).toContain("qwen2.5-coder-3b-instruct-q4_k_m.gguf");
     expect(workflow).toContain("724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7");
+  });
+});
+
+describe("REV-017 runner disk usage report", () => {
+  test("parses shell measurements and preserves the empirical derivation", () => {
+    expect(
+      parseMeasurementEnv("AVAILABLE_BEFORE_DOWNLOAD_BYTES=10\nAVAILABLE_AFTER_HARDLINK_BYTES=8\n"),
+    ).toEqual({
+      AVAILABLE_BEFORE_DOWNLOAD_BYTES: 10,
+      AVAILABLE_AFTER_HARDLINK_BYTES: 8,
+    });
+    const report = buildRunnerDiskUsageReport({ AVAILABLE_AFTER_PROOF_BYTES: 7 });
+    expect(report.measurements.AVAILABLE_AFTER_PROOF_BYTES).toBe(7);
+    expect(report.diskDeduplication).toContain("hardlink");
+    expect(report.timeoutDerivation).toContain("13m20s");
+    expect(report.memoryDerivation).toContain("8192 tokens");
+    expect(memoryBytes("MemTotal: 1024 kB\nMemAvailable: 512 kB\n")).toEqual({
+      MemTotal: 1024 * 1024,
+      MemAvailable: 512 * 1024,
+    });
   });
 });
 
