@@ -168,6 +168,19 @@ describe("review context bundle", () => {
         expect.objectContaining({ path: "new.txt", renamedFrom: "old.txt" }),
       ]),
     );
+    const baselineDiff = sourceSnapshot.baselineDiff as {
+      format: string;
+      entries: Array<{ path: string; patch: string | null; omission?: { reason: string } | null }>;
+    };
+    expect(baselineDiff.format).toBe("unified-diff/v1");
+    const diffEntries = new Map(baselineDiff.entries.map((entry) => [entry.path, entry]));
+    expect(diffEntries.get("base.txt")?.patch).toContain("+dirty");
+    expect(diffEntries.get("new.txt")?.patch).toContain("--- a/old.txt");
+    expect(diffEntries.get("removed.txt")?.patch).toContain("+++ /dev/null");
+    expect(diffEntries.get("new.bin")).toMatchObject({
+      patch: null,
+      omission: { reason: "binary" },
+    });
     await expect(
       validateReviewContextBundle(built.contextSnapshotId, join(dir, "artifacts")),
     ).resolves.toMatchObject({ contextSnapshotId: built.contextSnapshotId });
@@ -284,6 +297,10 @@ describe("review context bundle", () => {
       status: "unavailable",
       reason: "not_git",
     });
+    expect(
+      (built.document.sourceSnapshot as { baselineDiff: { entries: unknown[] } }).baselineDiff
+        .entries,
+    ).toEqual([]);
     expect(validateRev005Fixture("real-non-git", built.document, contract)).toEqual([
       'real-non-git.sourceSnapshot.materialization.crossSessionAccess: invalid value "not_enforced_in_this_slice"',
       "real-non-git.secretBoundary: secrets must stay outside model context",

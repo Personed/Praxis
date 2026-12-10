@@ -327,13 +327,35 @@ describe("REV Tier M incremental reporting", () => {
       expect(changesByPath.get("notes.txt")?.staged).toBe(true);
       expect(changesByPath.get("untracked.txt")?.untracked).toBe(true);
 
+      expect(document.sourceSnapshot.baselineDiff.format).toBe("unified-diff/v1");
+      expect(document.sourceSnapshot.baselineDiff.ordering).toBe("path");
+      const diffEntries = new Map(
+        document.sourceSnapshot.baselineDiff.entries.map((entry) => [entry.path, entry]),
+      );
+      expect([...diffEntries.keys()]).toEqual(["notes.txt", "src/store.mjs", "untracked.txt"]);
+      expect(diffEntries.get("src/store.mjs")?.patch).toContain("--- a/src/store.mjs");
+      expect(diffEntries.get("src/store.mjs")?.patch).toContain("+++ b/src/store.mjs");
+      expect(diffEntries.get("src/store.mjs")?.patch).toContain(
+        "-  const merged = mergeEntries(current, entries);",
+      );
+      expect(diffEntries.get("src/store.mjs")?.patch).toContain(
+        "+  writeFileSync(storePath, JSON.stringify(entries, null, 2));",
+      );
+      expect(diffEntries.get("notes.txt")?.patch).toContain("--- /dev/null");
+      expect(diffEntries.get("notes.txt")?.patch).toContain("+staged addition");
+      expect(diffEntries.get("untracked.txt")?.patch).toContain("--- /dev/null");
+      expect(diffEntries.get("untracked.txt")?.patch).toContain("+untracked content");
+
       const expectedPromptContext = [
         "<review_context_bundle>",
         JSON.stringify(document),
         "</review_context_bundle>",
       ].join("\n");
       expect(reviewContext.promptContext).toBe(expectedPromptContext);
-      expect(reviewContext.promptContext).not.toContain("baselineDiff");
+      expect(reviewContext.promptContext).toContain("baselineDiff");
+      expect(reviewContext.promptContext).toContain(
+        "+  writeFileSync(storePath, JSON.stringify(entries, null, 2));",
+      );
       expect(reviewContext.promptContext).not.toContain("oracle");
       expect(reviewContext.promptContext).not.toContain("expectedFindings");
       expect((reviewContext.promptContext.match(/review_context_bundle>/g) ?? []).length).toBe(2);

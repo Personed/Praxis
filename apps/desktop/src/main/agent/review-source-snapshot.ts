@@ -1,9 +1,20 @@
 import { createHash } from "node:crypto";
 import { type BigIntStats, constants, createWriteStream } from "node:fs";
-import { chmod, lstat, mkdir, mkdtemp, open, readdir, realpath, rm } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+} from "node:fs/promises";
 import { dirname, isAbsolute, join, posix, relative, sep } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { createTwoFilesPatch } from "diff";
 import type { FileChange } from "../../shared/contracts";
 import { resolveRepo } from "../git/git-repo";
 import { runGitBytes } from "../git/git-runner";
@@ -42,6 +53,47 @@ type FileContent = {
 };
 type MaterializedEntry = FileContent & { status: FileStatus };
 
+export const REVIEW_BASELINE_DIFF_PER_FILE_MAX_BYTES = 64 * 1024;
+export const REVIEW_BASELINE_DIFF_TOTAL_MAX_BYTES = 256 * 1024;
+
+type ReviewBaseline =
+  | { status: "available"; reference: string }
+  | { status: "unavailable"; reason: "no_git_head" | "not_git" };
+
+type ReviewBaselineDiffOmission = {
+  reason:
+    | "binary"
+    | "large"
+    | "total_cap_exceeded"
+    | "baseline_unavailable"
+    | "unsupported_file_type";
+  detail: string;
+};
+
+export type ReviewBaselineDiffEntry = {
+  path: string;
+  status: string;
+  staged: boolean;
+  unstaged: boolean;
+  untracked: boolean;
+  renamedFrom?: string;
+  patch: string | null;
+  patchBytes: number;
+  omission: ReviewBaselineDiffOmission | null;
+};
+
+export type ReviewBaselineDiff = {
+  schemaVersion: 1;
+  format: "unified-diff/v1";
+  ordering: "path";
+  baseline: ReviewBaseline;
+  perFileMaxBytes: number;
+  totalMaxBytes: number;
+  entries: ReviewBaselineDiffEntry[];
+  includedPatchBytes: number;
+  omittedFileCount: number;
+};
+
 type Inventory = {
   gitTree: string | null;
   headSha: string | null;
@@ -70,9 +122,8 @@ export type ReviewSourceSnapshot = {
   directory: string;
   headSha: string | null;
   gitTree: string | null;
-  baseline:
-    | { status: "available"; reference: string }
-    | { status: "unavailable"; reason: "no_git_head" | "not_git" };
+  baseline: ReviewBaseline;
+  baselineDiff: ReviewBaselineDiff;
   files: MaterializedEntry[];
   directories: string[];
   gitChanges: FileChange[];
@@ -296,6 +347,190 @@ async function copyRegularFile(
   }
 }
 
+type BaselineObject =
+  | { status: "available"; bytes: Buffer; sizeBytes: number }
+  | { status: "large"; sizeBytes: number }
+  | { status: "missing" };
+
+async function readBaselineObject(
+  workspaceRoot: string,
+  headSha: string,
+  path: string,
+): Promise<BaselineObject> {
+  const spec = `${headSha}:./${path}`;
+  let sizeOutput: Buffer;
+  try {
+    sizeOutput = await runGitBytes(workspaceRoot, ["cat-file", "-s", spec]);
+  } catch {
+    return { status: "missing" };
+  }
+  const sizeBytes = Number(sizeOutput.toString("utf8").trim());
+  if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 0) {
+    throw new Error("Git baseline object size is invalid");
+  }
+  if (sizeBytes > REVIEW_BASELINE_DIFF_PER_FILE_MAX_BYTES) {
+    return { status: "large", sizeBytes };
+  }
+  const bytes = await runGitBytes(workspaceRoot, ["show", spec], {
+    maxBuffer: REVIEW_BASELINE_DIFF_PER_FILE_MAX_BYTES + 1024,
+  });
+  return { status: "available", bytes, sizeBytes };
+}
+
+function baselineDiffOmission(
+  reason: ReviewBaselineDiffOmission["reason"],
+  detail: string,
+): ReviewBaselineDiffOmission {
+  return { reason, detail };
+}
+
+function diffEntryBase(
+  change: FileChange,
+): Omit<ReviewBaselineDiffEntry, "patch" | "patchBytes" | "omission"> {
+  return {
+    path: change.path,
+    status: change.status,
+    staged: change.staged === true,
+    unstaged: change.unstaged === true,
+    untracked: change.untracked === true,
+    ...(change.renamedFrom ? { renamedFrom: change.renamedFrom } : {}),
+  };
+}
+
+/**
+ * Computes a bounded unified diff from the Git baseline to the exact immutable
+ * final content copied into the snapshot. The original worktree is only used to
+ * read immutable baseline objects; final bytes always come from the private copy.
+ */
+export async function computeReviewBaselineDiff(input: {
+  workspaceRoot: string;
+  snapshotDirectory: string;
+  baseline: ReviewBaseline;
+  gitChanges: readonly FileChange[];
+  files: readonly MaterializedEntry[];
+}): Promise<ReviewBaselineDiff> {
+  const filesByPath = new Map(input.files.map((file) => [file.path, file]));
+  const headSha = input.baseline.status === "available" ? input.baseline.reference : null;
+  const sortedChanges = [...input.gitChanges].sort((a, b) =>
+    Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)),
+  );
+  const entries: ReviewBaselineDiffEntry[] = [];
+
+  for (const change of sortedChanges) {
+    const deleted = change.status.includes("D");
+    const added = change.untracked === true || change.status.includes("A");
+    const finalFile = filesByPath.get(change.path);
+    let omission: ReviewBaselineDiffOmission | null = null;
+    let patch: string | null = null;
+    let patchBytes = 0;
+    let newBytes = Buffer.alloc(0);
+    let oldBytes = Buffer.alloc(0);
+
+    if (finalFile) {
+      if (finalFile.sizeBytes > REVIEW_BASELINE_DIFF_PER_FILE_MAX_BYTES) {
+        omission = baselineDiffOmission(
+          "large",
+          "final file exceeds the per-file diff cap; diff omitted",
+        );
+      } else {
+        newBytes = await readFile(join(input.snapshotDirectory, change.path));
+      }
+    } else if (!deleted) {
+      omission = baselineDiffOmission(
+        "unsupported_file_type",
+        "changed path is not a regular file in the immutable snapshot; diff omitted",
+      );
+    }
+
+    if (!omission) {
+      const baselinePath = change.renamedFrom ?? change.path;
+      const needsBaselineObject = !(added && !change.renamedFrom);
+      if (needsBaselineObject) {
+        if (!headSha) {
+          omission = baselineDiffOmission(
+            "baseline_unavailable",
+            "Git baseline is unavailable; diff omitted",
+          );
+        } else {
+          const baselineObject = await readBaselineObject(
+            input.workspaceRoot,
+            headSha,
+            baselinePath,
+          );
+          if (baselineObject.status === "missing") {
+            omission = baselineDiffOmission(
+              "baseline_unavailable",
+              "baseline file is unavailable in the Git HEAD object; diff omitted",
+            );
+          } else if (baselineObject.status === "large") {
+            omission = baselineDiffOmission(
+              "large",
+              "baseline file exceeds the per-file diff cap; diff omitted",
+            );
+          } else {
+            oldBytes = Buffer.from(baselineObject.bytes);
+          }
+        }
+      }
+    }
+
+    if (!omission) {
+      if ((finalFile?.binary ?? false) || oldBytes.includes(0) || newBytes.includes(0)) {
+        omission = baselineDiffOmission("binary", "binary content detected; diff omitted");
+      } else {
+        const oldName =
+          added && !change.renamedFrom ? "/dev/null" : `a/${change.renamedFrom ?? change.path}`;
+        const newName = deleted ? "/dev/null" : `b/${change.path}`;
+        patch = createTwoFilesPatch(
+          oldName,
+          newName,
+          oldBytes.toString("utf8"),
+          newBytes.toString("utf8"),
+        );
+        patchBytes = Buffer.byteLength(patch, "utf8");
+        if (patchBytes > REVIEW_BASELINE_DIFF_PER_FILE_MAX_BYTES) {
+          patch = null;
+          omission = baselineDiffOmission(
+            "large",
+            "unified diff exceeds the per-file cap; diff omitted",
+          );
+        }
+      }
+    }
+
+    entries.push({ ...diffEntryBase(change), patch, patchBytes, omission });
+  }
+
+  let includedPatchBytes = 0;
+  const boundedEntries = entries.map((entry) => {
+    if (entry.patch === null) return entry;
+    if (includedPatchBytes + entry.patchBytes > REVIEW_BASELINE_DIFF_TOTAL_MAX_BYTES) {
+      return {
+        ...entry,
+        patch: null,
+        omission: baselineDiffOmission(
+          "total_cap_exceeded",
+          "total baseline diff cap exceeded; diff omitted",
+        ),
+      };
+    }
+    includedPatchBytes += entry.patchBytes;
+    return entry;
+  });
+
+  return {
+    schemaVersion: 1,
+    format: "unified-diff/v1",
+    ordering: "path",
+    baseline: input.baseline,
+    perFileMaxBytes: REVIEW_BASELINE_DIFF_PER_FILE_MAX_BYTES,
+    totalMaxBytes: REVIEW_BASELINE_DIFF_TOTAL_MAX_BYTES,
+    entries: boundedEntries,
+    includedPatchBytes,
+    omittedFileCount: boundedEntries.filter((entry) => entry.omission !== null).length,
+  };
+}
+
 /** Capture the saved project into a private, distinct directory and validate the source again before publishing it. */
 export async function materializeReviewSource(
   workspaceDirectory: string,
@@ -421,6 +656,17 @@ export async function materializeReviewSource(
       }
     }
 
+    const baseline: ReviewBaseline = before.headSha
+      ? { status: "available", reference: before.headSha }
+      : { status: "unavailable", reason: git ? "no_git_head" : "not_git" };
+    const baselineDiff = await computeReviewBaselineDiff({
+      workspaceRoot: root,
+      snapshotDirectory: directory,
+      baseline,
+      gitChanges: before.gitChanges,
+      files,
+    });
+
     const after = git
       ? await gitInventory(root, excluded)
       : await inventoryDirectory(root, excluded, countPathEscape);
@@ -454,9 +700,8 @@ export async function materializeReviewSource(
       directory,
       headSha: before.headSha,
       gitTree: before.gitTree,
-      baseline: before.headSha
-        ? { status: "available", reference: before.headSha }
-        : { status: "unavailable", reason: git ? "no_git_head" : "not_git" },
+      baseline,
+      baselineDiff,
       files,
       directories: directoryPaths,
       gitChanges: before.gitChanges,

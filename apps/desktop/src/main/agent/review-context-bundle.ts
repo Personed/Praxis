@@ -251,6 +251,7 @@ export async function buildReviewContextBundle(input: {
       identityDerivedFrom: "materialized_content",
       headSha: source.headSha,
       baseline: source.baseline,
+      baselineDiff: source.baselineDiff,
       gitChanges: source.gitChanges,
       captureConsistent: source.materialization.captureConsistent,
       mutationDuringCapture: source.materialization.mutationDuringCapture,
@@ -410,6 +411,8 @@ export async function validateReviewContextBundle(
       JSON.stringify(stable(parsed.manifestEntries)) ||
     JSON.stringify(stable(sourceArtifact.snapshot?.gitChanges)) !==
       JSON.stringify(stable(bundleSource.gitChanges)) ||
+    JSON.stringify(stable(sourceArtifact.snapshot?.baselineDiff)) !==
+      JSON.stringify(stable(bundleSource.baselineDiff)) ||
     JSON.stringify(stable(sourceArtifact.snapshot?.baseline)) !==
       JSON.stringify(stable(bundleSource.baseline)) ||
     sourceArtifact.snapshot?.headSha !== bundleSource.headSha

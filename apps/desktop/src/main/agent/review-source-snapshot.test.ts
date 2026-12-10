@@ -16,7 +16,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { materializeReviewSource } from "./review-source-snapshot";
+import {
+  materializeReviewSource,
+  REVIEW_BASELINE_DIFF_PER_FILE_MAX_BYTES,
+  REVIEW_BASELINE_DIFF_TOTAL_MAX_BYTES,
+} from "./review-source-snapshot";
 
 const fsHooks = vi.hoisted(() => ({
   beforeOpen: undefined as undefined | ((path: string) => void),
@@ -147,6 +151,45 @@ it("copies the saved checkout, retaining binary bytes and modes without updating
       expect.objectContaining({ path: "new.txt", renamedFrom: "old.txt" }),
     ]),
   );
+  expect(first.baselineDiff).toMatchObject({
+    schemaVersion: 1,
+    format: "unified-diff/v1",
+    ordering: "path",
+    baseline: { status: "available", reference: head },
+    perFileMaxBytes: REVIEW_BASELINE_DIFF_PER_FILE_MAX_BYTES,
+    totalMaxBytes: REVIEW_BASELINE_DIFF_TOTAL_MAX_BYTES,
+    omittedFileCount: 1,
+  });
+  expect(first.baselineDiff).toEqual(second.baselineDiff);
+  expect(first.baselineDiff.entries.map(({ path }) => path)).toEqual([
+    "assets/image.bin",
+    "new.txt",
+    "removed.txt",
+    "settings.txt",
+    "staged.txt",
+  ]);
+  const diffEntries = new Map(first.baselineDiff.entries.map((entry) => [entry.path, entry]));
+  const settingsDiff = diffEntries.get("settings.txt");
+  expect(settingsDiff?.patch).toContain("--- a/settings.txt");
+  expect(settingsDiff?.patch).toContain("+++ b/settings.txt");
+  expect(settingsDiff?.patch).toContain("-base");
+  expect(settingsDiff?.patch).toContain("+current disk bytes");
+  expect(diffEntries.get("staged.txt")?.patch).toContain("+staged only");
+  expect(diffEntries.get("removed.txt")?.patch).toContain("+++ /dev/null");
+  expect(diffEntries.get("removed.txt")?.patch).toContain("-delete me");
+  expect(diffEntries.get("new.txt")?.patch).toContain("--- a/old.txt");
+  expect(diffEntries.get("new.txt")?.patch).toContain("+++ b/new.txt");
+  expect(diffEntries.get("assets/image.bin")).toMatchObject({
+    patch: null,
+    omission: { reason: "binary" },
+  });
+  const includedPatchBytes = first.baselineDiff.entries
+    .filter((entry) => entry.patch !== null)
+    .reduce((sum, entry) => sum + entry.patchBytes, 0);
+  expect(first.baselineDiff.includedPatchBytes).toBe(includedPatchBytes);
+  expect(first.baselineDiff.includedPatchBytes).toBeLessThanOrEqual(
+    REVIEW_BASELINE_DIFF_TOTAL_MAX_BYTES,
+  );
   expect(await readFile(join(first.directory, "assets", "image.bin"))).toEqual(binary);
   expect(await readFile(join(first.directory, "settings.txt"), "utf8")).toBe(
     "current disk bytes\n",
@@ -186,6 +229,64 @@ it("copies the saved checkout, retaining binary bytes and modes without updating
   );
 });
 
+it("bounds baseline diffs per file and marks oversized content as omitted", async () => {
+  await git("init");
+  await git("config", "user.name", "Review fixture");
+  await git("config", "user.email", "fixture@example.test");
+  await writeFile(join(project, "base.txt"), "base\n");
+  await git("add", ".");
+  await git("commit", "-m", "initial");
+  await writeFile(join(project, "large.txt"), `${"x".repeat(66 * 1024)}\n`);
+
+  const captured = await materializeReviewSource(project, snapshots);
+  expect(captured.baselineDiff.entries).toHaveLength(1);
+  expect(captured.baselineDiff.entries[0]).toMatchObject({
+    path: "large.txt",
+    patch: null,
+    patchBytes: 0,
+    omission: {
+      reason: "large",
+      detail: "final file exceeds the per-file diff cap; diff omitted",
+    },
+  });
+  expect(captured.baselineDiff.includedPatchBytes).toBe(0);
+  expect(captured.baselineDiff.omittedFileCount).toBe(1);
+});
+
+it("applies the total baseline diff cap in deterministic path order", async () => {
+  await git("init");
+  await git("config", "user.name", "Review fixture");
+  await git("config", "user.email", "fixture@example.test");
+  await writeFile(join(project, "base.txt"), "base\n");
+  await git("add", ".");
+  await git("commit", "-m", "initial");
+  for (const name of ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"]) {
+    await writeFile(join(project, name), `${name.repeat(12_500)}\n`);
+  }
+
+  const captured = await materializeReviewSource(project, snapshots);
+  expect(captured.baselineDiff.entries.map(({ path }) => path)).toEqual([
+    "a.txt",
+    "b.txt",
+    "c.txt",
+    "d.txt",
+    "e.txt",
+  ]);
+  for (const path of ["a.txt", "b.txt", "c.txt", "d.txt"]) {
+    expect(captured.baselineDiff.entries.find((entry) => entry.path === path)?.patch).toContain(
+      `+++ b/${path}`,
+    );
+  }
+  expect(captured.baselineDiff.entries.find((entry) => entry.path === "e.txt")).toMatchObject({
+    patch: null,
+    omission: { reason: "total_cap_exceeded" },
+  });
+  expect(captured.baselineDiff.includedPatchBytes).toBeLessThanOrEqual(
+    REVIEW_BASELINE_DIFF_TOTAL_MAX_BYTES,
+  );
+  expect(captured.baselineDiff.omittedFileCount).toBe(1);
+});
+
 it("scopes a Git snapshot to the requested subdirectory and preserves valid Unicode names", async () => {
   await git("init");
   await git("config", "user.name", "Review fixture");
@@ -197,11 +298,15 @@ it("scopes a Git snapshot to the requested subdirectory and preserves valid Unic
   await writeFile(join(subdirectory, unicodeName), "inside the snapshot scope\n");
   await git("add", ".");
   await git("commit", "-m", "initial");
+  await writeFile(join(subdirectory, unicodeName), "inside the updated snapshot scope\n");
 
   const captured = await materializeReviewSource(subdirectory, snapshots);
   expect(captured.files.map(({ path }) => path)).toEqual([unicodeName]);
+  expect(captured.baselineDiff.entries).toHaveLength(1);
+  expect(captured.baselineDiff.entries[0]?.patch).toContain("-inside the snapshot scope");
+  expect(captured.baselineDiff.entries[0]?.patch).toContain("+inside the updated snapshot scope");
   expect(await readFile(join(captured.directory, unicodeName), "utf8")).toBe(
-    "inside the snapshot scope\n",
+    "inside the updated snapshot scope\n",
   );
   expect(await readdir(captured.directory)).toEqual([unicodeName]);
 });

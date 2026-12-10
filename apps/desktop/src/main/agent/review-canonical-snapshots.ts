@@ -6,6 +6,10 @@ import { join, resolve } from "node:path";
 import type { ReviewHistoryStore } from "./review-history-store";
 import type { ReviewLedgerScope } from "./review-ledger-store";
 import type { ReviewSourceSnapshot } from "./review-source-snapshot";
+import {
+  REVIEW_BASELINE_DIFF_PER_FILE_MAX_BYTES,
+  REVIEW_BASELINE_DIFF_TOTAL_MAX_BYTES,
+} from "./review-source-snapshot";
 
 const sha256Pattern = /^sha256:[0-9a-f]{64}$/;
 const sourceKind = "rev005-source-snapshot-canonical-artifact";
@@ -93,6 +97,10 @@ async function publishArtifactBytes(
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function nonNegativeInteger(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
 }
 
 async function readCanonicalArtifact(
@@ -259,6 +267,97 @@ function validateSourceArtifactShape(
   ) {
     throw new Error(
       "canonical source snapshot artifact has invalid or duplicate directory entries",
+    );
+  }
+
+  const baselineDiff = snapshot.baselineDiff;
+  if (
+    !object(baselineDiff) ||
+    baselineDiff.schemaVersion !== 1 ||
+    baselineDiff.format !== "unified-diff/v1" ||
+    baselineDiff.ordering !== "path" ||
+    baselineDiff.perFileMaxBytes !== REVIEW_BASELINE_DIFF_PER_FILE_MAX_BYTES ||
+    baselineDiff.totalMaxBytes !== REVIEW_BASELINE_DIFF_TOTAL_MAX_BYTES ||
+    !Array.isArray(baselineDiff.entries) ||
+    !nonNegativeInteger(baselineDiff.includedPatchBytes) ||
+    !nonNegativeInteger(baselineDiff.omittedFileCount)
+  ) {
+    throw new Error("canonical source snapshot artifact has an invalid baseline diff contract");
+  }
+
+  let includedPatchBytes = 0;
+  let omittedFileCount = 0;
+  let previousPath: string | undefined;
+  const diffPaths = new Set<string>();
+  for (const entry of baselineDiff.entries) {
+    if (
+      !object(entry) ||
+      typeof entry.path !== "string" ||
+      !safeSnapshotPath(entry.path) ||
+      typeof entry.status !== "string" ||
+      typeof entry.staged !== "boolean" ||
+      typeof entry.unstaged !== "boolean" ||
+      typeof entry.untracked !== "boolean" ||
+      (entry.renamedFrom !== undefined &&
+        (typeof entry.renamedFrom !== "string" || !safeSnapshotPath(entry.renamedFrom))) ||
+      (entry.patch !== null && typeof entry.patch !== "string") ||
+      !nonNegativeInteger(entry.patchBytes) ||
+      (entry.omission !== null && !object(entry.omission))
+    ) {
+      throw new Error("canonical source snapshot artifact has an invalid baseline diff entry");
+    }
+    if (
+      previousPath !== undefined &&
+      Buffer.compare(Buffer.from(previousPath), Buffer.from(entry.path)) >= 0
+    ) {
+      throw new Error("canonical source snapshot artifact baseline diff is not ordered by path");
+    }
+    previousPath = entry.path;
+    if (diffPaths.has(entry.path)) {
+      throw new Error("canonical source snapshot artifact has duplicate baseline diff paths");
+    }
+    diffPaths.add(entry.path);
+    if (entry.patch === null) {
+      if (!object(entry.omission)) {
+        throw new Error("canonical source snapshot artifact omits a diff without a reason");
+      }
+      omittedFileCount += 1;
+    } else {
+      if (entry.omission !== null || Buffer.byteLength(entry.patch, "utf8") !== entry.patchBytes) {
+        throw new Error("canonical source snapshot artifact baseline diff bytes are inconsistent");
+      }
+      if (entry.patchBytes > REVIEW_BASELINE_DIFF_PER_FILE_MAX_BYTES) {
+        throw new Error(
+          "canonical source snapshot artifact exceeds the per-file baseline diff cap",
+        );
+      }
+      includedPatchBytes += entry.patchBytes;
+    }
+    if (entry.omission !== null) {
+      const omission = entry.omission;
+      if (
+        typeof omission.reason !== "string" ||
+        ![
+          "binary",
+          "large",
+          "total_cap_exceeded",
+          "baseline_unavailable",
+          "unsupported_file_type",
+        ].includes(omission.reason) ||
+        typeof omission.detail !== "string" ||
+        omission.detail.length === 0
+      ) {
+        throw new Error("canonical source snapshot artifact has an invalid baseline diff omission");
+      }
+    }
+  }
+  if (
+    includedPatchBytes !== baselineDiff.includedPatchBytes ||
+    omittedFileCount !== baselineDiff.omittedFileCount ||
+    includedPatchBytes > REVIEW_BASELINE_DIFF_TOTAL_MAX_BYTES
+  ) {
+    throw new Error(
+      "canonical source snapshot artifact exceeds or misreports baseline diff bounds",
     );
   }
 }

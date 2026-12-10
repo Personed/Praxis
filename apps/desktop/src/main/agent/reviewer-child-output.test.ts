@@ -179,7 +179,9 @@ describe("reviewer objective echo validation", () => {
     expect(prompt).toContain("Never emit that finding or any paraphrase");
     expect(prompt).toContain("manifestEntries and gitChanges are metadata");
     expect(prompt).toContain("not file content");
-    expect(prompt).toContain("using the read, grep, find, and ls tools");
+    expect(prompt).toContain("Start with sourceSnapshot.baselineDiff");
+    expect(prompt).toContain("unified-diff hunks identify exactly which content changed");
+    expect(prompt).toContain("use the read, grep, find, and ls tools");
     expect(prompt).toContain("changed or added content lines");
     expect(prompt).toContain("never to a manifest entry itself");
     expect(prompt).toContain("concrete causal mechanism");
