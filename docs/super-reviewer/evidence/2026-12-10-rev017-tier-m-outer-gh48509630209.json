@@ -1,0 +1,497 @@
+{
+  "schemaVersion": 1,
+  "kind": "rev017-tier-m-orchestrator-report",
+  "runId": "gh-48509630209-rev017",
+  "attemptId": "attempt-1",
+  "outcome": "failed",
+  "image": "ghcr.io/personed/praxis-rev-evidence@sha256:94de4aa32f5bc3992592eb571ad478ec1cf6b0ecc4f732ef073c0a17ac1a9c14",
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "ci": true,
+    "runnerOs": "Linux",
+    "runnerArch": "X64"
+  },
+  "containment": {
+    "readOnlyRootfs": true,
+    "capDropAll": true,
+    "noNewPrivileges": true,
+    "user": "1000:1000",
+    "network": "none — the model is local on loopback; the previous provider-egress relaxation is reverted and containment is strictly stronger than the API-key design",
+    "writableEvidenceOutput": "/work/out only, pre-created by the root helper and owned by 1000:1000; the remaining /work payload is root-owned"
+  },
+  "commands": [
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "pull",
+        "ghcr.io/personed/praxis-rev-evidence@sha256:94de4aa32f5bc3992592eb571ad478ec1cf6b0ecc4f732ef073c0a17ac1a9c14"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "sha256:94de4aa32f5bc3992592eb571ad478ec1cf6b0ecc4f732ef073c0a17ac1a9c14: Pulling from personed/praxis-rev-evidence\nb1dd3d113aab: Pulling fs layer\n6eea7ad2630a: Pulling fs layer\n6cf912a7a325: Pulling fs layer\nc7862c65d490: Pulling fs layer\nf9db264c01c1: Pulling fs layer\n58106dd71c3a: Pulling fs layer\n0e45de512e73: Pulling fs layer\n8bfc29c7f562: Pulling fs layer\nef36efa26e3c: Pulling fs layer\nf45c7d2c4047: Pulling fs layer\n0848c2bf6a60: Pulling fs layer\n4d68b21a4b32: Pulling fs layer\n4f4fb700ef54: Pulling fs layer\n9a2f6f265103: Pulling fs layer\n524d34b1768f: Pulling fs layer\n4f4fb700ef54: Pulling fs layer\n4f4fb700ef54: Pulling fs layer\n9a2f6f265103: Pull complete\n6cf912a7a325: Pull complete\nb1dd3d113aab: Pull complete\n524d34b1768f: Pull complete\nef36efa26e3c: Pull complete\nc7862c65d490: Pull complete\n6eea7ad2630a: Pull complete\n0848c2bf6a60: Pull complete\n8bfc29c7f562: Pull complete\nf9db264c01c1: Pull complete\nf45c7d2c4047: Pull complete\n0e45de512e73: Pull complete\n4f4fb700ef54: Pull complete\n4f4fb700ef54: Already exists\n4f4fb700ef54: Pull complete\n4d68b21a4b32: Pull complete\n58106dd71c3a: Pull complete\nDigest: sha256:94de4aa32f5bc3992592eb571ad478ec1cf6b0ecc4f732ef073c0a17ac1a9c14\nStatus: Downloaded newer image for ghcr.io/personed/praxis-rev-evidence@sha256:94de4aa32f5bc3992592eb571ad478ec1cf6b0ecc4f732ef073c0a17ac1a9c14\nghcr.io/personed/praxis-rev-evidence@sha256:94de4aa32f5bc3992592eb571ad478ec1cf6b0ecc4f732ef073c0a17ac1a9c14\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "image",
+        "inspect",
+        "ghcr.io/personed/praxis-rev-evidence@sha256:94de4aa32f5bc3992592eb571ad478ec1cf6b0ecc4f732ef073c0a17ac1a9c14",
+        "--format",
+        "{{json .RepoDigests}}|{{.Id}}|{{.Architecture}}|{{.Os}}"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "[\"ghcr.io/personed/praxis-rev-evidence@sha256:94de4aa32f5bc3992592eb571ad478ec1cf6b0ecc4f732ef073c0a17ac1a9c14\"]|sha256:38258654d2e81a69163ac410e56709ca77d35c0f6c5d315530c6d35ec284f1ed|amd64|linux\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-48509630209-rev017-rev017-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": "Error response from daemon: No such container: gh-48509630209-rev017-rev017-container\n"
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-48509630209-rev017-rev017-helper"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": "Error response from daemon: No such container: gh-48509630209-rev017-rev017-helper\n"
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "volume",
+        "rm",
+        "gh-48509630209-rev017-rev017-volume"
+      ],
+      "ok": false,
+      "status": 1,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": "Error response from daemon: get gh-48509630209-rev017-rev017-volume: no such volume\n"
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "volume",
+        "create",
+        "--label",
+        "praxis.rev017=gh-48509630209-rev017",
+        "gh-48509630209-rev017-rev017-volume"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "gh-48509630209-rev017-rev017-volume\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "container",
+        "create",
+        "--name",
+        "gh-48509630209-rev017-rev017-helper",
+        "--label",
+        "praxis.rev017=gh-48509630209-rev017",
+        "--network",
+        "none",
+        "--user",
+        "0:0",
+        "--mount",
+        "type=volume,source=gh-48509630209-rev017-rev017-volume,target=/work",
+        "ghcr.io/personed/praxis-rev-evidence@sha256:94de4aa32f5bc3992592eb571ad478ec1cf6b0ecc4f732ef073c0a17ac1a9c14",
+        "sh",
+        "-c",
+        "sleep 120"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "b3c5ac6a82e4829e44bbe72c8a9e65a07d99caee126cd32a48b2f550d232a96d\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "start",
+        "gh-48509630209-rev017-rev017-helper"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "gh-48509630209-rev017-rev017-helper\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "cp",
+        "/home/runner/work/Praxis/Praxis/rev017-payload/.",
+        "gh-48509630209-rev017-rev017-helper:/work/"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "exec",
+        "gh-48509630209-rev017-rev017-helper",
+        "sh",
+        "-c",
+        "mkdir -p /work/out && chown 1000:1000 /work/out"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-48509630209-rev017-rev017-helper"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "gh-48509630209-rev017-rev017-helper\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "container",
+        "create",
+        "--name",
+        "gh-48509630209-rev017-rev017-container",
+        "--label",
+        "praxis.rev017=gh-48509630209-rev017",
+        "--read-only",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges:true",
+        "--user",
+        "1000:1000",
+        "--network",
+        "none",
+        "--tmpfs",
+        "/tmp:rw,nosuid,nodev,size=256m,mode=1777",
+        "--mount",
+        "type=volume,source=gh-48509630209-rev017-rev017-volume,target=/work",
+        "--env",
+        "REV_MODEL_ID=qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+        "--env",
+        "REV_MODEL_PATH=/work/model.gguf",
+        "ghcr.io/personed/praxis-rev-evidence@sha256:94de4aa32f5bc3992592eb571ad478ec1cf6b0ecc4f732ef073c0a17ac1a9c14",
+        "sh",
+        "-eu",
+        "-c",
+        "node /work/rev017-tier-m-bundle.mjs --fixtures /work/fixtures --out /work/out"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "483525995fd3fa185171ef91f11d48e1aabcc8bc72e6e9d50aab985bc566323e\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "start",
+        "gh-48509630209-rev017-rev017-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "gh-48509630209-rev017-rev017-container\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "wait",
+        "gh-48509630209-rev017-rev017-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "container",
+        "inspect",
+        "--format",
+        "{{.State.Running}}|{{.State.ExitCode}}",
+        "gh-48509630209-rev017-rev017-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "false|1\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "logs",
+        "--tail",
+        "200",
+        "gh-48509630209-rev017-rev017-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "{\"outcome\":\"fail\",\"evaluated\":3,\"passed\":1}\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "cp",
+        "gh-48509630209-rev017-rev017-container:/work/out/.",
+        "/home/runner/work/Praxis/Praxis/rev017-evidence"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-48509630209-rev017-rev017-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "gh-48509630209-rev017-rev017-container\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-48509630209-rev017-rev017-helper"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": "Error response from daemon: No such container: gh-48509630209-rev017-rev017-helper\n"
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "volume",
+        "rm",
+        "gh-48509630209-rev017-rev017-volume"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "gh-48509630209-rev017-rev017-volume\n",
+      "stderr": ""
+    }
+  ],
+  "errors": [
+    {
+      "kind": "proof",
+      "message": "proof container exit code 1"
+    }
+  ],
+  "cleanup": [
+    {
+      "resource": "container",
+      "ok": true
+    },
+    {
+      "resource": "helper",
+      "ok": true
+    },
+    {
+      "resource": "volume",
+      "ok": true
+    }
+  ],
+  "createdAt": "2026-12-10T09:00:32.105Z",
+  "imageDerivation": {
+    "strategy": "registry-published derivative image pulled by digest (fallback (b): kiri build capability absent in the microVM); built by rev-evidence-image-build.yml from the committed Dockerfile",
+    "pulledReference": "ghcr.io/personed/praxis-rev-evidence@sha256:94de4aa32f5bc3992592eb571ad478ec1cf6b0ecc4f732ef073c0a17ac1a9c14"
+  },
+  "imageInspection": {
+    "repoDigests": [
+      "ghcr.io/personed/praxis-rev-evidence@sha256:94de4aa32f5bc3992592eb571ad478ec1cf6b0ecc4f732ef073c0a17ac1a9c14"
+    ],
+    "imageId": "sha256:38258654d2e81a69163ac410e56709ca77d35c0f6c5d315530c6d35ec284f1ed",
+    "architecture": "amd64",
+    "os": "linux",
+    "derivedFromPinnedBase": "ghcr.io/personed/praxis-rev003-evidence@sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773"
+  },
+  "containerWait": {
+    "ok": true,
+    "exit": "1"
+  },
+  "finalContainerState": {
+    "running": false,
+    "exitCode": 1
+  },
+  "containerLogs": {
+    "stdout": "{\"outcome\":\"fail\",\"evaluated\":3,\"passed\":1}\n",
+    "stderr": ""
+  },
+  "evidenceExport": {
+    "ok": true,
+    "stderr": ""
+  },
+  "innerReport": {
+    "outcome": {
+      "evaluatedCount": 3,
+      "passedCount": 1,
+      "failedCount": 2,
+      "infrastructureFailedCount": 0,
+      "contractFailedCount": 0,
+      "pass": false
+    },
+    "model": {
+      "provider": "local",
+      "modelId": "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+      "effort": "off",
+      "serving": "local quantized model served by pinned llama.cpp llama-server on loopback inside the container — no API keys, no external provider",
+      "fallback": "none — exact model required, any substitution is impossible by construction",
+      "qualityScope": "evidence measures the behavior of this specific small local model; it proves the model-in-loop plumbing and chain behavior, not frontier-model review quality"
+    },
+    "proofScope": "productive-reviewer-configuration proof — same configuration/behavior as the productive reviewer child (system prompt, confined read-only tools, strict output contract, single-shot bundle prompt), not the Electron end-to-end invocation path (which depends on the Linux package, later lane); strict inputs use Lane V presentation parity: the exact productive workspace-review objective, Lane V git seeding (committed baseline, dirty candidate, staged notes.txt, untracked file untracked.txt), and the complete productive context-bundle document serialized exactly as review-context dispatch"
+  }
+}
