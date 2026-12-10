@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "kind": "packaged-review-smoke-proof",
+  "proofScope": "verdict-quality smoke of the installed packaged Linux app: productive review:start over websocket RPC, real pinned local GGUF reviewer, strict REV-017 evaluation, capture/publication/reopening in the package. UI click-through is not exercised; systemd/cgroup evidence belongs to Lane P and is not claimed here.",
+  "startedAt": "2026-12-10T01:59:38.491Z",
+  "completedAt": "2026-12-10T02:27:53.979Z",
+  "model": {
+    "provider": "review-smoke-local",
+    "modelId": "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+    "repo": "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF",
+    "file": "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+    "sha256": "509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c",
+    "serving": "pinned llama.cpp llama-server on loopback inside a network-none Kiri container",
+    "qualityScope": "evidence measures the behavior of this specific small local model in the installed package; it is not frontier-model review-quality evidence"
+  },
+  "fixtures": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: productive review did not publish review.result within 840000ms"
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: productive review did not publish review.result within 840000ms"
+    }
+  ],
+  "fixtureOutcome": {
+    "expectedFixtureCount": 2,
+    "passedCount": 0,
+    "failedCount": 2
+  },
+  "cleanup": {
+    "llamaServerStop": {
+      "attempted": true,
+      "ok": true,
+      "detached": true
+    },
+    "orphanProcesses": "none",
+    "orphanMeasurement": "the runner's own pid and parent chain are excluded as measurement artifacts; any remaining /usr/lib/Modus or /usr/bin/modus process is treated as a leak"
+  },
+  "llamaStderr": "",
+  "errors": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: productive review did not publish review.result within 840000ms"
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: productive review did not publish review.result within 840000ms"
+    }
+  ],
+  "outcome": "fail"
+}
