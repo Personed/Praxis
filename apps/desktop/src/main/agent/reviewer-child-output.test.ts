@@ -170,6 +170,16 @@ describe("reviewer objective echo validation", () => {
     expect(prompt).toContain('must use kind "persistence regression"');
     expect(prompt).toContain('kind "state-merge mistakes" is always invalid');
     expect(prompt).toContain("Never invent hyphenated or descriptive kinds");
+    expect(prompt).toContain("Choose kind by the failure mechanism");
+    expect(prompt).toContain(
+      "data loss, overwrite, corruption, durability failure, or incorrect state merging",
+    );
+    expect(prompt).toContain('kind MUST be "persistence regression"');
+    expect(prompt).toContain(
+      '"logic error" is only for defects whose consequences are purely computational',
+    );
+    expect(prompt).toContain('"other defect" is the last resort, never a default');
+    expect(prompt).toContain("When multiple kinds apply, choose the most specific one");
     expect(prompt).toContain("Presume the candidate is correct");
     expect(prompt).toContain("concrete snapshot content");
     expect(prompt).toContain("Never report speculative");
@@ -188,6 +198,14 @@ describe("reviewer objective echo validation", () => {
     );
     expect(prompt).toContain("Review the diff hunks: analyze what the changed/added content DOES");
     expect(prompt).toContain("report defects in their content, never their existence");
+    expect(prompt).toContain("quoted content itself to CAUSE incorrect behavior");
+    expect(prompt).toContain("Quoting content is necessary but not sufficient");
+    expect(prompt).toContain("harmless or inert content");
+    expect(prompt).toContain("plain text, comments, data files without consumers");
+    expect(prompt).toContain("content must actually do something wrong");
+    expect(prompt).toContain(
+      "absence of a file from git tracking, staging, or the baseline is workspace state, never behavior",
+    );
     expect(prompt).toContain("manifestEntries and gitChanges are metadata");
     expect(prompt).toContain("not file content");
     expect(prompt).toContain("Start with sourceSnapshot.baselineDiff");
