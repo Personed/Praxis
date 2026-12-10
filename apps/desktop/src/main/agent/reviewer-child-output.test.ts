@@ -165,6 +165,11 @@ describe("reviewer objective echo validation", () => {
     const prompt = reviewerOutputContractPrompt();
     expect(prompt).toContain("closed controlled vocabulary");
     expect(prompt).toContain("persistence regression = data loss, overwrite");
+    expect(prompt).toContain('controlled label before " = "');
+    expect(prompt).toContain('never copy or adapt the description after " = "');
+    expect(prompt).toContain('must use kind "persistence regression"');
+    expect(prompt).toContain('kind "state-merge mistakes" is always invalid');
+    expect(prompt).toContain("Never invent hyphenated or descriptive kinds");
     expect(prompt).toContain("Presume the candidate is correct");
     expect(prompt).toContain("concrete snapshot content");
     expect(prompt).toContain("Never report speculative");

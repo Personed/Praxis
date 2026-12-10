@@ -228,6 +228,10 @@ describe("REV Tier M incremental reporting", () => {
     expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain("Copy the admitted review objective");
     expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain("do not omit, truncate, or summarize");
     expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain("closed controlled vocabulary");
+    expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain('controlled label before " = " verbatim');
+    expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain('never copy the description after " = "');
+    expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain('use exactly "persistence regression"');
+    expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain('"state-merge mistakes" is invalid');
     expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain("concrete snapshot evidence");
     expect(REVIEWER_CONTRACT_RETRY_SUFFIX).toContain(
       "Version-control status alone is never a finding",
