@@ -180,6 +180,10 @@ describe("reviewer objective echo validation", () => {
     );
     expect(prompt).toContain('"other defect" is the last resort, never a default');
     expect(prompt).toContain("When multiple kinds apply, choose the most specific one");
+    expect(prompt).toContain("exact base-form verbs and operation names");
+    expect(prompt).toContain("detail must say evict rather than evicting or evicted");
+    expect(prompt).toContain("detail must say validate rather than validation skip");
+    expect(prompt).toContain("Precise mechanism names are required in detail/evidence");
     expect(prompt).toContain("Presume the candidate is correct");
     expect(prompt).toContain("concrete snapshot content");
     expect(prompt).toContain("Never report speculative");
