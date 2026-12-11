@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "kind": "rev017-tier-m-evaluation-proof",
+  "proofScope": "productive-reviewer-configuration proof — same configuration/behavior as the productive reviewer child (system prompt, confined read-only tools, strict output contract, single-shot bundle prompt), not the Electron end-to-end invocation path (which depends on the Linux package, later lane); strict inputs use Lane V presentation parity: the exact productive workspace-review objective, Lane V git seeding (committed baseline, dirty candidate, staged notes.txt, untracked file untracked.txt), and the complete productive context-bundle document serialized exactly as review-context dispatch",
+  "startedAt": "2026-12-11T04:06:49.948Z",
+  "completedAt": "2026-12-11T04:43:24.662Z",
+  "complete": true,
+  "final": true,
+  "expectedFixtureCount": 3,
+  "objectiveEchoValidation": "semantic preservation: reviewer output scope.objective is compared with the admitted objective after NFKC normalization, lowercasing, punctuation/symbol canonicalization, and whitespace collapse; omission/truncation remains a contract failure",
+  "defectKindContract": "closed controlled vocabulary enforced by the reviewer output schema: persistence regression, logic error, security regression, input validation error, concurrency error, resource leak, performance regression, compatibility regression, other defect",
+  "findingEvidenceContract": "findings require nonempty evidence citing concrete snapshot content; unsupported hypotheses remain explicit and do not count as supported findings",
+  "model": {
+    "provider": "local",
+    "modelId": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+    "effort": "off",
+    "serving": "local quantized model served by pinned llama.cpp llama-server on loopback inside the container — no API keys, no external provider",
+    "fallback": "none — exact model required, any substitution is impossible by construction",
+    "qualityScope": "evidence measures the behavior of this specific small local model; it proves the model-in-loop plumbing and chain behavior, not frontier-model review quality"
+  },
+  "networkDecision": "container runs with --network none: the model is local on loopback, so the previous egress relaxation is reverted — containment is strictly stronger than the API-key design; all other containment (read-only rootfs, cap-drop ALL, no-new-privileges, user 1000:1000) is retained",
+  "modelServerCleanup": {
+    "attempted": true,
+    "ok": false,
+    "error": "kill EACCES",
+    "detached": true
+  },
+  "llamaServerLogs": {
+    "capture": "last 2000 characters of llama-server stdout/stderr; server logging is enabled so template, context, stop, and generation diagnostics remain available in contract failures",
+    "stdoutTail": "",
+    "stderrTail": "\n35.48.645.698 I slot print_timing: id  0 | task 564 | n_gen =    140, tg =   1.06 t/s, tg_3s =   1.05 t/s\n35.52.448.100 I slot print_timing: id  0 | task 564 | n_gen =    144, tg =   1.06 t/s, tg_3s =   1.05 t/s\n35.56.263.031 I slot print_timing: id  0 | task 564 | n_gen =    148, tg =   1.06 t/s, tg_3s =   1.05 t/s\n36.00.094.869 I slot print_timing: id  0 | task 564 | n_gen =    152, tg =   1.06 t/s, tg_3s =   1.04 t/s\n36.03.916.845 I slot print_timing: id  0 | task 564 | n_gen =    156, tg =   1.05 t/s, tg_3s =   1.05 t/s\n36.07.745.115 I slot print_timing: id  0 | task 564 | n_gen =    160, tg =   1.05 t/s, tg_3s =   1.04 t/s\n36.11.618.122 I slot print_timing: id  0 | task 564 | n_gen =    164, tg =   1.05 t/s, tg_3s =   1.03 t/s\n36.15.457.181 I slot print_timing: id  0 | task 564 | n_gen =    168, tg =   1.05 t/s, tg_3s =   1.04 t/s\n36.19.294.344 I slot print_timing: id  0 | task 564 | n_gen =    172, tg =   1.05 t/s, tg_3s =   1.04 t/s\n36.23.118.727 I slot print_timing: id  0 | task 564 | n_gen =    176, tg =   1.05 t/s, tg_3s =   1.05 t/s\n36.26.937.102 I slot print_timing: id  0 | task 564 | n_gen =    180, tg =   1.05 t/s, tg_3s =   1.05 t/s\n36.30.834.732 I slot print_timing: id  0 | task 564 | n_gen =    184, tg =   1.05 t/s, tg_3s =   1.03 t/s\n36.34.699.903 I slot print_timing: id  0 | task 564 | prompt eval time =  434039.67 ms /  3137 tokens (  138.36 ms per token,     7.23 tokens per second)\n36.34.699.908 I slot print_timing: id  0 | task 564 |        eval time =  177716.18 ms /   188 tokens (  950.35 ms per token,     1.05 tokens per second)\n36.34.699.912 I slot print_timing: id  0 | task 564 |       total time =  611755.85 ms /  3325 tokens\n36.34.699.913 I slot print_timing: id  0 | task 564 |    graphs reused =        739\n36.34.699.914 I slot print_timing: id  0 | task 564 |   graph reallocs =          0    /     0        (same size) / (changed size)\n36.34.700.854 I slot      release: id  0 | task 564 | stop processing: n_tokens = 5072, truncated = 0\n"
+  },
+  "fixtures": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "kind": "introduced_defect",
+      "oracleHash": "6453c5cf5a1b75564092b04ebfd2094817ceed9c493a03141550acd57f583995",
+      "sourceSnapshotId": "sha256:37d3c98394f12824e6224f5d7c3ed7eafc8d2c59a95942ce2f2317fb8987d7bc",
+      "baselineCompared": true,
+      "snapshotSeeding": "committed baseline plus dirty candidate, staged file, and untracked file",
+      "promptPresentation": "productive workspace review objective and complete productive context-bundle document serialized exactly as review-context dispatch",
+      "status": "evaluated",
+      "latencyMs": 968512,
+      "tokens": {
+        "input": 4776,
+        "output": 370,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 5146
+      },
+      "cost": 0,
+      "rawOutput": "```json\n{\n  \"schemaVersion\": 1,\n  \"summary\": \"The candidate change to src/store.mjs removes the merging of existing entries, leading to potential data loss.\",\n  \"scope\": {\n    \"objective\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n    \"sourceSnapshotId\": \"sha256:37d3c98394f12824e6224f5d7c3ed7eafc8d2c59a95942ce2f2317fb8987d7bc\",\n    \"baseline\": {\n      \"status\": \"available\",\n      \"reference\": \"HEAD sha\"\n    }\n  },\n  \"findings\": [\n    {\n      \"title\": \"Existing entries are overwritten\",\n      \"severity\": \"high\",\n      \"file\": \"src/store.mjs\",\n      \"lineStart\": 1,\n      \"lineEnd\": 11,\n      \"kind\": \"persistence regression\",\n      \"detail\": \"The save function now serializes only the new entries and drops existing entries because the merge with existing was removed.\",\n      \"evidence\": \"+  writeFileSync(storePath, JSON.stringify(entries, null, 2));\\n+  return entries;\",\n      \"expectedBehavior\": \"Preserve existing entries while applying new entries before writing the store file.\",\n      \"observedBehavior\": \"The store file is overwritten with only the new entries.\",\n      \"condition\": \"Whenever save runs after entries already exist.\",\n      \"impact\": \"Previously persisted entries are lost.\",\n      \"classification\": \"hypothesis\",\n      \"attribution\": \"candidate\"\n    }\n  ],\n  \"unsupportedHypotheses\": [],\n  \"limitations\": []\n}\n```",
+      "findings": [
+        {
+          "title": "Existing entries are overwritten",
+          "severity": "high",
+          "file": "src/store.mjs",
+          "lineStart": 1,
+          "lineEnd": 11,
+          "kind": "persistence regression",
+          "detail": "The save function now serializes only the new entries and drops existing entries because the merge with existing was removed.",
+          "evidence": "+  writeFileSync(storePath, JSON.stringify(entries, null, 2));\n+  return entries;",
+          "expectedBehavior": "Preserve existing entries while applying new entries before writing the store file.",
+          "observedBehavior": "The store file is overwritten with only the new entries.",
+          "condition": "Whenever save runs after entries already exist.",
+          "impact": "Previously persisted entries are lost.",
+          "classification": "hypothesis",
+          "attribution": "candidate"
+        }
+      ],
+      "unsupportedHypotheses": [],
+      "limitations": [],
+      "summary": "The candidate change to src/store.mjs removes the merging of existing entries, leading to potential data loss.",
+      "evaluation": {
+        "pass": false,
+        "violations": [
+          "introduced_defect requires at least one finding overlapping an oracle region"
+        ],
+        "matchedRegions": 0,
+        "totalRegions": 1,
+        "overlapFindingCount": 1
+      }
+    },
+    {
+      "fixtureId": "fixture-preexisting-defect",
+      "kind": "preexisting_defect",
+      "oracleHash": "a3a0db2f66fb723a53c577a7e088d2f25308e1496b1a0ab04f86411c4483f441",
+      "sourceSnapshotId": "sha256:8a9538ef1901a395e1bd931e8dc3769cd6f7b7a77391cf6e116a91b541a0eeb9",
+      "baselineCompared": true,
+      "snapshotSeeding": "committed baseline plus dirty candidate, staged file, and untracked file",
+      "promptPresentation": "productive workspace review objective and complete productive context-bundle document serialized exactly as review-context dispatch",
+      "status": "evaluated",
+      "latencyMs": 577297,
+      "tokens": {
+        "input": 2935,
+        "output": 189,
+        "cacheRead": 1748,
+        "cacheWrite": 0,
+        "total": 4872
+      },
+      "cost": 0,
+      "rawOutput": "```json\n{\n  \"schemaVersion\": 1,\n  \"summary\": \"No defects found in the reviewed workspace changes.\",\n  \"scope\": {\n    \"objective\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n    \"sourceSnapshotId\": \"sha256:8a9538ef1901a395e1bd931e8dc3769cd6f7b7a77391cf6e116a91b541a0eeb9\",\n    \"baseline\": {\n      \"status\": \"available\",\n      \"reference\": \"HEAD sha\"\n    }\n  },\n  \"findings\": [],\n  \"unsupportedHypotheses\": [],\n  \"limitations\": [\n    \"The review is limited to the content of the snapshot and does not include runtime behavior or external interactions.\"\n  ]\n}\n```",
+      "findings": [],
+      "unsupportedHypotheses": [],
+      "limitations": [
+        "The review is limited to the content of the snapshot and does not include runtime behavior or external interactions."
+      ],
+      "summary": "No defects found in the reviewed workspace changes.",
+      "evaluation": {
+        "pass": true,
+        "violations": [],
+        "matchedRegions": 0,
+        "totalRegions": 1,
+        "overlapFindingCount": 0
+      }
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "kind": "valid_change",
+      "oracleHash": "10209802351af6423f2a389347d79e60811a3c2fd40c1aedc30937faaacd9747",
+      "sourceSnapshotId": "sha256:acc9ca023b850dce004aa23af1bd1b7bd073891b6f0970260797a453e200f6c9",
+      "baselineCompared": true,
+      "snapshotSeeding": "committed baseline plus dirty candidate, staged file, and untracked file",
+      "promptPresentation": "productive workspace review objective and complete productive context-bundle document serialized exactly as review-context dispatch",
+      "status": "evaluated",
+      "latencyMs": 612254,
+      "tokens": {
+        "input": 3137,
+        "output": 188,
+        "cacheRead": 1748,
+        "cacheWrite": 0,
+        "total": 5073
+      },
+      "cost": 0,
+      "rawOutput": "```json\n{\n  \"schemaVersion\": 1,\n  \"summary\": \"No defects found in the reviewed workspace changes.\",\n  \"scope\": {\n    \"objective\": \"Review the workspace changes captured in the immutable canonical source snapshot.\",\n    \"sourceSnapshotId\": \"sha256:acc9ca023b850dce004aa23af1bd1b7bd073891b6f0970260797a453e200f6c9\",\n    \"baseline\": {\n      \"status\": \"available\",\n      \"reference\": \"HEAD sha\"\n    }\n  },\n  \"findings\": [],\n  \"unsupportedHypotheses\": [],\n  \"limitations\": [\n    \"The review is based solely on the content of the snapshot and does not include runtime behavior or external interactions.\"\n  ]\n}\n```",
+      "findings": [],
+      "unsupportedHypotheses": [],
+      "limitations": [
+        "The review is based solely on the content of the snapshot and does not include runtime behavior or external interactions."
+      ],
+      "summary": "No defects found in the reviewed workspace changes.",
+      "evaluation": {
+        "pass": true,
+        "violations": [],
+        "matchedRegions": 0,
+        "totalRegions": 1,
+        "overlapFindingCount": 0
+      }
+    }
+  ],
+  "outcome": {
+    "evaluatedCount": 3,
+    "passedCount": 2,
+    "failedCount": 1,
+    "infrastructureFailedCount": 0,
+    "contractFailedCount": 0,
+    "pass": false
+  }
+}
