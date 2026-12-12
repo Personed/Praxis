@@ -1,0 +1,636 @@
+{
+  "schemaVersion": 1,
+  "kind": "packaged-review-smoke-proof-orchestrator-report",
+  "runId": "gh-48946069012-review-smoke",
+  "attemptId": "attempt-1",
+  "outcome": "failed",
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "ci": true,
+    "runnerOs": "Linux",
+    "runnerArch": "X64"
+  },
+  "containment": {
+    "readOnlyRootfs": true,
+    "capDropAll": true,
+    "noNewPrivileges": true,
+    "user": "1000:1000",
+    "network": "none — the GGUF model is local on loopback inside the container",
+    "writableEvidenceOutput": "/work/out only, pre-created by the root helper and owned by 1000:1000; the remaining /work payload is root-owned"
+  },
+  "imageDerivation": {
+    "strategy": "registry-published derivative image pulled by digest; built externally by review-smoke-image-build.yml from the exact source SHA and workflow-built .deb because kiri build is not an available capability",
+    "baseImage": "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+    "apparmorPostinst": "container-scoped build uses a temporary no-op for the AppArmor host-integration hook because an unprivileged image build cannot load host policy; package bytes/dependencies are installed by apt/dpkg and host installation evidence remains Lane P scope",
+    "pulledReference": "ghcr.io/personed/praxis-review-smoke-evidence@sha256:a718825570a9469374390e827fbfde041dad80893212204fea140f47efdd64b3",
+    "derivedImageId": "sha256:ae0b3de035b20191223934fb47428e64edcc2ff63916bbd67c146313ccf2d58d",
+    "derivedImageReference": "ghcr.io/personed/praxis-review-smoke-evidence@sha256:a718825570a9469374390e827fbfde041dad80893212204fea140f47efdd64b3",
+    "provenance": {
+      "schemaVersion": 1,
+      "kind": "packaged-review-smoke-image-provenance",
+      "packageSha256": "ec81690495b7768feb4dc6c2e6f1590703dacb171b38225a3904f35d48595763",
+      "sourceSha": "3a726546f830bc699bfbad1b1853168a30865f13",
+      "dockerfileSha256": "bebe9b883d55004b1bb179457a3b81ef0af4c20e86380a044cbe85d223e5eef4",
+      "imageBuildRunId": "48943876840",
+      "baseImage": "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+      "installation": "exact workflow-built .deb installed at image build time"
+    }
+  },
+  "harnessTimeouts": {
+    "proofTimeoutMs": 6300000,
+    "proofTimeoutDerivation": "harness-only outer bound: two sequential fixtures may each use the recalibrated 45 minute per-fixture run timeout, plus about 15 minutes of measured image/model download and boot overhead, so the proof container budget is 105 minutes. This is a harness bound, not a product criterion; the outer per-fixture timeout must remain greater than the productive 40 minute publication bound plus boot/snapshot overhead."
+  },
+  "commands": [
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "pull",
+        "ghcr.io/personed/praxis-review-smoke-evidence@sha256:a718825570a9469374390e827fbfde041dad80893212204fea140f47efdd64b3"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "sha256:a718825570a9469374390e827fbfde041dad80893212204fea140f47efdd64b3: Pulling from personed/praxis-review-smoke-evidence\n245c91b0e5fd: Pulling fs layer\nfc01070ed485: Pulling fs layer\n0d0c46ee4cfc: Pulling fs layer\n4f4fb700ef54: Pulling fs layer\n4f4fb700ef54: Pulling fs layer\n4f4fb700ef54: Pull complete\n4f4fb700ef54: Already exists\n245c91b0e5fd: Pull complete\n0d0c46ee4cfc: Pull complete\nfc01070ed485: Pull complete\nDigest: sha256:a718825570a9469374390e827fbfde041dad80893212204fea140f47efdd64b3\nStatus: Downloaded newer image for ghcr.io/personed/praxis-review-smoke-evidence@sha256:a718825570a9469374390e827fbfde041dad80893212204fea140f47efdd64b3\nghcr.io/personed/praxis-review-smoke-evidence@sha256:a718825570a9469374390e827fbfde041dad80893212204fea140f47efdd64b3\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "image",
+        "inspect",
+        "ghcr.io/personed/praxis-review-smoke-evidence@sha256:a718825570a9469374390e827fbfde041dad80893212204fea140f47efdd64b3",
+        "--format",
+        "{{.Id}}|{{.Architecture}}|{{.Os}}"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "sha256:ae0b3de035b20191223934fb47428e64edcc2ff63916bbd67c146313ccf2d58d|amd64|linux\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-48946069012-review-smoke-rvsmoke-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": "Error response from daemon: No such container: gh-48946069012-review-smoke-rvsmoke-container\n"
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-48946069012-review-smoke-rvsmoke-helper"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": "Error response from daemon: No such container: gh-48946069012-review-smoke-rvsmoke-helper\n"
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "volume",
+        "rm",
+        "gh-48946069012-review-smoke-rvsmoke-volume"
+      ],
+      "ok": false,
+      "status": 1,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": "Error response from daemon: get gh-48946069012-review-smoke-rvsmoke-volume: no such volume\n"
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "volume",
+        "create",
+        "--label",
+        "praxis.review-smoke=gh-48946069012-review-smoke",
+        "gh-48946069012-review-smoke-rvsmoke-volume"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "gh-48946069012-review-smoke-rvsmoke-volume\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "container",
+        "create",
+        "--name",
+        "gh-48946069012-review-smoke-rvsmoke-helper",
+        "--label",
+        "praxis.review-smoke=gh-48946069012-review-smoke",
+        "--network",
+        "none",
+        "--user",
+        "0:0",
+        "--mount",
+        "type=volume,source=gh-48946069012-review-smoke-rvsmoke-volume,target=/work",
+        "ghcr.io/personed/praxis-review-smoke-evidence@sha256:a718825570a9469374390e827fbfde041dad80893212204fea140f47efdd64b3",
+        "sh",
+        "-c",
+        "sleep 900"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "1d53550547c487cafda6bc37fb7d28d0bd1f764ae7cb2ad5474e562377c0e2ea\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "start",
+        "gh-48946069012-review-smoke-rvsmoke-helper"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "gh-48946069012-review-smoke-rvsmoke-helper\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "exec",
+        "gh-48946069012-review-smoke-rvsmoke-helper",
+        "cat",
+        "/opt/modus-provenance.json"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "{\"schemaVersion\":1,\"kind\":\"packaged-review-smoke-image-provenance\",\"packageSha256\":\"ec81690495b7768feb4dc6c2e6f1590703dacb171b38225a3904f35d48595763\",\"sourceSha\":\"3a726546f830bc699bfbad1b1853168a30865f13\",\"dockerfileSha256\":\"bebe9b883d55004b1bb179457a3b81ef0af4c20e86380a044cbe85d223e5eef4\",\"imageBuildRunId\":\"48943876840\",\"baseImage\":\"ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391\",\"installation\":\"exact workflow-built .deb installed at image build time\"}\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "exec",
+        "gh-48946069012-review-smoke-rvsmoke-helper",
+        "sh",
+        "-c",
+        "mkdir -p /work/fixtures /work/out"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "cp",
+        "/home/runner/work/Praxis/Praxis/review-smoke-payload/model.gguf",
+        "gh-48946069012-review-smoke-rvsmoke-helper:/work/model.gguf"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "cp",
+        "/home/runner/work/Praxis/Praxis/review-smoke-payload/review-smoke-container-runner.mjs",
+        "gh-48946069012-review-smoke-rvsmoke-helper:/work/"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "cp",
+        "/home/runner/work/Praxis/Praxis/review-smoke-payload/rev-local-model.mjs",
+        "gh-48946069012-review-smoke-rvsmoke-helper:/work/"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "cp",
+        "/home/runner/work/Praxis/Praxis/review-smoke-payload/fixtures/.",
+        "gh-48946069012-review-smoke-rvsmoke-helper:/work/fixtures/"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "exec",
+        "gh-48946069012-review-smoke-rvsmoke-helper",
+        "sh",
+        "-c",
+        "chown 1000:1000 /work/out"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-48946069012-review-smoke-rvsmoke-helper"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "gh-48946069012-review-smoke-rvsmoke-helper\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "container",
+        "create",
+        "--name",
+        "gh-48946069012-review-smoke-rvsmoke-container",
+        "--label",
+        "praxis.review-smoke=gh-48946069012-review-smoke",
+        "--read-only",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges:true",
+        "--user",
+        "1000:1000",
+        "--network",
+        "none",
+        "--tmpfs",
+        "/tmp:rw,nosuid,nodev,size=2g,mode=1777",
+        "--mount",
+        "type=volume,source=gh-48946069012-review-smoke-rvsmoke-volume,target=/work",
+        "--env",
+        "FIXTURES_ROOT=/work/fixtures",
+        "--env",
+        "OUT_DIR=/work/out",
+        "--env",
+        "REV_MODEL_PATH=/work/model.gguf",
+        "--env",
+        "REV_MODEL_ID=qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+        "--env",
+        "REV_MODEL_REPO=Qwen/Qwen2.5-Coder-14B-Instruct-GGUF",
+        "--env",
+        "REV_MODEL_FILE=qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+        "--env",
+        "REV_MODEL_SHA256=c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940",
+        "ghcr.io/personed/praxis-review-smoke-evidence@sha256:a718825570a9469374390e827fbfde041dad80893212204fea140f47efdd64b3",
+        "/usr/lib/Modus/bin/node",
+        "/work/review-smoke-container-runner.mjs"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "ee0a67c4bf9920997a1ba2d44e0a0cb972d93e7be2e4287a4f5871897006bf94\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "start",
+        "gh-48946069012-review-smoke-rvsmoke-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "gh-48946069012-review-smoke-rvsmoke-container\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "wait",
+        "gh-48946069012-review-smoke-rvsmoke-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "container",
+        "inspect",
+        "--format",
+        "{{.State.Running}}|{{.State.ExitCode}}",
+        "gh-48946069012-review-smoke-rvsmoke-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "false|1\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "logs",
+        "--tail",
+        "200",
+        "gh-48946069012-review-smoke-rvsmoke-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "{\"outcome\":\"fail\",\"fixtures\":2}\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "cp",
+        "gh-48946069012-review-smoke-rvsmoke-container:/work/out/.",
+        "/home/runner/work/Praxis/Praxis/review-smoke-evidence"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-48946069012-review-smoke-rvsmoke-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "gh-48946069012-review-smoke-rvsmoke-container\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-48946069012-review-smoke-rvsmoke-helper"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "",
+      "stderr": "Error response from daemon: No such container: gh-48946069012-review-smoke-rvsmoke-helper\n"
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "volume",
+        "rm",
+        "gh-48946069012-review-smoke-rvsmoke-volume"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "gh-48946069012-review-smoke-rvsmoke-volume\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "image",
+        "rm",
+        "-f",
+        "ghcr.io/personed/praxis-review-smoke-evidence@sha256:a718825570a9469374390e827fbfde041dad80893212204fea140f47efdd64b3"
+      ],
+      "ok": true,
+      "status": 0,
+      "timedOut": false,
+      "stdout": "Untagged: ghcr.io/personed/praxis-review-smoke-evidence@sha256:a718825570a9469374390e827fbfde041dad80893212204fea140f47efdd64b3\nDeleted: sha256:ae0b3de035b20191223934fb47428e64edcc2ff63916bbd67c146313ccf2d58d\n",
+      "stderr": ""
+    }
+  ],
+  "errors": [
+    {
+      "kind": "proof",
+      "message": "proof container exit code 1"
+    }
+  ],
+  "cleanup": [
+    {
+      "resource": "container",
+      "ok": true
+    },
+    {
+      "resource": "helper",
+      "ok": true
+    },
+    {
+      "resource": "volume",
+      "ok": true
+    },
+    {
+      "resource": "derived-image",
+      "ok": true
+    }
+  ],
+  "createdAt": "2026-12-12T07:18:31.953Z",
+  "inputs": {
+    "evidenceImage": "ghcr.io/personed/praxis-review-smoke-evidence@sha256:a718825570a9469374390e827fbfde041dad80893212204fea140f47efdd64b3",
+    "modelSha256": "c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940",
+    "runnerSha256": "e8fbf72ad5cf7ea411f42498409b0a686ad494e070058492c1fb21d56db788ac",
+    "localModelHelperSha256": "9a657331ce92e2c53d8f9eaec08d7f3b787ae07e140810abfb4e981e4a45f89b",
+    "packageSha256": "ec81690495b7768feb4dc6c2e6f1590703dacb171b38225a3904f35d48595763",
+    "dockerfileSha256": "bebe9b883d55004b1bb179457a3b81ef0af4c20e86380a044cbe85d223e5eef4"
+  },
+  "containerWait": {
+    "ok": true,
+    "exit": "1"
+  },
+  "finalContainerState": {
+    "running": false,
+    "exitCode": 1
+  },
+  "containerLogs": {
+    "stdout": "{\"outcome\":\"fail\",\"fixtures\":2}\n",
+    "stderr": ""
+  },
+  "evidenceExport": {
+    "ok": true,
+    "stderr": ""
+  },
+  "innerReport": {
+    "outcome": "fail",
+    "fixtureOutcome": {
+      "expectedFixtureCount": 2,
+      "passedCount": 0,
+      "failedCount": 2
+    },
+    "model": {
+      "provider": "review-smoke-local",
+      "modelId": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+      "repo": "Qwen/Qwen2.5-Coder-14B-Instruct-GGUF",
+      "file": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+      "sha256": "c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940",
+      "serving": "pinned llama.cpp llama-server on loopback inside a network-none Kiri container",
+      "qualityScope": "evidence measures the behavior of this specific small local model in the installed package; it is not frontier-model review-quality evidence"
+    },
+    "proofScope": "verdict-quality smoke of the installed packaged Linux app: productive review:start over websocket RPC, real pinned local GGUF reviewer, strict REV-017 evaluation, capture/publication/reopening in the package. UI click-through is not exercised; systemd/cgroup evidence belongs to Lane P and is not claimed here."
+  }
+}

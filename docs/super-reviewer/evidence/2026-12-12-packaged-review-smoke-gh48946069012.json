@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "kind": "packaged-review-smoke-proof",
+  "proofScope": "verdict-quality smoke of the installed packaged Linux app: productive review:start over websocket RPC, real pinned local GGUF reviewer, strict REV-017 evaluation, capture/publication/reopening in the package. UI click-through is not exercised; systemd/cgroup evidence belongs to Lane P and is not claimed here.",
+  "startedAt": "2026-12-12T07:20:04.451Z",
+  "completedAt": "2026-12-12T08:32:37.599Z",
+  "model": {
+    "provider": "review-smoke-local",
+    "modelId": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+    "repo": "Qwen/Qwen2.5-Coder-14B-Instruct-GGUF",
+    "file": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+    "sha256": "c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940",
+    "serving": "pinned llama.cpp llama-server on loopback inside a network-none Kiri container",
+    "qualityScope": "evidence measures the behavior of this specific small local model in the installed package; it is not frontier-model review-quality evidence"
+  },
+  "harnessTimeouts": {
+    "runTimeoutMs": 2700000,
+    "verifyTimeoutMs": 120000,
+    "runTimeoutDerivation": "harness-only per-fixture bound: the productive local publication timeout is 40 minutes to cover the pinned 14B worst case of two generations under corrective retry plus capture/publication overhead. The outer timeout must exceed that inner productive bound plus boot/snapshot overhead, so the recalibrated per-fixture harness bound is 45 minutes; this is not a product criterion."
+  },
+  "fixtures": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: productive review did not publish review.result within 2400000ms"
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: schema-valid reviewer child output was not persisted; failed checks: execution settled completed,reviewer output collected into ledger"
+    }
+  ],
+  "fixtureOutcome": {
+    "expectedFixtureCount": 2,
+    "passedCount": 0,
+    "failedCount": 2
+  },
+  "cleanup": {
+    "llamaServerStop": {
+      "attempted": true,
+      "ok": true,
+      "detached": true
+    },
+    "orphanProcesses": "none",
+    "orphanMeasurement": "the runner's own pid and parent chain are excluded as measurement artifacts; any remaining /usr/lib/Modus or /usr/bin/modus process is treated as a leak"
+  },
+  "llamaStderr": "sk 720 | n_gen =    184, tg =   0.65 t/s, tg_3s =   0.65 t/s\n72.38.710.106 I slot print_timing: id  0 | task 720 | n_gen =    186, tg =   0.65 t/s, tg_3s =   0.64 t/s\n72.41.832.744 I slot print_timing: id  0 | task 720 | n_gen =    188, tg =   0.65 t/s, tg_3s =   0.64 t/s\n72.44.961.014 I slot print_timing: id  0 | task 720 | prompt eval time =  672034.56 ms /  2456 tokens (  273.63 ms per token,     3.65 tokens per second)\n72.44.961.185 I slot print_timing: id  0 | task 720 |        eval time =  290530.40 ms /   190 tokens ( 1537.20 ms per token,     0.65 tokens per second)\n72.44.961.207 I slot print_timing: id  0 | task 720 |       total time =  962564.96 ms /  2646 tokens\n72.44.961.225 I slot print_timing: id  0 | task 720 |    graphs reused =        892\n72.44.961.261 I slot print_timing: id  0 | task 720 |   graph reallocs =          0    /     0        (same size) / (changed size)\n72.44.962.220 I slot      release: id  0 | task 720 | stop processing: n_tokens = 7761, truncated = 0\n",
+  "errors": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: productive review did not publish review.result within 2400000ms"
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: schema-valid reviewer child output was not persisted; failed checks: execution settled completed,reviewer output collected into ledger"
+    }
+  ],
+  "outcome": "fail"
+}
