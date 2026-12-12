@@ -161,6 +161,14 @@ describe("reviewer objective echo validation", () => {
     expect(reviewerOutputContractPrompt()).toContain("omitting or summarizing the objective");
   });
 
+  it("instructs the reviewer to copy the input baseline exactly", () => {
+    const prompt = reviewerOutputContractPrompt();
+    expect(prompt).toContain('"HEAD sha" is not a value to copy');
+    expect(prompt).toContain("scope.baseline must be copied exactly from sourceSnapshot.baseline");
+    expect(prompt).toContain("preserving every field and value");
+    expect(prompt).toContain("never a placeholder or paraphrase");
+  });
+
   it("declares the closed defect-kind taxonomy and presumption of innocence", () => {
     const prompt = reviewerOutputContractPrompt();
     expect(prompt).toContain("closed controlled vocabulary");

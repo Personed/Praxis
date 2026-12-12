@@ -9296,7 +9296,9 @@ describe("PiSdkRuntime", () => {
       scope: { baseline: unknown };
     };
     output.scope.baseline = { status: "available", reference: "fabricated-head" };
-    const prompt = vi.fn(async () => {
+    const promptMessages: string[] = [];
+    const prompt = vi.fn(async (message: string) => {
+      promptMessages.push(message);
       mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
       mocks.emitPiEvent({
         type: "message_update",
@@ -9331,6 +9333,10 @@ describe("PiSdkRuntime", () => {
       status: "error",
       output: expect.stringContaining("does not preserve the reviewed source baseline"),
     });
+    expect(promptMessages).toHaveLength(2);
+    expect(promptMessages[1]).toContain("Your previous response did not preserve scope.baseline");
+    expect(promptMessages[1]).toContain("Copy scope.baseline exactly from sourceSnapshot.baseline");
+    expect(promptMessages[1]).toContain("do not use schema examples or placeholders");
     expect(
       getDatabase()
         .prepare("select count(*) as count from review_findings where review_id = ?")

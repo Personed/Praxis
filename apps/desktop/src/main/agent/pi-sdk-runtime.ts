@@ -303,7 +303,7 @@ import {
   createReviewerSnapshotToolDefinitions,
   REVIEWER_CHILD_TOOL_NAMES,
 } from "./reviewer-child-tools";
-import { REVIEWER_CONTRACT_RETRY_SUFFIX } from "./reviewer-contract-retry";
+import { reviewerContractRetrySuffixForInvalidation } from "./reviewer-contract-retry";
 import { PI_ROOT_LEAF } from "./rollback-service";
 import {
   isRunCancellationRequested,
@@ -6461,6 +6461,7 @@ export class PiSdkRuntime implements AgentRuntime {
       childRun?.status === "completed"
     ) {
       let firstOutputValid = true;
+      let firstOutputInvalidReason: string | undefined;
       try {
         await validateReviewerChildOutputSemantics(input.reviewExecution.scope, {
           text: output,
@@ -6468,8 +6469,9 @@ export class PiSdkRuntime implements AgentRuntime {
           baseline: input.reviewContext.baseline,
           sourceContentDirectory: input.reviewContext.sourceContentDirectory,
         });
-      } catch {
+      } catch (error) {
         firstOutputValid = false;
+        firstOutputInvalidReason = error instanceof Error ? error.message : String(error);
       }
       if (!firstOutputValid) {
         const retryUserMessageId = `subagent-user:${randomUUID()}`;
@@ -6477,7 +6479,7 @@ export class PiSdkRuntime implements AgentRuntime {
         try {
           await this.prompt(window, {
             sessionId: session.id,
-            message: `${composeSubagentPrompt(input)}\n\n${REVIEWER_CONTRACT_RETRY_SUFFIX}`,
+            message: `${composeSubagentPrompt(input)}\n\n${reviewerContractRetrySuffixForInvalidation(firstOutputInvalidReason)}`,
             context: [],
             delivery: "normal",
             userMessageId: retryUserMessageId,

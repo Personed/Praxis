@@ -62,6 +62,10 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(probe).toContain("t_settled");
     expect(probe).toContain("t_published");
     expect(probe).toContain("firstOutputInvalidation");
+    expect(probe).toContain("retryOutputInvalidation");
+    expect(probe).toContain("INVALID_OUTPUT_PREVIEW_CHARS = 4_096");
+    expect(probe).toContain("outputPreview");
+    expect(probe).toContain("outputPreviewTruncated");
     expect(probe).toContain("ReviewDeliveryStore");
     expect(probe).toContain("capture artifact durable across reopen");
     expect(probe).not.toContain("pending-callsite-adjudication");

@@ -42,6 +42,7 @@ type ProviderMode = "mock" | "local";
 const BOOT_TIMEOUT_MS = 30_000;
 const MOCK_PUBLICATION_TIMEOUT_MS = 30_000;
 const LOCAL_PUBLICATION_TIMEOUT_MS = 2_400_000;
+const INVALID_OUTPUT_PREVIEW_CHARS = 4_096;
 const LOCAL_PUBLICATION_TIMEOUT_DERIVATION =
   "empirical Lane V budget for the pinned 14B local model: packaged proof run 48937523918 measured first-turn generation up to about 16.6 minutes; productive schema-corrective retry can require a second generation, so worst-case generation is about 33.2 minutes. Adding capture, validation, settlement and publication overhead leaves the probe budget at 2400s; this is a harness bound calibrated to the pinned model, not a product criterion";
 
@@ -617,6 +618,35 @@ async function captureFirstInvalidation(input: {
       reason: error instanceof Error ? error.message : String(error),
       firstRunId: first.id,
       outputChars: output.length,
+      outputPreview: output.slice(0, INVALID_OUTPUT_PREVIEW_CHARS),
+      outputPreviewTruncated: output.length > INVALID_OUTPUT_PREVIEW_CHARS,
+    };
+  }
+
+  const retry = runs[1];
+  if (!retry) return;
+  const retryOutput = runAssistantOutput(input.scope.sessionScope, retry.id);
+  if (!retryOutput) {
+    input.report.phases.retryOutputInvalidation = {
+      reason: "retry reviewer output unavailable in durable run events",
+      retryRunId: retry.id,
+    };
+    return;
+  }
+  try {
+    await validateReviewerChildOutputSemantics(input.scope, {
+      text: retryOutput,
+      objective: contextBundle.objective,
+      baseline: sourceSnapshot?.baseline,
+      sourceContentDirectory: input.sourceContentDirectory,
+    });
+  } catch (error) {
+    input.report.phases.retryOutputInvalidation = {
+      reason: error instanceof Error ? error.message : String(error),
+      retryRunId: retry.id,
+      outputChars: retryOutput.length,
+      outputPreview: retryOutput.slice(0, INVALID_OUTPUT_PREVIEW_CHARS),
+      outputPreviewTruncated: retryOutput.length > INVALID_OUTPUT_PREVIEW_CHARS,
     };
   }
 }

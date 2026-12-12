@@ -10,3 +10,10 @@ export const REVIEWER_CONTRACT_RETRY_SUFFIX = [
   'Every finding kind MUST use the closed controlled vocabulary exactly. Copy only the controlled label before " = " verbatim; never copy the description after " = ". For data loss, overwrite, corruption, durability, or state-merge mistakes use exactly "persistence regression" — "state-merge mistakes" is invalid. Presume the candidate correct unless concrete snapshot evidence proves actual incorrect behavior.',
   "Version-control status alone is never a finding: untracked, staged, committed, or dirty state is review input, and workspace-hygiene observations or speculative impacts without causal evidence must not become findings.",
 ].join("\n");
+
+export function reviewerContractRetrySuffixForInvalidation(invalidationReason?: string): string {
+  if (!invalidationReason?.includes("does not preserve the reviewed source baseline")) {
+    return REVIEWER_CONTRACT_RETRY_SUFFIX;
+  }
+  return `${REVIEWER_CONTRACT_RETRY_SUFFIX}\nYour previous response did not preserve scope.baseline. Copy scope.baseline exactly from sourceSnapshot.baseline in the input review context bundle, preserving every field and value; do not use schema examples or placeholders.`;
+}
