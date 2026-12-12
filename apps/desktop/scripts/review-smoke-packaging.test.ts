@@ -142,6 +142,20 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(runner).toContain("measurement artifacts");
     expect(runner).toContain("startLocalModelServer");
     expect(runner).toContain("./rev-local-model.mjs");
+    expect(runner).toContain("RUN_TIMEOUT_MS = 30 * 60 * 1000");
+    expect(runner).toContain("productive local publication timeout is 25 minutes");
+    expect(runner).toContain(
+      "outer timeout must be at least that product bound plus boot/capture overhead",
+    );
+    expect(runner).toContain("recalibrated bound is 30 minutes");
+    expect(runner).toContain("runTimeoutDerivation");
+    expect(orchestrator).toContain("PROOF_TIMEOUT_MS = 5_400_000");
+    expect(orchestrator).toContain(
+      "two sequential fixtures may each use the recalibrated 30 minute per-fixture run timeout",
+    );
+    expect(orchestrator).toContain("proof container budget is 90 minutes");
+    expect(orchestrator).toContain("harness bound, not a product criterion");
+    expect(orchestrator).toContain("proofTimeoutDerivation");
 
     expect(probe).toContain("packaged verdict smoke");
     expect(probe).toContain("strict REV-017 verdict passes in packaged app");

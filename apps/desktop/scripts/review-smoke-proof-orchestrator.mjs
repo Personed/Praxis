@@ -14,7 +14,9 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
-export const PROOF_TIMEOUT_MS = 3_600_000;
+export const PROOF_TIMEOUT_MS = 5_400_000;
+export const PROOF_TIMEOUT_DERIVATION =
+  "harness-only outer bound: two sequential fixtures may each use the recalibrated 30 minute per-fixture run timeout, plus about 15 minutes of measured image/model download and boot overhead, so the proof container budget is 90 minutes. This is a harness bound, not a product criterion; the outer per-fixture timeout must remain at least the productive 25 minute publication bound plus boot/capture overhead.";
 const UBUNTU_BASE_IMAGE =
   "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391";
 
@@ -198,6 +200,10 @@ async function main() {
       baseImage: UBUNTU_BASE_IMAGE,
       apparmorPostinst:
         "container-scoped build uses a temporary no-op for the AppArmor host-integration hook because an unprivileged image build cannot load host policy; package bytes/dependencies are installed by apt/dpkg and host installation evidence remains Lane P scope",
+    },
+    harnessTimeouts: {
+      proofTimeoutMs: PROOF_TIMEOUT_MS,
+      proofTimeoutDerivation: PROOF_TIMEOUT_DERIVATION,
     },
     commands,
     errors,

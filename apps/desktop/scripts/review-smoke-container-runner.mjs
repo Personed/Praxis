@@ -23,8 +23,10 @@ import { LOCAL_SERVER_PORT, startLocalModelServer } from "./rev-local-model.mjs"
 
 const FIXTURES = ["fixture-introduced-defect", "fixture-valid-change"];
 const MODEL_PORT = LOCAL_SERVER_PORT;
-const RUN_TIMEOUT_MS = 15 * 60 * 1000;
+const RUN_TIMEOUT_MS = 30 * 60 * 1000;
 const VERIFY_TIMEOUT_MS = 2 * 60 * 1000;
+const RUN_TIMEOUT_DERIVATION =
+  "harness-only per-fixture bound: the productive local publication timeout is 25 minutes, and the outer timeout must be at least that product bound plus boot/capture overhead. The measured strict 14B introduced-defect generation was about 16.1 minutes before packaged-app overhead, so the former 15 minute harness timeout would measure the harness rather than the product; the recalibrated bound is 30 minutes.";
 
 function envRequired(name) {
   const value = process.env[name];
@@ -413,6 +415,11 @@ async function main() {
       serving: "pinned llama.cpp llama-server on loopback inside a network-none Kiri container",
       qualityScope:
         "evidence measures the behavior of this specific small local model in the installed package; it is not frontier-model review-quality evidence",
+    },
+    harnessTimeouts: {
+      runTimeoutMs: RUN_TIMEOUT_MS,
+      verifyTimeoutMs: VERIFY_TIMEOUT_MS,
+      runTimeoutDerivation: RUN_TIMEOUT_DERIVATION,
     },
     fixtures,
     fixtureOutcome: {
