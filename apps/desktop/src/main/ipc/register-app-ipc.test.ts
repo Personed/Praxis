@@ -1,3 +1,6 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -30,7 +33,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
-  app: { getPath: () => "C:/modus-user-data", getVersion: () => "test" },
+  app: { getPath: () => join(tmpdir(), "modus-ipc-test-userdata"), getVersion: () => "test" },
   BrowserWindow: { fromWebContents: mocks.fromWebContents },
   clipboard: { writeImage: vi.fn() },
   dialog: { showSaveDialog: vi.fn() },
@@ -90,6 +93,7 @@ vi.mock("../mcp/mcp-service", async (importOriginal) => ({
 }));
 
 import { reviewRunCaptureRegistry } from "../browser/review-capture-owner";
+import { getDatabase } from "../db/database";
 import { IPC_CHANNELS } from "./channels";
 import { registerAppIpc } from "./register-app-ipc";
 import { registerTrustedSender } from "./trusted-sender";
@@ -811,5 +815,75 @@ describe("active conversation capture IPC", () => {
     expect(() => handler(trustedEvent as never, "" as never)).toThrow("Invalid IPC payload");
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+});
+
+describe("review runtime config IPC", () => {
+  const sender = { mainFrame: { url: "file:///app/index.html" } };
+  const trustedEvent = { sender, senderFrame: sender.mainFrame };
+
+  beforeEach(() => {
+    mocks.handlers.clear();
+    mocks.fromWebContents.mockReturnValue(mocks.senderWindow);
+    registerTrustedSender(sender, "file:///app/index.html");
+    getDatabase().exec("delete from app_settings where key = 'reviewRuntimeConfig'");
+    registerAppIpc();
+  });
+
+  it("returns the strict default-off config when no row exists and roundtrips a written config", async () => {
+    const getHandler = mocks.handlers.get(IPC_CHANNELS.reviewGetRuntimeConfig);
+    const setHandler = mocks.handlers.get(IPC_CHANNELS.reviewSetRuntimeConfig);
+    if (!getHandler || !setHandler) throw new Error("Runtime config IPC handlers not registered.");
+
+    const initial = await getHandler(trustedEvent as never, undefined as never);
+    expect(initial).toEqual({
+      enabled: false,
+      compatibleProfileKey: "linux-x64/reviewer-profile-v1",
+    });
+
+    await setHandler(
+      trustedEvent as never,
+      {
+        enabled: true,
+        compatibleProfileKey: "linux-x64/reviewer-profile-v1",
+      } as never,
+    );
+    const roundtripped = await getHandler(trustedEvent as never, undefined as never);
+    expect(roundtripped).toEqual({
+      enabled: true,
+      compatibleProfileKey: "linux-x64/reviewer-profile-v1",
+    });
+  });
+
+  it("rejects non-strict shapes at the IPC boundary before touching the store", async () => {
+    const setHandler = mocks.handlers.get(IPC_CHANNELS.reviewSetRuntimeConfig);
+    if (!setHandler) throw new Error("Runtime config set handler not registered.");
+
+    for (const invalid of [
+      { enabled: true, compatibleProfileKey: "linux-x64/other-profile" },
+      { enabled: true, compatibleProfileKey: "linux-x64/reviewer-profile-v1", extra: true },
+      { compatibleProfileKey: "linux-x64/reviewer-profile-v1" },
+      { enabled: "yes", compatibleProfileKey: "linux-x64/reviewer-profile-v1" },
+      null,
+      "enabled",
+    ]) {
+      await expect(setHandler(trustedEvent as never, invalid as never)).rejects.toThrow(
+        /Invalid IPC payload/,
+      );
+    }
+
+    const getHandler = mocks.handlers.get(IPC_CHANNELS.reviewGetRuntimeConfig);
+    expect(await getHandler?.(trustedEvent as never, undefined as never)).toEqual({
+      enabled: false,
+      compatibleProfileKey: "linux-x64/reviewer-profile-v1",
+    });
+  });
+
+  it("fails closed when the persisted row is malformed instead of defaulting silently", async () => {
+    getDatabase()
+      .prepare("insert into app_settings (key, value, updated_at) values (?, ?, ?)")
+      .run("reviewRuntimeConfig", "{not-json", new Date().toISOString());
+    const getHandler = mocks.handlers.get(IPC_CHANNELS.reviewGetRuntimeConfig);
+    await expect(getHandler?.(trustedEvent as never, undefined as never)).rejects.toThrow();
   });
 });

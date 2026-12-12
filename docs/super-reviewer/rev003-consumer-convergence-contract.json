@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "contractVersion": "2026-12-06-rev003-consumer-convergence",
-  "status": "no_productive_runtime_consumer_no_consumer_evidence",
+  "status": "runtime_consumer_implemented_no_consumer_evidence",
   "scope": "REV-003 final-product consumer convergence means real product consumption of RuntimeManager readiness and leases with auditable provenance; it does not mean agent workload execution inside the runtime",
   "platformScope": {
     "decision": "scoped to Linux x64 by owner decision; multiplatform documented out of scope",
@@ -75,8 +75,17 @@
     "futureMultiplatformExpansionRequiresNewFullProfileProof": true
   },
   "implementationStatus": {
-    "runtimeProvenancePersistence": "schema_only_no_productive_writes_or_reads",
+    "runtimeProvenancePersistence": "productive_persistence_implemented_no_consumer_evidence",
     "packagedTauriProbeEvidence": false,
     "endToEndConsumerConvergence": false
+  },
+  "implementationDecisions": {
+    "provenanceSchemaMigrationSafety": "productive writes were removed in cf5ff261 before release v0.1.41 (3d35d1b0), so no published version ever wrote rows into agent_review_runtime_provenance; discarding legacy/dev rows when rebuilding the table with the FK to review_runs(id) is safe and no artificial legacy row is used",
+    "kiriEnabledConfiguration": "durable app_settings setting with a real product IPC surface (review:get-runtime-config / review:set-runtime-config exposed through the preload); default OFF with no row or invalid value failing closed; strict shape validation (enabled boolean plus exact compatibleProfileKey linux-x64/reviewer-profile-v1); internal constants installationId=praxis-kiri-runtime, ownership=managed, platform derived from the host",
+    "asyncGate": "review:start admission returns AgentReviewAdmission quickly with childSessionId and never blocks on runtime readiness; readiness is acquired inside the background execution flow before the reviewer first prompt, so the reviewer/model never executes before ready; preparation failure is fail-closed and auditable",
+    "leaseCoverage": "the consumer lease covers reviewer execution and is released after terminal completed/failed/cancelled settle and on the existing early revocation/cancellation path; crash/boot reconciliation is a later etapa and is not implemented",
+    "consumerCancelledSemantics": "consumer_cancelled means user/product cancellation of the review propagated to the runtime lease; no new cancellation UI is implemented in this etapa",
+    "sqlFixturePolicy": "disposable SQL fixture setup is permitted as fixture setup only as long as review start and model execution use real IPC/product paths",
+    "reviewStartRequestedDefinition": "in the validator trace ordering runtime_ready_observed \u2192 review_start_requested \u2192 review_finished, review_start_requested means the factual dispatch/start of reviewer execution after the readiness gate \u2014 not the initial user/IPC admission request, which is earlier and separate"
   }
 }

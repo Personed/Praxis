@@ -295,6 +295,11 @@ import {
 import { ReviewDeliveryStore } from "./review-delivery-store";
 import { ReviewLedgerStore, type ReviewRun } from "./review-ledger-store";
 import {
+  acquireReviewRuntimeLease,
+  type ReviewRuntimeLease,
+  reviewRuntimeGateEnabled,
+} from "./review-runtime-consumer";
+import {
   collectReviewerChildOutput,
   validateReviewerChildOutputSemantics,
 } from "./reviewer-child-collect";
@@ -6366,7 +6371,89 @@ export class PiSdkRuntime implements AgentRuntime {
    * Run the child and stash the result for `wait` harvest.
    * Never injects into the parent turn — wait is the only delivery channel.
    */
+  /**
+   * Runtime-consumer gate wrapper. When the durable Kiri setting is enabled and
+   * the child is a reviewer, the lease is acquired before the first prompt:
+   * admission already returned to the user asynchronously, the reviewer/model
+   * only executes after readiness is factually observed, and any preparation
+   * failure is fail-closed — the review settles infrastructure-failed with no
+   * model execution, no local fallback and no fabricated review issues. The
+   * lease release covers every terminal path of the inner execution, including
+   * revocation/cancellation (`consumer_cancelled` semantics: user/product
+   * cancellation propagated to the lease).
+   */
   private async finishBackgroundSubagent(
+    window: BrowserWindowType,
+    session: AgentSessionInfo,
+    input: {
+      task: string;
+      prompt: string;
+      subagent?: { name: string; body: string; model: string };
+      reviewContext?: ResolvedReviewContextDispatch;
+      reviewExecution?: ReviewContextExecution;
+      reviewerInitialUserMessageId?: string;
+    },
+  ): Promise<void> {
+    let reviewLease: ReviewRuntimeLease | undefined;
+    if (input.reviewExecution && reviewRuntimeGateEnabled()) {
+      let gate: Awaited<ReturnType<typeof acquireReviewRuntimeLease>>;
+      try {
+        gate = await acquireReviewRuntimeLease({
+          reviewRunId: input.reviewExecution.scope.runId,
+        });
+      } catch (error) {
+        gate = {
+          status: "preparation_failed",
+          failure: {
+            reviewRunId: input.reviewExecution.scope.runId,
+            consumerId: `agent-review:${input.reviewExecution.scope.runId}`,
+            kind: "runtime_gate_error",
+            detail: error instanceof Error ? error.message : String(error),
+          },
+        };
+      }
+      if (gate.status === "preparation_failed") {
+        const output =
+          `Runtime preparation failed before reviewer execution (${gate.failure.kind}); ` +
+          "the reviewer/model never started, no local fallback was used and no review issues were produced. " +
+          gate.failure.detail;
+        const reviewResult = this.settleReviewerResult(window, input.reviewExecution, {
+          status: "failed",
+          summary: output,
+        });
+        const meta = this.backgroundChildTasks.get(session.id);
+        if (meta) {
+          this.backgroundChildTasks.set(session.id, {
+            parentSessionId: meta.parentSessionId,
+            task: meta.task,
+            status: "error",
+            output,
+            ...(reviewResult ? { reviewResult } : {}),
+          });
+        }
+        await this.cleanupSessionProcesses(session.id);
+        await this.disposeReaWorker(
+          session.id,
+          this.sessions.get(session.id)?.reaGeneration ?? this.reaGenerations.get(session.id),
+        );
+        await this.disposeSessionOnly(session.id).catch(() => undefined);
+        this.reaGenerations.delete(session.id);
+        return;
+      }
+      reviewLease = gate.lease;
+    }
+    try {
+      await this.finishBackgroundSubagentExecution(window, session, input);
+    } finally {
+      if (reviewLease) {
+        await reviewLease.release().catch((error) => {
+          console.warn("[modus] reviewer runtime lease release failed", session.id, error);
+        });
+      }
+    }
+  }
+
+  private async finishBackgroundSubagentExecution(
     window: BrowserWindowType,
     session: AgentSessionInfo,
     input: {

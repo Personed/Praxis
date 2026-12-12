@@ -778,6 +778,15 @@ export const reviewStartSchema = z
   })
   .strict();
 
+export const reviewRuntimeConfigSchema = z
+  .object({
+    enabled: z.boolean(),
+    compatibleProfileKey: z.literal("linux-x64/reviewer-profile-v1"),
+  })
+  .strict();
+
+export const reviewGetRuntimeConfigSchema = z.undefined();
+
 export const configureProviderSchema = z.object({
   provider: nonEmptyString,
   apiKey: z.string().optional(),

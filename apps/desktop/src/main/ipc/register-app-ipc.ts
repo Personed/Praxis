@@ -46,6 +46,7 @@ import {
   setCodexLimitsEnabled,
 } from "../agent/provider-limits-service";
 import { startWorkspaceReviewAction } from "../agent/review-action";
+import { readReviewRuntimeConfig, writeReviewRuntimeConfig } from "../agent/review-runtime-config";
 import { rollbackToUserMessage } from "../agent/rollback-service";
 import { getAgentRuntime } from "../agent/runtime-registry";
 import { SessionBranchError, switchSessionBranch } from "../agent/session-branch";
@@ -161,7 +162,9 @@ import {
   reaIntegrationStatusSchema,
   reaRetrySchema,
   reaSetEnabledSchema,
+  reviewGetRuntimeConfigSchema,
   reviewHiddenOverlayReportSchema,
+  reviewRuntimeConfigSchema,
   reviewStartSchema,
   sessionIdSchema,
   sessionMoveSchema,
@@ -812,6 +815,22 @@ export function registerAppIpc({
         });
       },
     });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.reviewGetRuntimeConfig, async (event, input) => {
+    assertTrustedSender(event);
+    parseIpcInput(reviewGetRuntimeConfigSchema, input, IPC_CHANNELS.reviewGetRuntimeConfig);
+    return readReviewRuntimeConfig();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.reviewSetRuntimeConfig, async (event, input) => {
+    assertTrustedSender(event);
+    const parsed = parseIpcInput(
+      reviewRuntimeConfigSchema,
+      input,
+      IPC_CHANNELS.reviewSetRuntimeConfig,
+    );
+    return writeReviewRuntimeConfig(parsed);
   });
 
   ipcMain.handle(IPC_CHANNELS.mcpList, (event) => {

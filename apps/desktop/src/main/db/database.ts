@@ -20,6 +20,7 @@ import {
   migrateGroupsToProjects,
 } from "./groups-to-projects";
 import { migrateReviewLedger } from "./review-ledger-schema";
+import { migrateReviewRuntimeProvenance } from "./review-runtime-provenance-schema";
 
 let database: DatabaseSync | undefined;
 
@@ -225,7 +226,7 @@ export function migrateDatabase(db: DatabaseSync): void {
     );
 
     create table if not exists agent_review_runtime_provenance (
-      review_id text primary key references agent_reviews(id) on delete cascade,
+      review_id text primary key references review_runs(id) on delete cascade,
       consumer_id text not null,
       operation_id text,
       artifact_version text,
@@ -898,6 +899,7 @@ export function migrateDatabase(db: DatabaseSync): void {
   addColumn(db, "project_memory_records", "valid_revision", "text");
   addColumn(db, "project_memory_records", "valid_until", "text");
   migrateReviewLedger(db);
+  migrateReviewRuntimeProvenance(db);
 }
 
 /** Preserve existing rowids while making event cursors monotonic after deletion. */

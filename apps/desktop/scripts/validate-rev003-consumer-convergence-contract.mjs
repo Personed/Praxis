@@ -24,15 +24,50 @@ function requireArray(value, expected, label, errors) {
 export function validateRev003ConsumerConvergenceContract(document) {
   const errors = [];
   if (document?.schemaVersion !== 1) fail(errors, "schemaVersion must be 1");
-  if (document?.status !== "no_productive_runtime_consumer_no_consumer_evidence")
-    fail(errors, "status must remain no_productive_runtime_consumer_no_consumer_evidence");
+  if (document?.status !== "runtime_consumer_implemented_no_consumer_evidence")
+    fail(errors, "status must remain runtime_consumer_implemented_no_consumer_evidence");
   if (
     document?.implementationStatus?.runtimeProvenancePersistence !==
-    "schema_only_no_productive_writes_or_reads"
+    "productive_persistence_implemented_no_consumer_evidence"
   )
     fail(
       errors,
-      "implementationStatus.runtimeProvenancePersistence must remain schema_only_no_productive_writes_or_reads",
+      "implementationStatus.runtimeProvenancePersistence must remain productive_persistence_implemented_no_consumer_evidence",
+    );
+  for (const key of [
+    "provenanceSchemaMigrationSafety",
+    "kiriEnabledConfiguration",
+    "asyncGate",
+    "leaseCoverage",
+    "consumerCancelledSemantics",
+    "sqlFixturePolicy",
+    "reviewStartRequestedDefinition",
+  ])
+    if (
+      typeof document?.implementationDecisions?.[key] !== "string" ||
+      document.implementationDecisions[key].length === 0
+    )
+      fail(
+        errors,
+        `implementationDecisions.${key}: must be a non-empty factual documentation string`,
+      );
+  if (
+    typeof document?.implementationDecisions?.reviewStartRequestedDefinition === "string" &&
+    !document.implementationDecisions.reviewStartRequestedDefinition.includes(
+      "dispatch/start of reviewer execution after the readiness gate",
+    )
+  )
+    fail(
+      errors,
+      "implementationDecisions.reviewStartRequestedDefinition: must define review_start_requested as the factual reviewer dispatch after the readiness gate",
+    );
+  if (
+    typeof document?.implementationDecisions?.sqlFixturePolicy === "string" &&
+    !document.implementationDecisions.sqlFixturePolicy.includes("real IPC/product paths")
+  )
+    fail(
+      errors,
+      "implementationDecisions.sqlFixturePolicy: must restrict disposable SQL fixtures to setup with real IPC/product review start and model execution",
     );
   validateRev003LinuxX64OwnerScope(document?.platformScope, errors);
   if (

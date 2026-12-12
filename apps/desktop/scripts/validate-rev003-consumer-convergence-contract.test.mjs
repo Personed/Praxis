@@ -36,26 +36,53 @@ test("rejects review-result or homologation inflation", () => {
   expect(result.errors.join("\n")).toContain("consumerConvergenceHomologated");
 });
 
-test("rejects any status other than the exact corrected factual status", () => {
+test("rejects any status other than the exact factual status", () => {
   for (const status of [
+    "no_productive_runtime_consumer_no_consumer_evidence",
     "partial_provenance_persistence_implemented_no_consumer_evidence",
     "consumer_evidence_complete",
+    "consumer_convergence_homologated",
     "anything_else",
   ]) {
     const mutated = structuredClone(contract);
     mutated.status = status;
     const result = validateRev003ConsumerConvergenceContract(mutated);
     expect(result.valid).toBe(false);
+    expect(result.errors.join("\n")).toContain("runtime_consumer_implemented_no_consumer_evidence");
+  }
+});
+
+test("rejects any runtimeProvenancePersistence other than the exact factual value", () => {
+  for (const persistence of [
+    "schema_only_no_productive_writes_or_reads",
+    "partial_productive_implementation",
+    "productive_persistence_with_consumer_evidence",
+  ]) {
+    const mutated = structuredClone(contract);
+    mutated.implementationStatus.runtimeProvenancePersistence = persistence;
+    const result = validateRev003ConsumerConvergenceContract(mutated);
+    expect(result.valid).toBe(false);
     expect(result.errors.join("\n")).toContain(
-      "no_productive_runtime_consumer_no_consumer_evidence",
+      "productive_persistence_implemented_no_consumer_evidence",
     );
   }
 });
 
-test("rejects any runtimeProvenancePersistence other than schema-only", () => {
-  const mutated = structuredClone(contract);
-  mutated.implementationStatus.runtimeProvenancePersistence = "partial_productive_implementation";
-  const result = validateRev003ConsumerConvergenceContract(mutated);
-  expect(result.valid).toBe(false);
-  expect(result.errors.join("\n")).toContain("schema_only_no_productive_writes_or_reads");
+test("rejects missing or watered-down implementation decision documentation", () => {
+  const missing = structuredClone(contract);
+  delete missing.implementationDecisions.reviewStartRequestedDefinition;
+  expect(validateRev003ConsumerConvergenceContract(missing).valid).toBe(false);
+
+  const redefined = structuredClone(contract);
+  redefined.implementationDecisions.reviewStartRequestedDefinition =
+    "review_start_requested means the initial user IPC admission click";
+  const redefinedResult = validateRev003ConsumerConvergenceContract(redefined);
+  expect(redefinedResult.valid).toBe(false);
+  expect(redefinedResult.errors.join("\n")).toContain("reviewStartRequestedDefinition");
+
+  const looseFixture = structuredClone(contract);
+  looseFixture.implementationDecisions.sqlFixturePolicy = "sql fixtures may drive the whole review";
+  const looseResult = validateRev003ConsumerConvergenceContract(looseFixture);
+  expect(looseResult.valid).toBe(false);
+  expect(looseResult.errors.join("\n")).toContain("sqlFixturePolicy");
 });

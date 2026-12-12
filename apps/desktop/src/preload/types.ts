@@ -619,6 +619,18 @@ export type ModusApi = {
     }): Promise<AgentReviewAdmission>;
     /** Legacy read-only history; new REV reviews are delivered through `review.result`. */
     list(cwd: string): Promise<AgentReviewResult[]>;
+    /** Durable Kiri runtime consumer configuration for product reviews (default OFF). */
+    getRuntimeConfig(): Promise<{
+      enabled: boolean;
+      compatibleProfileKey: "linux-x64/reviewer-profile-v1";
+    }>;
+    setRuntimeConfig(input: {
+      enabled: boolean;
+      compatibleProfileKey: "linux-x64/reviewer-profile-v1";
+    }): Promise<{
+      enabled: boolean;
+      compatibleProfileKey: "linux-x64/reviewer-profile-v1";
+    }>;
   };
   checkpoint: {
     list(sessionId: string): Promise<CheckpointInfo[]>;
