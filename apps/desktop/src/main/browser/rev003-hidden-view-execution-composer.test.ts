@@ -109,25 +109,53 @@ function displayPreflight() {
   }));
 }
 
-function runtimeReadiness() {
+function runtimeReadiness(options?: {
+  operationConsumerId?: string;
+  events?: (
+    admission: { consumerId?: string; requestId?: string } | undefined,
+  ) => Array<Record<string, unknown>>;
+}) {
+  const waitForRuntime = vi.fn(async (input) => ({
+    ...input,
+    ...(options?.operationConsumerId ? { consumerId: options.operationConsumerId } : {}),
+    schemaVersion: 1,
+    operationId: "composer-readiness-operation",
+    contractRevision: "rev004-runtime",
+    state: "ready",
+    stage: "verify_capabilities",
+    artifactVersion: "artifact",
+    artifactDigest: "a".repeat(64),
+    manifestSelected: "manifest",
+    checkpointId: "checkpoint",
+    eventSequence: 1,
+    diagnosticRefs: [],
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  }));
+  const readRuntimeEvents = vi.fn(async () => {
+    const admission = waitForRuntime.mock.calls[0]?.[0] as
+      | { consumerId?: string; requestId?: string }
+      | undefined;
+    if (options?.events) return options.events(admission);
+    return [
+      {
+        sequence: 1,
+        type: "ensure_ready.started",
+        payload: { consumerId: admission?.consumerId, requestId: admission?.requestId },
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+      {
+        sequence: 2,
+        type: "consumer.cancelled",
+        payload: { consumerId: admission?.consumerId },
+        createdAt: "2026-01-01T00:00:01.000Z",
+      },
+    ];
+  });
   return {
-    waitForRuntime: vi.fn(async (input) => ({
-      ...input,
-      schemaVersion: 1,
-      operationId: "composer-readiness-operation",
-      contractRevision: "rev004-runtime",
-      state: "ready",
-      stage: "verify_capabilities",
-      artifactVersion: "artifact",
-      artifactDigest: "a".repeat(64),
-      manifestSelected: "manifest",
-      checkpointId: "checkpoint",
-      eventSequence: 1,
-      diagnosticRefs: [],
-      createdAt: "2026-01-01T00:00:00.000Z",
-      updatedAt: "2026-01-01T00:00:00.000Z",
-    })),
+    waitForRuntime,
     cancelRuntimeConsumer: vi.fn(async () => ({ outcome: "confirmed_cancelled" })),
+    readRuntimeEvents,
   };
 }
 
@@ -394,6 +422,125 @@ describe("composeRev003HiddenViewExecution", () => {
       }),
     ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
     expect(executeDisplayPreflight).toHaveBeenCalledOnce();
+    expect(mocks.driverRunScenario).not.toHaveBeenCalled();
+    expect(orchestrate).not.toHaveBeenCalled();
+  });
+
+  it("accepts a joined consumer whose top-level operation consumerId differs when events prove admission", async () => {
+    const { artifactRoot, captureRoot, manifest, stores } = await fixture();
+    arrangeDriver(captureRoot);
+    const readiness = runtimeReadiness({
+      operationConsumerId: "original-consumer-not-the-composer",
+      events: (admission) => [
+        {
+          sequence: 1,
+          type: "ensure_ready.started",
+          payload: {
+            consumerId: "original-consumer-not-the-composer",
+            requestId: "original-request",
+          },
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          sequence: 2,
+          type: "ensure_ready.joined",
+          payload: { consumerId: admission?.consumerId, requestId: admission?.requestId },
+          createdAt: "2026-01-01T00:00:00.500Z",
+        },
+        {
+          sequence: 3,
+          type: "consumer.cancelled",
+          payload: { consumerId: admission?.consumerId },
+          createdAt: "2026-01-01T00:00:01.000Z",
+        },
+      ],
+    });
+    const orchestrate = vi.fn(async (input) => {
+      for (const hiddenState of states) {
+        await input.reviewRunBrowserDriver.runScenario({
+          hiddenState,
+          fixtureUrl: input.fixtureUrl,
+        });
+      }
+      return { scenarios: [] };
+    });
+    const result = await composeRev003HiddenViewExecution({
+      artifactRoot,
+      fixtureUrl: "http://127.0.0.1/fixture/index.html",
+      manifest,
+      virtualWindow: { getBounds: () => manifest.initialBounds } as never,
+      measureInitialBounds: vi.fn(async () => manifest.initialBounds),
+      stores: stores as never,
+      runtimeReadiness: readiness as never,
+      executeDisplayPreflight: displayPreflight() as never,
+      orchestrate: orchestrate as never,
+    });
+    expect(result.scenarioFacts).toHaveLength(6);
+    expect(readiness.readRuntimeEvents).toHaveBeenCalledWith("composer-readiness-operation");
+  });
+
+  it("fails infrastructure_inconclusive before the driver when no admission event matches", async () => {
+    const { artifactRoot, captureRoot, manifest, stores } = await fixture();
+    arrangeDriver(captureRoot);
+    const readiness = runtimeReadiness({
+      operationConsumerId: "original-consumer-not-the-composer",
+      events: () => [
+        {
+          sequence: 1,
+          type: "ensure_ready.started",
+          payload: {
+            consumerId: "original-consumer-not-the-composer",
+            requestId: "original-request",
+          },
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+    const orchestrate = vi.fn();
+    await expect(
+      composeRev003HiddenViewExecution({
+        artifactRoot,
+        fixtureUrl: "http://127.0.0.1/fixture/index.html",
+        manifest,
+        virtualWindow: { getBounds: () => manifest.initialBounds } as never,
+        measureInitialBounds: vi.fn(async () => manifest.initialBounds),
+        stores: stores as never,
+        runtimeReadiness: readiness as never,
+        executeDisplayPreflight: displayPreflight() as never,
+        orchestrate: orchestrate as never,
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(mocks.driverRunScenario).not.toHaveBeenCalled();
+    expect(orchestrate).not.toHaveBeenCalled();
+  });
+
+  it("fails infrastructure_inconclusive before the driver when the cancellation event is absent", async () => {
+    const { artifactRoot, captureRoot, manifest, stores } = await fixture();
+    arrangeDriver(captureRoot);
+    const readiness = runtimeReadiness({
+      events: (admission) => [
+        {
+          sequence: 1,
+          type: "ensure_ready.started",
+          payload: { consumerId: admission?.consumerId, requestId: admission?.requestId },
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+    const orchestrate = vi.fn();
+    await expect(
+      composeRev003HiddenViewExecution({
+        artifactRoot,
+        fixtureUrl: "http://127.0.0.1/fixture/index.html",
+        manifest,
+        virtualWindow: { getBounds: () => manifest.initialBounds } as never,
+        measureInitialBounds: vi.fn(async () => manifest.initialBounds),
+        stores: stores as never,
+        runtimeReadiness: readiness as never,
+        executeDisplayPreflight: displayPreflight() as never,
+        orchestrate: orchestrate as never,
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
     expect(mocks.driverRunScenario).not.toHaveBeenCalled();
     expect(orchestrate).not.toHaveBeenCalled();
   });

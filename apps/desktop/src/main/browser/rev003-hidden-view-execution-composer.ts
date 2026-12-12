@@ -8,7 +8,9 @@ import type { ReviewLedgerStore } from "../agent/review-ledger-store";
 import {
   cancelKiriRuntimeConsumer,
   type KiriEnsureReadyInput,
+  type KiriRuntimeEvent,
   type KiriRuntimeOperation,
+  readKiriRuntimeEvents,
   waitForKiriRuntimeReady,
 } from "../kiri/runtime-reverse";
 import { closeBrowserTab, createBrowserTab } from "./browser-service";
@@ -86,10 +88,17 @@ async function validateMeasuredWindowBounds(
   }
 }
 
+function eventPayload(payload: unknown): Record<string, unknown> {
+  return typeof payload === "object" && payload !== null
+    ? (payload as Record<string, unknown>)
+    : {};
+}
+
 async function verifyRuntimeInputFact(input: {
   runtime: HiddenViewRuntimeInputFact;
   waitForRuntime: (input: KiriEnsureReadyInput) => Promise<KiriRuntimeOperation>;
   cancelRuntimeConsumer: typeof cancelKiriRuntimeConsumer;
+  readRuntimeEvents: (operationId: string) => Promise<KiriRuntimeEvent[]>;
 }): Promise<KiriRuntimeOperation> {
   const suffix = `${process.pid}-${Date.now()}`;
   const consumerId = `rev003-hidden-view-composer-${suffix}`;
@@ -125,11 +134,36 @@ async function verifyRuntimeInputFact(input: {
     operation.installationId !== input.runtime.installationId ||
     operation.compatibleProfileKey !== input.runtime.compatibleProfileKey ||
     operation.platform !== input.runtime.platform ||
-    operation.ownership !== input.runtime.ownership ||
-    operation.consumerId !== consumerId
+    operation.ownership !== input.runtime.ownership
   ) {
     throw infrastructureInconclusive(
       "RuntimeManager readiness operation does not match the provenance runtime input fact",
+    );
+  }
+  // RuntimeManager operations are shared and joinable: ensure_ready can return
+  // an existing operation whose top-level consumerId belongs to the original
+  // consumer while upserting a lease for the joining one. Top-level consumerId
+  // equality is therefore an invalid invariant; the factual admission evidence
+  // is the operation event journal, which records ensure_ready.started for the
+  // original admission and ensure_ready.joined for every consumer that joined
+  // the shared operation, each carrying the exact consumerId and requestId.
+  let events: KiriRuntimeEvent[];
+  try {
+    events = await input.readRuntimeEvents(operation.operationId);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw infrastructureInconclusive(
+      `RuntimeManager readiness events could not be read for factual verification: ${detail}`,
+    );
+  }
+  const admitted = events.some((event) => {
+    if (event.type !== "ensure_ready.started" && event.type !== "ensure_ready.joined") return false;
+    const payload = eventPayload(event.payload);
+    return payload.consumerId === consumerId && payload.requestId === requestId;
+  });
+  if (!admitted) {
+    throw infrastructureInconclusive(
+      "RuntimeManager readiness operation carries no admission event for the composer consumer/request",
     );
   }
   if (cancellationFailure || cancellation?.outcome !== "confirmed_cancelled") {
@@ -139,6 +173,16 @@ async function verifyRuntimeInputFact(input: {
         : String(cancellationFailure);
     throw infrastructureInconclusive(
       `RuntimeManager verification lease cancellation was not confirmed${detail ? `: ${detail}` : ""}`,
+    );
+  }
+  const cancellationRecorded = events.some((event) => {
+    if (event.type !== "consumer.cancelled") return false;
+    const payload = eventPayload(event.payload);
+    return payload.consumerId === consumerId;
+  });
+  if (!cancellationRecorded) {
+    throw infrastructureInconclusive(
+      "RuntimeManager readiness operation carries no cancellation event for the composer consumer",
     );
   }
   return operation;
@@ -166,6 +210,7 @@ export async function composeRev003HiddenViewExecution(input: {
   runtimeReadiness?: {
     waitForRuntime?: (input: KiriEnsureReadyInput) => Promise<KiriRuntimeOperation>;
     cancelRuntimeConsumer?: typeof cancelKiriRuntimeConsumer;
+    readRuntimeEvents?: (operationId: string) => Promise<KiriRuntimeEvent[]>;
   };
 }): Promise<{
   evidenceDocumentPath: string;
@@ -209,10 +254,14 @@ export async function composeRev003HiddenViewExecution(input: {
   const waitForRuntime = input.runtimeReadiness?.waitForRuntime ?? waitForKiriRuntimeReady;
   const cancelRuntimeConsumer =
     input.runtimeReadiness?.cancelRuntimeConsumer ?? cancelKiriRuntimeConsumer;
+  const readRuntimeEvents =
+    input.runtimeReadiness?.readRuntimeEvents ??
+    ((operationId: string) => readKiriRuntimeEvents(operationId));
   const runtimeVerification = await verifyRuntimeInputFact({
     runtime: input.manifest.runtime,
     waitForRuntime,
     cancelRuntimeConsumer,
+    readRuntimeEvents,
   });
 
   const displayPreflight = await (
