@@ -137,7 +137,12 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(runner).toContain("fixture-valid-change");
     expect(runner).toContain('MODUS_REVIEW_SMOKE_PROVIDER: "local"');
     expect(runner).toContain("strict REV-017 verdict evaluation did not pass");
-    expect(runner).toContain("workspaceFingerprint");
+    expect(runner).toContain("scanWorkspaceFiles");
+    expect(runner).toContain("captureWorkspaceState");
+    expect(runner).toContain("compareWorkspaceStates");
+    expect(runner).toContain("workspace-mutation-report.json");
+    expect(runner).toContain("stat-cache-only refreshes");
+    expect(runner).toContain("details in ");
     expect(runner).toContain("orphanProcesses");
     expect(runner).toContain("runnerAndAncestorPids");
     expect(runner).toContain("review-smoke-run-report.json");

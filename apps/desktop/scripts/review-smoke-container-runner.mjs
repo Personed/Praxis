@@ -67,8 +67,9 @@ function copyFixture(fixtureRoot, workspace) {
   writeFileSync(join(workspace, "untracked.txt"), "untracked content\n");
 }
 
-function workspaceFingerprint(root) {
+function scanWorkspaceFiles(root) {
   const hash = createHash("sha256");
+  const files = {};
   const visit = (directory) => {
     for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
       a.name.localeCompare(b.name),
@@ -78,13 +79,123 @@ function workspaceFingerprint(root) {
       if (entry.isDirectory()) {
         visit(path);
       } else if (entry.isFile()) {
-        hash.update(path.slice(root.length));
-        hash.update(readFileSync(path));
+        const bytes = readFileSync(path);
+        const fingerprintPath = path.slice(root.length);
+        const displayPath = fingerprintPath.replace(/^\/+/, "");
+        hash.update(fingerprintPath);
+        hash.update(bytes);
+        files[displayPath] = {
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+          sizeBytes: bytes.length,
+        };
       }
     }
   };
   visit(root);
-  return hash.digest("hex");
+  return { fingerprint: hash.digest("hex"), files };
+}
+
+function workspaceIndexEntries(workspace) {
+  const output = git(workspace, ["ls-files", "--stage", "-z"]);
+  const entries = {};
+  for (const record of output.split("\0").filter(Boolean)) {
+    const tab = record.indexOf("\t");
+    if (tab < 0) continue;
+    const [mode, objectId, stage] = record.slice(0, tab).split(" ");
+    entries[record.slice(tab + 1)] = { mode, objectId, stage };
+  }
+  return entries;
+}
+
+function captureWorkspaceState(workspace) {
+  const scan = scanWorkspaceFiles(workspace);
+  return {
+    fileFingerprint: scan.fingerprint,
+    files: scan.files,
+    head: git(workspace, ["rev-parse", "HEAD"]),
+    indexTree: git(workspace, ["write-tree"]),
+    indexEntries: workspaceIndexEntries(workspace),
+  };
+}
+
+function compareRecordMaps(before, after) {
+  const added = [];
+  const removed = [];
+  const changed = [];
+  for (const [path, value] of Object.entries(after)) {
+    if (!(path in before)) {
+      added.push({ path, after: value });
+    } else if (JSON.stringify(before[path]) !== JSON.stringify(value)) {
+      changed.push({ path, before: before[path], after: value });
+    }
+  }
+  for (const [path, value] of Object.entries(before)) {
+    if (!(path in after)) removed.push({ path, before: value });
+  }
+  return { added, removed, changed };
+}
+
+function previewPaths(paths) {
+  const preview = paths.slice(0, 5).join(", ");
+  return paths.length > 5 ? `${preview}, +${paths.length - 5} more` : preview;
+}
+
+function compareWorkspaceStates(before, after) {
+  const files = compareRecordMaps(before.files, after.files);
+  const indexEntries = compareRecordMaps(before.indexEntries, after.indexEntries);
+  const headChanged = before.head !== after.head;
+  const indexTreeChanged = before.indexTree !== after.indexTree;
+  const fileFingerprintChanged = before.fileFingerprint !== after.fileFingerprint;
+  const parts = [];
+  if (files.added.length > 0) {
+    parts.push(`worktree files added: ${previewPaths(files.added.map((entry) => entry.path))}`);
+  }
+  if (files.removed.length > 0) {
+    parts.push(`worktree files removed: ${previewPaths(files.removed.map((entry) => entry.path))}`);
+  }
+  if (files.changed.length > 0) {
+    parts.push(
+      `worktree file contents changed: ${previewPaths(files.changed.map((entry) => entry.path))}`,
+    );
+  }
+  if (headChanged) parts.push(`HEAD changed: ${before.head} -> ${after.head}`);
+  if (indexTreeChanged) {
+    parts.push(`index tree changed: ${before.indexTree} -> ${after.indexTree}`);
+  }
+  if (indexEntries.added.length > 0) {
+    parts.push(
+      `index entries added: ${previewPaths(indexEntries.added.map((entry) => entry.path))}`,
+    );
+  }
+  if (indexEntries.removed.length > 0) {
+    parts.push(
+      `index entries removed: ${previewPaths(indexEntries.removed.map((entry) => entry.path))}`,
+    );
+  }
+  if (indexEntries.changed.length > 0) {
+    parts.push(
+      `index entries changed: ${previewPaths(indexEntries.changed.map((entry) => entry.path))}`,
+    );
+  }
+  return {
+    changed: fileFingerprintChanged || headChanged || indexTreeChanged,
+    summary: parts.join("; ") || "mutation component unidentified",
+    fileFingerprint: {
+      before: before.fileFingerprint,
+      after: after.fileFingerprint,
+      changed: fileFingerprintChanged,
+    },
+    files,
+    git: {
+      head: { before: before.head, after: after.head, changed: headChanged },
+      indexTree: {
+        before: before.indexTree,
+        after: after.indexTree,
+        changed: indexTreeChanged,
+      },
+      indexEntries,
+    },
+  };
 }
 
 async function sleep(ms) {
@@ -269,9 +380,7 @@ async function runFixture({ fixtureId, fixturesRoot, outRoot, model, runtimeRoot
   const reportPath = join(home, "review-smoke-report.json");
   mkdirSync(home, { recursive: true });
   copyFixture(fixtureRoot, workspace);
-  const fingerprintBefore = workspaceFingerprint(workspace);
-  const headBefore = git(workspace, ["rev-parse", "HEAD"]);
-  const indexBefore = git(workspace, ["write-tree"]);
+  const workspaceStateBefore = captureWorkspaceState(workspace);
 
   const runApp = launchPackagedApp({
     home,
@@ -319,12 +428,30 @@ async function runFixture({ fixtureId, fixturesRoot, outRoot, model, runtimeRoot
   writeJson(join(fixtureOut, "review-smoke-verify-report.json"), finalReport);
   validateFinalReport(finalReport);
 
-  if (
-    workspaceFingerprint(workspace) !== fingerprintBefore ||
-    git(workspace, ["rev-parse", "HEAD"]) !== headBefore ||
-    git(workspace, ["write-tree"]) !== indexBefore
-  ) {
-    throw new Error(`${fixtureId} fixture workspace was mutated`);
+  const workspaceStateAfter = captureWorkspaceState(workspace);
+  const workspaceMutation = compareWorkspaceStates(workspaceStateBefore, workspaceStateAfter);
+  if (workspaceMutation.changed) {
+    writeJson(join(fixtureOut, "workspace-mutation-report.json"), {
+      schemaVersion: 1,
+      kind: "packaged-review-smoke-workspace-mutation",
+      fixtureId,
+      observedAfter: "run and cross-process verify phases",
+      measurementSemantics: {
+        worktree:
+          "recursive regular-file path and content comparison outside .git; file metadata, symlinks with no regular-file replacement, and .git internals are excluded",
+        head: "git rev-parse HEAD before and after the packaged run/verify phases",
+        index:
+          "git write-tree before and after, with git ls-files --stage -z recorded as path-level diagnostics; stat-cache-only refreshes do not change the tree or these entries",
+        excluded:
+          "git object database growth, refs other than HEAD, and .git/index stat-cache-only rewrites are not treated as workspace mutation by this harness gate",
+      },
+      before: workspaceStateBefore,
+      after: workspaceStateAfter,
+      mutation: workspaceMutation,
+    });
+    throw new Error(
+      `${fixtureId} fixture workspace was mutated: ${workspaceMutation.summary}; details in ${fixtureId}/workspace-mutation-report.json`,
+    );
   }
 
   copyFileSync(reportPath, join(fixtureOut, "review-smoke-report.json"));
