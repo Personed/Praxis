@@ -37,11 +37,12 @@ export type ReviewRuntimePreparationFailure = {
 
 export type ReviewRuntimeGateResult =
   | { status: "leased"; lease: ReviewRuntimeLease }
-  | { status: "preparation_failed"; failure: ReviewRuntimePreparationFailure };
+  | { status: "preparation_failed"; failure: ReviewRuntimePreparationFailure }
+  | { status: "cancelled"; reviewRunId: string; consumerId: string };
 
 export type ReviewRuntimeGateDeps = {
   readConfig(db?: DatabaseSync): ReviewRuntimeConfig;
-  waitForRuntime(input: KiriEnsureReadyInput): Promise<KiriRuntimeOperation>;
+  waitForRuntime(input: KiriEnsureReadyInput, signal?: AbortSignal): Promise<KiriRuntimeOperation>;
   cancelRuntimeConsumer: typeof cancelKiriRuntimeConsumer;
   readRuntimeEvents(operationId: string): Promise<KiriRuntimeEvent[]>;
 };
@@ -49,7 +50,7 @@ export type ReviewRuntimeGateDeps = {
 function productionDeps(): ReviewRuntimeGateDeps {
   return {
     readConfig: (db) => readReviewRuntimeConfig(db),
-    waitForRuntime: (input) => waitForKiriRuntimeReady(input),
+    waitForRuntime: (input, signal) => waitForKiriRuntimeReady(input, signal),
     cancelRuntimeConsumer: cancelKiriRuntimeConsumer,
     readRuntimeEvents: (operationId) => readKiriRuntimeEvents(operationId),
   };
@@ -101,40 +102,111 @@ export async function acquireReviewRuntimeLease(input: {
   reviewRunId: string;
   db?: DatabaseSync;
   deps?: Partial<ReviewRuntimeGateDeps>;
+  signal?: AbortSignal;
 }): Promise<ReviewRuntimeGateResult> {
   const deps = { ...productionDeps(), ...testDepsOverride, ...input.deps };
-  const config = deps.readConfig(input.db);
   const consumerId = `agent-review:${input.reviewRunId}`;
   const requestId = `agent-review-ready:${input.reviewRunId}`;
+  // The pending row is persisted before ANY other step — including reading the
+  // durable config — so a preparation attempt is always auditable, even when
+  // the config itself is malformed.
   insertPendingReviewRuntimeProvenance({ reviewRunId: input.reviewRunId, consumerId }, input.db);
 
-  const fail = (kind: string, detail: string): ReviewRuntimeGateResult => {
+  const isCancelled = () => input.signal?.aborted === true;
+
+  /** Best-effort lease cancellation for failure/cancellation paths that run
+   * after an ensure_ready may already have been issued: the consumer lease
+   * must never leak because preparation failed or the review was cancelled
+   * mid-preparation. Never throws and never masks the originating outcome. */
+  const bestEffortCancelLease = async (operationId?: string): Promise<void> => {
+    let outcome: unknown;
+    try {
+      outcome = await deps.cancelRuntimeConsumer(consumerId);
+    } catch (error) {
+      outcome = {
+        outcome: "release_error",
+        detail: error instanceof Error ? error.message : String(error),
+      };
+    }
+    let cancellationRefs: unknown[] = [];
+    if (operationId !== undefined) {
+      try {
+        const settledEvents = await deps.readRuntimeEvents(operationId);
+        cancellationRefs = settledEvents
+          .filter((event) => {
+            if (event.type !== "consumer.cancelled") return false;
+            return eventPayload(event.payload).consumerId === consumerId;
+          })
+          .map(eventRef);
+      } catch {
+        // Event ref enrichment is best effort; the outcome itself is durable.
+      }
+    }
+    try {
+      markReviewRuntimeLeaseCancelOutcome(
+        { reviewRunId: input.reviewRunId, outcome, runtimeEventRefs: cancellationRefs },
+        input.db,
+      );
+    } catch {
+      // Provenance persistence failure must not throw into the settle path.
+    }
+  };
+
+  const cancelledResult = async (operationId?: string): Promise<ReviewRuntimeGateResult> => {
+    // consumer_cancelled semantics: the user/product cancellation of the
+    // review is propagated to the runtime lease before reporting.
+    await bestEffortCancelLease(operationId);
+    return { status: "cancelled", reviewRunId: input.reviewRunId, consumerId };
+  };
+
+  const fail = async (
+    kind: string,
+    detail: string,
+    options: { afterEnsure: boolean; operationId?: string },
+  ): Promise<ReviewRuntimeGateResult> => {
     try {
       markReviewRuntimePreparationFailed({ reviewRunId: input.reviewRunId, kind }, input.db);
     } catch {
       // Provenance failure never masks the preparation failure itself.
     }
+    if (options.afterEnsure) await bestEffortCancelLease(options.operationId);
     return {
       status: "preparation_failed",
       failure: { reviewRunId: input.reviewRunId, consumerId, kind, detail },
     };
   };
 
-  let operation: KiriRuntimeOperation;
+  let config: ReviewRuntimeConfig;
   try {
-    operation = await deps.waitForRuntime({
-      ...reviewRuntimeInputFact(config),
-      requestId,
-      consumerId,
-    });
+    config = deps.readConfig(input.db);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    return fail("runtime_readiness_unavailable", detail);
+    return await fail("runtime_config_unreadable", detail, { afterEnsure: false });
   }
+
+  let operation: KiriRuntimeOperation;
+  try {
+    operation = await deps.waitForRuntime(
+      {
+        ...reviewRuntimeInputFact(config),
+        requestId,
+        consumerId,
+      },
+      input.signal,
+    );
+  } catch (error) {
+    if (isCancelled()) return await cancelledResult();
+    const detail = error instanceof Error ? error.message : String(error);
+    // The wait was attempted: an ensure_ready may already have been issued
+    // before the failure, so the lease is cancelled best-effort.
+    return await fail("runtime_readiness_unavailable", detail, { afterEnsure: true });
+  }
+  if (isCancelled()) return await cancelledResult(operation.operationId);
   if (operation.state !== "ready" || operation.stage !== "verify_capabilities") {
-    return fail(
+    return await fail(
       "runtime_readiness_not_ready",
       `operation state ${operation.state}/${operation.stage} is not ready/verify_capabilities`,
+      { afterEnsure: true, operationId: operation.operationId },
     );
   }
   if (
@@ -142,9 +214,10 @@ export async function acquireReviewRuntimeLease(input: {
     operation.compatibleProfileKey !== config.compatibleProfileKey ||
     operation.ownership !== "managed"
   ) {
-    return fail(
+    return await fail(
       "runtime_readiness_fact_mismatch",
       "operation does not match the configured runtime input fact",
+      { afterEnsure: true, operationId: operation.operationId },
     );
   }
 
@@ -155,17 +228,22 @@ export async function acquireReviewRuntimeLease(input: {
     events = await deps.readRuntimeEvents(operation.operationId);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    return fail("runtime_events_unreadable", detail);
+    return await fail("runtime_events_unreadable", detail, {
+      afterEnsure: true,
+      operationId: operation.operationId,
+    });
   }
+  if (isCancelled()) return await cancelledResult(operation.operationId);
   const admissionEvent = events.find((event) => {
     if (event.type !== "ensure_ready.started" && event.type !== "ensure_ready.joined") return false;
     const payload = eventPayload(event.payload);
     return payload.consumerId === consumerId && payload.requestId === requestId;
   });
   if (!admissionEvent) {
-    return fail(
+    return await fail(
       "runtime_admission_event_missing",
       "no ensure_ready.started/joined event carries the exact review consumer/request",
+      { afterEnsure: true, operationId: operation.operationId },
     );
   }
 
@@ -187,34 +265,7 @@ export async function acquireReviewRuntimeLease(input: {
     consumerId,
     operationId: operation.operationId,
     release: async () => {
-      let outcome: unknown;
-      let cancellationFailure: unknown;
-      try {
-        outcome = await deps.cancelRuntimeConsumer(consumerId);
-      } catch (error) {
-        cancellationFailure = error instanceof Error ? error.message : String(error);
-        outcome = { outcome: "release_error", detail: cancellationFailure };
-      }
-      let cancellationRefs: unknown[] = [];
-      try {
-        const settledEvents = await deps.readRuntimeEvents(operation.operationId);
-        cancellationRefs = settledEvents
-          .filter((event) => {
-            if (event.type !== "consumer.cancelled") return false;
-            return eventPayload(event.payload).consumerId === consumerId;
-          })
-          .map(eventRef);
-      } catch {
-        // Event ref enrichment is best effort; the outcome itself is durable.
-      }
-      try {
-        markReviewRuntimeLeaseCancelOutcome(
-          { reviewRunId: input.reviewRunId, outcome, runtimeEventRefs: cancellationRefs },
-          input.db,
-        );
-      } catch {
-        // Provenance persistence failure must not throw into the settle path.
-      }
+      await bestEffortCancelLease(operation.operationId);
     },
   };
   return { status: "leased", lease };

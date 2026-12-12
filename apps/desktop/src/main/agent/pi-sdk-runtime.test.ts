@@ -9265,7 +9265,9 @@ describe("PiSdkRuntime", () => {
       localExecutionFallbackObserved: false,
       operationId: null,
     });
-    expect(cancelRuntimeConsumer).not.toHaveBeenCalled();
+    // The wait was attempted before failing: ensure_ready may already have
+    // been issued, so the lease is cancelled best-effort rather than leaked.
+    expect(cancelRuntimeConsumer).toHaveBeenCalledWith(`agent-review:${reviewRunId}`);
 
     const waited = await runtime.waitBackground({
       sessionId: parentSessionId,
@@ -9275,6 +9277,142 @@ describe("PiSdkRuntime", () => {
     expect(waited.subagents[0]?.status).toBe("error");
     expect(waited.subagents[0]?.output).toContain("never started");
     expect(waited.subagents[0]?.output).toContain("no local fallback");
+  });
+
+  it("settles fail-closed with provenance when the durable runtime config is malformed", async () => {
+    const bundle = await createReviewContextFixture(true);
+    const { parentSessionId, reviewRunId } = bundle;
+    // Malformed durable row: the enabled check itself throws before any gate
+    // work — the review must still settle infrastructure-failed with auditable
+    // provenance instead of hanging pending without settle.
+    getDatabase()
+      .prepare("insert into app_settings (key, value, updated_at) values (?, ?, ?)")
+      .run("reviewRuntimeConfig", "{not-json", new Date().toISOString());
+    const waitForRuntime = vi.fn(async () => {
+      throw new Error("unreachable: config failure precedes readiness");
+    });
+    setReviewRuntimeGateDepsForTests({ waitForRuntime: waitForRuntime as never });
+
+    const prompt = vi.fn(async (_message: string) => {
+      mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
+    });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({ prompt }),
+    }));
+    const runtime = new PiSdkRuntime();
+    const window = createWindowStub();
+
+    const started = await runtime.runSubagent(window, {
+      parentSessionId,
+      task: "Review frozen snapshot",
+      prompt: "Review the frozen tree.",
+      subagentType: "reviewer",
+      subagent: { name: "reviewer", body: "Review only.", model: "inherit", readOnly: true },
+      reviewContextBundle: {
+        artifactRoot: bundle.artifactRoot,
+        contextSnapshotId: bundle.contextSnapshotId,
+        reviewRunId: bundle.reviewRunId,
+      },
+    });
+    expect(started.session.id).toBeTruthy();
+
+    await vi.waitFor(() => {
+      const run = getDatabase()
+        .prepare(
+          "select to_status as executionStatus from review_lifecycle_events where review_id = ? order by sequence desc limit 1",
+        )
+        .get(reviewRunId) as { executionStatus: string } | undefined;
+      expect(run?.executionStatus).toBe("failed");
+    });
+    expect(prompt).not.toHaveBeenCalled();
+    expect(waitForRuntime).not.toHaveBeenCalled();
+    const provenance = readReviewRuntimeProvenance(reviewRunId);
+    expect(provenance).toMatchObject({
+      preparationFailureKind: "runtime_gate_error",
+      runtimeReadyObservedBeforeReviewStart: false,
+      operationId: null,
+    });
+  });
+
+  it("interrupts the readiness wait and never dispatches the prompt when the review is cancelled during preparation", async () => {
+    const bundle = await createReviewContextFixture(true);
+    const { parentSessionId, reviewRunId } = bundle;
+    writeReviewRuntimeConfig({
+      enabled: true,
+      compatibleProfileKey: REVIEW_RUNTIME_COMPATIBLE_PROFILE_KEY,
+    });
+    const consumerId = `agent-review:${reviewRunId}`;
+    let observedSignal: AbortSignal | undefined;
+    const waitForRuntime = vi.fn(
+      async (_input: { consumerId: string; requestId: string }, signal?: AbortSignal) => {
+        observedSignal = signal;
+        // The runtime never becomes ready on its own: only the cancellation
+        // abort resolves this wait, exactly like a stuck preparation bridge.
+        return await new Promise((_, reject) => {
+          signal?.addEventListener("abort", () => reject(new Error("preparation wait aborted")));
+        });
+      },
+    );
+    const cancelRuntimeConsumer = vi.fn(async () => ({ outcome: "confirmed_cancelled" }));
+    setReviewRuntimeGateDepsForTests({
+      waitForRuntime: waitForRuntime as never,
+      cancelRuntimeConsumer: cancelRuntimeConsumer as never,
+      readRuntimeEvents: (async () => []) as never,
+    });
+
+    const prompt = vi.fn(async (_message: string) => {
+      mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
+    });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({ prompt }),
+    }));
+    const runtime = new PiSdkRuntime();
+    const window = createWindowStub();
+
+    const started = await runtime.runSubagent(window, {
+      parentSessionId,
+      task: "Review frozen snapshot",
+      prompt: "Review the frozen tree.",
+      subagentType: "reviewer",
+      subagent: { name: "reviewer", body: "Review only.", model: "inherit", readOnly: true },
+      reviewContextBundle: {
+        artifactRoot: bundle.artifactRoot,
+        contextSnapshotId: bundle.contextSnapshotId,
+        reviewRunId: bundle.reviewRunId,
+      },
+    });
+
+    // Wait until the preparation is factually blocked inside the readiness wait.
+    await vi.waitFor(() => expect(waitForRuntime).toHaveBeenCalled());
+    expect(observedSignal?.aborted).toBe(false);
+
+    // User/product cancellation of the review through the real abort path.
+    await runtime.abort(parentSessionId, window);
+
+    // The cancellation interrupted the wait itself, propagated to the lease
+    // and settled the review as cancelled — the reviewer prompt never ran.
+    await vi.waitFor(() => {
+      const run = getDatabase()
+        .prepare(
+          "select to_status as executionStatus from review_lifecycle_events where review_id = ? order by sequence desc limit 1",
+        )
+        .get(reviewRunId) as { executionStatus: string } | undefined;
+      expect(run?.executionStatus).toBe("cancelled");
+    });
+    expect(prompt).not.toHaveBeenCalled();
+    expect(cancelRuntimeConsumer).toHaveBeenCalledWith(consumerId);
+    const provenance = readReviewRuntimeProvenance(reviewRunId);
+    expect(provenance).toMatchObject({
+      preparationFailureKind: null,
+      runtimeReadyObservedBeforeReviewStart: false,
+      localExecutionFallbackObserved: false,
+    });
+    expect(provenance?.leaseCancelOutcome).toMatchObject({ outcome: "confirmed_cancelled" });
+    expect(
+      getDatabase()
+        .prepare("select count(*) as count from review_findings where review_id = ?")
+        .get(reviewRunId),
+    ).toEqual({ count: 0 });
   });
 
   it("executes a workspace-action review through the shared service without an origin agent run", async () => {

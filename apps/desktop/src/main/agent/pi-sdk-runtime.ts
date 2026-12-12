@@ -300,6 +300,10 @@ import {
   reviewRuntimeGateEnabled,
 } from "./review-runtime-consumer";
 import {
+  insertPendingReviewRuntimeProvenance,
+  markReviewRuntimePreparationFailed,
+} from "./review-runtime-provenance-store";
+import {
   collectReviewerChildOutput,
   validateReviewerChildOutputSemantics,
 } from "./reviewer-child-collect";
@@ -775,6 +779,10 @@ export class PiSdkRuntime implements AgentRuntime {
   private reviewerInitialPromptTokens = new Map<string, string>();
   /** REA worker identity belongs to the persisted session, not the pane's SDK cache. */
   private reaGenerations = new Map<string, string>();
+  // Preparation-phase cancellation signals for gated reviewer executions,
+  // keyed by child session id: revoking the subagent tree aborts the readiness
+  // wait itself instead of letting a cancelled review dispatch its prompt.
+  private reviewPreparationSignals = new Map<string, AbortController>();
   /** The persona block each cached 1:1 chat was built with (A3): a change rebuilds it. */
   private personaPrompts = new Map<string, string | undefined>();
   /**
@@ -6395,24 +6403,99 @@ export class PiSdkRuntime implements AgentRuntime {
     },
   ): Promise<void> {
     let reviewLease: ReviewRuntimeLease | undefined;
-    if (input.reviewExecution && reviewRuntimeGateEnabled()) {
-      let gate: Awaited<ReturnType<typeof acquireReviewRuntimeLease>>;
+    if (input.reviewExecution) {
+      const reviewRunId = input.reviewExecution.scope.runId;
+      const preparationController = new AbortController();
+      this.reviewPreparationSignals.set(session.id, preparationController);
+      let gate: Awaited<ReturnType<typeof acquireReviewRuntimeLease>> | undefined;
       try {
-        gate = await acquireReviewRuntimeLease({
-          reviewRunId: input.reviewExecution.scope.runId,
-        });
+        // The enabled check itself can throw (malformed durable config): that
+        // must settle fail-closed with auditable provenance, never leave the
+        // review pending without settle.
+        if (reviewRuntimeGateEnabled()) {
+          gate = await acquireReviewRuntimeLease({
+            reviewRunId,
+            signal: preparationController.signal,
+          });
+        }
       } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        // Best-effort provenance: the acquire path already writes its own rows
+        // for failures after admission; a throw before/around it (including a
+        // malformed config read in the enabled check) leaves no row otherwise.
+        try {
+          insertPendingReviewRuntimeProvenance({
+            reviewRunId,
+            consumerId: `agent-review:${reviewRunId}`,
+          });
+        } catch {
+          // The row may already exist from the acquire path.
+        }
+        try {
+          markReviewRuntimePreparationFailed({ reviewRunId, kind: "runtime_gate_error" });
+        } catch {
+          // Provenance persistence failure never masks the gate failure.
+        }
         gate = {
           status: "preparation_failed",
           failure: {
-            reviewRunId: input.reviewExecution.scope.runId,
-            consumerId: `agent-review:${input.reviewExecution.scope.runId}`,
+            reviewRunId,
+            consumerId: `agent-review:${reviewRunId}`,
             kind: "runtime_gate_error",
-            detail: error instanceof Error ? error.message : String(error),
+            detail,
           },
         };
+      } finally {
+        this.reviewPreparationSignals.delete(session.id);
       }
-      if (gate.status === "preparation_failed") {
+      if (
+        gate?.status === "cancelled" ||
+        (gate?.status === "leased" && preparationController.signal.aborted)
+      ) {
+        // consumer_cancelled semantics: the user/product cancellation of the
+        // review interrupted preparation (or landed before its result was
+        // consumed); the lease is released and the reviewer prompt never runs.
+        if (gate.status === "leased") await gate.lease.release().catch(() => undefined);
+        this.settleReviewerResult(window, input.reviewExecution, {
+          status: "cancelled",
+          summary: "Review cancelled during runtime preparation; the reviewer/model never started.",
+        });
+        const cancelledMeta = this.backgroundChildTasks.get(session.id);
+        if (cancelledMeta) {
+          this.backgroundChildTasks.set(session.id, {
+            parentSessionId: cancelledMeta.parentSessionId,
+            task: cancelledMeta.task,
+            status: "error",
+            output: "Review cancelled during runtime preparation.",
+          });
+        }
+        await this.cleanupSessionProcesses(session.id);
+        await this.disposeReaWorker(
+          session.id,
+          this.sessions.get(session.id)?.reaGeneration ?? this.reaGenerations.get(session.id),
+        );
+        await this.disposeSessionOnly(session.id).catch(() => undefined);
+        this.reaGenerations.delete(session.id);
+        return;
+      }
+      if (gate?.status === "leased" && !this.backgroundChildTasks.has(session.id)) {
+        // The revocation landed through a path that removed the registry entry
+        // without firing the preparation signal: never dispatch the prompt.
+        await gate.lease.release().catch(() => undefined);
+        this.settleReviewerResult(window, input.reviewExecution, {
+          status: "cancelled",
+          summary: "Review cancelled before reviewer execution; the reviewer/model never started.",
+        });
+        await this.cleanupSessionProcesses(session.id);
+        await this.disposeReaWorker(
+          session.id,
+          this.sessions.get(session.id)?.reaGeneration ?? this.reaGenerations.get(session.id),
+        );
+        await this.disposeSessionOnly(session.id).catch(() => undefined);
+        this.reaGenerations.delete(session.id);
+        return;
+      }
+      if (gate?.status === "preparation_failed") {
         const output =
           `Runtime preparation failed before reviewer execution (${gate.failure.kind}); ` +
           "the reviewer/model never started, no local fallback was used and no review issues were produced. " +
@@ -6440,7 +6523,7 @@ export class PiSdkRuntime implements AgentRuntime {
         this.reaGenerations.delete(session.id);
         return;
       }
-      reviewLease = gate.lease;
+      if (gate?.status === "leased") reviewLease = gate.lease;
     }
     try {
       await this.finishBackgroundSubagentExecution(window, session, input);
@@ -7082,6 +7165,7 @@ export class PiSdkRuntime implements AgentRuntime {
     }
 
     for (const child of descendants.reverse()) {
+      this.reviewPreparationSignals.get(child.id)?.abort();
       await this.abortSessionOnly(child.id).catch(() => undefined);
       updateAgentSessionStatus(child.id, "cancelled");
       denyPendingPermissionRequestsForSession(child.id, reason);

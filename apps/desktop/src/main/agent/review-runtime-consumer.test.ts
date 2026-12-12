@@ -143,6 +143,7 @@ describe("review runtime consumer gate", () => {
     // proven by the event journal, not by top-level equality.
     expect(runtimeDeps.waitForRuntime).toHaveBeenCalledWith(
       expect.objectContaining({ consumerId, requestId, installationId: "praxis-kiri-runtime" }),
+      undefined,
     );
   });
 
@@ -192,7 +193,10 @@ describe("review runtime consumer gate", () => {
     const provenance = readReviewRuntimeProvenance("run-3", db);
     expect(provenance?.preparationFailureKind).toBe("runtime_readiness_not_ready");
     expect(provenance?.runtimeReadyObservedBeforeReviewStart).toBe(false);
-    expect(runtimeDeps.cancelRuntimeConsumer).not.toHaveBeenCalled();
+    // The wait already issued ensure_ready: the lease is cancelled best-effort
+    // and the outcome persisted instead of leaking the consumer.
+    expect(runtimeDeps.cancelRuntimeConsumer).toHaveBeenCalledWith("agent-review:run-3");
+    expect(provenance?.leaseCancelOutcome).toMatchObject({ outcome: "confirmed_cancelled" });
   });
 
   it("fails closed when the runtime bridge is unavailable", async () => {
