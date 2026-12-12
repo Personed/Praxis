@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "kind": "packaged-review-smoke-proof",
+  "proofScope": "verdict-quality smoke of the installed packaged Linux app: productive review:start over websocket RPC, real pinned local GGUF reviewer, strict REV-017 evaluation, capture/publication/reopening in the package. UI click-through is not exercised; systemd/cgroup evidence belongs to Lane P and is not claimed here.",
+  "startedAt": "2026-12-12T05:44:31.008Z",
+  "completedAt": "2026-12-12T06:34:46.436Z",
+  "model": {
+    "provider": "review-smoke-local",
+    "modelId": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+    "repo": "Qwen/Qwen2.5-Coder-14B-Instruct-GGUF",
+    "file": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+    "sha256": "c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940",
+    "serving": "pinned llama.cpp llama-server on loopback inside a network-none Kiri container",
+    "qualityScope": "evidence measures the behavior of this specific small local model in the installed package; it is not frontier-model review-quality evidence"
+  },
+  "harnessTimeouts": {
+    "runTimeoutMs": 1800000,
+    "verifyTimeoutMs": 120000,
+    "runTimeoutDerivation": "harness-only per-fixture bound: the productive local publication timeout is 25 minutes, and the outer timeout must be at least that product bound plus boot/capture overhead. The measured strict 14B introduced-defect generation was about 16.1 minutes before packaged-app overhead, so the former 15 minute harness timeout would measure the harness rather than the product; the recalibrated bound is 30 minutes."
+  },
+  "fixtures": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: productive review did not publish review.result within 1500000ms"
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: productive review did not publish review.result within 1500000ms"
+    }
+  ],
+  "fixtureOutcome": {
+    "expectedFixtureCount": 2,
+    "passedCount": 0,
+    "failedCount": 2
+  },
+  "cleanup": {
+    "llamaServerStop": {
+      "attempted": true,
+      "ok": true,
+      "detached": true
+    },
+    "orphanProcesses": "none",
+    "orphanMeasurement": "the runner's own pid and parent chain are excluded as measurement artifacts; any remaining /usr/lib/Modus or /usr/bin/modus process is treated as a leak"
+  },
+  "llamaStderr": "181 I slot print_timing: id  0 | task 356 | prompt eval time =  778345.15 ms /  3191 tokens (  243.92 ms per token,     4.10 tokens per second)\n42.13.882.418 I slot print_timing: id  0 | task 356 |        eval time =  216179.91 ms /   188 tokens ( 1156.04 ms per token,     0.87 tokens per second)\n42.13.882.518 I slot print_timing: id  0 | task 356 |       total time =  994525.06 ms /  3379 tokens\n42.13.882.554 I slot print_timing: id  0 | task 356 |    graphs reused =        535\n42.13.882.588 I slot print_timing: id  0 | task 356 |   graph reallocs =          0    /     0        (same size) / (changed size)\n42.13.884.490 I slot      release: id  0 | task 356 | stop processing: n_tokens = 5117, truncated = 0\n42.14.236.186 I slot       select: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.675 (> 0.100 thold), f_keep = 1.000\n42.14.236.695 I slot launch_slot_: id  0 | task 546 | processing task, is_child = 0\n50.39.479.565 W srv          stop: cancel task, id_task = 546\n",
+  "errors": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: productive review did not publish review.result within 1500000ms"
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: productive review did not publish review.result within 1500000ms"
+    }
+  ],
+  "outcome": "fail"
+}
