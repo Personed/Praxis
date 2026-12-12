@@ -41,9 +41,9 @@ const BOOT_EVENT = "main-window-ready";
 type ProviderMode = "mock" | "local";
 const BOOT_TIMEOUT_MS = 30_000;
 const MOCK_PUBLICATION_TIMEOUT_MS = 30_000;
-const LOCAL_PUBLICATION_TIMEOUT_MS = 1_500_000;
+const LOCAL_PUBLICATION_TIMEOUT_MS = 2_400_000;
 const LOCAL_PUBLICATION_TIMEOUT_DERIVATION =
-  "empirical Lane V budget: observed packaged first reviewer turns took 443-519s in run 48452546395; a schema-corrective retry of similar generation latency plus settlement/publication margin requires more than the former arbitrary 840s harness bound, so the probe budget is 1500s";
+  "empirical Lane V budget for the pinned 14B local model: packaged proof run 48937523918 measured first-turn generation up to about 16.6 minutes; productive schema-corrective retry can require a second generation, so worst-case generation is about 33.2 minutes. Adding capture, validation, settlement and publication overhead leaves the probe budget at 2400s; this is a harness bound calibrated to the pinned model, not a product criterion";
 
 type Check = { name: string; pass: boolean };
 type JsonObject = Record<string, unknown>;

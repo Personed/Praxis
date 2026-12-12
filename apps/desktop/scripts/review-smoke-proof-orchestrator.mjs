@@ -14,9 +14,9 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
-export const PROOF_TIMEOUT_MS = 5_400_000;
+export const PROOF_TIMEOUT_MS = 6_300_000;
 export const PROOF_TIMEOUT_DERIVATION =
-  "harness-only outer bound: two sequential fixtures may each use the recalibrated 30 minute per-fixture run timeout, plus about 15 minutes of measured image/model download and boot overhead, so the proof container budget is 90 minutes. This is a harness bound, not a product criterion; the outer per-fixture timeout must remain at least the productive 25 minute publication bound plus boot/capture overhead.";
+  "harness-only outer bound: two sequential fixtures may each use the recalibrated 45 minute per-fixture run timeout, plus about 15 minutes of measured image/model download and boot overhead, so the proof container budget is 105 minutes. This is a harness bound, not a product criterion; the outer per-fixture timeout must remain greater than the productive 40 minute publication bound plus boot/snapshot overhead.";
 const UBUNTU_BASE_IMAGE =
   "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391";
 
