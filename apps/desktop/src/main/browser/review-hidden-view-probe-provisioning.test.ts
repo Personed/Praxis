@@ -279,6 +279,13 @@ describe("hidden-view probe provenance provisioning", () => {
     expect(harness.deps.focusConversation.mock.invocationCallOrder[0]).toBeLessThan(
       harness.deps.measureInitialBounds.mock.invocationCallOrder[0] ?? 0,
     );
+    const measurementOrder = harness.deps.measureInitialBounds.mock.invocationCallOrder[0] ?? 0;
+    const scenarioProvisioningOrders =
+      harness.deps.createAgentSessionRecord.mock.invocationCallOrder;
+    expect(scenarioProvisioningOrders).toHaveLength(9);
+    for (const order of scenarioProvisioningOrders) {
+      expect(order).toBeLessThan(measurementOrder);
+    }
     const measurementInput = (
       harness.deps.measureInitialBounds.mock.calls as unknown as Array<
         [{ onMeasurementTabCreated?: (tabId: string) => void }]
@@ -353,6 +360,69 @@ describe("hidden-view probe provenance provisioning", () => {
         scenario.scope.originSessionId,
       );
     }
+  });
+
+  it("measures initial bounds only after negative controls and scenario provisioning have settled", async () => {
+    const dir = root();
+    const artifactRoot = join(dir, "artifacts");
+    const captureRoot = join(artifactRoot, "captures");
+    mkdirSync(captureRoot, { recursive: true });
+    const workspaceRoot = join(dir, "workspace");
+    mkdirSync(workspaceRoot, { recursive: true });
+    writeFileSync(join(workspaceRoot, "fixture.txt"), "factual source\n");
+    const harness = deps("workspace-1");
+    const executeNegativeControls = vi.fn(async ({ captureRoot: controlCaptureRoot }: never) => {
+      return writeNegativeControls(controlCaptureRoot as string);
+    });
+    (harness.deps as Record<string, unknown>).executeNegativeControls = executeNegativeControls;
+    const outputPath = join(dir, "provenance.json");
+
+    const manifest = await provisionHiddenViewProbeProvenance({
+      artifactRoot,
+      workspaceRoot,
+      outputPath,
+      executeNegativeControls: true,
+      virtualWindow: { getBounds: () => ({ x: 0, y: 0, width: 800, height: 600 }) } as never,
+      deps: harness.deps as never,
+    });
+
+    expect(manifest.scenarios).toHaveLength(6);
+    expect(executeNegativeControls).toHaveBeenCalledTimes(1);
+    const measurementOrder = harness.deps.measureInitialBounds.mock.invocationCallOrder[0] ?? 0;
+    const executorOrder = executeNegativeControls.mock.invocationCallOrder[0] ?? 0;
+    expect(executorOrder).toBeLessThan(measurementOrder);
+    for (const order of harness.deps.createAgentSessionRecord.mock.invocationCallOrder) {
+      expect(order).toBeLessThan(measurementOrder);
+    }
+    const refocusOrders = harness.deps.focusConversation.mock.invocationCallOrder;
+    expect(refocusOrders.length).toBeGreaterThanOrEqual(2);
+    const lastRefocusBeforeMeasurement = Math.max(
+      ...refocusOrders.filter((o) => o < measurementOrder),
+    );
+    expect(lastRefocusBeforeMeasurement).toBeGreaterThan(executorOrder);
+    expect(manifest.initialBounds).toEqual({ x: 0, y: 0, width: 800, height: 600 });
+  });
+
+  it("stays fail-closed when the executor returns malformed negative controls", async () => {
+    const dir = root();
+    const workspaceRoot = join(dir, "workspace");
+    mkdirSync(workspaceRoot, { recursive: true });
+    writeFileSync(join(workspaceRoot, "fixture.txt"), "factual source\n");
+    const harness = deps("workspace-1");
+    (harness.deps as Record<string, unknown>).executeNegativeControls = vi.fn(async () => []);
+    const outputPath = join(dir, "provenance.json");
+
+    await expect(
+      provisionHiddenViewProbeProvenance({
+        artifactRoot: join(dir, "artifacts"),
+        workspaceRoot,
+        outputPath,
+        executeNegativeControls: true,
+        virtualWindow: { getBounds: () => ({ x: 0, y: 0, width: 800, height: 600 }) } as never,
+        deps: harness.deps as never,
+      }),
+    ).rejects.toThrow();
+    expect(harness.deps.measureInitialBounds).not.toHaveBeenCalled();
   });
 
   it("keeps measurement and provenance pending when the renderer never confirms the conversation", async () => {

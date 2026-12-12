@@ -334,11 +334,6 @@ export async function provisionHiddenViewProbeProvenance(input: {
   const source = await deps.canonicalizeSourceSnapshot(materializedSource, artifactRoot);
   await deps.waitForWorkspaceSelected(workspace.id);
   await deps.focusConversation(input.virtualWindow, primary.id);
-  const initialBounds = await deps.measureInitialBounds({
-    window: input.virtualWindow,
-    workspaceId: workspace.id,
-    onMeasurementTabCreated: (tabId) => deps.engageAgentBrowser({ tabId }, primary.id),
-  });
   const negativeControls = input.executeNegativeControls
     ? await (async () => {
         if (!deps.executeNegativeControls) {
@@ -439,6 +434,19 @@ export async function provisionHiddenViewProbeProvenance(input: {
     });
   }
 
+  // initialBounds is measured only after every layout-affecting provisioning
+  // step (negative controls and scenario provisioning) has completed and the
+  // primary conversation is re-focused and stable — immediately before the
+  // manifest is assembled. Measuring earlier records bounds from a layout that
+  // provisioning itself displaces, which made the exact-equality validation
+  // fail on a factual layout shift rather than on a real regression.
+  await deps.focusConversation(input.virtualWindow, primary.id);
+  await deps.waitForWorkspaceSelected(workspace.id);
+  const initialBounds = await deps.measureInitialBounds({
+    window: input.virtualWindow,
+    workspaceId: workspace.id,
+    onMeasurementTabCreated: (tabId) => deps.engageAgentBrowser({ tabId }, primary.id),
+  });
   const manifest = readHiddenViewProbeProvenanceManifest({
     schemaVersion: 1,
     kind: "rev003-hidden-view-probe-provenance",
