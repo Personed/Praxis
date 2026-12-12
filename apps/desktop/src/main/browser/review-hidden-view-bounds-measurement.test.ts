@@ -8,6 +8,7 @@ import {
   recordRendererMeasuredBrowserBounds,
   rendererReportEvidenceSizeForTests,
   resetRendererMeasuredBrowserBoundsForTests,
+  waitForMeasuredBrowserBoundsInFreshEpoch,
   waitForRendererMeasuredBrowserBounds,
 } from "./review-hidden-view-bounds-measurement";
 
@@ -478,6 +479,100 @@ describe("renderer report evidence boundedness", () => {
     // timeout even after the out-of-window flood above.
     recordRendererMeasuredBrowserBounds("noisy-tab", { x: 0, y: 0, width: 640, height: 480 });
     await asserted;
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+});
+
+describe("fresh-epoch measured bounds waits", () => {
+  it("resolves a target report recorded inside the current epoch", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    const waitPromise = waitForMeasuredBrowserBoundsInFreshEpoch("tab-target", 200);
+    recordRendererMeasuredBrowserBounds("tab-target", { x: 1, y: 2, width: 640, height: 480 });
+    await expect(waitPromise).resolves.toEqual({ x: 1, y: 2, width: 640, height: 480 });
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("satisfies the wait when the target report arrives before waiter registration", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    // Simulates the renderer responding during measurement setup — after the
+    // surface exists but before the waiter registers. The report is cached
+    // against the unique measurement tab id, so it is necessarily this
+    // measurement surface's report and must satisfy the wait.
+    recordRendererMeasuredBrowserBounds("tab-early", { x: 3, y: 4, width: 800, height: 600 });
+    await expect(waitForMeasuredBrowserBoundsInFreshEpoch("tab-early", 200)).resolves.toEqual({
+      x: 3,
+      y: 4,
+      width: 800,
+      height: 600,
+    });
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("does not classify the new wait with other-surface reports from a prior epoch", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    // Prior-epoch traffic: another surface reported before this measurement
+    // window opened. It must not contaminate classification — the renderer
+    // emitted nothing inside the current window.
+    recordRendererMeasuredBrowserBounds("tab-stale-other", { x: 0, y: 0, width: 640, height: 480 });
+    clearRendererMeasuredBrowserBounds("tab-stale-other");
+    const error = await waitForMeasuredBrowserBoundsInFreshEpoch("tab-fresh", 15).catch(
+      (waitError: unknown) => waitError,
+    );
+    expect(String(error)).toContain(
+      "never emitted any measurement report within this measurement window",
+    );
+    expect(String(error)).not.toContain("reports for other surfaces");
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("classifies in-window other-surface reports distinctly from silence and invalid-only", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    const otherErrorPromise = waitForMeasuredBrowserBoundsInFreshEpoch("tab-target-2", 20).catch(
+      (waitError: unknown) => waitError,
+    );
+    recordRendererMeasuredBrowserBounds("tab-other-2", { x: 0, y: 0, width: 640, height: 480 });
+    const otherError = await otherErrorPromise;
+    expect(String(otherError)).toContain(
+      "reports for other surfaces but never for this measurement surface",
+    );
+
+    resetRendererMeasuredBrowserBoundsForTests();
+    const invalidErrorPromise = waitForMeasuredBrowserBoundsInFreshEpoch("tab-target-3", 20).catch(
+      (waitError: unknown) => waitError,
+    );
+    recordRendererMeasuredBrowserBounds("tab-target-3", {
+      x: Number.NaN,
+      y: 0,
+      width: 0,
+      height: 0,
+    });
+    const invalidError = await invalidErrorPromise;
+    expect(String(invalidError)).toContain("invalid or unmatched reports");
+
+    resetRendererMeasuredBrowserBoundsForTests();
+    const silentError = await waitForMeasuredBrowserBoundsInFreshEpoch("tab-target-4", 15).catch(
+      (waitError: unknown) => waitError,
+    );
+    expect(String(silentError)).toContain(
+      "never emitted any measurement report within this measurement window",
+    );
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("serializes measurement windows: a later fresh epoch is not resolved by the earlier window", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    // First window for one surface completes; a later window for a different
+    // surface opens fresh — the first window's target report must not satisfy
+    // or classify the second window.
+    const firstWait = waitForMeasuredBrowserBoundsInFreshEpoch("tab-serial-1", 200);
+    recordRendererMeasuredBrowserBounds("tab-serial-1", { x: 0, y: 0, width: 100, height: 100 });
+    await expect(firstWait).resolves.toEqual({ x: 0, y: 0, width: 100, height: 100 });
+    const secondError = await waitForMeasuredBrowserBoundsInFreshEpoch("tab-serial-2", 15).catch(
+      (waitError: unknown) => waitError,
+    );
+    expect(String(secondError)).toContain(
+      "never emitted any measurement report within this measurement window",
+    );
     resetRendererMeasuredBrowserBoundsForTests();
   });
 });

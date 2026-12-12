@@ -401,6 +401,37 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
   }
 }
 
+/**
+ * Waits for the target surface's measured bounds inside a freshly opened
+ * measurement epoch: the epoch increments and prior report evidence is dropped
+ * synchronously at the start — before any await — so timeout classification
+ * only ever uses evidence captured inside this window, never reports from
+ * earlier measurement epochs. Reports for the target recorded inside the
+ * window satisfy the wait even when they arrive before the waiter registration
+ * (through the measured-bounds cache and the eviction-proof window facts);
+ * reports for other surfaces inside the window still classify distinctly.
+ * Measurements are serial by design, matching `measureHiddenViewBrowserSurfaceBounds`.
+ */
+export async function waitForMeasuredBrowserBoundsInFreshEpoch(
+  tabId: string,
+  timeoutMs = 3_000,
+): Promise<BrowserBounds> {
+  measurementEpoch += 1;
+  const epoch = measurementEpoch;
+  rendererReportEpochByTab.clear();
+  activeMeasurementWindow = {
+    epoch,
+    tabId,
+    targetReported: false,
+    otherSurfaceReported: false,
+  };
+  try {
+    return await waitForRendererMeasuredBrowserBounds(tabId, timeoutMs, epoch);
+  } finally {
+    if (activeMeasurementWindow?.epoch === epoch) activeMeasurementWindow = null;
+  }
+}
+
 export function sameMeasuredBrowserBounds(left: BrowserBounds, right: BrowserBounds): boolean {
   return (
     left.x === right.x &&

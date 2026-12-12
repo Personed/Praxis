@@ -471,6 +471,87 @@ describe("ReviewRunBrowserRunner", () => {
     expect(events).not.toContain("begin");
   });
 
+  it("creates the scenario tab on the measurement hash URL when measured bounds verification is active", async () => {
+    const { deps, runner } = harness();
+    const createInputs: Array<Record<string, unknown>> = [];
+    const originalCreate = deps.createTab;
+    deps.createTab = (window, input) => {
+      createInputs.push(input as Record<string, unknown>);
+      return originalCreate(window, input);
+    };
+    deps.waitForMeasuredBounds = async () => ({ x: 0, y: 0, width: 800, height: 600 });
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+    });
+
+    const scenarioInput = createInputs.at(-1);
+    expect(scenarioInput?.url).toBe("about:blank#rev003-browser-surface-measurement");
+  });
+
+  it("creates the scenario tab without the measurement URL when measured bounds verification is inactive", async () => {
+    const { deps, runner } = harness();
+    const createInputs: Array<Record<string, unknown>> = [];
+    const originalCreate = deps.createTab;
+    deps.createTab = (window, input) => {
+      createInputs.push(input as Record<string, unknown>);
+      return originalCreate(window, input);
+    };
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+    });
+
+    const scenarioInput = createInputs.at(-1);
+    expect(scenarioInput && "url" in scenarioInput).toBe(false);
+  });
+
+  it("orders createTab, measured-bounds wait, capture begin and fixture navigation factually", async () => {
+    const { deps, events, runner } = harness();
+    deps.waitForMeasuredBounds = async () => {
+      events.push("measure");
+      return { x: 0, y: 0, width: 800, height: 600 };
+    };
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      steps: [{ type: "navigate", url: "http://127.0.0.1/fixture/index.html" }],
+    });
+
+    const createOrder = events.indexOf("createTab");
+    const measureOrder = events.indexOf("measure");
+    const beginOrder = events.indexOf("begin");
+    const navigateOrder = events.indexOf("navigate");
+    expect(createOrder).toBeGreaterThanOrEqual(0);
+    expect(measureOrder).toBeGreaterThan(createOrder);
+    expect(beginOrder).toBeGreaterThan(measureOrder);
+    expect(navigateOrder).toBeGreaterThan(beginOrder);
+  });
+
+  it("fails closed before capture when the measurement wait itself rejects", async () => {
+    const { deps, events, runner } = harness();
+    deps.waitForMeasuredBounds = async () => {
+      throw new Error("renderer browser-surface layout measurement timed out");
+    };
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(events).not.toContain("show");
+    expect(events).not.toContain("begin");
+    expect(events).not.toContain("navigate");
+  });
+
   it("refuses a non-running ReviewRun before creating browser resources", async () => {
     const { deps, events, runner } = harness();
     deps.lifecycle.getRun = () => ({

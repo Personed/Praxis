@@ -34,7 +34,7 @@ import {
 } from "./review-capture-runtime";
 import { infrastructureInconclusive } from "./review-hidden-control-error";
 import { setReviewHiddenOverlayActive } from "./review-hidden-overlay-control";
-import { waitForRendererMeasuredBrowserBounds } from "./review-hidden-view-bounds-measurement";
+import { waitForMeasuredBrowserBoundsInFreshEpoch } from "./review-hidden-view-bounds-measurement";
 import { ReviewRunHiddenViewRawFinalizer } from "./review-hidden-view-raw-finalizer";
 import { getTab, workspaceActiveTab } from "./tab-store";
 
@@ -98,7 +98,7 @@ type RunnerDeps = {
   coordinator: RunnerCoordinator;
   createTab(
     window: BrowserWindowType | undefined,
-    input: { workspaceId: string; select?: boolean },
+    input: { workspaceId: string; url?: string; select?: boolean },
   ): { id: string };
   navigate(input: {
     window?: BrowserWindowType;
@@ -209,8 +209,16 @@ export class ReviewRunBrowserRunner {
         });
         controlTabId = control.id;
       }
+      // When measured-bounds verification is active the scenario tab is created
+      // on the non-user-workload measurement URL: BrowserPanel correctly does
+      // not mount a viewport for pure about:blank (product visual design, not
+      // to be changed), so the measurement surface needs the hash URL to ever
+      // produce a renderer layout report. The hash URL is not workload: the
+      // capture still begins before any fixture navigation or workload.
+      const measurementActive = this.deps.waitForMeasuredBounds !== undefined;
       const tab = this.deps.createTab(input.window, {
         workspaceId: initialRun.workspaceId,
+        ...(measurementActive ? { url: "about:blank#rev003-browser-surface-measurement" } : {}),
         select: true,
       });
       tabId = tab.id;
@@ -671,7 +679,7 @@ export function createReviewRunBrowserRunner(input: {
     },
     getWindowState: () => getNativeWindowState(),
     waitForMeasuredBounds: (tabId, timeoutMs) =>
-      waitForRendererMeasuredBrowserBounds(tabId, timeoutMs),
+      waitForMeasuredBrowserBoundsInFreshEpoch(tabId, timeoutMs),
     setPanelOverlay: (window, controlId, active) =>
       setReviewHiddenOverlayActive({ window, controlId, active }),
     focusConversation: (window, conversationId) => {
