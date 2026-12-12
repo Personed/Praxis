@@ -248,4 +248,195 @@ describe("ReviewRunCaptureOwner", () => {
     const manifest = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
     expect(manifest.finalizedBeforeRemoval).toBe(false);
   });
+  it("suppresses redundant hidden→hidden transitions so tab_deselected plus native cleanup yields exactly one hidden transition", async () => {
+    const directory = await captureRoot();
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-dedup-1",
+      captureSessionId: "capture-dedup-1",
+      tabId: "tab-dedup-1",
+      conversationId: "conversation-1",
+      directory,
+      frameSource: { captureFrame: async () => Buffer.from("frame") },
+    });
+    owner.start();
+    // visible→hidden registers factually.
+    owner.recordTransition({
+      type: "tab_deselected",
+      hiddenState: "tab_deselected",
+      visibility: "hidden",
+    });
+    // hidden→hidden cleanup noise is suppressed.
+    owner.recordTransition({
+      type: "native_set_visible_false",
+      hiddenState: "native_set_visible_false",
+      visibility: "hidden",
+    });
+    // hidden→visible restore still registers.
+    owner.recordTransition({ type: "tab_reselected", visibility: "visible" });
+    // visible→hidden native still registers after the restore.
+    owner.recordTransition({
+      type: "native_set_visible_false",
+      hiddenState: "native_set_visible_false",
+      visibility: "hidden",
+    });
+    await owner.finalize("complete_review_run");
+
+    const events = readFileSync(join(directory, "events.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const transitions = events.filter((event) => event.type !== "frame_captured");
+    // Lifecycle events (capture_stopped carries the visibility at stop time)
+    // are not visibility transitions.
+    const hiddenTransitions = transitions.filter(
+      (event) =>
+        event.visibility === "hidden" &&
+        event.type !== "capture_stopped" &&
+        event.type !== "capture_failed",
+    );
+    expect(transitions.some((event) => event.type === "tab_deselected")).toBe(true);
+    // The redundant cleanup transition never became an artifact event.
+    expect(events.filter((event) => event.type === "native_set_visible_false")).toHaveLength(1);
+    // Exactly one hidden transition in the deselect+cleanup interval sequence:
+    // after the restore, the second native hide is a NEW state change.
+    expect(hiddenTransitions).toHaveLength(2);
+    expect(hiddenTransitions[0].type).toBe("tab_deselected");
+    expect(hiddenTransitions[1].type).toBe("native_set_visible_false");
+    expect(events.some((event) => event.type === "tab_reselected")).toBe(true);
+  });
+
+  it("persists factualConfirmation annotations atomically before finalize and hashes the annotated log in the manifest", async () => {
+    const directory = await captureRoot();
+    let frames = 0;
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-annotate-1",
+      captureSessionId: "capture-annotate-1",
+      tabId: "tab-annotate-1",
+      conversationId: "conversation-1",
+      directory,
+      intervalMs: 100,
+      frameSource: { captureFrame: async () => Buffer.from(`frame-${++frames}`) },
+    });
+    owner.start();
+    owner.recordTransition({
+      type: "native_set_visible_false",
+      hiddenState: "native_set_visible_false",
+      visibility: "hidden",
+    });
+    const hiddenSequence = 2;
+    owner.annotateHiddenEventConfirmation({
+      sequence: hiddenSequence,
+      confirmation: {
+        mechanism: "probe-independent-observation",
+        evidence: { observable: "tab visibility", observation: "isTabVisible(tabId) === false" },
+        independentObservable: true,
+        confirmed: true,
+        reviewRunId: "review-run-annotate-1",
+        captureSessionId: "capture-annotate-1",
+      },
+    });
+    // Frames/events after the rewrite keep appending normally.
+    owner.recordTransition({ type: "view_shown", visibility: "visible" });
+    await new Promise((resolve) => setTimeout(resolve, 130));
+    const result = await owner.finalize("complete_review_run");
+
+    const eventsText = readFileSync(join(directory, "events.jsonl"), "utf8");
+    const events = eventsText
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const annotated = events.find((event) => event.sequence === hiddenSequence);
+    expect(annotated).toMatchObject({
+      type: "native_set_visible_false",
+      visibility: "hidden",
+      factualConfirmation: {
+        mechanism: "probe-independent-observation",
+        evidence: { observable: "tab visibility", observation: "isTabVisible(tabId) === false" },
+        independentObservable: true,
+        confirmed: true,
+        reviewRunId: "review-run-annotate-1",
+        captureSessionId: "capture-annotate-1",
+      },
+    });
+    expect(typeof annotated.factualConfirmation.confirmationVideoOffsetMs).toBe("number");
+    // No factual field of the original event was altered by the annotation.
+    expect(annotated.hiddenState).toBe("native_set_visible_false");
+    // No loss/corruption: every event is present exactly once, ordered.
+    const types = events.map((event) => event.type);
+    expect(types[0]).toBe("capture_started");
+    expect(types).toContain("view_shown");
+    expect(types.at(-1)).toBe("capture_stopped");
+    expect(new Set(events.map((event) => event.sequence)).size).toBe(events.length);
+    expect(events.some((event) => event.type === "frame_captured")).toBe(true);
+    // The manifest eventLog hash/size correspond to the annotated file.
+    const manifest = JSON.parse(readFileSync(result.manifestPath, "utf8"));
+    const { createHash } = await import("node:crypto");
+    const expectedHash = createHash("sha256").update(eventsText).digest("hex");
+    expect(manifest.artifacts.eventLog.sha256).toBe(expectedHash);
+    expect(manifest.artifacts.eventLog.sizeBytes).toBe(Buffer.byteLength(eventsText));
+  });
+
+  it("fails closed on invalid factualConfirmation annotations", async () => {
+    const directory = await captureRoot();
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-annotate-2",
+      captureSessionId: "capture-annotate-2",
+      tabId: "tab-annotate-2",
+      conversationId: "conversation-1",
+      directory,
+      frameSource: { captureFrame: async () => Buffer.from("frame") },
+    });
+    owner.start();
+    owner.recordTransition({
+      type: "native_set_visible_false",
+      hiddenState: "native_set_visible_false",
+      visibility: "hidden",
+    });
+    const valid = {
+      mechanism: "probe-independent-observation",
+      evidence: { observable: "tab visibility", observation: "isTabVisible(tabId) === false" },
+      independentObservable: true as const,
+      confirmed: true as const,
+      reviewRunId: "review-run-annotate-2",
+      captureSessionId: "capture-annotate-2",
+    };
+    // Unknown sequence.
+    expect(() =>
+      owner.annotateHiddenEventConfirmation({ sequence: 99, confirmation: valid }),
+    ).toThrow(/No capture event/);
+    // Divergent IDs.
+    expect(() =>
+      owner.annotateHiddenEventConfirmation({
+        sequence: 2,
+        confirmation: { ...valid, reviewRunId: "other-run" },
+      }),
+    ).toThrow(/diverge/);
+    // Incomplete/unconfirmed.
+    expect(() =>
+      owner.annotateHiddenEventConfirmation({
+        sequence: 2,
+        confirmation: { ...valid, confirmed: false as never },
+      }),
+    ).toThrow(/incomplete or not confirmed/);
+    expect(() =>
+      owner.annotateHiddenEventConfirmation({
+        sequence: 2,
+        confirmation: { ...valid, independentObservable: false as never },
+      }),
+    ).toThrow(/incomplete or not confirmed/);
+    // Non-hidden events cannot be annotated: capture_started is visible.
+    expect(() =>
+      owner.annotateHiddenEventConfirmation({ sequence: 1, confirmation: valid }),
+    ).toThrow(/hidden transition/);
+    // First valid annotation succeeds; overwrite is rejected.
+    owner.annotateHiddenEventConfirmation({ sequence: 2, confirmation: valid });
+    expect(() =>
+      owner.annotateHiddenEventConfirmation({ sequence: 2, confirmation: valid }),
+    ).toThrow(/overwritten/);
+    await owner.finalize("complete_review_run");
+    // After finalize the API fails closed.
+    expect(() =>
+      owner.annotateHiddenEventConfirmation({ sequence: 2, confirmation: valid }),
+    ).toThrow(/after finalize/);
+  });
 });

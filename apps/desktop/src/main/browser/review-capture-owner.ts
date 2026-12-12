@@ -1,5 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 export type CaptureVisibility = "visible" | "hidden";
@@ -28,6 +35,19 @@ type CaptureEvent = {
   videoOffsetMs: number;
   hiddenState?: string;
   detail?: string;
+  /** Write-only measurement metadata annotated by the probe/runner after
+   * independent factual confirmation of a hidden transition — never an
+   * alteration of the factual capture record itself. */
+  factualConfirmation?: {
+    mechanism: string;
+    evidence: { observable: string; observation: string };
+    independentObservable: true;
+    confirmed: true;
+    reviewRunId: string;
+    captureSessionId: string;
+    confirmationVideoOffsetMs: number;
+    reference?: Record<string, unknown>;
+  };
 };
 
 function sha256(data: Buffer | string): string {
@@ -164,6 +184,98 @@ export class ReviewRunCaptureOwner {
     return event;
   }
 
+  /**
+   * Factual-confirmation annotation for a hidden transition event, written by
+   * the probe/runner AFTER independent factual confirmation. This is
+   * write-only measurement metadata: it never alters the factual capture
+   * record — every original field of the event is preserved byte-identical
+   * and the annotation is persisted by an atomic rewrite of events.jsonl
+   * (temp file + rename within the same directory, synchronous on the main
+   * thread so frame/transition appends cannot interleave). Frames and events
+   * recorded afterwards keep appending normally, and the annotated file is
+   * what the owner manifest hashes at finalize.
+   */
+  annotateHiddenEventConfirmation(input: {
+    sequence: number;
+    confirmation: {
+      mechanism: string;
+      evidence: { observable: string; observation: string };
+      independentObservable: true;
+      confirmed: true;
+      reviewRunId: string;
+      captureSessionId: string;
+      reference?: Record<string, unknown>;
+    };
+  }): void {
+    if (this.state !== "running") {
+      throw new Error("Cannot annotate a capture event after finalize/failure");
+    }
+    const confirmation = input.confirmation;
+    if (
+      confirmation.confirmed !== true ||
+      confirmation.independentObservable !== true ||
+      typeof confirmation.mechanism !== "string" ||
+      confirmation.mechanism.length === 0 ||
+      typeof confirmation.evidence?.observable !== "string" ||
+      confirmation.evidence.observable.length === 0 ||
+      typeof confirmation.evidence?.observation !== "string" ||
+      confirmation.evidence.observation.length === 0
+    ) {
+      throw new Error("factualConfirmation annotation is incomplete or not confirmed");
+    }
+    if (
+      confirmation.reviewRunId !== this.input.reviewRunId ||
+      confirmation.captureSessionId !== this.input.captureSessionId
+    ) {
+      throw new Error("factualConfirmation reviewRunId/captureSessionId diverge from the owner");
+    }
+    const event = this.events.find((candidate) => candidate.sequence === input.sequence);
+    if (!event) {
+      throw new Error(`No capture event with sequence ${input.sequence} exists to annotate`);
+    }
+    if (
+      event.reviewRunId !== this.input.reviewRunId ||
+      event.captureSessionId !== this.input.captureSessionId
+    ) {
+      throw new Error("annotated event identity diverges from the capture owner");
+    }
+    if (event.type === "frame_captured" || event.visibility !== "hidden") {
+      throw new Error("factualConfirmation can only annotate a hidden transition event");
+    }
+    if (event.factualConfirmation !== undefined) {
+      throw new Error("factualConfirmation annotation cannot be overwritten");
+    }
+    event.factualConfirmation = {
+      mechanism: confirmation.mechanism,
+      evidence: {
+        observable: confirmation.evidence.observable,
+        observation: confirmation.evidence.observation,
+      },
+      independentObservable: true,
+      confirmed: true,
+      reviewRunId: confirmation.reviewRunId,
+      captureSessionId: confirmation.captureSessionId,
+      confirmationVideoOffsetMs: Date.now() - this.startedAt,
+      ...(confirmation.reference !== undefined ? { reference: confirmation.reference } : {}),
+    };
+    this.rewriteEventsJsonl();
+  }
+
+  /**
+   * Atomic rewrite of events.jsonl from the in-memory factual record. Every
+   * event is written exactly once with all of its original fields; the only
+   * difference from the append-only log is measurement metadata annotations
+   * merged into their event objects. Temp-write + rename inside the capture
+   * directory keeps the rewrite atomic against crashes and readers.
+   */
+  private rewriteEventsJsonl(): void {
+    const path = join(this.input.directory, "events.jsonl");
+    const tempPath = join(this.input.directory, "events.jsonl.rewrite-tmp");
+    const text = `${this.events.map((event) => JSON.stringify(event)).join("\n")}\n`;
+    writeFileSync(tempPath, text);
+    renameSync(tempPath, path);
+  }
+
   recordTransition(input: {
     type: string;
     hiddenState?: string;
@@ -173,6 +285,17 @@ export class ReviewRunCaptureOwner {
     nextConversationId?: string;
   }): void {
     if (this.state !== "running") return;
+    // Redundant hidden→hidden transitions are instrumentation noise, not
+    // visibility facts: the logical capture-surface state does not change when
+    // e.g. the tab_deselected cleanup also reports native_set_visible_false.
+    // Suppressing them is what makes exactly-one-hidden factual for the
+    // tab_deselected scenario. Scope is intentionally limited to
+    // hidden→hidden: a same-visibility VISIBLE event can still carry an
+    // independent semantic fact (restoration confirmations), so visible
+    // transitions are never deduplicated here.
+    if (input.visibility === "hidden" && this.currentVisibility() === "hidden") {
+      return;
+    }
     this.recordEvent(input.type, input.visibility, {
       ...(input.hiddenState ? { hiddenState: input.hiddenState } : {}),
       ...(input.conversationId ? { conversationId: input.conversationId } : {}),
@@ -293,6 +416,18 @@ export class ReviewRunCaptureRegistry {
 
   forTab(tabId: string): ReviewRunCaptureOwner[] {
     return [...this.active.values()].filter((owner) => owner.tabId === tabId);
+  }
+
+  annotateHiddenEventConfirmation(
+    reviewRunId: string,
+    captureSessionId: string,
+    input: Parameters<ReviewRunCaptureOwner["annotateHiddenEventConfirmation"]>[0],
+  ): void {
+    const owner = this.active.get(`${reviewRunId}:${captureSessionId}`);
+    if (!owner) {
+      throw new Error("No active capture owner exists for the annotated capture identity");
+    }
+    owner.annotateHiddenEventConfirmation(input);
   }
 
   recordTabTransition(
