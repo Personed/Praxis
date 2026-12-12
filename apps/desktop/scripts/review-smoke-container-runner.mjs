@@ -23,10 +23,10 @@ import { LOCAL_SERVER_PORT, startLocalModelServer } from "./rev-local-model.mjs"
 
 const FIXTURES = ["fixture-introduced-defect", "fixture-valid-change"];
 const MODEL_PORT = LOCAL_SERVER_PORT;
-const RUN_TIMEOUT_MS = 30 * 60 * 1000;
+const RUN_TIMEOUT_MS = 45 * 60 * 1000;
 const VERIFY_TIMEOUT_MS = 2 * 60 * 1000;
 const RUN_TIMEOUT_DERIVATION =
-  "harness-only per-fixture bound: the productive local publication timeout is 25 minutes, and the outer timeout must be at least that product bound plus boot/capture overhead. The measured strict 14B introduced-defect generation was about 16.1 minutes before packaged-app overhead, so the former 15 minute harness timeout would measure the harness rather than the product; the recalibrated bound is 30 minutes.";
+  "harness-only per-fixture bound: the productive local publication timeout is 40 minutes to cover the pinned 14B worst case of two generations under corrective retry plus capture/publication overhead. The outer timeout must exceed that inner productive bound plus boot/snapshot overhead, so the recalibrated per-fixture harness bound is 45 minutes; this is not a product criterion.";
 
 function envRequired(name) {
   const value = process.env[name];

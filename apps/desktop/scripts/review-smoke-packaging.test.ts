@@ -53,7 +53,7 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(probe).toContain("model:upsert-custom-provider");
     expect(probe).toContain("invokeProductIpcOverWebsocket");
     expect(probe).toContain("report.invocation.transport = admissionResult.transport");
-    expect(probe).toContain("LOCAL_PUBLICATION_TIMEOUT_MS = 1_500_000");
+    expect(probe).toContain("LOCAL_PUBLICATION_TIMEOUT_MS = 2_400_000");
     expect(probe).toContain("lifecycleTelemetry");
     expect(probe).toContain("t_firstTurnEnd");
     expect(probe).toContain("t_retryStart");
@@ -142,18 +142,19 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(runner).toContain("measurement artifacts");
     expect(runner).toContain("startLocalModelServer");
     expect(runner).toContain("./rev-local-model.mjs");
-    expect(runner).toContain("RUN_TIMEOUT_MS = 30 * 60 * 1000");
-    expect(runner).toContain("productive local publication timeout is 25 minutes");
+    expect(runner).toContain("RUN_TIMEOUT_MS = 45 * 60 * 1000");
+    expect(runner).toContain("productive local publication timeout is 40 minutes");
+    expect(runner).toContain("two generations under corrective retry");
     expect(runner).toContain(
-      "outer timeout must be at least that product bound plus boot/capture overhead",
+      "outer timeout must exceed that inner productive bound plus boot/snapshot overhead",
     );
-    expect(runner).toContain("recalibrated bound is 30 minutes");
+    expect(runner).toContain("per-fixture harness bound is 45 minutes");
     expect(runner).toContain("runTimeoutDerivation");
-    expect(orchestrator).toContain("PROOF_TIMEOUT_MS = 5_400_000");
+    expect(orchestrator).toContain("PROOF_TIMEOUT_MS = 6_300_000");
     expect(orchestrator).toContain(
-      "two sequential fixtures may each use the recalibrated 30 minute per-fixture run timeout",
+      "two sequential fixtures may each use the recalibrated 45 minute per-fixture run timeout",
     );
-    expect(orchestrator).toContain("proof container budget is 90 minutes");
+    expect(orchestrator).toContain("proof container budget is 105 minutes");
     expect(orchestrator).toContain("harness bound, not a product criterion");
     expect(orchestrator).toContain("proofTimeoutDerivation");
 
@@ -161,8 +162,11 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(probe).toContain("strict REV-017 verdict passes in packaged app");
     expect(probe).toContain("ReviewerChildOutputStore");
     expect(probe).toContain("evaluateTierMOutcome");
-    expect(probe).toContain("observed packaged first reviewer turns took 443-519s");
-    expect(probe).toContain("former arbitrary 840s harness bound");
+    expect(probe).toContain("packaged proof run 48937523918");
+    expect(probe).toContain("first-turn generation up to about 16.6 minutes");
+    expect(probe).toContain("worst-case generation is about 33.2 minutes");
+    expect(probe).toContain("probe budget at 2400s");
+    expect(probe).toContain("not a product criterion");
     expect(probe).toContain("MODUS_REVIEW_SMOKE_MODEL_ENDPOINT");
   });
 
