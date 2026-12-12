@@ -67,9 +67,14 @@ function copyFixture(fixtureRoot, workspace) {
   writeFileSync(join(workspace, "untracked.txt"), "untracked content\n");
 }
 
+function isExemptCodegraphCachePath(path) {
+  return path === ".codegraph" || path.startsWith(".codegraph/");
+}
+
 function scanWorkspaceFiles(root) {
   const hash = createHash("sha256");
   const files = {};
+  const exemptFiles = {};
   const visit = (directory) => {
     for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
       a.name.localeCompare(b.name),
@@ -82,17 +87,22 @@ function scanWorkspaceFiles(root) {
         const bytes = readFileSync(path);
         const fingerprintPath = path.slice(root.length);
         const displayPath = fingerprintPath.replace(/^\/+/, "");
-        hash.update(fingerprintPath);
-        hash.update(bytes);
-        files[displayPath] = {
+        const record = {
           sha256: createHash("sha256").update(bytes).digest("hex"),
           sizeBytes: bytes.length,
         };
+        if (isExemptCodegraphCachePath(displayPath)) {
+          exemptFiles[displayPath] = record;
+        } else {
+          hash.update(fingerprintPath);
+          hash.update(bytes);
+          files[displayPath] = record;
+        }
       }
     }
   };
   visit(root);
-  return { fingerprint: hash.digest("hex"), files };
+  return { fingerprint: hash.digest("hex"), files, exemptFiles };
 }
 
 function workspaceIndexEntries(workspace) {
@@ -112,6 +122,7 @@ function captureWorkspaceState(workspace) {
   return {
     fileFingerprint: scan.fingerprint,
     files: scan.files,
+    exemptFiles: scan.exemptFiles,
     head: git(workspace, ["rev-parse", "HEAD"]),
     indexTree: git(workspace, ["write-tree"]),
     indexEntries: workspaceIndexEntries(workspace),
@@ -142,6 +153,7 @@ function previewPaths(paths) {
 
 function compareWorkspaceStates(before, after) {
   const files = compareRecordMaps(before.files, after.files);
+  const exemptFiles = compareRecordMaps(before.exemptFiles, after.exemptFiles);
   const indexEntries = compareRecordMaps(before.indexEntries, after.indexEntries);
   const headChanged = before.head !== after.head;
   const indexTreeChanged = before.indexTree !== after.indexTree;
@@ -186,6 +198,7 @@ function compareWorkspaceStates(before, after) {
       changed: fileFingerprintChanged,
     },
     files,
+    exemptFiles,
     git: {
       head: { before: before.head, after: after.head, changed: headChanged },
       indexTree: {
@@ -437,6 +450,13 @@ async function runFixture({ fixtureId, fixturesRoot, outRoot, model, runtimeRoot
       workspaceStateAfterRun,
       workspaceStateAfterVerify,
     );
+    const exemptObservedPaths = [
+      ...new Set([
+        ...Object.keys(workspaceStateBefore.exemptFiles),
+        ...Object.keys(workspaceStateAfterRun.exemptFiles),
+        ...Object.keys(workspaceStateAfterVerify.exemptFiles),
+      ]),
+    ].sort();
     writeJson(join(fixtureOut, "workspace-mutation-report.json"), {
       schemaVersion: 1,
       kind: "packaged-review-smoke-workspace-mutation",
@@ -444,12 +464,20 @@ async function runFixture({ fixtureId, fixturesRoot, outRoot, model, runtimeRoot
       observedAfter: "run and cross-process verify phases",
       measurementSemantics: {
         worktree:
-          "recursive regular-file path and content comparison outside .git; file metadata, symlinks with no regular-file replacement, and .git internals are excluded",
+          "recursive regular-file path and content comparison outside .git; file metadata, symlinks with no regular-file replacement, and .git internals are excluded; exactly the .codegraph/ path prefix is enumerated separately as exempt product-managed cache and excluded from the fail-closed fingerprint",
         head: "git rev-parse HEAD before and after the packaged run/verify phases",
         index:
           "git write-tree before and after, with git ls-files --stage -z recorded as path-level diagnostics; stat-cache-only refreshes do not change the tree or these entries",
+        exemptions:
+          "exactly .codegraph/ is exempt because it is intentional product-managed derived cache, gitignored and written by workspace-select independently of review; every other path remains fail-closed",
         excluded:
           "git object database growth, refs other than HEAD, and .git/index stat-cache-only rewrites are not treated as workspace mutation by this harness gate",
+      },
+      exemptionReport: {
+        policy: "exact path prefix .codegraph/ only",
+        observedExemptPaths: exemptObservedPaths,
+        exemptedMutation: workspaceMutation.exemptFiles,
+        nonExemptMutation: workspaceMutation.files,
       },
       phaseAttribution: {
         duringRun: {
