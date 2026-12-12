@@ -1,3 +1,7 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import type { BrowserWindow as BrowserWindowType } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import type { ReviewDeliveryResult } from "../../shared/review-delivery";
@@ -60,17 +64,63 @@ function harness() {
   };
   let tabVisible = true;
   const captureEvents: Array<Record<string, unknown>> = [];
-  const captureEvent = (type: string, visibility: string, hiddenState?: string) => {
+  const frameIndexRows: Array<Record<string, unknown>> = [];
+  let captureClockMs = 1_000;
+  let frameCounter = 0;
+  const emitCaptureEvent = (
+    type: string,
+    visibility: string,
+    hiddenState?: string,
+    extra: Record<string, unknown> = {},
+  ) => {
+    captureClockMs += 10;
     captureEvents.push({
-      // The production capture owner assigns a monotonic sequence to every
-      // event; confirmations are frontier-scoped against it.
+      // The production capture owner assigns a monotonic sequence and a
+      // videoOffsetMs timestamp to every event; confirmations are
+      // frontier-scoped against the sequence and the hidden-frame dwell
+      // correlates videoOffsetMs with the frames index.
       sequence: captureEvents.length + 1,
+      videoOffsetMs: captureClockMs,
       type,
       visibility,
       reviewRunId: scope.runId,
       captureSessionId: "capture-1",
       ...(hiddenState ? { hiddenState } : {}),
+      ...extra,
     });
+    return captureEvents.at(-1) as Record<string, unknown>;
+  };
+  const emitHiddenFrame = (input: { offsetMsDelta?: number; visibility?: string } = {}) => {
+    frameCounter += 1;
+    const name = `frame-${frameCounter}.png`;
+    // The real pipeline's frame lands strictly after the hidden transition;
+    // the index entry is what packaging validates for videoOffsetMs ordering.
+    captureClockMs += input.offsetMsDelta ?? 5;
+    frameIndexRows.push({ frame: name, videoOffsetMs: captureClockMs });
+    emitCaptureEvent("frame_captured", input.visibility ?? "hidden", undefined, {
+      detail: `frames/${name}`,
+    });
+  };
+  const captureEvent = (type: string, visibility: string, hiddenState?: string) => {
+    return emitCaptureEvent(type, visibility, hiddenState);
+  };
+  // Continuous frame pump with production-parity visibility derivation: the
+  // real capture owner captures frames on an interval and labels each with
+  // the visibility of the latest non-frame transition. Tests that need
+  // frame-starvation control the pump explicitly.
+  let framePumpActive = true;
+  let framePumpVisibilityOverride: string | undefined;
+  const framePump = setInterval(() => {
+    if (!framePumpActive) return;
+    const lastTransition = [...captureEvents]
+      .reverse()
+      .find((event) => event.type !== "frame_captured");
+    const visibility = framePumpVisibilityOverride ?? lastTransition?.visibility ?? "visible";
+    emitHiddenFrame({ visibility: visibility as string });
+  }, 15);
+  framePump.unref?.();
+  const stopFramePump = () => {
+    framePumpActive = false;
   };
   const deps: ConstructorParameters<typeof ReviewRunBrowserRunner>[0] = {
     lifecycle,
@@ -103,12 +153,21 @@ function harness() {
       events.push("checkpoint");
     },
     readCaptureEvents: () => captureEvents,
+    readCaptureFrameIndex: () => frameIndexRows,
     isTabVisible: () => tabVisible,
   };
   return {
     beginInputs,
     captureEvent,
     captureEvents,
+    emitCaptureEvent,
+    emitHiddenFrame,
+    frameIndexRows,
+    framePump,
+    stopFramePump,
+    setFramePumpVisibilityOverride: (visibility: string | undefined) => {
+      framePumpVisibilityOverride = visibility;
+    },
     events,
     coordinator,
     deps,
@@ -412,15 +471,14 @@ describe("ReviewRunBrowserRunner", () => {
   });
 
   it("confirms conversation switch/resume through correlated capture events", async () => {
-    const { captureEvent, captureEvents, deps, runner } = harness();
+    const { captureEvent, deps, runner } = harness();
     deps.focusConversation = (_window, conversationId) => {
-      captureEvent(
+      const emitted = captureEvent(
         conversationId === input.conversationId ? "conversation_resumed" : "conversation_switched",
         conversationId === input.conversationId ? "visible" : "hidden",
         conversationId === input.conversationId ? undefined : "conversation_switched",
       );
-      const last = captureEvents.at(-1);
-      if (last) last.nextConversationId = conversationId;
+      if (emitted) emitted.nextConversationId = conversationId;
     };
 
     await runner.run({
@@ -655,6 +713,579 @@ describe("ReviewRunBrowserRunner", () => {
       }),
     ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
   }, 10_000);
+
+  it("orders hidden transition, qualifying hidden frame, duringHidden checkpoint and restore factually", async () => {
+    const { captureEvents, events, runner } = harness();
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      steps: [
+        { type: "hide" },
+        { type: "checkpoint", kind: "duringHidden", frameMarker: 1 },
+        { type: "show", bounds: { x: 0, y: 0, width: 800, height: 600 } },
+      ],
+    });
+
+    const hiddenTransition = captureEvents.findIndex(
+      (event) => event.type === "native_set_visible_false",
+    );
+    const hiddenFrame = captureEvents.findIndex(
+      (event) => event.type === "frame_captured" && event.visibility === "hidden",
+    );
+    expect(hiddenTransition).toBeGreaterThanOrEqual(0);
+    expect(hiddenFrame).toBeGreaterThan(hiddenTransition);
+    const checkpointOrder = events.indexOf("checkpoint");
+    // The initial pre-capture show also emits "show"; the restore-step show is
+    // the last one.
+    const restoreShowOrder = events.lastIndexOf("show");
+    expect(checkpointOrder).toBeGreaterThan(events.indexOf("hide"));
+    expect(restoreShowOrder).toBeGreaterThan(checkpointOrder);
+  });
+
+  it("does not count a hidden frame captured before the hidden induction", async () => {
+    const { emitCaptureEvent, emitHiddenFrame, stopFramePump, deps, events, runner } = harness();
+    stopFramePump();
+    // Qualifying-looking frame exists BEFORE the induction; after the hidden
+    // transition is confirmed no new frame ever arrives, so the dwell must
+    // time out even though a hidden frame exists in the artifact.
+    emitHiddenFrame();
+    deps.isTabVisible = () => false;
+    deps.hideTab = () => {
+      emitCaptureEvent("native_set_visible_false", "hidden", "native_set_visible_false");
+    };
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [{ type: "hide" }],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(events).not.toContain("complete");
+  }, 10_000);
+
+  it("does not count a posterior frame whose visibility is visible", async () => {
+    const { emitCaptureEvent, emitHiddenFrame, stopFramePump, deps, runner } = harness();
+    stopFramePump();
+    deps.isTabVisible = () => false;
+    deps.hideTab = () => {
+      emitCaptureEvent("native_set_visible_false", "hidden", "native_set_visible_false");
+      // Posterior sequence, but visible — never qualifies for the hidden dwell.
+      emitHiddenFrame({ visibility: "visible" });
+    };
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [{ type: "hide" }],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+  }, 10_000);
+
+  it("does not count a posterior-sequence frame colliding on the hidden videoOffsetMs", async () => {
+    const { captureEvents, emitCaptureEvent, frameIndexRows, stopFramePump, deps, runner } =
+      harness();
+    stopFramePump();
+    deps.isTabVisible = () => false;
+    deps.hideTab = () => {
+      const transition = emitCaptureEvent(
+        "native_set_visible_false",
+        "hidden",
+        "native_set_visible_false",
+      );
+      // Frame with posterior sequence whose index entry collides on the exact
+      // same videoOffsetMs as the hidden transition — packaging requires
+      // strictly greater, so this must never qualify marginally.
+      frameIndexRows.push({ frame: "collide.png", videoOffsetMs: transition?.videoOffsetMs });
+      emitCaptureEvent("frame_captured", "hidden", undefined, { detail: "frames/collide.png" });
+    };
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [{ type: "hide" }],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    // The contaminating frame stays in the artifact — nothing is filtered.
+    expect(
+      captureEvents.some(
+        (event) => event.type === "frame_captured" && event.detail === "frames/collide.png",
+      ),
+    ).toBe(true);
+  }, 10_000);
+
+  it("fails before restore, checkpoint and completion when no hidden frame ever arrives", async () => {
+    const { emitCaptureEvent, stopFramePump, deps, events, runner } = harness();
+    stopFramePump();
+    deps.isTabVisible = () => false;
+    deps.hideTab = () => {
+      emitCaptureEvent("native_set_visible_false", "hidden", "native_set_visible_false");
+    };
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [
+          { type: "hide" },
+          { type: "checkpoint", kind: "duringHidden", frameMarker: 1 },
+          { type: "show", bounds: { x: 0, y: 0, width: 800, height: 600 } },
+        ],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(events).not.toContain("checkpoint");
+    // Only the initial pre-capture show may exist — never the restore-step one.
+    expect(events.indexOf("show")).toBe(events.lastIndexOf("show"));
+    expect(events).not.toContain("complete");
+  }, 10_000);
+
+  it("applies the hidden-frame dwell uniformly to all six hidden induction types", async () => {
+    // Each hidden induction type gets its transition confirmed but no
+    // qualifying hidden frame: every one must fail at the dwell, proving the
+    // dwell is wired uniformly rather than for a subset of controls.
+    const scenarios: Array<{
+      name: string;
+      wire: (harnessApi: ReturnType<typeof harness>) => void;
+      step: Record<string, unknown>;
+    }> = [
+      {
+        name: "native view hide",
+        wire: ({ deps, emitCaptureEvent }) => {
+          deps.isTabVisible = () => false;
+          deps.hideTab = () => {
+            emitCaptureEvent("native_set_visible_false", "hidden", "native_set_visible_false");
+          };
+        },
+        step: { type: "hide" },
+      },
+      {
+        name: "host tab deselection",
+        wire: ({ deps, emitCaptureEvent }) => {
+          deps.selectTab = () => {
+            emitCaptureEvent("tab_deselected", "hidden", "tab_deselected");
+          };
+          deps.getActiveTabId = () => "tab-2";
+        },
+        step: { type: "deselectTab" },
+      },
+      {
+        name: "window minimize",
+        wire: ({ deps, emitCaptureEvent }) => {
+          deps.windowControl = async () => {
+            emitCaptureEvent("window_minimized", "hidden", "window_minimized");
+          };
+          deps.getWindowState = async () => ({ minimized: true, visible: true });
+        },
+        step: { type: "minimizeWindow" },
+      },
+      {
+        name: "window hide",
+        wire: ({ deps, emitCaptureEvent }) => {
+          deps.windowControl = async () => {
+            emitCaptureEvent("window_hidden", "hidden", "window_hidden");
+          };
+          deps.getWindowState = async () => ({ minimized: false, visible: false });
+        },
+        step: { type: "hideWindow" },
+      },
+      {
+        name: "panel overlay suppression",
+        wire: ({ deps, emitCaptureEvent }) => {
+          deps.setPanelOverlay = async () => {
+            emitCaptureEvent(
+              "panel_suppressed_by_overlay",
+              "hidden",
+              "panel_suppressed_by_overlay",
+            );
+          };
+        },
+        step: { type: "suppressPanelWithOverlay", controlId: "overlay-1" },
+      },
+      {
+        name: "conversation switch",
+        wire: ({ deps, emitCaptureEvent }) => {
+          deps.focusConversation = () => {
+            const emitted = emitCaptureEvent(
+              "conversation_switched",
+              "hidden",
+              "conversation_switched",
+            );
+            if (emitted) emitted.nextConversationId = "conversation-alt";
+          };
+        },
+        step: { type: "switchConversation", conversationId: "conversation-alt" },
+      },
+    ];
+
+    await Promise.all(
+      scenarios.map(async (scenario) => {
+        const harnessApi = harness();
+        harnessApi.stopFramePump();
+        scenario.wire(harnessApi);
+        await expect(
+          harnessApi.runner.run({
+            ...input,
+            window: {} as BrowserWindowType,
+            initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+            controlTab: scenario.step.type === "deselectTab",
+            steps: [scenario.step as never],
+          }),
+        ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+      }),
+    );
+  }, 15_000);
+
+  it("orders the full frame-synchronized checkpoint sequence factually", async () => {
+    const { captureEvents, deps, events, runner } = harness();
+    deps.setFrameMarker = async () => {
+      events.push("marker");
+    };
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      steps: [
+        { type: "setFrameMarker", frameMarker: 10 },
+        { type: "checkpoint", kind: "beforeHidden", frameMarker: 10 },
+        { type: "hide" },
+        { type: "checkpoint", kind: "duringHidden", frameMarker: 40 },
+        { type: "show", bounds: { x: 0, y: 0, width: 800, height: 600 } },
+        { type: "setFrameMarker", frameMarker: 70 },
+        { type: "checkpoint", kind: "afterHidden", frameMarker: 70 },
+      ],
+    });
+
+    // Structural ordering: marker paint → checkpoint before → hidden induction
+    // → checkpoint during → restore → marker paint → checkpoint after.
+    const positions = {
+      marker1: events.indexOf("marker"),
+      beforeCheckpoint: events.indexOf("checkpoint"),
+      hide: events.indexOf("hide"),
+      duringCheckpoint: events.indexOf("checkpoint", events.indexOf("checkpoint") + 1),
+      restoreShow: events.lastIndexOf("show"),
+      marker2: events.lastIndexOf("marker"),
+      afterCheckpoint: events.lastIndexOf("checkpoint"),
+    };
+    expect(positions.marker1).toBeGreaterThanOrEqual(0);
+    expect(positions.beforeCheckpoint).toBeGreaterThan(positions.marker1);
+    expect(positions.hide).toBeGreaterThan(positions.beforeCheckpoint);
+    expect(positions.duringCheckpoint).toBeGreaterThan(positions.hide);
+    expect(positions.restoreShow).toBeGreaterThan(positions.duringCheckpoint);
+    expect(positions.marker2).toBeGreaterThan(positions.restoreShow);
+    expect(positions.afterCheckpoint).toBeGreaterThan(positions.marker2);
+
+    // Structural monotonicity of the video offsets the checkpoints prove:
+    // hidden-visibility frames exist strictly inside the hidden interval and
+    // visible frames surround them, so the packaging inequality is structural.
+    const hiddenTransition = captureEvents.find(
+      (event) => event.type === "native_set_visible_false",
+    );
+    const hiddenFrames = captureEvents.filter(
+      (event) => event.type === "frame_captured" && event.visibility === "hidden",
+    );
+    expect(hiddenFrames.length).toBeGreaterThan(0);
+    expect(
+      hiddenFrames.every(
+        (event) =>
+          typeof event.videoOffsetMs === "number" &&
+          typeof hiddenTransition?.videoOffsetMs === "number" &&
+          event.videoOffsetMs > hiddenTransition.videoOffsetMs,
+      ),
+    ).toBe(true);
+  });
+
+  it("does not satisfy a visible checkpoint with a single posterior frame — in-flight capture is not post-paint proof", async () => {
+    const { emitHiddenFrame, stopFramePump, deps, events, runner } = harness();
+    stopFramePump();
+    deps.setFrameMarker = async () => {};
+    // Exactly one visible frame lands after the checkpoint frontier: a capture
+    // already in flight can complete after the paint without having started
+    // after it, so the conservative mechanism requires a second posterior
+    // frame and this must time out without registering the checkpoint.
+    setTimeout(() => emitHiddenFrame({ visibility: "visible" }), 30).unref?.();
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [
+          { type: "setFrameMarker", frameMarker: 10 },
+          { type: "checkpoint", kind: "beforeHidden", frameMarker: 10 },
+        ],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(events).not.toContain("checkpoint");
+    expect(events).not.toContain("complete");
+  }, 10_000);
+
+  it("satisfies a visible checkpoint once two posterior frames prove post-paint capture", async () => {
+    const { deps, events, runner } = harness();
+    deps.setFrameMarker = async () => {};
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      steps: [
+        { type: "setFrameMarker", frameMarker: 10 },
+        { type: "checkpoint", kind: "beforeHidden", frameMarker: 10 },
+      ],
+    });
+    expect(events).toContain("checkpoint");
+  });
+
+  it("fails before checkpoint registration when no post-paint frame ever arrives", async () => {
+    const { stopFramePump, deps, events, runner } = harness();
+    stopFramePump();
+    deps.setFrameMarker = async () => {};
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [
+          { type: "setFrameMarker", frameMarker: 10 },
+          { type: "checkpoint", kind: "beforeHidden", frameMarker: 10 },
+        ],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(events).not.toContain("checkpoint");
+    expect(events).not.toContain("complete");
+  }, 10_000);
+
+  it("fails closed when the frame marker paint times out", async () => {
+    const { deps, events, runner } = harness();
+    deps.setFrameMarker = async () => {
+      throw new Error("frame marker paint was not observed within 3000ms");
+    };
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [{ type: "setFrameMarker", frameMarker: 10 }],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(events).not.toContain("checkpoint");
+    expect(events).not.toContain("complete");
+  });
+
+  it("annotates hidden confirmations with the exact adjudicated mechanism per transition type", async () => {
+    const annotations: Array<Record<string, unknown>> = [];
+    const { captureEvent, deps, runner } = harness();
+    deps.annotateHiddenConfirmation = (input) => {
+      annotations.push(input as unknown as Record<string, unknown>);
+    };
+    let activeTabId = "tab-2";
+    deps.selectTab = (_window: BrowserWindowType, tabId: string) => {
+      activeTabId = tabId;
+      const deselected = tabId !== "tab-2";
+      captureEvent(
+        deselected ? "tab_deselected" : "tab_reselected",
+        deselected ? "hidden" : "visible",
+        deselected ? "tab_deselected" : undefined,
+      );
+    };
+    deps.getActiveTabId = () => activeTabId;
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      controlTab: true,
+      steps: [{ type: "deselectTab" }, { type: "reselectTab" }],
+    });
+
+    // Exactly one annotation: the hidden deselection — never the visible restore.
+    expect(annotations).toHaveLength(1);
+    const annotation = annotations[0] as {
+      reviewRunId: string;
+      captureSessionId: string;
+      sequence: number;
+      confirmation: {
+        mechanism: string;
+        independentObservable: boolean;
+        confirmed: boolean;
+        evidence: { observable: string; observation: string };
+        reference: { eventType: string; sequence: number; videoOffsetMs: number };
+      };
+    };
+    expect(annotation.reviewRunId).toBe(scope.runId);
+    expect(annotation.captureSessionId).toBe("capture-1");
+    expect(typeof annotation.sequence).toBe("number");
+    expect(annotation.confirmation.mechanism).toBe("deselect_hosting_tab_factually");
+    expect(annotation.confirmation.independentObservable).toBe(true);
+    expect(annotation.confirmation.confirmed).toBe(true);
+    expect(annotation.confirmation.evidence.observable.length).toBeGreaterThan(0);
+    expect(annotation.confirmation.evidence.observation.length).toBeGreaterThan(0);
+    expect(annotation.confirmation.reference.eventType).toBe("tab_deselected");
+    expect(typeof annotation.confirmation.reference.sequence).toBe("number");
+    expect(typeof annotation.confirmation.reference.videoOffsetMs).toBe("number");
+  });
+
+  it("annotates window and overlay hidden transitions with their exact adjudicated mechanisms", async () => {
+    const annotations: Array<Record<string, unknown>> = [];
+    const { captureEvent, deps, runner } = harness();
+    deps.annotateHiddenConfirmation = (input) => {
+      annotations.push(input as unknown as Record<string, unknown>);
+    };
+    const nativeState = { minimized: false, visible: true };
+    deps.windowControl = async (action) => {
+      if (action === "minimize") {
+        nativeState.minimized = true;
+        captureEvent("window_minimized", "hidden", "window_minimized");
+      } else if (action === "restore") {
+        nativeState.minimized = false;
+        captureEvent("window_restored", "visible");
+      }
+    };
+    deps.getWindowState = async () => nativeState;
+    deps.setPanelOverlay = async (_window, _controlId, active) => {
+      captureEvent(
+        active ? "panel_suppressed_by_overlay" : "overlay_removed",
+        active ? "hidden" : "visible",
+        active ? "panel_suppressed_by_overlay" : undefined,
+      );
+    };
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      steps: [
+        { type: "minimizeWindow" },
+        { type: "restoreWindow" },
+        { type: "suppressPanelWithOverlay", controlId: "overlay-1" },
+        { type: "removePanelOverlay", controlId: "overlay-1" },
+      ],
+    });
+
+    const mechanisms = annotations.map(
+      (annotation) =>
+        (annotation as { confirmation: { mechanism: string } }).confirmation.mechanism,
+    );
+    expect(mechanisms).toEqual([
+      "minimize_host_window_factually",
+      "suppress_panel_with_overlay_factually",
+    ]);
+  });
+
+  it("fails closed before restore and completion when the hidden confirmation annotation is rejected", async () => {
+    const { deps, events, runner } = harness();
+    deps.annotateHiddenConfirmation = () => {
+      throw new Error("factualConfirmation annotation cannot be overwritten");
+    };
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [
+          { type: "hide" },
+          { type: "show", bounds: { x: 0, y: 0, width: 800, height: 600 } },
+        ],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(events).not.toContain("checkpoint");
+    expect(events).not.toContain("complete");
+    // Restore never happened: only the initial pre-capture show exists.
+    expect(events.indexOf("show")).toBe(events.lastIndexOf("show"));
+  });
+
+  it("writes the factual control trace incrementally with exact correlations", async () => {
+    const readTrace = readFileSync;
+    const traceDir = mkdtempSync(join(tmpdir(), "modus-trace-test-"));
+    const tracePath = join(traceDir, "nested", "control-trace.jsonl");
+    try {
+      const { deps, runner } = harness();
+      deps.setFrameMarker = async () => {};
+
+      await runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        hiddenView: { hiddenState: "native_set_visible_false", tracePath },
+        steps: [
+          { type: "setFrameMarker", frameMarker: 10 },
+          { type: "checkpoint", kind: "beforeHidden", frameMarker: 10 },
+          { type: "hide" },
+          { type: "checkpoint", kind: "duringHidden", frameMarker: 40 },
+          { type: "show", bounds: { x: 0, y: 0, width: 800, height: 600 } },
+          { type: "checkpoint", kind: "afterHidden", frameMarker: 70 },
+        ],
+      });
+
+      // The trace exists from execution and is incremental JSONL — every line
+      // parses independently, carries wall-clock/elapsed/IDs, and facts are
+      // ordered factually.
+      const lines = readTrace(tracePath, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      expect(lines.length).toBeGreaterThan(6);
+      for (const line of lines) {
+        expect(typeof line.wallClock).toBe("string");
+        expect(typeof line.elapsedMs).toBe("number");
+      }
+      const facts = lines.map((line) => line.fact);
+      expect(facts[0]).toBe("runner_started");
+      expect(facts).toContain("capture_started");
+      expect(facts).toContain("marker_mutated_and_painted");
+      expect(facts).toContain("checkpoint_emitted");
+      expect(facts).toContain("hidden_frame_confirmed");
+      expect(facts).toContain("independent_observable_confirmed");
+      expect(facts).toContain("capture_event_confirmed");
+      const order = (fact: string) => facts.indexOf(fact);
+      expect(order("runner_started")).toBeLessThan(order("capture_started"));
+      expect(order("marker_mutated_and_painted")).toBeLessThan(facts.indexOf("checkpoint_emitted"));
+      expect(order("control_action_induced")).toBeGreaterThan(order("capture_started"));
+      const hiddenFrame = lines.find((line) => line.fact === "hidden_frame_confirmed");
+      expect(hiddenFrame).toMatchObject({
+        reviewRunId: scope.runId,
+        captureSessionId: "capture-1",
+      });
+      expect(typeof hiddenFrame.frameVideoOffsetMs).toBe("number");
+      const checkpoints = lines.filter((line) => line.fact === "checkpoint_emitted");
+      expect(checkpoints.map((line) => line.kind)).toEqual([
+        "beforeHidden",
+        "duringHidden",
+        "afterHidden",
+      ]);
+    } finally {
+      rmSync(traceDir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails closed before capture activity when the control trace cannot be initialized", async () => {
+    const { events, runner } = harness();
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        hiddenView: {
+          hiddenState: "native_set_visible_false",
+          // A path through a file-as-directory cannot be created.
+          tracePath: join("/dev/null", "impossible", "trace.jsonl"),
+        },
+        steps: [],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(events).not.toContain("begin");
+  });
 
   it("refuses a non-running ReviewRun before creating browser resources", async () => {
     const { deps, events, runner } = harness();

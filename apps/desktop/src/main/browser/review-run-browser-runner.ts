@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import type { BrowserWindow as BrowserWindowType } from "electron";
 import type { BrowserBounds } from "../../shared/contracts";
@@ -119,6 +119,21 @@ type RunnerDeps = {
   selectTab?(window: BrowserWindowType, tabId: string): void;
   setFrameMarker?(tabId: string, frameMarker: number): Promise<void>;
   readCaptureEvents?(captureDirectory: string): CaptureEvent[];
+  readCaptureFrameIndex?(captureDirectory: string): Array<Record<string, unknown>>;
+  annotateHiddenConfirmation?(input: {
+    reviewRunId: string;
+    captureSessionId: string;
+    sequence: number;
+    confirmation: {
+      mechanism: string;
+      evidence: { observable: string; observation: string };
+      independentObservable: true;
+      confirmed: true;
+      reviewRunId: string;
+      captureSessionId: string;
+      reference?: Record<string, unknown>;
+    };
+  }): void;
   isTabVisible?(tabId: string): boolean | undefined;
   getActiveTabId?(workspaceId: string): string | undefined;
   windowControl?(action: "minimize" | "restore" | "hide" | "show"): Promise<void>;
@@ -129,12 +144,72 @@ type RunnerDeps = {
   focusConversation?(window: BrowserWindowType, conversationId: string): void;
 };
 
+/**
+ * Exact annotation mechanisms per hidden transition type, adjudicated by the
+ * Backend: the annotation identifies factually HOW the hidden state was
+ * induced, never a generic description.
+ */
+const HIDDEN_INDUCTION_MECHANISM: Record<string, string> = {
+  tab_deselected: "deselect_hosting_tab_factually",
+  panel_suppressed_by_overlay: "suppress_panel_with_overlay_factually",
+  window_minimized: "minimize_host_window_factually",
+  window_hidden: "hide_host_window_factually",
+  native_set_visible_false: "set_native_view_invisible_factually",
+  conversation_switched: "switch_active_conversation_within_same_run_factually",
+};
+
+/**
+ * Incremental factual control trace: one JSON line per fact, appended
+ * synchronously as the fact happens — never post-processed reconstruction.
+ * Write failure at any point is infrastructure-inconclusive evidence that the
+ * trace is incomplete, so it fails closed instead of producing a partial
+ * artifact silently.
+ */
+class HiddenViewControlTrace {
+  private readonly startedAt = Date.now();
+
+  constructor(private readonly path: string) {
+    try {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, "");
+    } catch (error) {
+      throw infrastructureInconclusive(
+        `control trace could not be initialized: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  record(fact: string, details: Record<string, unknown> = {}): void {
+    const line = {
+      fact,
+      wallClock: new Date().toISOString(),
+      elapsedMs: Date.now() - this.startedAt,
+      ...details,
+    };
+    try {
+      appendFileSync(this.path, `${JSON.stringify(line)}\n`);
+    } catch (error) {
+      throw infrastructureInconclusive(
+        `control trace append failed for ${fact}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+}
+
 function readProductionCaptureEvents(captureDirectory: string): CaptureEvent[] {
   const path = join(captureDirectory, "events.jsonl");
   if (!existsSync(path)) return [];
   const text = readFileSync(path, "utf8").trim();
   if (!text) return [];
   return text.split("\n").map((line) => JSON.parse(line) as CaptureEvent);
+}
+
+function readProductionCaptureFrameIndex(captureDirectory: string): Array<Record<string, unknown>> {
+  const path = join(captureDirectory, "frames", "index.jsonl");
+  if (!existsSync(path)) return [];
+  const text = readFileSync(path, "utf8").trim();
+  if (!text) return [];
+  return text.split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
 }
 
 const CONTROL_CONFIRMATION_TIMEOUT_MS = 3_000;
@@ -165,7 +240,17 @@ async function waitForFactualObservation(
  * complete REV-008 runner and produces no hidden-view proof by itself.
  */
 export class ReviewRunBrowserRunner {
+  private activeTrace: HiddenViewControlTrace | undefined;
+
   constructor(private readonly deps: RunnerDeps) {}
+
+  private trace(
+    fact: string,
+    details: Record<string, unknown> = {},
+    ids: { reviewRunId?: string; captureSessionId?: string } = {},
+  ): void {
+    this.activeTrace?.record(fact, { ...ids, ...details });
+  }
 
   async run(input: {
     scope: ReviewExecutionScope;
@@ -194,6 +279,15 @@ export class ReviewRunBrowserRunner {
     const initialRun = this.deps.lifecycle.getRun(input.scope);
     if (initialRun.executionStatus !== "running") {
       throw new Error("ReviewRun browser execution requires a running ReviewRun");
+    }
+    if (input.hiddenView) {
+      // Trace initialization is fail-closed BEFORE any capture activity: a
+      // trace that cannot be written is not a factual control record.
+      this.activeTrace = new HiddenViewControlTrace(input.hiddenView.tracePath);
+      this.trace("runner_started", {
+        reviewRunId: input.scope.runId,
+        hiddenState: input.hiddenView.hiddenState,
+      });
     }
 
     let tabId: string | undefined;
@@ -262,6 +356,7 @@ export class ReviewRunBrowserRunner {
       const finalizer =
         input.finalizer ??
         (input.hiddenView ? new ReviewRunHiddenViewRawFinalizer(input.hiddenView) : undefined);
+      this.trace("capture_surface_settled", { reviewRunId: input.scope.runId });
       const capture = await this.deps.coordinator.begin({
         scope: input.scope,
         attemptId: input.attemptId,
@@ -272,6 +367,10 @@ export class ReviewRunBrowserRunner {
         ...(finalizer ? { finalizer } : {}),
       });
       captureActive = true;
+      this.trace("capture_started", {
+        reviewRunId: input.scope.runId,
+        captureSessionId: capture.captureSessionId,
+      });
 
       for (const step of input.steps) {
         await this.executeStep(
@@ -287,6 +386,10 @@ export class ReviewRunBrowserRunner {
         input.onStep?.(step);
       }
 
+      this.trace("capture_completing", {
+        reviewRunId: input.scope.runId,
+        captureSessionId: capture.captureSessionId,
+      });
       completionAttempted = true;
       const completion = await this.deps.coordinator.complete(input.scope.runId);
       captureActive = false;
@@ -379,18 +482,38 @@ export class ReviewRunBrowserRunner {
         } else {
           await this.deps.navigate({ workspaceId, tabId, url: step.url });
         }
+        this.trace("fixture_navigation_committed", {
+          reviewRunId,
+          captureSessionId: capture.captureSessionId,
+          step: "navigate",
+          url: step.url,
+        });
         return;
       case "setFrameMarker":
-        await this.induceControl(capture, "hidden-view frame marker update", async () => {
-          if (!this.deps.setFrameMarker) throw new Error("frame marker control unavailable");
-          await this.deps.setFrameMarker(tabId, step.frameMarker);
+        await this.induceControl(
+          capture,
+          reviewRunId,
+          "hidden-view frame marker update",
+          async () => {
+            if (!this.deps.setFrameMarker) throw new Error("frame marker control unavailable");
+            await this.deps.setFrameMarker(tabId, step.frameMarker);
+          },
+        );
+        this.trace("marker_mutated_and_painted", {
+          reviewRunId,
+          captureSessionId: capture.captureSessionId,
+          step: "setFrameMarker",
+          frameMarker: step.frameMarker,
         });
         return;
       case "hide": {
-        const hideFrontier = await this.induceControl(capture, "native view hide", () =>
-          this.deps.hideTab(tabId),
+        const hideFrontier = await this.induceControl(
+          capture,
+          reviewRunId,
+          "native view hide",
+          () => this.deps.hideTab(tabId),
         );
-        await this.confirmControl(
+        await this.confirmHiddenControl(
           capture,
           reviewRunId,
           "native_set_visible_false hidden",
@@ -407,8 +530,11 @@ export class ReviewRunBrowserRunner {
       }
       case "show": {
         if (!window) throw infrastructureInconclusive("native view show requires the host window");
-        const showFrontier = await this.induceControl(capture, "native view show", () =>
-          this.deps.showTab(window, tabId, step.bounds),
+        const showFrontier = await this.induceControl(
+          capture,
+          reviewRunId,
+          "native view show",
+          () => this.deps.showTab(window, tabId, step.bounds),
         );
         await this.confirmControl(
           capture,
@@ -430,10 +556,13 @@ export class ReviewRunBrowserRunner {
         if (!controlTabId) {
           throw infrastructureInconclusive("tab deselection requires a factual control tab");
         }
-        const deselectFrontier = await this.induceControl(capture, "host tab deselection", () =>
-          this.deps.selectTab?.(window, controlTabId),
+        const deselectFrontier = await this.induceControl(
+          capture,
+          reviewRunId,
+          "host tab deselection",
+          () => this.deps.selectTab?.(window, controlTabId),
         );
-        await this.confirmControl(
+        await this.confirmHiddenControl(
           capture,
           reviewRunId,
           "host tab deselection",
@@ -450,8 +579,11 @@ export class ReviewRunBrowserRunner {
       }
       case "reselectTab": {
         if (!window) throw infrastructureInconclusive("tab reselection requires the host window");
-        const reselectFrontier = await this.induceControl(capture, "capture tab reselection", () =>
-          this.deps.selectTab?.(window, tabId),
+        const reselectFrontier = await this.induceControl(
+          capture,
+          reviewRunId,
+          "capture tab reselection",
+          () => this.deps.selectTab?.(window, tabId),
         );
         await this.confirmControl(
           capture,
@@ -503,13 +635,14 @@ export class ReviewRunBrowserRunner {
           throw infrastructureInconclusive("overlay suppression requires the host window");
         const suppressFrontier = await this.induceControl(
           capture,
+          reviewRunId,
           "panel overlay suppression",
           async () => {
             if (!this.deps.setPanelOverlay) throw new Error("overlay control unavailable");
             await this.deps.setPanelOverlay(window, step.controlId, true);
           },
         );
-        await this.confirmControl(
+        await this.confirmHiddenControl(
           capture,
           reviewRunId,
           "panel overlay suppression",
@@ -527,6 +660,7 @@ export class ReviewRunBrowserRunner {
         if (!window) throw infrastructureInconclusive("overlay removal requires the host window");
         const removalFrontier = await this.induceControl(
           capture,
+          reviewRunId,
           "panel overlay removal",
           async () => {
             if (!this.deps.setPanelOverlay) throw new Error("overlay control unavailable");
@@ -551,10 +685,13 @@ export class ReviewRunBrowserRunner {
         if (!window) {
           throw infrastructureInconclusive("conversation switching requires the host window");
         }
-        const switchFrontier = await this.induceControl(capture, "active conversation switch", () =>
-          this.deps.focusConversation?.(window, step.conversationId),
+        const switchFrontier = await this.induceControl(
+          capture,
+          reviewRunId,
+          "active conversation switch",
+          () => this.deps.focusConversation?.(window, step.conversationId),
         );
-        await this.confirmControl(
+        await this.confirmHiddenControl(
           capture,
           reviewRunId,
           "active conversation switch",
@@ -575,6 +712,7 @@ export class ReviewRunBrowserRunner {
         }
         const resumeFrontier = await this.induceControl(
           capture,
+          reviewRunId,
           "original conversation resumption",
           () => this.deps.focusConversation?.(window, originalConversationId),
         );
@@ -594,7 +732,7 @@ export class ReviewRunBrowserRunner {
         return;
       }
       case "checkpoint":
-        this.deps.checkpoint(reviewRunId, step.kind, step.frameMarker);
+        await this.executeCheckpoint(step, capture, reviewRunId);
         return;
     }
   }
@@ -609,6 +747,7 @@ export class ReviewRunBrowserRunner {
    */
   private async induceControl(
     capture: CaptureContext,
+    reviewRunId: string,
     description: string,
     action: () => unknown | Promise<unknown>,
   ): Promise<number> {
@@ -626,6 +765,12 @@ export class ReviewRunBrowserRunner {
         }`,
       );
     }
+    this.trace("control_action_induced", {
+      reviewRunId,
+      captureSessionId: capture.captureSessionId,
+      mechanism: description,
+      frontierSequence: frontier,
+    });
     return frontier;
   }
 
@@ -634,6 +779,13 @@ export class ReviewRunBrowserRunner {
       throw infrastructureInconclusive("capture event confirmation is unavailable");
     }
     return this.deps.readCaptureEvents(capture.captureDirectory);
+  }
+
+  private captureFrameIndex(capture: CaptureContext): Array<Record<string, unknown>> {
+    if (!this.deps.readCaptureFrameIndex) {
+      throw infrastructureInconclusive("capture frame index confirmation is unavailable");
+    }
+    return this.deps.readCaptureFrameIndex(capture.captureDirectory);
   }
 
   private async confirmControl(
@@ -645,20 +797,280 @@ export class ReviewRunBrowserRunner {
       event: (event: CaptureEvent) => boolean;
     },
     frontier: number,
-  ): Promise<void> {
+  ): Promise<CaptureEvent> {
     if (input.observe) {
       await waitForFactualObservation(`${description} independent observable`, input.observe);
+      this.trace("independent_observable_confirmed", {
+        reviewRunId,
+        captureSessionId: capture.captureSessionId,
+        mechanism: description,
+      });
     }
-    await waitForFactualObservation(`${description} capture event`, () =>
-      this.captureEvents(capture).some(
+    let matched: CaptureEvent | undefined;
+    await waitForFactualObservation(`${description} capture event`, () => {
+      matched = this.captureEvents(capture).find(
         (event) =>
           event.reviewRunId === reviewRunId &&
           event.captureSessionId === capture.captureSessionId &&
           typeof event.sequence === "number" &&
           event.sequence > frontier &&
           input.event(event),
-      ),
+      );
+      return matched !== undefined;
+    });
+    if (!matched) {
+      throw infrastructureInconclusive(`${description} capture event was not factually confirmed`);
+    }
+    this.trace("capture_event_confirmed", {
+      reviewRunId,
+      captureSessionId: capture.captureSessionId,
+      mechanism: description,
+      eventType: matched.type,
+      sequence: matched.sequence,
+      videoOffsetMs: matched.videoOffsetMs,
+    });
+    return matched;
+  }
+
+  /**
+   * Hidden-frame dwell: after a hidden induction is confirmed, the induced
+   * state is factually held until the capture pipeline itself produces the
+   * first frame inside the hidden interval — a `frame_captured` event with
+   * hidden visibility whose sequence is posterior to the hidden transition
+   * AND whose correlated frames/index.jsonl entry has a strictly greater
+   * videoOffsetMs than the hidden event (packaging validates
+   * `frame.videoOffsetMs > firstHidden.videoOffsetMs`; sequence alone is not
+   * sufficient because same-millisecond collisions exist). A frame that
+   * collides on the same millisecond never qualifies marginally: the wait
+   * continues for a strictly posterior real frame. Nothing is fabricated,
+   * forced, or filtered — the dwell only holds the already-induced state
+   * until the real pipeline produces evidence, and any timeout fails closed
+   * as infrastructure_inconclusive before restore/checkpoint/completion.
+   */
+  private async awaitHiddenFrameEvidence(
+    capture: CaptureContext,
+    reviewRunId: string,
+    description: string,
+    hiddenEvent: CaptureEvent,
+  ): Promise<void> {
+    const hiddenSequence = hiddenEvent.sequence;
+    const hiddenOffset = hiddenEvent.videoOffsetMs;
+    if (typeof hiddenSequence !== "number" || typeof hiddenOffset !== "number") {
+      throw infrastructureInconclusive(
+        `${description} hidden transition event lacks factual sequence/videoOffsetMs`,
+      );
+    }
+    let qualifyingFrame: CaptureEvent | undefined;
+    let qualifyingOffsetMs: number | undefined;
+    await waitForFactualObservation(`${description} hidden-state capture frame`, () => {
+      qualifyingFrame = this.captureEvents(capture).find((event) => {
+        if (
+          event.reviewRunId !== reviewRunId ||
+          event.captureSessionId !== capture.captureSessionId ||
+          event.type !== "frame_captured" ||
+          event.visibility !== "hidden"
+        ) {
+          return false;
+        }
+        if (typeof event.sequence !== "number" || event.sequence <= hiddenSequence) {
+          return false;
+        }
+        if (typeof event.detail !== "string" || !event.detail.startsWith("frames/")) {
+          return false;
+        }
+        const frameName = event.detail.slice("frames/".length);
+        const entry = this.captureFrameIndex(capture).find((row) => row.frame === frameName);
+        if (
+          entry !== undefined &&
+          typeof entry.videoOffsetMs === "number" &&
+          entry.videoOffsetMs > hiddenOffset
+        ) {
+          qualifyingOffsetMs = entry.videoOffsetMs;
+          return true;
+        }
+        return false;
+      });
+      return qualifyingFrame !== undefined;
+    });
+    this.trace("hidden_frame_confirmed", {
+      reviewRunId,
+      captureSessionId: capture.captureSessionId,
+      mechanism: description,
+      frameDetail: qualifyingFrame?.detail,
+      sequence: qualifyingFrame?.sequence,
+      frameVideoOffsetMs: qualifyingOffsetMs,
+      hiddenEventSequence: hiddenEvent.sequence,
+      hiddenEventVideoOffsetMs: hiddenEvent.videoOffsetMs,
+    });
+  }
+
+  /**
+   * Frame-synchronized checkpoint: a checkpoint is only registered after the
+   * real capture pipeline produced frame evidence posterior to the frontier
+   * that the checkpoint semantically follows.
+   *
+   * - `duringHidden`: the frontier is the hidden transition event itself —
+   *   the qualifying frame must be hidden-visibility, posterior in sequence,
+   *   correlated to a frames/index.jsonl entry whose videoOffsetMs is
+   *   strictly greater than the hidden event's (packaging validates
+   *   `frame.videoOffsetMs > firstHidden.videoOffsetMs`; sequence alone is
+   *   insufficient because same-millisecond collisions exist). A frame
+   *   colliding on the same millisecond never qualifies marginally.
+   * - `beforeHidden`/`afterHidden`: the frontier is the checkpoint execution
+   *   start, which is strictly posterior to the marker paint completing in
+   *   the preceding `setFrameMarker` step (paint-factual via double-rAF).
+   *   Because a capture already in flight can COMPLETE after the frontier
+   *   without having STARTED after the paint, a single posterior frame event
+   *   is not factual post-paint evidence. The capture owner serializes frame
+   *   captures through `captureChain` — frame N+1 only begins after frame N
+   *   completes — so requiring TWO posterior visible frames makes the second
+   *   one factual post-paint evidence: the first completed after the
+   *   frontier, therefore the second both started and completed after the
+   *   paint. This conservative choice avoids inventing capture-start
+   *   timestamps in the owner/product.
+   *
+   * Any timeout or absence fails closed as infrastructure_inconclusive
+   * before the checkpoint is registered — nothing is fabricated, forced, or
+   * filtered from the artifact.
+   */
+  private async executeCheckpoint(
+    step: Extract<ReviewRunBrowserStep, { type: "checkpoint" }>,
+    capture: CaptureContext,
+    reviewRunId: string,
+  ): Promise<void> {
+    if (step.kind === "duringHidden") {
+      const hiddenEvent = [...this.captureEvents(capture)]
+        .reverse()
+        .find(
+          (event) =>
+            event.reviewRunId === reviewRunId &&
+            event.captureSessionId === capture.captureSessionId &&
+            event.type !== "frame_captured" &&
+            event.visibility === "hidden",
+        );
+      if (!hiddenEvent) {
+        throw infrastructureInconclusive(
+          "duringHidden checkpoint requires a factually confirmed hidden transition",
+        );
+      }
+      await this.awaitHiddenFrameEvidence(
+        capture,
+        reviewRunId,
+        "duringHidden checkpoint",
+        hiddenEvent,
+      );
+    } else {
+      const frontier = this.captureEvents(capture).reduce(
+        (max, event) =>
+          typeof event.sequence === "number" && event.sequence > max ? event.sequence : max,
+        0,
+      );
+      await waitForFactualObservation(`${step.kind} checkpoint post-paint capture frames`, () => {
+        const qualifying = this.captureEvents(capture).filter((event) => {
+          if (
+            event.reviewRunId !== reviewRunId ||
+            event.captureSessionId !== capture.captureSessionId ||
+            event.type !== "frame_captured" ||
+            event.visibility !== "visible"
+          ) {
+            return false;
+          }
+          if (typeof event.sequence !== "number" || event.sequence <= frontier) {
+            return false;
+          }
+          if (typeof event.detail !== "string" || !event.detail.startsWith("frames/")) {
+            return false;
+          }
+          const frameName = event.detail.slice("frames/".length);
+          const entry = this.captureFrameIndex(capture).find((row) => row.frame === frameName);
+          return entry !== undefined && typeof entry.videoOffsetMs === "number";
+        });
+        return qualifying.length >= 2;
+      });
+    }
+    this.deps.checkpoint(reviewRunId, step.kind, step.frameMarker);
+    this.trace("checkpoint_emitted", {
+      reviewRunId,
+      captureSessionId: capture.captureSessionId,
+      kind: step.kind,
+      frameMarker: step.frameMarker,
+    });
+  }
+
+  private async confirmHiddenControl(
+    capture: CaptureContext,
+    reviewRunId: string,
+    description: string,
+    input: {
+      observe?: () => boolean | Promise<boolean>;
+      event: (event: CaptureEvent) => boolean;
+    },
+    frontier: number,
+  ): Promise<void> {
+    const hiddenEvent = await this.confirmControl(
+      capture,
+      reviewRunId,
+      description,
+      input,
+      frontier,
     );
+    // Measurement metadata consumption of the capture-owner annotation API:
+    // the hidden transition was factually confirmed by frontier-scoped capture
+    // instrumentation plus the independent host-state observation, so the
+    // confirmation is annotated onto the artifact event before finalize with
+    // the exact adjudicated mechanism for the hidden transition type. Nothing
+    // is invented: the annotation records exactly the confirmation that
+    // already ran, restore/visible events are never annotated here, and any
+    // rejection fails closed before checkpoint/restore/completion.
+    if (this.deps.annotateHiddenConfirmation) {
+      const mechanism = HIDDEN_INDUCTION_MECHANISM[hiddenEvent.type as string];
+      if (!mechanism) {
+        throw infrastructureInconclusive(
+          `${description} hidden event type ${String(hiddenEvent.type)} has no adjudicated annotation mechanism`,
+        );
+      }
+      try {
+        this.deps.annotateHiddenConfirmation({
+          reviewRunId,
+          captureSessionId: capture.captureSessionId,
+          sequence: hiddenEvent.sequence as number,
+          confirmation: {
+            mechanism,
+            evidence: {
+              observable:
+                "independent host-state observation correlated with frontier-scoped capture instrumentation",
+              observation: `${description} confirmed factually posterior to the induced action frontier`,
+            },
+            independentObservable: true,
+            confirmed: true,
+            reviewRunId,
+            captureSessionId: capture.captureSessionId,
+            reference: {
+              eventType: hiddenEvent.type,
+              sequence: hiddenEvent.sequence,
+              videoOffsetMs: hiddenEvent.videoOffsetMs,
+              ...(input.observe !== undefined
+                ? { externalObservable: `${description} independent observable` }
+                : {}),
+            },
+          },
+        });
+      } catch (error) {
+        throw infrastructureInconclusive(
+          `${description} factual confirmation could not be annotated: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+      this.trace("hidden_confirmation_annotated", {
+        reviewRunId,
+        captureSessionId: capture.captureSessionId,
+        mechanism,
+        eventType: hiddenEvent.type,
+        sequence: hiddenEvent.sequence,
+      });
+    }
+    await this.awaitHiddenFrameEvidence(capture, reviewRunId, description, hiddenEvent);
   }
 
   private async windowControl(
@@ -673,11 +1085,14 @@ export class ReviewRunBrowserRunner {
       visibility: "hidden" | "visible";
     },
   ): Promise<void> {
-    const frontier = await this.induceControl(capture, description, async () => {
+    const frontier = await this.induceControl(capture, reviewRunId, description, async () => {
       if (!this.deps.windowControl) throw new Error("native window control unavailable");
       await this.deps.windowControl(action);
     });
-    await this.confirmControl(
+    const confirm = (
+      expected.visibility === "hidden" ? this.confirmHiddenControl : this.confirmControl
+    ).bind(this);
+    await confirm(
       capture,
       reviewRunId,
       description,
@@ -776,6 +1191,13 @@ export function createReviewRunBrowserRunner(input: {
     selectTab: (window, tabId) => selectBrowserTab(window, tabId),
     setFrameMarker: (tabId, frameMarker) => setHiddenViewFrameMarker(tabId, frameMarker),
     readCaptureEvents: readProductionCaptureEvents,
+    readCaptureFrameIndex: readProductionCaptureFrameIndex,
+    annotateHiddenConfirmation: (input) =>
+      reviewRunCaptureRegistry.annotateHiddenEventConfirmation(
+        input.reviewRunId,
+        input.captureSessionId,
+        { sequence: input.sequence, confirmation: input.confirmation },
+      ),
     isTabVisible: (tabId) => {
       const view = getTab(tabId)?.view as { isVisible?: () => boolean } | undefined;
       return view?.isVisible?.();

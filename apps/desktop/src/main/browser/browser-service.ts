@@ -198,16 +198,48 @@ export function hideBrowserTab(
 /** Sets the REV-003 hidden-view fixture's factual visual marker inside the
  * real browser target. Probe orchestration uses this before checkpoints; it is
  * not a visibility claim and fails closed when the fixture control is absent. */
-export async function setHiddenViewFrameMarker(tabId: string, frameMarker: number): Promise<void> {
+/**
+ * Mutates the hidden-view fixture marker and resolves only after factual paint:
+ * the evaluated script chains a double requestAnimationFrame after the DOM
+ * mutation, so resolution is impossible before the renderer actually produced
+ * a frame containing the mutation — `executeJavaScript` returning the value
+ * alone would not prove the canvas/DOM ever painted. Bounded so a surface that
+ * never paints rejects instead of hanging the checkpoint frontier.
+ */
+export async function setHiddenViewFrameMarker(
+  tabId: string,
+  frameMarker: number,
+  timeoutMs = 3_000,
+): Promise<void> {
   if (!Number.isInteger(frameMarker) || frameMarker < 0 || frameMarker > 0xffffffff) {
     throw new Error("frameMarker must be a uint32");
   }
   const tab = resolveTab({ tabId });
-  const result = await tab.view.webContents.executeJavaScript(
-    `globalThis.setHiddenViewFrameMarker?.(${frameMarker})`,
-  );
-  if (result !== frameMarker) {
-    throw new Error("hidden-view fixture did not confirm the requested frame marker");
+  let timeout: NodeJS.Timeout | undefined;
+  try {
+    const result = await Promise.race([
+      tab.view.webContents.executeJavaScript(
+        `(async () => {
+          const applied = globalThis.setHiddenViewFrameMarker?.(${frameMarker});
+          if (applied !== ${frameMarker}) return applied;
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          );
+          return applied;
+        })()`,
+      ),
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => {
+          reject(new Error(`frame marker paint was not observed within ${timeoutMs}ms`));
+        }, timeoutMs);
+        timeout.unref?.();
+      }),
+    ]);
+    if (result !== frameMarker) {
+      throw new Error("hidden-view fixture did not confirm the requested frame marker");
+    }
+  } finally {
+    if (timeout) clearTimeout(timeout);
   }
 }
 

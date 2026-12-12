@@ -8,6 +8,7 @@ import {
   releaseAgentBrowserControl,
   selectBrowserTab,
   sendBrowserCdp,
+  setHiddenViewFrameMarker,
   waitForBrowserTabFirstLoadPaint,
 } from "./browser-service";
 
@@ -365,6 +366,57 @@ describe("waitForBrowserTabFirstLoadPaint", () => {
 
     await expect(waitForBrowserTabFirstLoadPaint("tab-1", { timeoutMs: 40 })).rejects.toThrow(
       /first paint was not observed/,
+    );
+  });
+});
+
+describe("setHiddenViewFrameMarker paint proof", () => {
+  function makeMarkerTab(result: unknown) {
+    const executeJavaScript = vi.fn(async () => result);
+    return {
+      workspaceId: "workspace-1",
+      info: { id: "tab-1" },
+      view: { webContents: { executeJavaScript } },
+      agentControlOwners: new Set<string>(),
+      visual: { engage: vi.fn(), release: vi.fn() },
+      executeJavaScript,
+    };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("requires paint-factual evidence: the evaluated script chains double-rAF after the mutation", async () => {
+    const tab = makeMarkerTab(10);
+    resolveTab.mockReturnValue(tab);
+
+    await setHiddenViewFrameMarker("tab-1", 10);
+
+    const script = tab.executeJavaScript.mock.calls[0][0] as string;
+    // executeJavaScript returning the value alone does not prove paint; the
+    // script itself must chain requestAnimationFrame twice after the mutation.
+    expect(script).toContain("setHiddenViewFrameMarker");
+    expect((script.match(/requestAnimationFrame/g) ?? []).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("rejects when the fixture does not confirm the requested marker", async () => {
+    const tab = makeMarkerTab(999);
+    resolveTab.mockReturnValue(tab);
+
+    await expect(setHiddenViewFrameMarker("tab-1", 10)).rejects.toThrow(
+      /did not confirm the requested frame marker/,
+    );
+  });
+
+  it("rejects with a bounded timeout when the surface never paints", async () => {
+    const tab = makeMarkerTab(10);
+    tab.executeJavaScript = vi.fn(() => new Promise(() => {})) as never;
+    tab.view.webContents.executeJavaScript = tab.executeJavaScript;
+    resolveTab.mockReturnValue(tab);
+
+    await expect(setHiddenViewFrameMarker("tab-1", 10, 40)).rejects.toThrow(
+      /paint was not observed/,
     );
   });
 });

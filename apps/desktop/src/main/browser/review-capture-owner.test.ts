@@ -449,4 +449,68 @@ describe("ReviewRunCaptureOwner", () => {
       owner.annotateHiddenEventConfirmation({ sequence: 2, confirmation: valid }),
     ).toThrow(/after finalize/);
   });
+  it("annotates exactly the deduplicated tab_deselected hidden event and persists it before finalize", async () => {
+    const directory = await captureRoot();
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-dedup-annotate",
+      captureSessionId: "capture-dedup-annotate",
+      tabId: "tab-dedup-annotate",
+      conversationId: "conversation-1",
+      directory,
+      frameSource: { captureFrame: async () => Buffer.from("frame") },
+    });
+    owner.start();
+    owner.recordTransition({
+      type: "tab_deselected",
+      hiddenState: "tab_deselected",
+      visibility: "hidden",
+    });
+    // Redundant cleanup suppressed — the only hidden event is tab_deselected at sequence 2.
+    owner.recordTransition({
+      type: "native_set_visible_false",
+      hiddenState: "native_set_visible_false",
+      visibility: "hidden",
+    });
+    owner.annotateHiddenEventConfirmation({
+      sequence: 2,
+      confirmation: {
+        mechanism: "deselect_hosting_tab_factually",
+        evidence: {
+          observable: "host active tab identity",
+          observation: "getActiveTabId(workspaceId) === controlTabId",
+        },
+        independentObservable: true,
+        confirmed: true,
+        reviewRunId: "review-run-dedup-annotate",
+        captureSessionId: "capture-dedup-annotate",
+        reference: { eventType: "tab_deselected", sequence: 2 },
+      },
+    });
+    owner.recordTransition({ type: "tab_reselected", visibility: "visible" });
+    await owner.finalize("complete_review_run");
+
+    const events = readFileSync(join(directory, "events.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const hiddenTransitions = events.filter(
+      (event) =>
+        event.visibility === "hidden" &&
+        !["frame_captured", "capture_stopped", "capture_failed"].includes(event.type),
+    );
+    expect(hiddenTransitions).toHaveLength(1);
+    expect(hiddenTransitions[0]).toMatchObject({
+      type: "tab_deselected",
+      factualConfirmation: {
+        mechanism: "deselect_hosting_tab_factually",
+        confirmed: true,
+        independentObservable: true,
+      },
+    });
+    // The annotation landed in the artifact BEFORE finalize: capture_stopped
+    // is later in sequence and the restore line carries no annotation.
+    const reselected = events.find((event) => event.type === "tab_reselected");
+    expect(reselected.factualConfirmation).toBeUndefined();
+    expect(events.at(-1).type).toBe("capture_stopped");
+  });
 });
