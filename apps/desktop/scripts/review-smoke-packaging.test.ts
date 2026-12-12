@@ -144,6 +144,11 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(runner).toContain("phaseAttribution");
     expect(runner).toContain("duringRun");
     expect(runner).toContain("duringVerify");
+    expect(runner).toContain("isExemptCodegraphCachePath");
+    expect(runner).toContain("exemptFiles");
+    expect(runner).toContain("exemptionReport");
+    expect(runner).toContain("exact path prefix .codegraph/ only");
+    expect(runner).toContain("every other path remains fail-closed");
     expect(runner).toContain("stat-cache-only refreshes");
     expect(runner).toContain("details in ");
     expect(runner).toContain("orphanProcesses");
