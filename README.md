@@ -52,15 +52,20 @@ Linux
 
 x86_64
 
-.AppImage · .deb · .rpm
+.AppImage · .deb
 
-The AppImage is the updater artifact and ships with its `.sig` updater signature; the
-deb is the recommended package-manager install. A clean-install probe on Ubuntu 24.04
-is the documented validation target for the Linux x86_64 packages where applicable.
+The AppImage is the updater-enabled artifact — the preferred install for automatic
+updates — and ships with its `.sig` Tauri updater signature. The deb is a
+package-manager install whose updates are manual or assisted, as documented in the
+release notes: deb installations cannot replace themselves without root, so the app
+offers the release page instead. The pipeline can also upload an RPM as a manual
+artifact, but it is not a validated or recommended v1 package. A clean-install probe
+on Ubuntu 24.04 is the documented validation target for the Linux x86_64 packages
+where applicable.
 
 [!IMPORTANT]
-The Linux packages are unsigned at the OS level; your system may require confirmation
-on first launch. See signing and update details.
+The `.sig` files are Tauri updater signatures, not OS-level package signatures. See
+signing and update details.
 
 Release assets and some application labels still use Modus. Package names and configuration paths also retain the modus namespace.
 

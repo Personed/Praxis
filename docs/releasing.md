@@ -18,11 +18,16 @@ platforms.
 
 The supported Linux x86_64 packages are:
 
-- `Modus_<v>_amd64.AppImage` — the updater artifact, published with its `.sig` updater
-  signature and referenced by the `latest.json` Tauri feed and the `latest-linux.yml`
-  compatibility feed;
-- `Modus_<v>_amd64.deb` — the recommended package-manager install;
-- the RPM, uploaded as a manual artifact.
+- `Modus_<v>_amd64.AppImage` — the updater-enabled artifact and the preferred install
+  for automatic updates, published with its `.sig` Tauri updater signature and
+  referenced by the `latest.json` Tauri feed and the `latest-linux.yml` compatibility
+  feed. The `.sig` is the Tauri updater signature, not an OS-level package signature;
+- `Modus_<v>_amd64.deb` — a package-manager install whose updates are manual or
+  assisted, as documented in the Linux updater section below: deb installations
+  cannot replace themselves without root, so the app offers the release page instead.
+
+The pipeline can also produce and upload an RPM mechanically, but it is not a
+supported, validated or recommended v1 package.
 
 A clean-install probe on Ubuntu 24.04 is the documented validation target for the
 Linux x86_64 packages where applicable.
