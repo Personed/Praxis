@@ -62,6 +62,9 @@ function harness() {
   const captureEvents: Array<Record<string, unknown>> = [];
   const captureEvent = (type: string, visibility: string, hiddenState?: string) => {
     captureEvents.push({
+      // The production capture owner assigns a monotonic sequence to every
+      // event; confirmations are frontier-scoped against it.
+      sequence: captureEvents.length + 1,
       type,
       visibility,
       reviewRunId: scope.runId,
@@ -551,6 +554,107 @@ describe("ReviewRunBrowserRunner", () => {
     expect(events).not.toContain("begin");
     expect(events).not.toContain("navigate");
   });
+
+  it("orders measurement, load/paint barrier, capture begin and fixture navigation factually", async () => {
+    const { deps, events, runner } = harness();
+    deps.waitForMeasuredBounds = async () => {
+      events.push("measure");
+      return { x: 0, y: 0, width: 800, height: 600 };
+    };
+    deps.waitForCaptureSurfaceSettled = async () => {
+      events.push("settle");
+    };
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      steps: [{ type: "navigate", url: "http://127.0.0.1/fixture/index.html" }],
+    });
+
+    const createOrder = events.indexOf("createTab");
+    const measureOrder = events.indexOf("measure");
+    const showOrder = events.indexOf("show");
+    const settleOrder = events.indexOf("settle");
+    const beginOrder = events.indexOf("begin");
+    const navigateOrder = events.indexOf("navigate");
+    expect(createOrder).toBeGreaterThanOrEqual(0);
+    expect(measureOrder).toBeGreaterThan(createOrder);
+    expect(showOrder).toBeGreaterThan(measureOrder);
+    expect(settleOrder).toBeGreaterThan(showOrder);
+    expect(beginOrder).toBeGreaterThan(settleOrder);
+    expect(navigateOrder).toBeGreaterThan(beginOrder);
+  });
+
+  it("fails closed before capture when the load/paint barrier rejects", async () => {
+    const { beginInputs, deps, events, runner } = harness();
+    deps.waitForMeasuredBounds = async () => ({ x: 0, y: 0, width: 800, height: 600 });
+    deps.waitForCaptureSurfaceSettled = async () => {
+      throw new Error("first load never committed any document before capture");
+    };
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(events).not.toContain("begin");
+    expect(events).not.toContain("navigate");
+    expect(beginInputs).toEqual([]);
+  });
+
+  it("does not accept a native_set_visible_false event recorded before the induced hide", async () => {
+    const { captureEvent, deps, runner } = harness();
+    // Contamination: the matching event exists before the action's frontier.
+    captureEvent("native_set_visible_false", "hidden", "native_set_visible_false");
+    let visible = true;
+    deps.isTabVisible = () => visible;
+    deps.hideTab = () => {
+      visible = false;
+      // No post-action capture event: only the pre-existing contaminated one exists.
+    };
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [{ type: "hide" }],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+  }, 10_000);
+
+  it("accepts a native_set_visible_false event emitted after the induced hide frontier", async () => {
+    const { runner } = harness();
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      steps: [{ type: "hide" }],
+    });
+  });
+
+  it("does not accept a tab_reselected event recorded before the induced reselection", async () => {
+    const { captureEvent, deps, runner } = harness();
+    captureEvent("tab_reselected", "visible");
+    let activeTabId = "tab-1";
+    deps.getActiveTabId = () => activeTabId;
+    deps.selectTab = (_window: BrowserWindowType, tabId: string) => {
+      activeTabId = tabId;
+      // No post-action capture event: only the pre-existing contaminated one.
+    };
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [{ type: "reselectTab" }],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+  }, 10_000);
 
   it("refuses a non-running ReviewRun before creating browser resources", async () => {
     const { deps, events, runner } = harness();

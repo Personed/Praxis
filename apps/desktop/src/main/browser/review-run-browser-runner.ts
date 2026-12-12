@@ -23,9 +23,11 @@ import {
   createBrowserTab,
   hideBrowserTab,
   navigateBrowser,
+  REVIEW_MEASUREMENT_SURFACE_URL,
   selectBrowserTab,
   setHiddenViewFrameMarker,
   showBrowserTab,
+  waitForBrowserTabFirstLoadPaint,
 } from "./browser-service";
 import { reviewRunCaptureRegistry } from "./review-capture-owner";
 import {
@@ -122,6 +124,7 @@ type RunnerDeps = {
   windowControl?(action: "minimize" | "restore" | "hide" | "show"): Promise<void>;
   getWindowState?(): Promise<NativeWindowState>;
   waitForMeasuredBounds?(tabId: string, timeoutMs?: number): Promise<BrowserBounds>;
+  waitForCaptureSurfaceSettled?(tabId: string): Promise<void>;
   setPanelOverlay?(window: BrowserWindowType, controlId: string, active: boolean): Promise<void>;
   focusConversation?(window: BrowserWindowType, conversationId: string): void;
 };
@@ -218,7 +221,7 @@ export class ReviewRunBrowserRunner {
       const measurementActive = this.deps.waitForMeasuredBounds !== undefined;
       const tab = this.deps.createTab(input.window, {
         workspaceId: initialRun.workspaceId,
-        ...(measurementActive ? { url: "about:blank#rev003-browser-surface-measurement" } : {}),
+        ...(measurementActive ? { url: REVIEW_MEASUREMENT_SURFACE_URL } : {}),
         select: true,
       });
       tabId = tab.id;
@@ -241,6 +244,21 @@ export class ReviewRunBrowserRunner {
         }
       }
       this.deps.showTab(input.window, tabId, input.initialBounds);
+      if (this.deps.waitForCaptureSurfaceSettled) {
+        // Readiness/load/paint barrier: the measurement URL load is
+        // fire-and-forget at tab creation, CDP readiness alone does not prove
+        // the first document committed or painted, and navigating the fixture
+        // before that first commit can abort it into a wrong-document race.
+        // The capture only begins after this surface has factually settled.
+        try {
+          await this.deps.waitForCaptureSurfaceSettled(tabId);
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          throw infrastructureInconclusive(
+            `capture surface did not settle its first load/paint before capture: ${detail}`,
+          );
+        }
+      }
       const finalizer =
         input.finalizer ??
         (input.hiddenView ? new ReviewRunHiddenViewRawFinalizer(input.hiddenView) : undefined);
@@ -363,63 +381,93 @@ export class ReviewRunBrowserRunner {
         }
         return;
       case "setFrameMarker":
-        await this.induceControl("hidden-view frame marker update", async () => {
+        await this.induceControl(capture, "hidden-view frame marker update", async () => {
           if (!this.deps.setFrameMarker) throw new Error("frame marker control unavailable");
           await this.deps.setFrameMarker(tabId, step.frameMarker);
         });
         return;
-      case "hide":
-        await this.induceControl("native view hide", () => this.deps.hideTab(tabId));
-        await this.confirmControl(capture, reviewRunId, "native_set_visible_false hidden", {
-          observe: () => this.deps.isTabVisible?.(tabId) === false,
-          event: (event) =>
-            event.type === "native_set_visible_false" &&
-            event.hiddenState === "native_set_visible_false" &&
-            event.visibility === "hidden",
-        });
+      case "hide": {
+        const hideFrontier = await this.induceControl(capture, "native view hide", () =>
+          this.deps.hideTab(tabId),
+        );
+        await this.confirmControl(
+          capture,
+          reviewRunId,
+          "native_set_visible_false hidden",
+          {
+            observe: () => this.deps.isTabVisible?.(tabId) === false,
+            event: (event) =>
+              event.type === "native_set_visible_false" &&
+              event.hiddenState === "native_set_visible_false" &&
+              event.visibility === "hidden",
+          },
+          hideFrontier,
+        );
         return;
-      case "show":
+      }
+      case "show": {
         if (!window) throw infrastructureInconclusive("native view show requires the host window");
-        await this.induceControl("native view show", () =>
+        const showFrontier = await this.induceControl(capture, "native view show", () =>
           this.deps.showTab(window, tabId, step.bounds),
         );
-        await this.confirmControl(capture, reviewRunId, "native view visible restoration", {
-          observe: () => this.deps.isTabVisible?.(tabId) === true,
-          event: (event) =>
-            event.type === "view_shown" &&
-            event.visibility === "visible" &&
-            event.hiddenState === undefined,
-        });
+        await this.confirmControl(
+          capture,
+          reviewRunId,
+          "native view visible restoration",
+          {
+            observe: () => this.deps.isTabVisible?.(tabId) === true,
+            event: (event) =>
+              event.type === "view_shown" &&
+              event.visibility === "visible" &&
+              event.hiddenState === undefined,
+          },
+          showFrontier,
+        );
         return;
-      case "deselectTab":
+      }
+      case "deselectTab": {
         if (!window) throw infrastructureInconclusive("tab deselection requires the host window");
         if (!controlTabId) {
           throw infrastructureInconclusive("tab deselection requires a factual control tab");
         }
-        await this.induceControl("host tab deselection", () =>
+        const deselectFrontier = await this.induceControl(capture, "host tab deselection", () =>
           this.deps.selectTab?.(window, controlTabId),
         );
-        await this.confirmControl(capture, reviewRunId, "host tab deselection", {
-          observe: () => this.deps.getActiveTabId?.(workspaceId) === controlTabId,
-          event: (event) =>
-            event.type === "tab_deselected" &&
-            event.hiddenState === "tab_deselected" &&
-            event.visibility === "hidden",
-        });
+        await this.confirmControl(
+          capture,
+          reviewRunId,
+          "host tab deselection",
+          {
+            observe: () => this.deps.getActiveTabId?.(workspaceId) === controlTabId,
+            event: (event) =>
+              event.type === "tab_deselected" &&
+              event.hiddenState === "tab_deselected" &&
+              event.visibility === "hidden",
+          },
+          deselectFrontier,
+        );
         return;
-      case "reselectTab":
+      }
+      case "reselectTab": {
         if (!window) throw infrastructureInconclusive("tab reselection requires the host window");
-        await this.induceControl("capture tab reselection", () =>
+        const reselectFrontier = await this.induceControl(capture, "capture tab reselection", () =>
           this.deps.selectTab?.(window, tabId),
         );
-        await this.confirmControl(capture, reviewRunId, "capture tab reselection", {
-          observe: () => this.deps.getActiveTabId?.(workspaceId) === tabId,
-          event: (event) =>
-            event.type === "tab_reselected" &&
-            event.visibility === "visible" &&
-            event.hiddenState === undefined,
-        });
+        await this.confirmControl(
+          capture,
+          reviewRunId,
+          "capture tab reselection",
+          {
+            observe: () => this.deps.getActiveTabId?.(workspaceId) === tabId,
+            event: (event) =>
+              event.type === "tab_reselected" &&
+              event.visibility === "visible" &&
+              event.hiddenState === undefined,
+          },
+          reselectFrontier,
+        );
         return;
+      }
       case "minimizeWindow":
         await this.windowControl(capture, reviewRunId, step.type, "minimize", {
           state: (native) => native.minimized === true,
@@ -450,73 +498,125 @@ export class ReviewRunBrowserRunner {
           visibility: "visible",
         });
         return;
-      case "suppressPanelWithOverlay":
+      case "suppressPanelWithOverlay": {
         if (!window)
           throw infrastructureInconclusive("overlay suppression requires the host window");
-        await this.induceControl("panel overlay suppression", async () => {
-          if (!this.deps.setPanelOverlay) throw new Error("overlay control unavailable");
-          await this.deps.setPanelOverlay(window, step.controlId, true);
-        });
-        await this.confirmControl(capture, reviewRunId, "panel overlay suppression", {
-          event: (event) =>
-            event.type === "panel_suppressed_by_overlay" &&
-            event.hiddenState === "panel_suppressed_by_overlay" &&
-            event.visibility === "hidden",
-        });
+        const suppressFrontier = await this.induceControl(
+          capture,
+          "panel overlay suppression",
+          async () => {
+            if (!this.deps.setPanelOverlay) throw new Error("overlay control unavailable");
+            await this.deps.setPanelOverlay(window, step.controlId, true);
+          },
+        );
+        await this.confirmControl(
+          capture,
+          reviewRunId,
+          "panel overlay suppression",
+          {
+            event: (event) =>
+              event.type === "panel_suppressed_by_overlay" &&
+              event.hiddenState === "panel_suppressed_by_overlay" &&
+              event.visibility === "hidden",
+          },
+          suppressFrontier,
+        );
         return;
-      case "removePanelOverlay":
+      }
+      case "removePanelOverlay": {
         if (!window) throw infrastructureInconclusive("overlay removal requires the host window");
-        await this.induceControl("panel overlay removal", async () => {
-          if (!this.deps.setPanelOverlay) throw new Error("overlay control unavailable");
-          await this.deps.setPanelOverlay(window, step.controlId, false);
-        });
-        await this.confirmControl(capture, reviewRunId, "panel overlay removal", {
-          event: (event) =>
-            event.type === "overlay_removed" &&
-            event.visibility === "visible" &&
-            event.hiddenState === undefined,
-        });
+        const removalFrontier = await this.induceControl(
+          capture,
+          "panel overlay removal",
+          async () => {
+            if (!this.deps.setPanelOverlay) throw new Error("overlay control unavailable");
+            await this.deps.setPanelOverlay(window, step.controlId, false);
+          },
+        );
+        await this.confirmControl(
+          capture,
+          reviewRunId,
+          "panel overlay removal",
+          {
+            event: (event) =>
+              event.type === "overlay_removed" &&
+              event.visibility === "visible" &&
+              event.hiddenState === undefined,
+          },
+          removalFrontier,
+        );
         return;
-      case "switchConversation":
+      }
+      case "switchConversation": {
         if (!window) {
           throw infrastructureInconclusive("conversation switching requires the host window");
         }
-        await this.induceControl("active conversation switch", () =>
+        const switchFrontier = await this.induceControl(capture, "active conversation switch", () =>
           this.deps.focusConversation?.(window, step.conversationId),
         );
-        await this.confirmControl(capture, reviewRunId, "active conversation switch", {
-          event: (event) =>
-            event.type === "conversation_switched" &&
-            event.visibility === "hidden" &&
-            event.hiddenState === "conversation_switched" &&
-            event.nextConversationId === step.conversationId,
-        });
+        await this.confirmControl(
+          capture,
+          reviewRunId,
+          "active conversation switch",
+          {
+            event: (event) =>
+              event.type === "conversation_switched" &&
+              event.visibility === "hidden" &&
+              event.hiddenState === "conversation_switched" &&
+              event.nextConversationId === step.conversationId,
+          },
+          switchFrontier,
+        );
         return;
-      case "resumeConversation":
+      }
+      case "resumeConversation": {
         if (!window) {
           throw infrastructureInconclusive("conversation resumption requires the host window");
         }
-        await this.induceControl("original conversation resumption", () =>
-          this.deps.focusConversation?.(window, originalConversationId),
+        const resumeFrontier = await this.induceControl(
+          capture,
+          "original conversation resumption",
+          () => this.deps.focusConversation?.(window, originalConversationId),
         );
-        await this.confirmControl(capture, reviewRunId, "original conversation resumption", {
-          event: (event) =>
-            event.type === "conversation_resumed" &&
-            event.visibility === "visible" &&
-            event.hiddenState === undefined &&
-            event.nextConversationId === originalConversationId,
-        });
+        await this.confirmControl(
+          capture,
+          reviewRunId,
+          "original conversation resumption",
+          {
+            event: (event) =>
+              event.type === "conversation_resumed" &&
+              event.visibility === "visible" &&
+              event.hiddenState === undefined &&
+              event.nextConversationId === originalConversationId,
+          },
+          resumeFrontier,
+        );
         return;
+      }
       case "checkpoint":
         this.deps.checkpoint(reviewRunId, step.kind, step.frameMarker);
         return;
     }
   }
 
+  /**
+   * Induces a control action and returns the capture-event frontier taken
+   * immediately before the action ran: confirmations must only accept events
+   * with a sequence strictly after this frontier, because a matching event
+   * already recorded before the action proves nothing about the action's own
+   * effect. Events emitted synchronously by the action itself are never lost:
+   * the frontier is the maximum sequence observed BEFORE the action began.
+   */
   private async induceControl(
+    capture: CaptureContext,
     description: string,
     action: () => unknown | Promise<unknown>,
-  ): Promise<void> {
+  ): Promise<number> {
+    const frontier = this.captureEvents(capture).reduce(
+      (max, event) =>
+        typeof event.sequence === "number" && event.sequence > max ? event.sequence : max,
+      0,
+    );
     try {
       await action();
     } catch (error) {
@@ -526,6 +626,7 @@ export class ReviewRunBrowserRunner {
         }`,
       );
     }
+    return frontier;
   }
 
   private captureEvents(capture: CaptureContext): CaptureEvent[] {
@@ -543,6 +644,7 @@ export class ReviewRunBrowserRunner {
       observe?: () => boolean | Promise<boolean>;
       event: (event: CaptureEvent) => boolean;
     },
+    frontier: number,
   ): Promise<void> {
     if (input.observe) {
       await waitForFactualObservation(`${description} independent observable`, input.observe);
@@ -552,6 +654,8 @@ export class ReviewRunBrowserRunner {
         (event) =>
           event.reviewRunId === reviewRunId &&
           event.captureSessionId === capture.captureSessionId &&
+          typeof event.sequence === "number" &&
+          event.sequence > frontier &&
           input.event(event),
       ),
     );
@@ -569,22 +673,28 @@ export class ReviewRunBrowserRunner {
       visibility: "hidden" | "visible";
     },
   ): Promise<void> {
-    await this.induceControl(description, async () => {
+    const frontier = await this.induceControl(capture, description, async () => {
       if (!this.deps.windowControl) throw new Error("native window control unavailable");
       await this.deps.windowControl(action);
     });
-    await this.confirmControl(capture, reviewRunId, description, {
-      observe: async () => {
-        if (!this.deps.getWindowState) return false;
-        return expected.state(await this.deps.getWindowState());
+    await this.confirmControl(
+      capture,
+      reviewRunId,
+      description,
+      {
+        observe: async () => {
+          if (!this.deps.getWindowState) return false;
+          return expected.state(await this.deps.getWindowState());
+        },
+        event: (event) =>
+          event.type === expected.eventType &&
+          event.visibility === expected.visibility &&
+          (expected.hiddenState === undefined
+            ? event.hiddenState === undefined
+            : event.hiddenState === expected.hiddenState),
       },
-      event: (event) =>
-        event.type === expected.eventType &&
-        event.visibility === expected.visibility &&
-        (expected.hiddenState === undefined
-          ? event.hiddenState === undefined
-          : event.hiddenState === expected.hiddenState),
-    });
+      frontier,
+    );
   }
 
   private closeTab(tabId: string): void {
@@ -680,6 +790,8 @@ export function createReviewRunBrowserRunner(input: {
     getWindowState: () => getNativeWindowState(),
     waitForMeasuredBounds: (tabId, timeoutMs) =>
       waitForMeasuredBrowserBoundsInFreshEpoch(tabId, timeoutMs),
+    waitForCaptureSurfaceSettled: (tabId) =>
+      waitForBrowserTabFirstLoadPaint(tabId, { expectedUrl: REVIEW_MEASUREMENT_SURFACE_URL }),
     setPanelOverlay: (window, controlId, active) =>
       setReviewHiddenOverlayActive({ window, controlId, active }),
     focusConversation: (window, conversationId) => {

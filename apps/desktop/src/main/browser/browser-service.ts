@@ -263,6 +263,89 @@ export async function waitForBrowserTabCdpReady(tabId: string, timeoutMs = 3_000
   }
 }
 
+/** Non-user-workload measurement surface URL: BrowserPanel correctly does not
+ * mount a viewport for pure about:blank (product visual design), so the probe
+ * measurement surface uses this hash URL to ever produce renderer layout. */
+export const REVIEW_MEASUREMENT_SURFACE_URL = "about:blank#rev003-browser-surface-measurement";
+
+/**
+ * Factual first-load/paint settle barrier for a freshly created tab whose URL
+ * load is fire-and-forget: CDP readiness alone does not prove the document
+ * committed or that the renderer ever produced a frame. Resolves only when
+ * (1) the debugger attach is ready, (2) the pending load finished and the
+ * committed URL is still the expected one — a raced or aborted first load
+ * leaves a different/empty commit and fails closed — and (3) the renderer
+ * produced at least one animation frame after load, which is factual paint
+ * pipeline evidence. Rejects with a classified error otherwise; callers treat
+ * any failure as infrastructure-inconclusive.
+ */
+export async function waitForBrowserTabFirstLoadPaint(
+  tabId: string,
+  input: { expectedUrl?: string; timeoutMs?: number } = {},
+): Promise<void> {
+  const timeoutMs = input.timeoutMs ?? 3_000;
+  await waitForBrowserTabCdpReady(tabId, timeoutMs);
+  const tab = resolveTab({ tabId });
+  const webContents = tab.view.webContents;
+  const deadline = Date.now() + timeoutMs;
+  const remaining = (): number => Math.max(1, deadline - Date.now());
+
+  if (webContents.isLoading()) {
+    await new Promise<void>((resolve, reject) => {
+      let timeout: NodeJS.Timeout | undefined;
+      const cleanup = (): void => {
+        if (timeout) clearTimeout(timeout);
+        webContents.removeListener("did-finish-load", onFinish);
+        webContents.removeListener("did-fail-load", onFail);
+      };
+      const onFinish = (): void => {
+        cleanup();
+        resolve();
+      };
+      const onFail = (_event: unknown, errorCode: number, errorDescription: string): void => {
+        cleanup();
+        reject(new Error(`first load failed before capture (${errorCode}: ${errorDescription})`));
+      };
+      webContents.once("did-finish-load", onFinish);
+      webContents.on("did-fail-load", onFail);
+      timeout = setTimeout(() => {
+        cleanup();
+        reject(new Error(`first load did not finish within ${remaining()}ms`));
+      }, remaining());
+      timeout.unref?.();
+    });
+  }
+  const committedUrl = webContents.getURL();
+  if (input.expectedUrl !== undefined && committedUrl !== input.expectedUrl) {
+    throw new Error(
+      `first load did not commit the expected measurement document: committed ${JSON.stringify(committedUrl) || "nothing"} instead of ${JSON.stringify(input.expectedUrl)}`,
+    );
+  }
+  if (committedUrl === "") {
+    throw new Error("first load never committed any document before capture");
+  }
+
+  // Factual paint evidence: a requestAnimationFrame pair only fires when the
+  // renderer actually produces frames for this surface; a hidden/never-
+  // composited surface never resolves it.
+  let timeout: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      webContents.executeJavaScript(
+        "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
+      ),
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => {
+          reject(new Error(`first paint was not observed within ${remaining()}ms`));
+        }, remaining());
+        timeout.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
 /**
  * Starts owner-separated continuous capture for a review execution. The
  * explicit reviewRunId/captureSessionId are the ownership identity; browser

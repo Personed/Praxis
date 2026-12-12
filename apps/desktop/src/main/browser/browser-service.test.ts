@@ -8,6 +8,7 @@ import {
   releaseAgentBrowserControl,
   selectBrowserTab,
   sendBrowserCdp,
+  waitForBrowserTabFirstLoadPaint,
 } from "./browser-service";
 
 const { closeTab, emitBrowserEvent, resolveTab, tabsForWorkspace, selectTab, loadUrlBounded } =
@@ -249,6 +250,122 @@ describe("browser agent-control ownership", () => {
 
     expect(resolveTab).toHaveBeenCalledWith({ tabId: "tab-2", workspaceId: "workspace-1" });
     expect(selectTab).not.toHaveBeenCalled();
+  });
+});
+
+describe("waitForBrowserTabFirstLoadPaint", () => {
+  const measurementUrl = "about:blank#rev003-browser-surface-measurement";
+
+  function makeLoadableTab(input: { loading?: boolean; url?: string; paint?: boolean }) {
+    const listeners = new Map<string, Set<(...args: never[]) => void>>();
+    const webContents = {
+      isLoading: () => input.loading === true,
+      getURL: () => input.url ?? measurementUrl,
+      executeJavaScript: vi.fn(async () => input.paint !== false),
+      once: (event: string, listener: (...args: never[]) => void) => {
+        if (!listeners.has(event)) listeners.set(event, new Set());
+        listeners.get(event)?.add(listener);
+      },
+      on: (event: string, listener: (...args: never[]) => void) => {
+        if (!listeners.has(event)) listeners.set(event, new Set());
+        listeners.get(event)?.add(listener);
+      },
+      removeListener: (event: string, listener: (...args: never[]) => void) => {
+        listeners.get(event)?.delete(listener);
+      },
+      debugger: {
+        isAttached: () => true,
+        attach: () => {},
+        detach: () => {},
+        on: () => {},
+        sendCommand: vi.fn(async () => ({})),
+      },
+    };
+    const emit = (event: string, ...args: unknown[]) => {
+      for (const listener of listeners.get(event) ?? []) {
+        (listener as (...a: unknown[]) => void)(...args);
+      }
+    };
+    return {
+      tab: {
+        workspaceId: "workspace-1",
+        info: { id: "tab-1" },
+        view: { webContents },
+        cdp: { ensureAttached: vi.fn(async () => {}) },
+        agentControlOwners: new Set<string>(),
+        visual: { engage: vi.fn(), release: vi.fn() },
+      },
+      emit,
+      webContents,
+    };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("resolves when the load is settled, the measurement URL committed and paint is observed", async () => {
+    const { tab } = makeLoadableTab({});
+    resolveTab.mockReturnValue(tab);
+
+    await expect(
+      waitForBrowserTabFirstLoadPaint("tab-1", { expectedUrl: measurementUrl }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("waits for a pending first load before checking the commit", async () => {
+    const { tab, emit } = makeLoadableTab({ loading: true });
+    resolveTab.mockReturnValue(tab);
+
+    const pending = waitForBrowserTabFirstLoadPaint("tab-1", {
+      expectedUrl: measurementUrl,
+    });
+    // Let the barrier register its listeners, then settle the load factually.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    tab.view.webContents.isLoading = () => false;
+    emit("did-finish-load");
+    await expect(pending).resolves.toBeUndefined();
+  });
+
+  it("rejects when the first load fails — the fixture navigation race aborting the measurement load", async () => {
+    const { tab, emit } = makeLoadableTab({ loading: true });
+    resolveTab.mockReturnValue(tab);
+
+    const pending = waitForBrowserTabFirstLoadPaint("tab-1", {
+      expectedUrl: measurementUrl,
+    });
+    const assertion = expect(pending).rejects.toThrow(/first load failed/);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    emit("did-fail-load", {}, -3, "ERR_ABORTED");
+    await assertion;
+  });
+
+  it("rejects when the committed document is not the measurement URL", async () => {
+    const { tab } = makeLoadableTab({ url: "about:blank" });
+    resolveTab.mockReturnValue(tab);
+
+    await expect(
+      waitForBrowserTabFirstLoadPaint("tab-1", { expectedUrl: measurementUrl }),
+    ).rejects.toThrow(/did not commit the expected measurement document/);
+  });
+
+  it("rejects when no document ever committed", async () => {
+    const { tab } = makeLoadableTab({ url: "" });
+    resolveTab.mockReturnValue(tab);
+
+    await expect(waitForBrowserTabFirstLoadPaint("tab-1", {})).rejects.toThrow(
+      /never committed any document/,
+    );
+  });
+
+  it("rejects with a classified timeout when the surface never paints", async () => {
+    const { tab, webContents } = makeLoadableTab({});
+    webContents.executeJavaScript = vi.fn(() => new Promise(() => {})) as never;
+    resolveTab.mockReturnValue(tab);
+
+    await expect(waitForBrowserTabFirstLoadPaint("tab-1", { timeoutMs: 40 })).rejects.toThrow(
+      /first paint was not observed/,
+    );
   });
 });
 
