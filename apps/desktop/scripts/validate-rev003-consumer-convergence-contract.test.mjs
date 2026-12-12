@@ -35,3 +35,27 @@ test("rejects review-result or homologation inflation", () => {
   expect(result.errors.join("\n")).toContain("localHeuristicsAreReviewResult");
   expect(result.errors.join("\n")).toContain("consumerConvergenceHomologated");
 });
+
+test("rejects any status other than the exact corrected factual status", () => {
+  for (const status of [
+    "partial_provenance_persistence_implemented_no_consumer_evidence",
+    "consumer_evidence_complete",
+    "anything_else",
+  ]) {
+    const mutated = structuredClone(contract);
+    mutated.status = status;
+    const result = validateRev003ConsumerConvergenceContract(mutated);
+    expect(result.valid).toBe(false);
+    expect(result.errors.join("\n")).toContain(
+      "no_productive_runtime_consumer_no_consumer_evidence",
+    );
+  }
+});
+
+test("rejects any runtimeProvenancePersistence other than schema-only", () => {
+  const mutated = structuredClone(contract);
+  mutated.implementationStatus.runtimeProvenancePersistence = "partial_productive_implementation";
+  const result = validateRev003ConsumerConvergenceContract(mutated);
+  expect(result.valid).toBe(false);
+  expect(result.errors.join("\n")).toContain("schema_only_no_productive_writes_or_reads");
+});

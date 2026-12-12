@@ -24,10 +24,15 @@ function requireArray(value, expected, label, errors) {
 export function validateRev003ConsumerConvergenceContract(document) {
   const errors = [];
   if (document?.schemaVersion !== 1) fail(errors, "schemaVersion must be 1");
-  if (document?.status !== "partial_provenance_persistence_implemented_no_consumer_evidence")
+  if (document?.status !== "no_productive_runtime_consumer_no_consumer_evidence")
+    fail(errors, "status must remain no_productive_runtime_consumer_no_consumer_evidence");
+  if (
+    document?.implementationStatus?.runtimeProvenancePersistence !==
+    "schema_only_no_productive_writes_or_reads"
+  )
     fail(
       errors,
-      "status must remain partial_provenance_persistence_implemented_no_consumer_evidence",
+      "implementationStatus.runtimeProvenancePersistence must remain schema_only_no_productive_writes_or_reads",
     );
   validateRev003LinuxX64OwnerScope(document?.platformScope, errors);
   if (
