@@ -413,6 +413,9 @@ describe("hidden-view probe provenance provisioning", () => {
       ...refocusOrders.filter((o) => o < measurementOrder),
     );
     expect(lastRefocusBeforeMeasurement).toBeGreaterThan(executorOrder);
+    expect(lastRefocusBeforeMeasurement).toBeGreaterThan(
+      Math.max(...harness.deps.createAgentSessionRecord.mock.invocationCallOrder),
+    );
     const waitOrders = harness.deps.waitForWorkspaceSelected.mock.invocationCallOrder;
     const lastWaitBeforeMeasurement = Math.max(...waitOrders.filter((o) => o < measurementOrder));
     expect(lastWaitBeforeMeasurement).toBeGreaterThan(lastRefocusBeforeMeasurement);
