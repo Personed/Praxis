@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("electron", () => ({ app: { getPath: () => "/tmp/modus-test" } }));
 
 import { migrateDatabase } from "../db/database";
-import type { KiriRuntimeEvent, KiriRuntimeOperation } from "../kiri/runtime-reverse";
+import type { KiriRuntimeEvent } from "../kiri/runtime-reverse";
 import { readReviewRuntimeConfig, writeReviewRuntimeConfig } from "./review-runtime-config";
 import {
   acquireReviewRuntimeLease,
@@ -234,6 +234,32 @@ describe("review runtime consumer gate", () => {
     expect(readReviewRuntimeProvenance("run-5", db)?.preparationFailureKind).toBe(
       "runtime_admission_event_missing",
     );
+  });
+
+  it("cancels the lease best-effort when ready persistence fails after admission", async () => {
+    insertReviewRun("run-7");
+    const consumerId = "agent-review:run-7";
+    const requestId = "agent-review-ready:run-7";
+    const runtimeDeps = deps();
+    runtimeDeps.readRuntimeEvents = vi.fn(async () => admissionEvents(consumerId, requestId));
+    // Force the post-admission ready persistence to fail: the pending insert
+    // already happened (operation_id null), so a trigger on the operation_id
+    // update only fires at markReviewRuntimeReady time.
+    db.exec(`create trigger fail_ready_persistence before update of operation_id
+      on agent_review_runtime_provenance begin select raise(fail, 'provenance unwritable'); end;`);
+
+    const gate = await acquireReviewRuntimeLease({ reviewRunId: "run-7", db, deps: runtimeDeps });
+
+    expect(gate.status).toBe("preparation_failed");
+    if (gate.status !== "preparation_failed") throw new Error("unreachable");
+    expect(gate.failure.kind).toBe("runtime_provenance_unwritable");
+    // The lease existed in the RuntimeManager at that point: it is cancelled
+    // best-effort inside the acquire instead of leaking, with outcome persisted.
+    expect(runtimeDeps.cancelRuntimeConsumer).toHaveBeenCalledWith(consumerId);
+    db.exec("drop trigger fail_ready_persistence");
+    const provenance = readReviewRuntimeProvenance("run-7", db);
+    expect(provenance?.runtimeReadyObservedBeforeReviewStart).toBe(false);
+    expect(provenance?.leaseCancelOutcome).toMatchObject({ outcome: "confirmed_cancelled" });
   });
 
   it("fails closed when operation facts diverge from the configured input fact", async () => {

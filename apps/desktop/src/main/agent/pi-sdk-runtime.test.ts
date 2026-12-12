@@ -9381,6 +9381,7 @@ describe("PiSdkRuntime", () => {
         reviewRunId: bundle.reviewRunId,
       },
     });
+    expect(started.session.id).toBeTruthy();
 
     // Wait until the preparation is factually blocked inside the readiness wait.
     await vi.waitFor(() => expect(waitForRuntime).toHaveBeenCalled());

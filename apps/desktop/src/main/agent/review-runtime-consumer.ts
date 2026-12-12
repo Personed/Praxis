@@ -247,18 +247,30 @@ export async function acquireReviewRuntimeLease(input: {
     );
   }
 
-  markReviewRuntimeReady(
-    {
-      reviewRunId: input.reviewRunId,
+  try {
+    markReviewRuntimeReady(
+      {
+        reviewRunId: input.reviewRunId,
+        operationId: operation.operationId,
+        artifactVersion: operation.artifactVersion ?? null,
+        artifactDigest: operation.artifactDigest ?? null,
+        manifestSelected: operation.manifestSelected ?? null,
+        runtimeEventRefs: [eventRef(admissionEvent)],
+        diagnosticRefs: (operation.diagnosticRefs as unknown[] | undefined) ?? [],
+      },
+      input.db,
+    );
+  } catch (error) {
+    // Post-admission persistence failure: the lease already exists in the
+    // RuntimeManager, so it must be cancelled best-effort inside the acquire —
+    // the caller only sees preparation_failed and could never reach the lease.
+    const detail = error instanceof Error ? error.message : String(error);
+    return await fail("runtime_provenance_unwritable", detail, {
+      afterEnsure: true,
       operationId: operation.operationId,
-      artifactVersion: operation.artifactVersion ?? null,
-      artifactDigest: operation.artifactDigest ?? null,
-      manifestSelected: operation.manifestSelected ?? null,
-      runtimeEventRefs: [eventRef(admissionEvent)],
-      diagnosticRefs: (operation.diagnosticRefs as unknown[] | undefined) ?? [],
-    },
-    input.db,
-  );
+    });
+  }
+  if (isCancelled()) return await cancelledResult(operation.operationId);
 
   const lease: ReviewRuntimeLease = {
     reviewRunId: input.reviewRunId,
