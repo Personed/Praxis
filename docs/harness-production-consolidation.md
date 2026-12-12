@@ -127,13 +127,13 @@ A1-A3: reserva atômica/cancelamento/worktree isolation, cleanup/proibição de 
 | Unidade | Estado inicial | Próximo marco |
 |---|---|---|
 | E1 CI de crates/plataformas/packaging | Parcial | ampliar testes executados, cfgs Windows/macOS, link e smoke packaged |
-| E2 PraxisBench/baseline real | Bloqueado | corpus/metodologia credentials-agnostic em desenho; execução bloqueada até credencial/provedor de inferência real |
+| E2 PraxisBench/baseline real | Parcial | harness+corpus v1/v2 implementados (9 tarefas), baseline nunca executado; inferência credential-free local provada em CI nos runs `48335428551`/`48353197252`; dimensão Praxis-side executável sem credencial; bloqueio residual restrito ao braço Codex/frontier de EVAL-08/09 |
 
 ## PraxisBench
 
 O benchmark deve comparar Pi SDK sem harness, Praxis baseline, Praxis candidato e Codex em ambiente comparável, usando o mesmo modelo/esforço sempre que possível. Métricas mínimas: conclusão correta, qualidade, regressões, tokens, custo, latência, intervenções humanas, recuperação autônoma, chamadas redundantes, precisão de memória, RAM/CPU e falsos positivos/negativos do Verifier-First.
 
-A execução com inferência real está bloqueada até existir credencial/provedor configurado. Nenhuma superioridade sobre Codex pode ser declarada sem comparação controlada.
+A execução Praxis-side com inferência real local é tecnicamente executável sem credencial, mas o baseline ainda não foi executado. O bloqueio residual de credencial/provedor restringe-se ao braço Codex/frontier de EVAL-08/09 e a comparações com modelos representativos de produção. Nenhuma superioridade sobre Codex pode ser declarada sem comparação controlada.
 
 ## Sequência operacional imediata
 

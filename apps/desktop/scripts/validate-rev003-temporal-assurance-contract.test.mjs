@@ -22,11 +22,24 @@ function invalid(mutate, message) {
   expect(result.errors.join("\n")).toContain(message);
 }
 
-test("temporal assurance contract fixture is structurally valid without homologation", () => {
+test("temporal assurance contract fixture is structurally valid with scoped homologation", () => {
   const result = validateRev003TemporalAssuranceContract(contract);
   expect(result.errors).toEqual([]);
   expect(result.valid).toBe(true);
+  expect(contract.status).toBe("linux_x64_temporal_stability_homologated_scoped");
   expect(contract.fixtures.validCandidateScoreboard.rev003Homologated).toBe(false);
+});
+
+test("contract status and homologation facts remain exact and fail-closed", () => {
+  invalid((document) => {
+    document.status = "implementation_initial_no_temporal_evidence";
+  }, "status must be linux_x64_temporal_stability_homologated_scoped");
+  invalid((document) => {
+    document.linuxX64TemporalHomologation.workflowRunIds[0] = 1;
+  }, "exact audited run list required");
+  invalid((document) => {
+    document.linuxX64TemporalHomologation.explicitNonClaims.pop();
+  }, "exact anti-inflation boundaries required");
 });
 
 test("proof pass requires independently valid artifacts", () => {

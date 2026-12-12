@@ -1,6 +1,6 @@
 # REV-003 consumer convergence — design do consumidor produto-final
 
-Data: 2026-12-06. Estado: `partial_provenance_persistence_implemented_no_consumer_evidence`. Este documento registra a fronteira aprovada de claim; a microfatia produtiva de proveniência já existe parcialmente, mas probe/evidência de convergência consumidor-final ainda não existem.
+Data: 2026-12-06. Estado factual em 2026-12-12: `no_productive_runtime_consumer_no_consumer_evidence`. Este documento registra a fronteira aprovada de claim; o schema de proveniência existe, mas não há consumo produtivo atual do RuntimeManager nem probe/evidência de convergência consumidor-final.
 
 ## Escopo de plataforma decidido pelo owner
 
@@ -21,6 +21,10 @@ Convergência consumidor-final REV-003 significa consumo real do RuntimeManager 
 
 Falha de preparação/bridge/proveniência deve falhar fechado com diagnóstico. Não pode existir fallback silencioso para execução local. Qualquer análise heurística local apresentada nesse caminho precisa ser rotulada `local-analysis-not-review` e nunca pode ser contabilizada como resultado de review nem como evidência de convergência.
 
+## Decisão arquitetural de ativação
+
+O RuntimeManager gateia uma review **somente quando o perfil/runtime Kiri estiver configurado/habilitado** para esse caminho; ele nunca gateia todo `review:start` indiscriminadamente. A v1 foi publicada com o caminho local direto validado, e forçar Kiri em toda revisão seria mudança massiva de comportamento de produto fora do escopo de evidência. A homologação consumidor-final deste documento aplica-se à configuração Kiri-enabled.
+
 ## Proveniência mínima auditável
 
 Toda evidência positiva precisa correlacionar `reviewId`, `consumerId`, `operationId`, `artifactVersion`, `artifactDigest`, `manifestSelected`, referências de eventos/diagnósticos do RuntimeManager e outcome de cancelamento/release do lease. Essa correlação precisa ser durável e legível pelo ledger/artefatos, não apenas implícita em logs transitórios.
@@ -37,9 +41,11 @@ A matriz precisa cobrir bridge indisponível, payload runtime malformado, prepar
 
 Em 2026-12-06 o owner decidiu explicitamente que a homologação final REV-003 será **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Esta decisão não apaga dívidas: a limitação upstream de first-run no Windows e a insuficiência do hosted runner macOS permanecem registradas como dívida multiplataforma fora de escopo. Hidden-view proof execution, temporal stability N=5 e convergência consumidor-final continuam obrigatórios. Qualquer expansão futura para macOS/Windows exigirá prova nova no perfil completo, nunca perfil reduzido.
 
-## Atualização de implementação parcial
+## Estado factual de proveniência em 2026-12-12
 
-A microfatia produtiva de proveniência passa a persistir, no caminho real `startAgentReview`, a correlação `reviewId`/consumer/operation, versão/digest/manifesto, referências de eventos/diagnósticos e outcome de release do lease, com rótulo enforced `local-analysis-not-review` para heurísticas locais. Isso é apenas persistência produtiva parcial: ainda não é pacote Tauri/probe/end-to-end, não é evidência de convergência consumidor-final e não altera homologação.
+A afirmação anterior de que a microfatia produtiva persistia proveniência no caminho real `startAgentReview` está datada e não descreve o `main` atual. A persistência existiu em `4971843f` ("Persist runtime provenance for product reviews"), mas foi removida no cutover `cf5ff261` ("Cut over workspace reviews to async REV admission") junto com `review-service.ts`.
+
+No `main` atual, a tabela `agent_review_runtime_provenance` existe no schema SQLite e é exercida apenas como schema/teste; não há writes/reads produtivos dessa tabela. O caminho atual `startWorkspaceReviewAction`/`startReviewerExecution`/`prepareReviewContextInvocation` não consome Kiri RuntimeManager reverse-RPC antes da review. Portanto a implementação produtiva que tornará verdadeira a afirmação de proveniência/consumo ainda precisa ocorrer na Etapa 2; este documento não a trata como fato presente.
 
 ## Escopo de claims
 

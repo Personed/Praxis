@@ -380,7 +380,7 @@ O suporte certificado em Linux x86_64 é intencionalmente conservador. Ele exige
 | Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
 |---|---|---|---|
 | E1 testes crates produtivos/plataformas | CI-01, CI-02, CI-05 | Parcial | compile all-targets (#839) + 281 testes crate `app` em CI (#851); crates menores sem execução, cfgs Windows/macOS e link/packaging/smoke packaged abertos |
-| E2 baseline inferência real + corpus | EVAL-01..12 | Bloqueado | corpus/metodologia em desenho credentials-agnostic por esta frente; **execução bloqueada: nenhuma credencial de inferência disponível — usuário precisa fornecer** |
+| E2 baseline inferência real + corpus | EVAL-01..12 | Parcial | harness+corpus v1/v2 implementados (9 tarefas), baseline nunca executado; inferência credential-free local provada em CI nos runs `48335428551`/`48353197252`; dimensão Praxis-side executável sem credencial e apenas não executada; bloqueio residual restrito ao braço Codex/frontier de EVAL-08/09 |
 
 **P7: 0/2 validadas.**
 
@@ -389,10 +389,10 @@ O suporte certificado em Linux x86_64 é intencionalmente conservador. Ele exige
 | Estado | Unidades | Total |
 |---|---|---|
 | Validado | S1, S2, S3, S4, S5, S6, S7, S8, R1, R2, R3, R4, R5, R6, R7, Q2, Q4, Q5 | **18/40** |
-| Parcial | C1, X2, X3, X4, A1, A3, P1, M2, E1 | 9/40 |
+| Parcial | C1, X2, X3, X4, A1, A3, P1, M2, E1, E2 | 10/40 |
 | Não iniciado | Q1, Q3, A2, M1 | 4/40 |
-| Bloqueado | P2, E2 | 2/40 |
+| Bloqueado | P2 | 1/40 |
 | Implementado sem evidência | C2, C3, C4, C5, C6, C7, X1 | 7/40 |
 | Regressão | — | 0/40 |
 
-Nota de honestidade metodológica: a contagem foi recalculada a partir dos estados das 40 linhas após a reconciliação M1 até `de1f3bbf`, o baseline M2 em `3e421263` e o fechamento de evidência M2 em `78866db5`. Cada "Validado" possui SHA e evidência vinculada; S3 conta como Validado apenas no escopo de aceite M1 registrado na própria linha. S5 foi validado pela prova dinâmica packaged manual em `de1f3bbf`; S2 foi validado por ensaio manual em `de1f3bbf`, com o gate oficial no SHA do release candidate transferido explicitamente para M4/#1189. `Implementado sem evidência` registra código mergeado que ainda não recebeu validação independente e **não** conta como conclusão. E2 permanece bloqueado até credencial real — nenhuma evidência será fabricada.
+Nota de honestidade metodológica: a contagem foi recalculada a partir dos estados das 40 linhas após a reconciliação M1 até `de1f3bbf`, o baseline M2 em `3e421263`, o fechamento de evidência M2 em `78866db5` e a correção factual E2 de 2026-12-12. Cada "Validado" possui SHA e evidência vinculada; S3 conta como Validado apenas no escopo de aceite M1 registrado na própria linha. S5 foi validado pela prova dinâmica packaged manual em `de1f3bbf`; S2 foi validado por ensaio manual em `de1f3bbf`, com o gate oficial no SHA do release candidate transferido explicitamente para M4/#1189. `Implementado sem evidência` registra código mergeado que ainda não recebeu validação independente e **não** conta como conclusão. E2 não está mais bloqueado de forma universal por credencial: a dimensão Praxis-side é executável sem credencial, mas ainda não foi executada como baseline; o bloqueio residual é o braço Codex/frontier de EVAL-08/09 — nenhuma evidência será fabricada.

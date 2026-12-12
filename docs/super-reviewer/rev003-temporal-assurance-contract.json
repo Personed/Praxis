@@ -1,8 +1,38 @@
 {
   "schemaVersion": 1,
   "contractKind": "rev003-temporal-assurance-contract",
-  "status": "implementation_initial_no_temporal_evidence",
-  "scope": "Linux x64 productive REV-003 temporal assurance observations across separate GitHub workflow runs; no READY, homologation, product-wide or multiplatform claim",
+  "status": "linux_x64_temporal_stability_homologated_scoped",
+  "scope": "Linux x64 productive REV-003 temporal assurance observations across separate GitHub workflow runs; scoped temporal-subcriterion homologation only; no READY, REV-003 homologation, product-wide or multiplatform claim",
+  "linuxX64TemporalHomologation": {
+    "status": "homologated_scoped_subcriterion",
+    "homologatedOn": "2026-12-12",
+    "homologatedBy": "backend_coordination_after_independent_audit",
+    "consecutiveProofPasses": 6,
+    "workflowRunIds": [
+      47669035926,
+      47903672201,
+      48133023096,
+      48406737542,
+      48667700289,
+      48899707465
+    ],
+    "scoreboardWorkflowRunId": 48899707465,
+    "scoreboardArtifactId": 16581434257,
+    "finishedAtUtcGapsHours": [28.0, 22.8, 26.6, 25.7, 24.7],
+    "proofSchema": "rev003-runtime-manager-productive-v1",
+    "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+    "kiriVersion": "0.3.0",
+    "artifactRevalidationValid": true,
+    "infrastructureInconclusiveCountedAsPass": false,
+    "digestCaveat": "image digest is declarative workflow pinning, not independent image sampling",
+    "explicitNonClaims": [
+      "not_rev003_homologation",
+      "not_product_wide_ready",
+      "does_not_cover_hidden_view",
+      "does_not_cover_consumer_convergence",
+      "does_not_cover_multiplatform"
+    ]
+  },
   "platformScope": {
     "decision": "scoped to Linux x64 by owner decision; multiplatform documented out of scope",
     "multiplatformSupport": false,

@@ -1,6 +1,6 @@
 # REV-003 temporal assurance — design
 
-Data: 2026-12-06. Estado: `implementation_initial_no_temporal_evidence`. Este documento acompanha `rev003-temporal-assurance-contract.json` e a implementação inicial do workflow/scoreboard; ainda não existe evidência temporal acumulada nem homologação.
+Data: 2026-12-06. Estado factual em 2026-12-12: `linux_x64_temporal_stability_homologated_scoped`. Este documento acompanha `rev003-temporal-assurance-contract.json`; o subcritério de estabilidade temporal Linux x64 do perfil produtivo RuntimeManager foi homologado formalmente pelo Backend após auditoria independente. Isso não é homologação REV-003.
 
 ## Escopo de plataforma decidido pelo owner
 
@@ -23,4 +23,16 @@ A homologação final REV-003 é **scoped to Linux x64 by owner decision; multip
 - `regressed`: qualquer `proof_failed` válido;
 - `inconclusive`: infraestrutura impediu inferência honesta.
 
-Mesmo `candidate_temporal_stability` não é homologação. É apenas o sinal estrutural para revisão adversarial e eventual decisão formal.
+Mesmo `candidate_temporal_stability` não é homologação automática. É o sinal estrutural para revisão adversarial e eventual decisão formal.
+
+## Homologação temporal Linux x64 de 2026-12-12
+
+O Backend homologou formalmente o subcritério de estabilidade temporal Linux x64 do perfil produtivo RuntimeManager após auditoria independente dos artifacts. Os fatos auditados são:
+
+- seis `proof_pass` consecutivos em workflow runs agendados distintos: `47669035926`, `47903672201`, `48133023096`, `48406737542`, `48667700289` e `48899707465`;
+- gaps entre `finishedAtUtc` de passes consecutivos: `28.0h`, `22.8h`, `26.6h`, `25.7h` e `24.7h`, todos acima do mínimo contratual de 20h;
+- schema único `rev003-runtime-manager-productive-v1`, digest `sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773` e Kiri `0.3.0`;
+- revalidação independente dos artifacts antes do scoreboard, zero `infrastructure_inconclusive` contado como passe e scoreboard artifact `16581434257` do run `48899707465`;
+- caveat factual: o digest é pinning declarativo consistente passado pelo workflow, não amostragem independente da imagem.
+
+Limites explícitos: esta homologação cobre apenas o subcritério de estabilidade temporal Linux x64 do perfil produtivo RuntimeManager. Ela não é homologação REV-003, não é `productWideReady`, não cobre hidden-view, convergência consumidor-final ou multiplataforma.
