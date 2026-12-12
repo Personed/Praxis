@@ -403,6 +403,7 @@ async function runFixture({ fixtureId, fixturesRoot, outRoot, model, runtimeRoot
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
   writeJson(join(fixtureOut, "review-smoke-run-report.json"), report);
   validateRunReport(report);
+  const workspaceStateAfterRun = captureWorkspaceState(workspace);
   const reportHashAfterRun = sha256Text(readFileSync(reportPath, "utf8"));
 
   const verifyApp = launchPackagedApp({
@@ -428,9 +429,14 @@ async function runFixture({ fixtureId, fixturesRoot, outRoot, model, runtimeRoot
   writeJson(join(fixtureOut, "review-smoke-verify-report.json"), finalReport);
   validateFinalReport(finalReport);
 
-  const workspaceStateAfter = captureWorkspaceState(workspace);
-  const workspaceMutation = compareWorkspaceStates(workspaceStateBefore, workspaceStateAfter);
+  const workspaceStateAfterVerify = captureWorkspaceState(workspace);
+  const workspaceMutation = compareWorkspaceStates(workspaceStateBefore, workspaceStateAfterVerify);
   if (workspaceMutation.changed) {
+    const runPhaseMutation = compareWorkspaceStates(workspaceStateBefore, workspaceStateAfterRun);
+    const verifyPhaseMutation = compareWorkspaceStates(
+      workspaceStateAfterRun,
+      workspaceStateAfterVerify,
+    );
     writeJson(join(fixtureOut, "workspace-mutation-report.json"), {
       schemaVersion: 1,
       kind: "packaged-review-smoke-workspace-mutation",
@@ -445,12 +451,25 @@ async function runFixture({ fixtureId, fixturesRoot, outRoot, model, runtimeRoot
         excluded:
           "git object database growth, refs other than HEAD, and .git/index stat-cache-only rewrites are not treated as workspace mutation by this harness gate",
       },
+      phaseAttribution: {
+        duringRun: {
+          changed: runPhaseMutation.changed,
+          summary: runPhaseMutation.summary,
+          mutation: runPhaseMutation,
+        },
+        duringVerify: {
+          changed: verifyPhaseMutation.changed,
+          summary: verifyPhaseMutation.summary,
+          mutation: verifyPhaseMutation,
+        },
+      },
       before: workspaceStateBefore,
-      after: workspaceStateAfter,
+      afterRun: workspaceStateAfterRun,
+      afterVerify: workspaceStateAfterVerify,
       mutation: workspaceMutation,
     });
     throw new Error(
-      `${fixtureId} fixture workspace was mutated: ${workspaceMutation.summary}; details in ${fixtureId}/workspace-mutation-report.json`,
+      `${fixtureId} fixture workspace was mutated: ${workspaceMutation.summary}; run phase: ${runPhaseMutation.summary}; verify phase: ${verifyPhaseMutation.summary}; details in ${fixtureId}/workspace-mutation-report.json`,
     );
   }
 

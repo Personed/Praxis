@@ -141,6 +141,9 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(runner).toContain("captureWorkspaceState");
     expect(runner).toContain("compareWorkspaceStates");
     expect(runner).toContain("workspace-mutation-report.json");
+    expect(runner).toContain("phaseAttribution");
+    expect(runner).toContain("duringRun");
+    expect(runner).toContain("duringVerify");
     expect(runner).toContain("stat-cache-only refreshes");
     expect(runner).toContain("details in ");
     expect(runner).toContain("orphanProcesses");
