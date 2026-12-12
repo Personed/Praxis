@@ -376,9 +376,7 @@ describe("ReviewRunCaptureOwner", () => {
     expect(sequences).toEqual(Array.from({ length: sequences.length }, (_, i) => i + 1));
     const annotatedIndex = events.findIndex((event) => event.sequence === hiddenSequence);
     expect(
-      events.some(
-        (event, index) => index > annotatedIndex && event.type === "frame_captured",
-      ),
+      events.some((event, index) => index > annotatedIndex && event.type === "frame_captured"),
     ).toBe(true);
     // The manifest eventLog hash/size correspond to the annotated file.
     const manifest = JSON.parse(readFileSync(result.manifestPath, "utf8"));
