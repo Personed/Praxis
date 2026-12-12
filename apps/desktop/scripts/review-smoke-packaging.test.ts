@@ -93,6 +93,10 @@ describe("packaged Linux review smoke packaging contract", () => {
     expect(workflow).toContain("RUN_REVIEW_SMOKE_PROOF");
     expect(workflow).toContain("qwen2.5-coder-7b-instruct-q4_k_m.gguf");
     expect(workflow).toContain("509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c");
+    expect(workflow).toContain("ln model-cache/model.gguf review-smoke-payload/model.gguf");
+    expect(workflow).not.toContain("cp model-cache/model.gguf review-smoke-payload/model.gguf");
+    expect(workflow).toContain("stat -c %i model-cache/model.gguf");
+    expect(workflow).toContain("cp apps/desktop/scripts/rev-local-model.mjs review-smoke-payload/");
     expect(workflow).toContain("fixture-introduced-defect");
     expect(workflow).toContain("fixture-valid-change");
     expect(workflow).toContain("probe-kiri-bootstrap.mjs");

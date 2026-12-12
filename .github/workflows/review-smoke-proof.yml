@@ -72,7 +72,8 @@ jobs:
             curl -fSL --retry 3 "https://huggingface.co/${{ inputs.modelRepo }}/resolve/main/${{ inputs.modelFile }}" -o model-cache/model.gguf
           fi
           echo "${{ inputs.modelSha256 }}  model-cache/model.gguf" | sha256sum -c -
-          cp model-cache/model.gguf review-smoke-payload/model.gguf
+          ln model-cache/model.gguf review-smoke-payload/model.gguf
+          test "$(stat -c %i model-cache/model.gguf)" = "$(stat -c %i review-smoke-payload/model.gguf)"
 
       - name: Run REV-002 Kiri bootstrap proof
         run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-linux-x64-review-smoke.json --run-id gh-${{ github.run_id }}-review-smoke-bootstrap --expect-arch x86_64
