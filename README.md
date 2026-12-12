@@ -13,7 +13,7 @@
   <a href="https://github.com/Personed/Praxis/releases/latest"><img src="https://img.shields.io/github/v/release/Personed/Praxis?style=flat-square&amp;color=8b5cf6&amp;label=release" alt="Latest release"></a>
   <a href="https://github.com/Personed/Praxis/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Personed/Praxis/ci.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI status"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-8b5cf6?style=flat-square" alt="Apache 2.0 license"></a>
-  <a href="#download"><img src="https://img.shields.io/badge/desktop-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-18181b?style=flat-square" alt="Windows, macOS and Linux"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/desktop-Linux%20x86__64-18181b?style=flat-square" alt="Linux x86_64"></a>
 </p>
 
 <p align="center">
@@ -37,7 +37,10 @@ Download
 
 Get the latest release →
 
-Choose the installer that matches your operating system and architecture.
+**v1 is supported on Linux x86_64 only.** No other operating system or architecture
+combination is a supported or announced v1 target. The release pipeline mechanically
+produces Windows and macOS artifacts (see the release documentation for signing and
+updater details), but those artifacts are not a supported or announced v1 platform.
 
 Platform
 
@@ -45,26 +48,19 @@ Architecture
 
 Packages
 
-Windows
-
-x64
-
-.exe installer · .msi
-
-macOS
-
-Apple Silicon · Intel
-
-.dmg for your architecture
-
 Linux
 
-x64
+x86_64
 
 .AppImage · .deb · .rpm
 
+The AppImage is the updater artifact and ships with its `.sig` updater signature; the
+deb is the recommended package-manager install. A clean-install probe on Ubuntu 24.04
+is the documented validation target for the Linux x86_64 packages where applicable.
+
 [!IMPORTANT]
-Windows installers are unsigned. macOS builds are ad-hoc signed and not notarized. Your operating system may require confirmation on first launch. See signing and update details.
+The Linux packages are unsigned at the OS level; your system may require confirmation
+on first launch. See signing and update details.
 
 Release assets and some application labels still use Modus. Package names and configuration paths also retain the modus namespace.
 

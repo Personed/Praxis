@@ -7,6 +7,26 @@ directly. The build matrix is the release gate: it fails before creating the rel
 if a platform artifact, updater signature or required compatibility artifact is
 missing.
 
+## v1 supported platform
+
+**v1 is supported on Linux x86_64 only.** No other operating system or architecture
+combination is a supported or announced v1 target. The release workflow mechanically
+builds macOS and Windows artifacts as part of its existing matrix, and the signing and
+updater sections below document that pipeline machinery faithfully — but the existence
+of those artifacts is not support for, nor an announcement of, Windows or macOS as v1
+platforms.
+
+The supported Linux x86_64 packages are:
+
+- `Modus_<v>_amd64.AppImage` — the updater artifact, published with its `.sig` updater
+  signature and referenced by the `latest.json` Tauri feed and the `latest-linux.yml`
+  compatibility feed;
+- `Modus_<v>_amd64.deb` — the recommended package-manager install;
+- the RPM, uploaded as a manual artifact.
+
+A clean-install probe on Ubuntu 24.04 is the documented validation target for the
+Linux x86_64 packages where applicable.
+
 ## Cutting a release
 
 1. Align the stable version, without the `v`, in the root `package.json`,
