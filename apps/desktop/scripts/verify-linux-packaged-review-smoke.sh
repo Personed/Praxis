@@ -229,17 +229,32 @@ home="$work/home"
 workspace="$home/review-smoke-workspace"
 report="$home/review-smoke-report.json"
 mkdir -p "$home"
-workspace_fingerprint() {
+# Measurement mirrors the Lane V adjudication: exactly the root `.codegraph/`
+# path prefix is exempt product-managed derived cache (gitignored, written by
+# workspace-select independently of review); every other path outside .git
+# remains fail-closed. `.codegraph-other` or any other lookalike is NOT exempt.
+workspace_file_manifest() {
   (
     cd "$1"
-    find . -path './.git' -prune -o -type f -print0 | sort -z | xargs -0 sha256sum
-  ) | sha256sum | awk '{print $1}'
+    find . -path './.git' -prune -o -path './.codegraph' -prune -o -type f -print0 |
+      sort -z | xargs -0 -r sha256sum
+  )
+}
+
+codegraph_manifest() {
+  (
+    cd "$1"
+    if [[ -d ./.codegraph ]]; then
+      find ./.codegraph -type f -print0 | sort -z | xargs -0 -r sha256sum
+    fi
+  )
 }
 
 seed_fixture "$workspace"
 head_before=$(git -C "$workspace" rev-parse HEAD)
 index_before=$(git -C "$workspace" write-tree)
-files_before=$(workspace_fingerprint "$workspace")
+workspace_file_manifest "$workspace" >"$work/manifest-before.txt"
+codegraph_manifest "$workspace" >"$work/codegraph-before.txt"
 
 run_unit="modus-review-smoke-run-$PPID.scope"
 run_log="$work/run.log"
@@ -308,8 +323,57 @@ wait "$verify_launcher" >/dev/null 2>&1 || true
 
 head_after=$(git -C "$workspace" rev-parse HEAD)
 index_after=$(git -C "$workspace" write-tree)
-files_after=$(workspace_fingerprint "$workspace")
-if [[ "$head_after" != "$head_before" || "$index_after" != "$index_before" || "$files_after" != "$files_before" ]]; then
+workspace_file_manifest "$workspace" >"$work/manifest-after.txt"
+codegraph_manifest "$workspace" >"$work/codegraph-after.txt"
+
+# Audit report of exempt .codegraph observations is always printed — the
+# exemption must be visible, never silent.
+echo "codegraph-exempt-before:"
+sed 's/^/  /' "$work/codegraph-before.txt" || true
+echo "codegraph-exempt-after:"
+sed 's/^/  /' "$work/codegraph-after.txt" || true
+
+workspace_diverged=0
+if [[ "$head_after" != "$head_before" ]]; then
+  echo "divergent-component=head before=$head_before after=$head_after" >&2
+  workspace_diverged=1
+fi
+if [[ "$index_after" != "$index_before" ]]; then
+  echo "divergent-component=index before=$index_before after=$index_after" >&2
+  workspace_diverged=1
+fi
+if ! cmp -s "$work/manifest-before.txt" "$work/manifest-after.txt"; then
+  echo "divergent-component=non-exempt worktree" >&2
+  python3 - "$work/manifest-before.txt" "$work/manifest-after.txt" <<'PY' >&2
+import sys
+
+def parse(path):
+    entries = {}
+    for line in open(path):
+        line = line.rstrip("\n")
+        if not line:
+            continue
+        digest, _, name = line.partition("  ")
+        entries[name] = digest
+    return entries
+
+before = parse(sys.argv[1])
+after = parse(sys.argv[2])
+added = sorted(set(after) - set(before))
+removed = sorted(set(before) - set(after))
+changed = sorted(p for p in set(before) & set(after) if before[p] != after[p])
+for path in added:
+    print(f"  added: {path}")
+for path in removed:
+    print(f"  removed: {path}")
+for path in changed:
+    print(f"  changed: {path}")
+if not (added or removed or changed):
+    print("  (manifests differ only in ordering — investigate)")
+PY
+  workspace_diverged=1
+fi
+if [[ "$workspace_diverged" != 0 ]]; then
   echo "review smoke mutated the fixture workspace git state" >&2
   exit 1
 fi
