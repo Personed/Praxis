@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "kind": "packaged-review-smoke-proof",
+  "proofScope": "verdict-quality smoke of the installed packaged Linux app: productive review:start over websocket RPC, real pinned local GGUF reviewer, strict REV-017 evaluation, capture/publication/reopening in the package. UI click-through is not exercised; systemd/cgroup evidence belongs to Lane P and is not claimed here.",
+  "startedAt": "2026-12-12T10:58:33.143Z",
+  "completedAt": "2026-12-12T11:52:57.210Z",
+  "model": {
+    "provider": "review-smoke-local",
+    "modelId": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+    "repo": "Qwen/Qwen2.5-Coder-14B-Instruct-GGUF",
+    "file": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+    "sha256": "c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940",
+    "serving": "pinned llama.cpp llama-server on loopback inside a network-none Kiri container",
+    "qualityScope": "evidence measures the behavior of this specific small local model in the installed package; it is not frontier-model review-quality evidence"
+  },
+  "harnessTimeouts": {
+    "runTimeoutMs": 2700000,
+    "verifyTimeoutMs": 120000,
+    "runTimeoutDerivation": "harness-only per-fixture bound: the productive local publication timeout is 40 minutes to cover the pinned 14B worst case of two generations under corrective retry plus capture/publication overhead. The outer timeout must exceed that inner productive bound plus boot/snapshot overhead, so the recalibrated per-fixture harness bound is 45 minutes; this is not a product criterion."
+  },
+  "fixtures": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: fail; failed checks: strict REV-017 verdict passes in packaged app"
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "outcome": "failed",
+      "error": "fixture-valid-change fixture workspace was mutated: worktree files added: .codegraph/.gitignore, .codegraph/codegraph.db; run phase: worktree files added: .codegraph/.gitignore, .codegraph/codegraph.db; verify phase: mutation component unidentified; details in fixture-valid-change/workspace-mutation-report.json"
+    }
+  ],
+  "fixtureOutcome": {
+    "expectedFixtureCount": 2,
+    "passedCount": 0,
+    "failedCount": 2
+  },
+  "cleanup": {
+    "llamaServerStop": {
+      "attempted": true,
+      "ok": true,
+      "detached": true
+    },
+    "orphanProcesses": "none",
+    "orphanMeasurement": "the runner's own pid and parent chain are excluded as measurement artifacts; any remaining /usr/lib/Modus or /usr/bin/modus process is treated as a leak"
+  },
+  "llamaStderr": "sk 410 | n_gen =    217, tg =   0.71 t/s, tg_3s =   0.71 t/s\n54.21.021.142 I slot print_timing: id  0 | task 410 | n_gen =    220, tg =   0.71 t/s, tg_3s =   0.70 t/s\n54.25.241.193 I slot print_timing: id  0 | task 410 | n_gen =    223, tg =   0.71 t/s, tg_3s =   0.71 t/s\n54.28.114.311 I slot print_timing: id  0 | task 410 | prompt eval time =  957394.76 ms /  3195 tokens (  299.65 ms per token,     3.34 tokens per second)\n54.28.114.578 I slot print_timing: id  0 | task 410 |        eval time =  316767.70 ms /   225 tokens ( 1414.14 ms per token,     0.71 tokens per second)\n54.28.114.659 I slot print_timing: id  0 | task 410 |       total time = 1274162.47 ms /  3420 tokens\n54.28.114.999 I slot print_timing: id  0 | task 410 |    graphs reused =        627\n54.28.115.062 I slot print_timing: id  0 | task 410 |   graph reallocs =          0    /     0        (same size) / (changed size)\n54.28.120.264 I slot      release: id  0 | task 410 | stop processing: n_tokens = 5236, truncated = 0\n",
+  "errors": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: fail; failed checks: strict REV-017 verdict passes in packaged app"
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "outcome": "failed",
+      "error": "fixture-valid-change fixture workspace was mutated: worktree files added: .codegraph/.gitignore, .codegraph/codegraph.db; run phase: worktree files added: .codegraph/.gitignore, .codegraph/codegraph.db; verify phase: mutation component unidentified; details in fixture-valid-change/workspace-mutation-report.json"
+    }
+  ],
+  "outcome": "fail"
+}
