@@ -279,6 +279,19 @@ describe("hidden-view probe provenance provisioning", () => {
     expect(harness.deps.focusConversation.mock.invocationCallOrder[0]).toBeLessThan(
       harness.deps.measureInitialBounds.mock.invocationCallOrder[0] ?? 0,
     );
+    // imported controls never defocus the primary conversation, so there is no
+    // redundant re-focus — the initial focus is the only one.
+    expect(harness.deps.focusConversation).toHaveBeenCalledTimes(1);
+    const importedMeasurementOrder =
+      harness.deps.measureInitialBounds.mock.invocationCallOrder[0] ?? 0;
+    const importedWaitOrders = harness.deps.waitForWorkspaceSelected.mock.invocationCallOrder;
+    const lastImportedWaitBeforeMeasurement = Math.max(
+      ...importedWaitOrders.filter((o) => o < importedMeasurementOrder),
+    );
+    expect(lastImportedWaitBeforeMeasurement).toBeGreaterThan(
+      harness.deps.focusConversation.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(lastImportedWaitBeforeMeasurement).toBeLessThan(importedMeasurementOrder);
     const measurementOrder = harness.deps.measureInitialBounds.mock.invocationCallOrder[0] ?? 0;
     const scenarioProvisioningOrders =
       harness.deps.createAgentSessionRecord.mock.invocationCallOrder;
@@ -395,7 +408,7 @@ describe("hidden-view probe provenance provisioning", () => {
       expect(order).toBeLessThan(measurementOrder);
     }
     const refocusOrders = harness.deps.focusConversation.mock.invocationCallOrder;
-    expect(refocusOrders.length).toBeGreaterThanOrEqual(2);
+    expect(refocusOrders).toHaveLength(2);
     const lastRefocusBeforeMeasurement = Math.max(
       ...refocusOrders.filter((o) => o < measurementOrder),
     );

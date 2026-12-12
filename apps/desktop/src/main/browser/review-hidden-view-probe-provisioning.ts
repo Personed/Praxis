@@ -356,10 +356,6 @@ export async function provisionHiddenViewProbeProvenance(input: {
     negativeControls: negativeControls ?? [],
     scenarioRunIds: new Set(scenarioRunIds.map(([, runId]) => runId)),
   });
-  if (input.executeNegativeControls) {
-    await deps.focusConversation(input.virtualWindow, primary.id);
-    await deps.waitForWorkspaceSelected(workspace.id);
-  }
   const scenarios = [];
 
   for (const [hiddenState, provisionedRunId] of scenarioRunIds) {
@@ -440,7 +436,9 @@ export async function provisionHiddenViewProbeProvenance(input: {
   // manifest is assembled. Measuring earlier records bounds from a layout that
   // provisioning itself displaces, which made the exact-equality validation
   // fail on a factual layout shift rather than on a real regression.
-  await deps.focusConversation(input.virtualWindow, primary.id);
+  if (input.executeNegativeControls) {
+    await deps.focusConversation(input.virtualWindow, primary.id);
+  }
   await deps.waitForWorkspaceSelected(workspace.id);
   const initialBounds = await deps.measureInitialBounds({
     window: input.virtualWindow,
