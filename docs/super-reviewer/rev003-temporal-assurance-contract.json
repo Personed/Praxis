@@ -9,12 +9,7 @@
     "homologatedBy": "backend_coordination_after_independent_audit",
     "consecutiveProofPasses": 6,
     "workflowRunIds": [
-      47669035926,
-      47903672201,
-      48133023096,
-      48406737542,
-      48667700289,
-      48899707465
+      47669035926, 47903672201, 48133023096, 48406737542, 48667700289, 48899707465
     ],
     "scoreboardWorkflowRunId": 48899707465,
     "scoreboardArtifactId": 16581434257,
