@@ -393,7 +393,7 @@ describe("setHiddenViewFrameMarker paint proof", () => {
 
     await setHiddenViewFrameMarker("tab-1", 10);
 
-    const script = tab.executeJavaScript.mock.calls[0][0] as string;
+    const script = (tab.executeJavaScript.mock.calls[0] as unknown as [string])[0];
     // executeJavaScript returning the value alone does not prove paint; the
     // script itself must chain requestAnimationFrame twice after the mutation.
     expect(script).toContain("setHiddenViewFrameMarker");
