@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "kind": "packaged-review-smoke-proof",
+  "proofScope": "verdict-quality smoke of the installed packaged Linux app: productive review:start over websocket RPC, real pinned local GGUF reviewer, strict REV-017 evaluation, capture/publication/reopening in the package. UI click-through is not exercised; systemd/cgroup evidence belongs to Lane P and is not claimed here.",
+  "startedAt": "2026-12-12T12:35:29.351Z",
+  "completedAt": "2026-12-12T13:17:50.463Z",
+  "model": {
+    "provider": "review-smoke-local",
+    "modelId": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+    "repo": "Qwen/Qwen2.5-Coder-14B-Instruct-GGUF",
+    "file": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+    "sha256": "c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940",
+    "serving": "pinned llama.cpp llama-server on loopback inside a network-none Kiri container",
+    "qualityScope": "evidence measures the behavior of this specific small local model in the installed package; it is not frontier-model review-quality evidence"
+  },
+  "harnessTimeouts": {
+    "runTimeoutMs": 2700000,
+    "verifyTimeoutMs": 120000,
+    "runTimeoutDerivation": "harness-only per-fixture bound: the productive local publication timeout is 40 minutes to cover the pinned 14B worst case of two generations under corrective retry plus capture/publication overhead. The outer timeout must exceed that inner productive bound plus boot/snapshot overhead, so the recalibrated per-fixture harness bound is 45 minutes; this is not a product criterion."
+  },
+  "fixtures": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: fail; failed checks: strict REV-017 verdict passes in packaged app"
+    },
+    {
+      "fixtureId": "fixture-valid-change",
+      "kind": "valid_change",
+      "outcome": "pass",
+      "runId": "e637bc36-77a2-477a-800d-ecd101871b84",
+      "resultId": "review:e637bc36-77a2-477a-800d-ecd101871b84",
+      "verdict": {
+        "pass": true,
+        "violations": [],
+        "matchedRegions": 0,
+        "totalRegions": 1,
+        "overlapFindingCount": 0,
+        "fixtureKind": "valid_change",
+        "unsupportedHypothesisCount": 0,
+        "contractRetryCount": 0,
+        "correctiveRetryTelemetry": "at most one schema-corrective reviewer retry is explicit product behavior and is persisted in reviewer_child_outputs.contract_retry_count"
+      },
+      "structuredFindings": [],
+      "unsupportedHypotheses": [],
+      "reportFile": "fixture-valid-change/review-smoke-report.json"
+    }
+  ],
+  "fixtureOutcome": {
+    "expectedFixtureCount": 2,
+    "passedCount": 1,
+    "failedCount": 1
+  },
+  "cleanup": {
+    "llamaServerStop": {
+      "attempted": true,
+      "ok": true,
+      "detached": true
+    },
+    "orphanProcesses": "none",
+    "orphanMeasurement": "the runner's own pid and parent chain are excluded as measurement artifacts; any remaining /usr/lib/Modus or /usr/bin/modus process is treated as a leak"
+  },
+  "llamaStderr": "sk 419 | n_gen =    209, tg =   1.33 t/s, tg_3s =   1.35 t/s\n42.59.127.685 I slot print_timing: id  0 | task 419 | n_gen =    213, tg =   1.33 t/s, tg_3s =   1.26 t/s\n43.02.164.303 I slot print_timing: id  0 | task 419 | n_gen =    217, tg =   1.33 t/s, tg_3s =   1.32 t/s\n43.03.836.870 I slot print_timing: id  0 | task 419 | prompt eval time =  848818.75 ms /  3192 tokens (  265.92 ms per token,     3.76 tokens per second)\n43.03.837.157 I slot print_timing: id  0 | task 419 |        eval time =  164123.37 ms /   219 tokens (  752.86 ms per token,     1.33 tokens per second)\n43.03.837.253 I slot print_timing: id  0 | task 419 |       total time = 1012942.12 ms /  3411 tokens\n43.03.837.328 I slot print_timing: id  0 | task 419 |    graphs reused =        630\n43.03.837.401 I slot print_timing: id  0 | task 419 |   graph reallocs =          0    /     0        (same size) / (changed size)\n43.03.841.449 I slot      release: id  0 | task 419 | stop processing: n_tokens = 5227, truncated = 0\n",
+  "errors": [
+    {
+      "fixtureId": "fixture-introduced-defect",
+      "outcome": "failed",
+      "error": "run report outcome is not pass: fail; failed checks: strict REV-017 verdict passes in packaged app"
+    }
+  ],
+  "outcome": "fail"
+}
