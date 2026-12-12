@@ -368,6 +368,18 @@ describe("ReviewRunCaptureOwner", () => {
     expect(types.at(-1)).toBe("capture_stopped");
     expect(new Set(events.map((event) => event.sequence)).size).toBe(events.length);
     expect(events.some((event) => event.type === "frame_captured")).toBe(true);
+    // Race invariant: annotation happened while frames were in flight, and no
+    // line was lost — frame events captured AFTER the annotation are present,
+    // sequences are strictly contiguous from 1, and the file is exactly the
+    // annotated complete log the manifest hashes.
+    const sequences = events.map((event) => event.sequence).sort((a, b) => a - b);
+    expect(sequences).toEqual(Array.from({ length: sequences.length }, (_, i) => i + 1));
+    const annotatedIndex = events.findIndex((event) => event.sequence === hiddenSequence);
+    expect(
+      events.some(
+        (event, index) => index > annotatedIndex && event.type === "frame_captured",
+      ),
+    ).toBe(true);
     // The manifest eventLog hash/size correspond to the annotated file.
     const manifest = JSON.parse(readFileSync(result.manifestPath, "utf8"));
     const { createHash } = await import("node:crypto");
