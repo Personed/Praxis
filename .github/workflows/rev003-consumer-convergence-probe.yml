@@ -166,21 +166,36 @@ jobs:
           if (( fail == 0 )); then
             node --input-type=module -e '
               const { readFileSync, existsSync } = await import("node:fs");
+              const { realpathSync } = await import("node:fs");
               const result = JSON.parse(readFileSync("consumer-convergence-probe/consumer-convergence-ci-probe-result.json", "utf8"));
               const expected = "consumer-convergence-probe/raw/consumer-convergence-evidence.json";
-              const normalize = (p) => (p ?? "").replace(/^\/+/, "").replace(/^\.\//, "");
-              const pointed = normalize(result.evidenceDocumentPath);
-              if (!pointed.endsWith("consumer-convergence-probe/raw/consumer-convergence-evidence.json") && pointed !== expected && !pointed.endsWith("raw/consumer-convergence-evidence.json")) {
-                console.error(`ENFORCEMENT: result evidenceDocumentPath ${result.evidenceDocumentPath} does not correlate with the canonical evidence inside the raw root`);
-                process.exit(1);
-              }
               if (!existsSync(expected)) {
                 console.error("ENFORCEMENT: canonical evidence document missing inside raw root");
+                process.exit(1);
+              }
+              // Exact realpath correlation — never suffix matching: the
+              // canonical evidence document the result points at must be the
+              // same file as the one inside the raw root.
+              let pointedReal = null;
+              try {
+                pointedReal = realpathSync(result.evidenceDocumentPath);
+              } catch {
+                console.error(`ENFORCEMENT: result evidenceDocumentPath ${result.evidenceDocumentPath} does not resolve to a real file`);
+                process.exit(1);
+              }
+              const expectedReal = realpathSync(expected);
+              if (pointedReal !== expectedReal) {
+                console.error(`ENFORCEMENT: realpath mismatch — result points at ${pointedReal}, canonical evidence is ${expectedReal}`);
                 process.exit(1);
               }
               const evidence = JSON.parse(readFileSync(expected, "utf8"));
               if (!String(evidence.runId).startsWith("probe-")) {
                 console.error("ENFORCEMENT: evidence runId is not the probe-side measurement identity");
+                process.exit(1);
+              }
+              // Identity corroboration result↔evidence: same measurement.
+              if (result.runId !== evidence.runId || result.attemptId !== evidence.attemptId) {
+                console.error(`ENFORCEMENT: runId/attemptId divergence result(${result.runId}/${result.attemptId}) vs evidence(${evidence.runId}/${evidence.attemptId})`);
                 process.exit(1);
               }
               console.log("result↔evidence correlation factual");

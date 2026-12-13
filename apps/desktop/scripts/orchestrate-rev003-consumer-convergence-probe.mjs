@@ -163,6 +163,13 @@ export function buildProbeManifest(input) {
  *    never proof_failed without causal product evidence).
  */
 const immutableInputMinBytes = 1_048_576;
+// WHITELIST, never blacklist: only paths factually inside the pinned Kiri
+// runtime installation payload qualify as immutable inputs (model/runtime
+// binaries distributed byte-identically across executions). Anything else —
+// shader caches, execution caches, dynamic state — is never a candidate no
+// matter how large: identical bytes do not prove immutability and divergent
+// cache bytes are not integrity violations.
+const immutableInputWhitelist = /(^|\/)kiri-runtime(\/|$)/;
 const dynamicEvidenceExclusion =
   /probe-output|\.(sqlite|sqlite3|db|db-wal|db-shm|log|json|txt|md)(-wal|-shm)?$/i;
 
@@ -207,6 +214,8 @@ export function measureImmutableInputs(manifest, rawRoot) {
     if (!existsSync(writable)) continue;
     const files = walkFiles(writable).filter((file) => {
       const relative = file.slice(writable.length + 1);
+      // whitelist exact: only pinned runtime-installation payload paths
+      if (!immutableInputWhitelist.test(relative)) return false;
       if (dynamicEvidenceExclusion.test(relative)) return false;
       try {
         return statSync(file).size >= immutableInputMinBytes;
@@ -262,7 +271,7 @@ export function measureImmutableInputs(manifest, rawRoot) {
       relativePath: relative,
       sha256: digest,
       sizeBytes: instances[0].sizeBytes,
-      provenance: "execution_writable_root_runtime_input",
+      provenance: `pinned kiri-runtime installation payload measured factually at executions ${instances.map((instance) => instance.execution).join("+")} path ${relative}`,
       instances: instances.map((instance) => ({
         execution: instance.execution,
         path: instance.path,
@@ -270,7 +279,7 @@ export function measureImmutableInputs(manifest, rawRoot) {
         sizeBytes: instance.sizeBytes,
       })),
       retainedCopy: retainedPath,
-      copiesRemoved: instances.slice(1).map((instance) => instance.path),
+      copiesRemoved: instances.map((instance) => instance.path),
     });
   }
   return registry;
@@ -280,6 +289,7 @@ export function measureImmutableInputs(manifest, rawRoot) {
  * manifest documenting every measurement has been written. Never touches
  * dynamic evidence; failure leaves files in place (upload merely larger). */
 export function executeImmutableInputDeduplication(registry) {
+  registry.excludedPathsByExecution = {};
   for (const candidate of registry.candidates) {
     try {
       const firstInstance = candidate.instances[0].path;
@@ -292,7 +302,7 @@ export function executeImmutableInputDeduplication(registry) {
         continue;
       }
       const removed = [];
-      for (const path of candidate.copiesRemoved.concat([firstInstance])) {
+      for (const path of candidate.copiesRemoved) {
         try {
           unlinkSync(path);
           removed.push(path);
@@ -301,6 +311,12 @@ export function executeImmutableInputDeduplication(registry) {
         }
       }
       candidate.excludedPaths = removed;
+      for (const instance of candidate.instances) {
+        if (!registry.excludedPathsByExecution[instance.execution])
+          registry.excludedPathsByExecution[instance.execution] = [];
+        if (removed.includes(instance.path))
+          registry.excludedPathsByExecution[instance.execution].push(instance.path);
+      }
     } catch (error) {
       candidate.copyError = error instanceof Error ? error.message : String(error);
     }
@@ -489,41 +505,54 @@ export function orchestrateConsumerConvergenceProbe(input) {
   // after the manifest write below.
   const immutableInputRetention = measureImmutableInputs(manifest, rawRoot);
   manifest.immutableInputRetention = immutableInputRetention;
-  atomicWriteJson(join(outputDir, "consumer-convergence-orchestrator-manifest.json"), {
-    schemaVersion: 1,
-    kind: "rev003-consumer-convergence-orchestrator-manifest",
-    externalCorrelation: manifest.externalCorrelation,
-    immutableInputRetention: {
-      policy: immutableInputRetention.policy,
-      candidates: immutableInputRetention.candidates.map((candidate) => ({
-        relativePath: candidate.relativePath,
-        sha256: candidate.sha256,
-        sizeBytes: candidate.sizeBytes,
-        provenance: candidate.provenance,
-        instances: candidate.instances,
-        retainedCopy: candidate.retainedCopy,
-        copiesRemoved: candidate.copiesRemoved,
-      })),
-      integrityViolations: immutableInputRetention.integrityViolations,
-    },
-    executions: Object.fromEntries(
-      Object.entries(manifest.executions).map(([name, facts]) => [
-        name,
-        {
-          resultSeen: facts.resultSeen,
-          proofOutcome: facts.result?.proofOutcome ?? null,
-          lifecycleTermination: facts.lifecycle?.termination ?? null,
-          lifecycleResultSeen: facts.lifecycle?.resultSeen ?? null,
-        },
-      ]),
-    ),
-    honestInvariant:
-      "this manifest records facts only; it never writes results in the product's name and never infers outcomes",
-  });
+  const manifestPath = join(outputDir, "consumer-convergence-orchestrator-manifest.json");
+  const writeManifestDocument = (retention) =>
+    atomicWriteJson(manifestPath, {
+      schemaVersion: 1,
+      kind: "rev003-consumer-convergence-orchestrator-manifest",
+      // probe-side measurement identity — unique, stable within this
+      // execution, never the raw CI ids (Backend adjudication)
+      runId: manifest.runId,
+      attemptId: manifest.attemptId,
+      externalCorrelation: manifest.externalCorrelation,
+      immutableInputRetention: {
+        policy: retention.policy,
+        candidates: retention.candidates.map((candidate) => ({
+          relativePath: candidate.relativePath,
+          sha256: candidate.sha256,
+          sizeBytes: candidate.sizeBytes,
+          provenance: candidate.provenance,
+          instances: candidate.instances,
+          retainedCopy: candidate.retainedCopy,
+          copiesRemoved: candidate.copiesRemoved,
+          excludedPaths: candidate.excludedPaths ?? [],
+          copyError: candidate.copyError ?? null,
+        })),
+        excludedPathsByExecution: retention.excludedPathsByExecution ?? {},
+        integrityViolations: retention.integrityViolations,
+      },
+      executions: Object.fromEntries(
+        Object.entries(manifest.executions).map(([name, facts]) => [
+          name,
+          {
+            resultSeen: facts.resultSeen,
+            proofOutcome: facts.result?.proofOutcome ?? null,
+            lifecycleTermination: facts.lifecycle?.termination ?? null,
+            lifecycleResultSeen: facts.lifecycle?.resultSeen ?? null,
+          },
+        ]),
+      ),
+      honestInvariant:
+        "this manifest records facts only; it never writes results in the product's name and never infers outcomes",
+    });
 
-  // The manifest now documents every measurement; physical deduplication may
-  // run. Dynamic evidence is never touched by construction.
+  // Phase 1: every measurement is registered BEFORE any exclusion.
+  writeManifestDocument(immutableInputRetention);
+  // Physical deduplication — dynamic evidence is never touched by construction.
   executeImmutableInputDeduplication(immutableInputRetention);
+  // Phase 2: the manifest is rewritten atomically with the FACTUAL exclusion
+  // outcome per execution — never the planned list alone.
+  writeManifestDocument(immutableInputRetention);
 
   // Assembly: fail-closed. Rejection is an honest outcome, never hidden.
   let assembly;
@@ -585,6 +614,10 @@ export function orchestrateConsumerConvergenceProbe(input) {
     schemaVersion: 1,
     kind: "rev003-consumer-convergence-ci-probe-result",
     proofOutcome: classification.proofOutcome,
+    // probe-side measurement identity — corroborated against the canonical
+    // evidence document by the workflow enforcement (never raw CI ids)
+    runId: manifest.runId,
+    attemptId: manifest.attemptId,
     inconclusiveOrFailureReason:
       classification.proofOutcome === "proof_pass" ? undefined : classification.reason,
     externalCorrelation: manifest.externalCorrelation,

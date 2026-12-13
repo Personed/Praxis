@@ -128,7 +128,7 @@ node --input-type=module -e '
     platform: { os: "linux", arch: "x64" },
     startedAt: process.argv[3],
     finishedAt: process.argv[4],
-    timestampsHonest: "startedAt is captured before the apt transaction begins; finishedAt after it completes"
+    timestampsHonest: "startedAt is captured before the apt transaction begins; finishedAt after it completes",
     logPath: "diagnostics/apt-install.log",
   };
   writeFileSync(process.argv[5], JSON.stringify(evidence, null, 2) + "\n");

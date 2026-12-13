@@ -1,10 +1,20 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const isLinux = process.platform === "linux";
+const sudoAvailable =
+  isLinux && spawnSync("sudo", ["-n", "true"], { encoding: "utf8" }).status === 0;
 const runnerPath = join(__dirname, "run-rev003-consumer-probe-execution.sh");
 
 function writeFixture(dir, mode) {
@@ -153,6 +163,59 @@ exit 0
       }
     },
     50_000,
+  );
+
+  it.skipIf(!(isLinux && sudoAvailable))(
+    "terminates NOBODY grandchildren/orphans in the process group (cross-UID partial-kill regression)",
+    () => {
+      // Reproduces the Oracle finding: direct kill on a mixed-UID group
+      // returns success but silently skips nobody-owned members. The fixture
+      // target enters nobody with a sleep grandchild in the same PGID; after
+      // result-timeout termination, no member may survive.
+      const dir = mkdtempSync(join(tmpdir(), "probe-exec-crossuid-"));
+      try {
+        const target = join(dir, "fixture-crossuid.sh");
+        writeFileSync(
+          target,
+          `#!/usr/bin/env bash
+sudo -n -u nobody bash -c 'sleep 3600 & echo $! > "${dir}/nobody-child.pid"; wait' &
+sleep 2
+echo '{"proofOutcome":"fixture"}' > "$1/probe-output/result.json" 2>/dev/null || true
+sleep 3600
+`,
+        );
+        chmodSync(target, 0o755);
+        const writableRoot = join(dir, "writable");
+        mkdirSync(join(writableRoot, "probe-output"), { recursive: true });
+        const result = spawnSync(
+          "bash",
+          [
+            runnerPath,
+            "--writable-root",
+            writableRoot,
+            "--result-timeout-ms",
+            "2500",
+            "--",
+            "bash",
+            target,
+            writableRoot,
+          ],
+          { encoding: "utf8", timeout: 60_000 },
+        );
+        expect([0, 72]).toContain(result.status);
+        if (existsSync(join(dir, "nobody-child.pid"))) {
+          const nobodyPid = readFileSync(join(dir, "nobody-child.pid"), "utf8").trim();
+          const alive = spawnSync("kill", ["-0", nobodyPid], { encoding: "utf8" });
+          expect(
+            alive.status,
+            `nobody process ${nobodyPid} must not survive cross-UID group termination`,
+          ).not.toBe(0);
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    70_000,
   );
 
   it("structural pins: direct setsid, PGID termination, zombie-safe aliveness", () => {

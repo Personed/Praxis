@@ -55,11 +55,17 @@ group_alive() {
 # itself started.
 kill_group() {
   local pgid="$1" signal="$2"
-  kill -"$signal" -- "-$pgid" 2>/dev/null && return 0
-  if command -v sudo >/dev/null 2>&1; then
-    sudo -n kill -"$signal" -- "-$pgid" 2>/dev/null && return 0
+  # Partial-kill factual hazard: a direct kill on a mixed-UID process group
+  # returns success when ANY member is signalled but silently skips members
+  # owned by other UIDs (nobody). Never trust the direct kill's rc: after
+  # delivering it, verify the group factually and escalate to sudo for the
+  # survivors. sudo -n never prompts and fails closed when unavailable.
+  kill -"$signal" -- "-$pgid" 2>/dev/null || true
+  if group_alive "$pgid" && command -v sudo >/dev/null 2>&1; then
+    sudo -n kill -"$signal" -- "-$pgid" 2>/dev/null || true
   fi
-  return 1
+  # honest return: 0 only when no member of the group remains
+  ! group_alive "$pgid"
 }
 
 

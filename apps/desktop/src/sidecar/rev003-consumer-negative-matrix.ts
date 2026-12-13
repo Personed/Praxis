@@ -1944,6 +1944,14 @@ async function runLeaseReleaseControl(
         runtimeEventRefs = [];
       }
     }
+    // Findings measurement (Backend-adjudicated): rows persisted in
+    // review_findings for THIS review, measured factually; the canonical
+    // boolean is derived from the measured count, never unconditional.
+    const findingsRows = (
+      deps.db
+        .prepare("select count(*) as count from review_findings where review_id = ?")
+        .get(setup.reviewId) as { count: number }
+    ).count;
     const passed = derivation.leaseCancelOutcome === "release_observed";
     writer.artifact("lease_release_observed-control.json", {
       ...controlArtifactBase({
@@ -1968,6 +1976,10 @@ async function runLeaseReleaseControl(
         antiFabrication:
           "release_observed is derived strictly from a factually confirmed cancellation outcome; outcome_unknown/errors/absence/vacuous/unknown shapes are never rewritten",
         runtimeEventRefs,
+        reviewFindingsRowCount: findingsRows,
+        reviewIssuesProducedAsReviewResult: findingsRows > 0,
+        findingsMeasurement:
+          "count of rows persisted in review_findings for this review measured after terminal completion; boolean derived from the measured rows, never unconditional",
       },
     });
     if (!passed) {
@@ -2269,6 +2281,10 @@ async function runCrashAndRestart(
         honesty:
           "the persisted lease outcome is reported raw — confirmed_cancelled/outcome_unknown/reconciliation_uncertain are all factual terminal states and none is rewritten",
       },
+      reviewFindingsRowCountDelta: finalCounts.findings - baseline.findings,
+      reviewIssuesProducedAsReviewResult: finalCounts.findings - baseline.findings > 0,
+      findingsMeasurement:
+        "canonical boolean derived from the factual review_findings rows delta across crash/restart — never unconditional; negative deltas impossible by construction (append-only)",
       nonExecutionFacts: {
         agentRunsObserved: finalCounts.agentRuns,
         modelRequestsObserved: "not_measurable_post_restart",

@@ -1,5 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -135,6 +136,54 @@ describe("ci probe script structural pins", () => {
       expect(content, `${harness} must propagate GITHUB_RUN_ATTEMPT`).toContain(
         "GITHUB_RUN_ATTEMPT",
       );
+    }
+  });
+
+  it("install-evidence inline JS parses and executes (B1 regression — fatal syntax error killed the driver)", () => {
+    // Extract the exact inline node script the driver runs after apt install
+    // and execute it against fixture files: a syntax error here aborts the
+    // whole probe before any execution (set -e), so it must be smoke-tested.
+    const marker = "node --input-type=module -e '";
+    const endMarker = '\' "$deb_path"';
+    const end = ciProbeScript.indexOf(endMarker);
+    expect(end).toBeGreaterThan(-1);
+    const start = ciProbeScript.lastIndexOf(marker, end);
+    expect(start).toBeGreaterThan(-1);
+    const snippet = ciProbeScript
+      .slice(start + marker.length, end)
+      .replace(/^ {2}/gm, "")
+      .trim();
+    const dir = mkdtempSync(join(tmpdir(), "install-evidence-smoke-"));
+    try {
+      const deb = join(dir, "fixture.deb");
+      const binary = join(dir, "modus");
+      writeFileSync(deb, "deb-bytes");
+      writeFileSync(binary, "bin-bytes");
+      const out = join(dir, "packaged-install-evidence.json");
+      const result = spawnSync(
+        "node",
+        [
+          "--input-type=module",
+          "-e",
+          snippet,
+          deb,
+          binary,
+          "2026-01-01T00:00:00Z",
+          "2026-01-01T00:01:00Z",
+          out,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+      const evidence = JSON.parse(readFileSync(out, "utf8"));
+      expect(evidence.package.sha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(evidence.binary.sha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(evidence.startedAt).toBe("2026-01-01T00:00:00Z");
+      expect(evidence.timestampsHonest).toContain("before the apt transaction");
+      expect(evidence.logPath).toBe("diagnostics/apt-install.log");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 

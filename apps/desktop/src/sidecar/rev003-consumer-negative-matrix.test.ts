@@ -1205,3 +1205,20 @@ describe("artifact integrity", () => {
     expect(artifact).not.toContain("proof_pass");
   });
 });
+
+// Structural anti-drift pins (Backend findings adjudication): the REAL lease
+// and crash control implementations must emit the factual findings
+// measurement — rows count/delta measured, boolean derived — never absent,
+// never unconditional. Fixture-vs-product drift here is the #1329 class.
+it("lease and crash controls emit factual findings measurement in the real implementation", () => {
+  const source = readFileSync(join(__dirname, "rev003-consumer-negative-matrix.ts"), "utf8");
+  // lease: rows counted for the review, boolean derived
+  expect(source).toContain("select count(*) as count from review_findings where review_id = ?");
+  expect(source).toContain("reviewFindingsRowCount: findingsRows");
+  expect(source).toContain("reviewIssuesProducedAsReviewResult: findingsRows > 0");
+  // crash: boolean hoisted, derived from the factual rows delta
+  expect(source).toContain("reviewFindingsRowCountDelta: finalCounts.findings - baseline.findings");
+  expect(source).toContain(
+    "reviewIssuesProducedAsReviewResult: finalCounts.findings - baseline.findings > 0",
+  );
+});

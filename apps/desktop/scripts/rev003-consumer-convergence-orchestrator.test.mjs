@@ -213,19 +213,49 @@ function materializeExecution(input) {
 }
 
 function controlArtifactContent(kind, overrides = {}) {
+  // Per-kind REAL product shapes (fixture fidelity — drift fails assembly):
+  // - lease: settlement/leaseCancelOutcome/derivation/rawOutcome/runtimeEventRefs
+  //   plus the factual findings measurement rows count;
+  // - crash: nonExecutionFacts nested measurement with the canonical boolean
+  //   hoisted from the factual rows delta;
+  // - others: measurement facts spread inside observedOutcome.
+  const baseOutcome = {
+    narrative: `${kind} behaved as canonically required`,
+    agentRunsObserved: 0,
+    modelRequestsObserved: 0,
+    reviewIssuesProducedAsReviewResult: false,
+  };
+  let observedOutcome = baseOutcome;
+  if (kind === "lease_release_observed") {
+    observedOutcome = {
+      settlement: { state: "completed", endedAt: "2026-01-01T00:10:00Z" },
+      leaseCancelOutcome: "release_observed",
+      derivation: "confirmed cancellation outcome persisted factually",
+      rawOutcome: { outcome: "confirmed_cancelled", observedCancellation: true },
+      runtimeEventRefs: [],
+      reviewFindingsRowCount: 0,
+      reviewIssuesProducedAsReviewResult: false,
+      findingsMeasurement: "rows measured factually",
+    };
+  } else if (kind === "process_crash_and_restart") {
+    observedOutcome = {
+      narrative: "crash/restart behaved as canonically required",
+      reviewFindingsRowCountDelta: 0,
+      reviewIssuesProducedAsReviewResult: false,
+      findingsMeasurement: "boolean derived from factual rows delta",
+      nonExecutionFacts: {
+        agentRunsObserved: 0,
+        reviewFindingsRowsDelta: 0,
+        settlementRowsDelta: 0,
+      },
+    };
+  }
   return {
     schemaVersion: 1,
     kind: `rev003-consumer-negative-control-${kind}`,
     controlKind: kind,
     observedStatus: expectedControlStatuses[kind],
-    // REAL product shape: measurement facts live inside observedOutcome as a
-    // spread object — never in a `facts` key.
-    observedOutcome: {
-      narrative: `${kind} behaved as canonically required`,
-      agentRunsObserved: 0,
-      modelRequestsObserved: 0,
-      reviewIssuesProducedAsReviewResult: false,
-    },
+    observedOutcome,
     ...overrides,
   };
 }
@@ -455,6 +485,16 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     ).toBe(false);
     // dynamic evidence is NEVER deduplicated
     expect(retention.integrityViolations).toEqual([]);
+    // manifest records factual exclusion per execution (B4) — the FIRST
+    // instance is also removed (only the digest-addressed copy remains)
+    expect(retention.excludedPathsByExecution.positive?.length).toBe(1);
+    expect(retention.excludedPathsByExecution.bridge_unavailable?.length).toBe(1);
+    expect(candidate.excludedPaths.length).toBe(2);
+    // provenance factual, not a bare constant
+    expect(candidate.provenance).toContain("measured factually");
+    // probe-side identity registered in the manifest (B5)
+    expect(manifest.runId).toMatch(/^probe-run-/);
+    expect(manifest.attemptId).toBe("probe-attempt-1");
   });
 
   it("digest divergence at the same immutable input path is integrity-inconclusive, never pass", () => {
@@ -482,6 +522,33 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     expect(outcome.result.proofOutcome).not.toBe("proof_pass");
     expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
     expect(outcome.result.inconclusiveOrFailureReason).toContain("integrity");
+  });
+
+  it("mesa shader cache and other large non-whitelisted files are NEVER dedupe candidates (B3 regression)", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot);
+    const cachePayload = Buffer.alloc(1_500_000, 11);
+    for (const name of ["positive", "bridge_unavailable"]) {
+      const dir = join(rawRoot, "executions", name, "writable", "cache", "mesa_shader_cache");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "index"), cachePayload);
+    }
+    const outputDir = join(makeTempDir(), "out");
+    orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    const manifest = JSON.parse(
+      readFileSync(join(outputDir, "consumer-convergence-orchestrator-manifest.json"), "utf8"),
+    );
+    // byte-identical and large — but a dynamic execution cache, not a pinned
+    // immutable input: no candidate, no integrity violation, files retained
+    expect(manifest.immutableInputRetention.candidates).toEqual([]);
+    expect(manifest.immutableInputRetention.integrityViolations).toEqual([]);
+    for (const name of ["positive", "bridge_unavailable"]) {
+      expect(
+        existsSync(
+          join(rawRoot, "executions", name, "writable", "cache", "mesa_shader_cache", "index"),
+        ),
+      ).toBe(true);
+    }
   });
 
   it("never deduplicates dynamic evidence even when byte-identical and large", () => {
