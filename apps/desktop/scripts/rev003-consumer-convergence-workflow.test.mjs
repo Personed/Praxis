@@ -4,11 +4,11 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
-  openSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -497,7 +497,7 @@ describe("ci probe script structural pins", () => {
   )(
     "external SIGTERM mid-execution evacuates partial evidence and writes honest partial result (functional, real driver)",
     { timeout: 120000 },
-    () => {
+    async () => {
       // End-to-end with the REAL driver: a minimal but real installable
       // .deb provides /usr/bin/modus as a stub that never writes a result
       // (simulating the hung execution of run 49114584746). The display
@@ -507,6 +507,14 @@ describe("ci probe script structural pins", () => {
       // evidence and write an honest partial infrastructure_inconclusive
       // result instead of dying empty.
       const dir = mkdtempSync(join(tmpdir(), "driver-kill-test-"));
+      // host-safety guard: if a real modus installation pre-exists, the
+      // stub package would conflict over /usr/bin/modus — skip rather than
+      // endanger the host. apt-get remove of the stub fully cleans up its
+      // own files; no direct rm of shared paths anywhere.
+      if (existsSync("/usr/bin/modus")) {
+        console.log("skipping kill test: /usr/bin/modus already present on host");
+        return;
+      }
       const stubBin = join(dir, "stub-bin");
       mkdirSync(stubBin, { recursive: true });
       const cleanup = () => {
@@ -514,12 +522,13 @@ describe("ci probe script structural pins", () => {
           spawnSync("sudo", ["-n", "pkill", "-f", dir], { stdio: "ignore" });
           spawnSync("pkill", "-f", dir, { stdio: "ignore" });
         } catch {}
-        // remove the installed stub package — never pollute the host
+        // remove the installed stub package — never pollute the host.
+        // apt-get remove cleanly removes the package's own /usr/bin/modus;
+        // never rm the path directly (it could belong to a real install).
         try {
           execFileSync("sudo", ["-n", "apt-get", "remove", "-y", "modus-probe-stub"], {
             stdio: "ignore",
           });
-          execFileSync("sudo", ["-n", "rm", "-f", "/usr/bin/modus"], { stdio: "ignore" });
         } catch {}
         try {
           execFileSync("sudo", ["-n", "rm", "-rf", dir], { stdio: "ignore" });
@@ -585,6 +594,11 @@ describe("ci probe script structural pins", () => {
           "positive",
           "runner.stdout.log",
         );
+        // async polling — a synchronous spawnSync spin blocks the Node
+        // event loop, preventing the child exit handler from ever running
+        // (CI-proven failure: exitCode stayed null even though the driver
+        // had exited). Never spin synchronously on a spawned child.
+        const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         const deadline = Date.now() + 60000;
         let inFlight = false;
         while (Date.now() < deadline) {
@@ -593,14 +607,14 @@ describe("ci probe script structural pins", () => {
             break;
           }
           if (child.exitCode !== null) break;
-          spawnSync("sleep", ["0.5"]);
+          await sleep(500);
         }
         expect(inFlight).toBe(true);
         // external termination — the exact failure mode of the 300min step timeout
         child.kill("SIGTERM");
         const exitDeadline = Date.now() + 30000;
         while (child.exitCode === null && Date.now() < exitDeadline) {
-          spawnSync("sleep", ["0.5"]);
+          await sleep(500);
         }
         if (child.exitCode === null) {
           // diagnostic evidence in CI output — where exactly the driver hung
@@ -616,20 +630,20 @@ describe("ci probe script structural pins", () => {
           console.log(
             "=== probe log tail ===\n" + tail(join(outputDir, "consumer-convergence-ci-probe.log")),
           );
-          console.log(
-            "=== positive runner.stdout tail ===\n" + tail(positiveStdout),
-          );
+          console.log("=== positive runner.stdout tail ===\n" + tail(positiveStdout));
           console.log(
             "=== positive runner.stderr tail ===\n" +
-              tail(
-                join(outputDir, "raw", "executions", "positive", "runner.stderr.log"),
-              ),
+              tail(join(outputDir, "raw", "executions", "positive", "runner.stderr.log")),
           );
           const ps = spawnSync("ps", ["-eo", "pid,ppid,stat,comm,args"], { encoding: "utf8" });
-          console.log("=== ps (modus/bash/timeout/sleep) ===\n" +
-            (ps.stdout ?? "").split("\n").filter((line) =>
-              /modus|bash|timeout|sleep|xvfb|dbus/.test(line)
-            ).slice(0, 30).join("\n"));
+          console.log(
+            "=== ps (modus/bash/timeout/sleep) ===\n" +
+              (ps.stdout ?? "")
+                .split("\n")
+                .filter((line) => /modus|bash|timeout|sleep|xvfb|dbus/.test(line))
+                .slice(0, 30)
+                .join("\n"),
+          );
           child.kill("SIGKILL");
         }
         expect(child.exitCode).not.toBeNull();

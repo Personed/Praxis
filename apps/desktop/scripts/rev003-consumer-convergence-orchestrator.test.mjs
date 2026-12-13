@@ -735,13 +735,27 @@ describe("orchestrated assembly — integrated factual fixture", () => {
       "create table kiri_runtime_events (event_type text, created_at text, operation_id text, payload_json text)",
     );
     const insert = db.prepare("insert into kiri_runtime_events values (?, ?, ?, ?)");
-    insert.run("download.started", "2026-12-13T00:00:01.000Z", "op", "{}");
-    insert.run("download.finished", "2026-12-13T00:00:02.400Z", "op", "{}");
-    insert.run("install.started", "2026-12-13T00:00:02.500Z", "op", "{}");
-    insert.run("install.finished", "2026-12-13T00:00:05.500Z", "op", "{}");
-    insert.run("ensure_ready.started", "2026-12-13T00:00:06.000Z", "op", "{}");
-    insert.run("operation.ready", "2026-12-13T00:00:09.000Z", "op", "{}");
+    // REAL RuntimeManager shape (Oracle-validated against the positive
+    // smoke sqlite): stage.advanced events carry payload_json {from,to};
+    // download ≈1390ms and install ≈573ms are the factual smoke values.
+    const adv = (from, to, at) =>
+      insert.run("stage.advanced", at, "op", JSON.stringify({ from, to }));
+    adv("preflight", "download", "2026-12-13T13:11:06.731Z");
+    adv("download", "verify", "2026-12-13T13:11:08.121Z");
+    adv("verify", "install", "2026-12-13T13:11:08.334Z");
+    adv("install", "configure_os_engine", "2026-12-13T13:11:08.907Z");
+    insert.run("ensure_ready.started", "2026-12-13T13:11:09.000Z", "op", "{}");
+    insert.run("operation.ready", "2026-12-13T13:11:12.000Z", "op", "{}");
     db.close();
+    // durable review facts in modus.sqlite — review active 208ms factual
+    const modusDb = new DatabaseSync(join(sqliteDir, "modus.sqlite"));
+    modusDb.exec("create table agent_runs (started_at text)");
+    modusDb.exec("create table review_attempt_settlements (ended_at text)");
+    modusDb.prepare("insert into agent_runs values (?)").run("2026-12-13T13:11:47.952Z");
+    modusDb
+      .prepare("insert into review_attempt_settlements values (?)")
+      .run("2026-12-13T13:11:48.160Z");
+    modusDb.close();
 
     const outputDir = join(makeTempDir(), "out");
     const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
@@ -749,8 +763,9 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     expect(positive.resultSeen).toBe(false);
     expect(positive.phaseFacts.diagnosticsEventCount).toBe(6);
     expect(positive.phaseFacts.readinessMs).toBe(3000);
-    expect(positive.phaseFacts.installMs).toBe(3000);
-    expect(positive.phaseFacts.downloadMs).toBe(1400);
+    expect(positive.phaseFacts.installMs).toBe(573);
+    expect(positive.phaseFacts.downloadMs).toBe(1390);
+    expect(positive.phaseFacts.reviewMs).toBe(208);
     expect(positive.phaseFacts.diagnosticsPhaseTimeline).not.toBeNull();
   });
 

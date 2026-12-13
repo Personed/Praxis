@@ -105,13 +105,13 @@ export function derivePhaseTimings(facts) {
     inputMaterializationFacts: null,
   };
 
-  // install phase — the packaged install evidence records factual
-  // startedAt/finishedAt of the apt transaction (run-level, identical for
-  // every execution; recorded per execution for self-contained diagnosis).
+  // the apt transaction of the PACKAGE install is recorded as
+  // packageInstallMs — a harness fact, NEVER the runtime install phase.
+  // installMs derives only from runtime install-stage events below.
   const installEvidence = facts.installEvidence ?? null;
   if (installEvidence) {
-    const installSpan = parseMs(installEvidence.finishedAt) - parseMs(installEvidence.startedAt);
-    if (Number.isFinite(installSpan) && installSpan >= 0) timings.installMs = installSpan;
+    const pkgSpan = parseMs(installEvidence.finishedAt) - parseMs(installEvidence.startedAt);
+    if (Number.isFinite(pkgSpan) && pkgSpan >= 0) timings.packageInstallMs = pkgSpan;
   }
 
   // download/install phases — the RUNTIME preparation phases (Backend
@@ -236,7 +236,9 @@ export function derivePhaseTimings(facts) {
         const db = new DatabaseSync(sqlitePath, { readOnly: true });
         try {
           const rows = db
-            .prepare("select event_type, created_at from kiri_runtime_events order by rowid")
+            .prepare(
+              "select event_type, created_at, payload_json from kiri_runtime_events order by rowid",
+            )
             .all();
           const events = [];
           for (const row of rows) {
@@ -249,8 +251,18 @@ export function derivePhaseTimings(facts) {
             } else if (typeof raw === "string" && Number.isFinite(Date.parse(raw))) {
               createdAt = new Date(Date.parse(raw)).toISOString();
             }
-            if (typeof row.event_type === "string" && createdAt !== null)
-              events.push({ type: row.event_type, createdAt });
+            if (typeof row.event_type !== "string" || createdAt === null) continue;
+            // the productive RuntimeManager shape: stage.advanced events
+            // carry payload_json {from,to} — parse factually when present
+            let payload = null;
+            if (typeof row.payload_json === "string") {
+              try {
+                payload = JSON.parse(row.payload_json);
+              } catch {
+                payload = null;
+              }
+            }
+            events.push({ type: row.event_type, createdAt, payload });
           }
           if (events.length > 0) diagnosticsContent = { events, durableSqliteSource: true };
         } finally {
@@ -266,7 +278,11 @@ export function derivePhaseTimings(facts) {
     const events = Array.isArray(diagnosticsContent?.events) ? diagnosticsContent.events : [];
     const timed = events
       .filter((event) => typeof event?.type === "string" && parseMs(event?.createdAt) !== null)
-      .map((event) => ({ type: event.type, createdAt: event.createdAt }));
+      .map((event) => ({
+        type: event.type,
+        createdAt: event.createdAt,
+        payload: event.payload ?? null,
+      }));
     timings.diagnosticsEventCount = timed.length;
     if (timed.length > 0) {
       timings.diagnosticsFirstEventAt = timed[0].createdAt;
@@ -281,30 +297,32 @@ export function derivePhaseTimings(facts) {
       const span = parseMs(ready.createdAt) - parseMs(started.createdAt);
       timings.readinessMs = span >= 0 ? span : null;
     }
-    // install phase — the runtime install stage events, factually: the span
-    // from the first to the last install-stage event when both exist.
-    const installEvents = timed.filter((event) => event.type.includes("install"));
-    if (installEvents.length > 0) {
-      const installSpan =
-        parseMs(installEvents[installEvents.length - 1].createdAt) -
-        parseMs(installEvents[0].createdAt);
-      if (Number.isFinite(installSpan) && installSpan >= 0) timings.installMs = installSpan;
-    }
-    // download phase — when runtime download events exist they corroborate
-    // the file-fact span; either factual source fills downloadMs, never both
-    // invented.
-    const downloadEvents = timed.filter((event) => event.type.includes("download"));
-    if (downloadEvents.length > 0) {
-      const downloadSpan =
-        parseMs(downloadEvents[downloadEvents.length - 1].createdAt) -
-        parseMs(downloadEvents[0].createdAt);
-      if (
-        Number.isFinite(downloadSpan) &&
-        downloadSpan > 0 &&
-        (timings.downloadMs === null || timings.downloadMs === 0)
-      )
-        timings.downloadMs = downloadSpan;
-    }
+    // download/install phases — the productive RuntimeManager shape is
+    // stage.advanced events with payload_json {from,to}: stage X is entered
+    // at the event with to=X and exited at the next event with from=X.
+    // Duration of a stage = exit − enter, factual only when both exist.
+    // (Oracle-validated against the real smoke sqlite: download ≈1390ms
+    // preflight→download until download→verify; install ≈573ms
+    // verify→install until install→configure_os_engine.)
+    const stageTiming = (stage) => {
+      let entered = null;
+      let exited = null;
+      for (const event of timed) {
+        if (event.type !== "stage.advanced" || !event.payload) continue;
+        const { from, to } = event.payload;
+        if (to === stage && entered === null) entered = parseMs(event.createdAt);
+        if (from === stage && entered !== null) {
+          exited = parseMs(event.createdAt);
+          break;
+        }
+      }
+      if (entered !== null && exited !== null && exited >= entered) return exited - entered;
+      return null;
+    };
+    const downloadStageMs = stageTiming("download");
+    if (downloadStageMs !== null && downloadStageMs > 0) timings.downloadMs = downloadStageMs;
+    const installStageMs = stageTiming("install");
+    if (installStageMs !== null) timings.installMs = installStageMs;
   }
   let traceContent = null;
   const traceKey = Object.keys(artifactPaths).find((key) => key.includes("review-trace"));
@@ -339,6 +357,59 @@ export function derivePhaseTimings(facts) {
       timings.reviewMs = span >= 0 ? span : null;
     }
   }
+  // Durable review facts (Backend timeout-arithmetic adjudication): when the
+  // review dies before exporting its trace artifact, the only factual record
+  // is modus.sqlite — agent_runs.started_at and
+  // review_attempt_settlements.ended_at (Oracle-validated against the real
+  // positive smoke). reviewMs fills only when both facts exist; a started
+  // review without terminal settlement is recorded honestly as partial —
+  // never invented, never left indistinguishable from never-started.
+  if (timings.reviewMs === null) {
+    for (const candidate of [
+      join(writableRoot, "data", "modus", "modus.sqlite"),
+      join(writableRoot, "config", "modus", "modus.sqlite"),
+    ]) {
+      if (!existsSync(candidate)) continue;
+      try {
+        const db = new DatabaseSync(candidate, { readOnly: true });
+        try {
+          const startedRow = db
+            .prepare("select started_at from agent_runs order by rowid desc limit 1")
+            .get();
+          const settledRow = db
+            .prepare("select ended_at from review_attempt_settlements order by rowid desc limit 1")
+            .get();
+          const normalizeSqliteTs = (raw) => {
+            if (typeof raw === "number") {
+              const ms = raw > 1e12 ? raw : raw > 1e9 ? raw * 1000 : null;
+              return ms;
+            }
+            if (typeof raw === "string" && Number.isFinite(Date.parse(raw))) return Date.parse(raw);
+            return null;
+          };
+          const startedMs = startedRow ? normalizeSqliteTs(startedRow.started_at) : null;
+          const endedMs = settledRow ? normalizeSqliteTs(settledRow.ended_at) : null;
+          if (startedMs !== null) {
+            timings.reviewStartedAt = new Date(startedMs).toISOString();
+            if (endedMs !== null && endedMs >= startedMs) {
+              timings.reviewMs = endedMs - startedMs;
+              timings.reviewEndedAt = new Date(endedMs).toISOString();
+            } else {
+              // honest partial: start observed, terminal absent — a timeout
+              // during review is now distinguishable from never-started
+              timings.reviewTerminalObserved = false;
+            }
+          }
+        } finally {
+          db.close();
+        }
+      } catch {
+        // unreadable/missing tables — absence stays null, never blocks
+      }
+      break;
+    }
+  }
+
   return timings;
 }
 
