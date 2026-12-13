@@ -14,13 +14,26 @@ const openboxRunner = readFileSync(
   "utf8",
 );
 
-test("hidden-view CI workflow is manually authorized, read-only and unscheduled", () => {
+test("hidden-view CI workflow is manually authorized, read-only and daily-scheduled", () => {
   expect(workflow).toContain("workflow_dispatch:");
   expect(workflow).toContain("RUN_REV003_HIDDEN_VIEW_PROBE");
-  expect(workflow).not.toContain("schedule:");
+  // Daily schedule at a fixed UTC hour; only scheduled runs count toward the
+  // temporal stability sequence. Manual dispatch stays diagnostic-only.
+  expect(workflow).toContain("schedule:");
+  expect(workflow).toContain('cron: "0 6 * * *"');
   expect(workflow).toContain("contents: read");
   expect(workflow).toContain("actions: read");
   expect(workflow).toContain("timeout-minutes: 90");
+});
+
+test("hidden-view CI workflow job gate allows schedule but keeps manual dispatch authorized", () => {
+  expect(workflow).toContain(
+    "if: github.event_name == 'schedule' || inputs.authorization == 'RUN_REV003_HIDDEN_VIEW_PROBE'",
+  );
+  // No self-certification, no direct push, no automatic scoreboard.
+  expect(workflow).not.toContain("scoreboard");
+  expect(workflow).not.toContain("git push");
+  expect(workflow).not.toContain("contents: write");
 });
 
 test("hidden-view CI workflow builds the real package and validates proof before pass", () => {
@@ -113,4 +126,37 @@ test("post-write evidence validation resolves the real evidence root inside the 
   expect(workflow).not.toContain(
     "validateRev003HiddenViewEvidence(evidenceDocument, { root: rawArtifactRoot })",
   );
+});
+
+test("hidden-view temporal stability criteria document registers the exact counting rules", () => {
+  const criteria = readFileSync(
+    new URL(
+      "../../../docs/super-reviewer/hidden-view-temporal-stability-criteria.md",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  for (const required of [
+    // The initial manual pass is official but never counted.
+    "49063775987",
+    "não conta",
+    // Only distinct scheduled runs count; manual dispatch never does.
+    "Apenas runs `schedule` distintos",
+    // Independent revalidation with the canonical validator at the evidence root.
+    "validate-rev003-hidden-view-evidence.mjs",
+    "<rawArtifactRoot>/evidence",
+    "valid: true, errors: []",
+    // Gap, count and restart rules.
+    "20 horas",
+    "N = 6",
+    "reinicia",
+    "infrastructure_inconclusive",
+    // Schema/pinning invariants and the epistemic limit.
+    "schemaVersion 1",
+    "24.21.0",
+    "candidatura temporal",
+    "Não é homologação automática",
+  ]) {
+    expect(criteria).toContain(required);
+  }
 });
