@@ -24,8 +24,13 @@ test("process_crash_and_restart harness preserves one writable user-data root an
   expect(script).toContain("setsid env");
   expect(script).toContain('kill -KILL -- "-$first_pid"');
   expect(script).toContain("unchanged writable root");
-  expect(script).toContain("--ready-file must be inside the preserved writable root");
-  expect(script).toContain("durable readiness");
+  // External factual wrapper: the harness observes the transactional lease
+  // admission commit in kiri-runtime.sqlite by polling — never an in-process
+  // probe-only ready file.
+  expect(script).toContain("kiri-runtime.sqlite");
+  expect(script).toContain("kiri_runtime_leases");
+  expect(script).toContain("MODUS_REV003_PROBE_CRASH_PHASE");
+  expect(script).not.toContain("--ready-file");
   expect(script).toContain("deliberately not recreated or cleaned");
   expect(script).toContain("XDG_DATA_HOME");
   expect(script).toContain("writes no probe evidence");
