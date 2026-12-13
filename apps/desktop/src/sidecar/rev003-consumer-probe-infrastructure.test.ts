@@ -73,8 +73,10 @@ describe("REV-003 consumer probe infrastructure", () => {
       expect(noBundle.status).toBe(400);
 
       const snapshotId = `sha256:${"a".repeat(64)}`;
+      // Exactly the productive validated-document shape: objective nested
+      // under contextBundle, snapshot facts under sourceSnapshot.
       const bundle = {
-        objective: "review the controlled diff",
+        contextBundle: { objective: "review the controlled diff" },
         sourceSnapshot: {
           sourceSnapshotId: snapshotId,
           baseline: { status: "available", reference: "abc123" },

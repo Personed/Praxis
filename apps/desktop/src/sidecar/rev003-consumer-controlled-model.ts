@@ -46,8 +46,15 @@ function bundleFacts(bundle: Record<string, unknown>): {
     typeof bundle.sourceSnapshot === "object" && bundle.sourceSnapshot !== null
       ? (bundle.sourceSnapshot as Record<string, unknown>)
       : {};
+  // Productive shape: the validated bundle document nests the admitted
+  // objective under document.contextBundle.objective.
+  const contextBundle =
+    typeof bundle.contextBundle === "object" && bundle.contextBundle !== null
+      ? (bundle.contextBundle as Record<string, unknown>)
+      : {};
+  const objective = contextBundle.objective ?? bundle.objective;
   return {
-    objective: typeof bundle.objective === "string" ? bundle.objective : null,
+    objective: typeof objective === "string" ? objective : null,
     sourceSnapshotId: typeof source.sourceSnapshotId === "string" ? source.sourceSnapshotId : null,
     baseline: source.baseline ?? null,
   };

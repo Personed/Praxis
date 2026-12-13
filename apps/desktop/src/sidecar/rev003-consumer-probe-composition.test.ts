@@ -66,13 +66,13 @@ function seedTerminalExecution(reviewId: string, childSessionId: string): void {
   // The factual post-gate dispatch fact: first agent_runs row of the child.
   db.prepare(
     "insert into agent_runs (id, session_id, user_message_id, prompt, status, started_at) values (?, ?, ?, 'p', 'completed', ?)",
-  ).run("run-1", childSessionId, "user-message-1", startedAt);
+  ).run(`run-${reviewId}`, childSessionId, "user-message-1", startedAt);
   db.prepare(
-    "insert into review_attempts (id, review_id, sequence, started_at) values ('attempt-1', ?, 1, ?)",
-  ).run(reviewId, startedAt);
+    "insert into review_attempts (id, review_id, sequence, started_at) values (?, ?, 1, ?)",
+  ).run(`attempt-${reviewId}-1`, reviewId, startedAt);
   db.prepare(
-    "insert into review_attempt_settlements (attempt_id, state, ended_at) values ('attempt-1', 'completed', '2026-01-01T00:00:05.000Z')",
-  ).run();
+    "insert into review_attempt_settlements (attempt_id, state, ended_at) values (?, 'completed', '2026-01-01T00:00:05.000Z')",
+  ).run(`attempt-${reviewId}-1`);
   insertPendingReviewRuntimeProvenance(
     { reviewRunId: reviewId, consumerId: `agent-review:${reviewId}` },
     db,
@@ -169,31 +169,84 @@ describe("consumer positive composition", () => {
 
     const root = result.artifactPaths["consumer-review-trace.json"];
     const trace = JSON.parse(readFileSync(root as string).toString("utf8"));
+    // Canonical validator shape: schemaVersion 1, events[] sequential with
+    // monotonic timestamps and correlated payloads.
+    expect(trace.schemaVersion).toBe(1);
     expect(trace.kind).toBe("rev003-consumer-review-trace");
-    // Factual ordering: operation.ready event → first child agent_runs row → settlement.
-    expect(trace.ordering.runtime_ready_observed.timestamp).toBe("2026-01-01T00:00:01.000Z");
-    expect(trace.ordering.runtime_ready_observed.source).toBe(
-      "runtime_manager_event:operation.ready",
-    );
-    expect(trace.ordering.review_start_requested.timestamp).toBe("2026-01-01T00:00:02.000Z");
-    expect(trace.ordering.review_start_requested.source).toBe(
-      "agent_runs.first_row_of_child_session_post_gate",
-    );
-    expect(trace.ordering.review_finished.timestamp).toBe("2026-01-01T00:00:05.000Z");
-    expect(trace.ordering.review_finished.source).toBe("review_attempt_settlements.ended_at");
+    expect(trace.events).toHaveLength(3);
+    expect(trace.events.map((event: { type: string }) => event.type)).toEqual([
+      "runtime_ready_observed",
+      "review_start_requested",
+      "review_finished",
+    ]);
+    expect(trace.events.map((event: { sequence: number }) => event.sequence)).toEqual([1, 2, 3]);
+    expect(trace.events[0].createdAt).toBe("2026-01-01T00:00:01.000Z");
+    expect(trace.events[0].payload).toMatchObject({
+      operationId: "operation-1",
+      consumerId: "agent-review:review-1",
+      source: "runtime_manager_event:operation.ready",
+    });
+    expect(trace.events[1].createdAt).toBe("2026-01-01T00:00:02.000Z");
+    expect(trace.events[1].payload).toMatchObject({
+      reviewId: "review-1",
+      operationId: "operation-1",
+      consumerId: "agent-review:review-1",
+      surface: "product_ipc",
+      source: "agent_runs.first_row_of_child_session_post_gate",
+    });
+    expect(trace.events[2].createdAt).toBe("2026-01-01T00:00:05.000Z");
+    expect(trace.events[2].payload).toMatchObject({
+      reviewId: "review-1",
+      state: "completed",
+      source: "review_attempt_settlements.ended_at",
+    });
     expect(trace.causalOrderingValid).toBe(true);
-    expect(trace.operationId).toBe("operation-1");
-    expect(trace.consumerId).toBe("agent-review:review-1");
 
-    // Provenance export is verbatim — no field rewriting.
+    // Canonical transcript shape.
+    const transcript = JSON.parse(
+      readFileSync(result.artifactPaths["controlled-model-transcript.json"] as string).toString(
+        "utf8",
+      ),
+    );
+    expect(transcript).toMatchObject({
+      schemaVersion: 1,
+      kind: "rev003-controlled-model-transcript",
+      deterministic: true,
+      modelIdentity: "rev003-controlled-probe/controlled-review",
+    });
+
+    // Canonical provenance export: flattened canonical fields + strict
+    // derivation, raw row preserved alongside.
     const exportArtifact = JSON.parse(
       readFileSync(result.artifactPaths["consumer-provenance-export.json"] as string).toString(
         "utf8",
       ),
     );
-    expect(exportArtifact.provenance).toEqual(
+    expect(exportArtifact).toMatchObject({
+      schemaVersion: 1,
+      kind: "rev003-consumer-provenance-export",
+      reviewId: "review-1",
+      consumerId: "agent-review:review-1",
+      operationId: "operation-1",
+      leaseCancelOutcome: "release_observed",
+    });
+    expect(exportArtifact.rawLeaseCancelOutcome).toMatchObject({
+      outcome: "confirmed_cancelled",
+      cancelIntentPersisted: true,
+    });
+    expect(exportArtifact.rawProvenanceRow).toEqual(
       JSON.parse(JSON.stringify(readReviewRuntimeProvenance("review-1", db))),
     );
+
+    // Factual measurement at execution: sha256/sizeBytes measured for every
+    // written artifact.
+    expect(result.artifactMeasurements).toBeDefined();
+    for (const [name, measurement] of Object.entries(result.artifactMeasurements ?? {})) {
+      expect(measurement.sha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(measurement.sizeBytes).toBeGreaterThan(0);
+      expect(measurement.measuredAtExecution).toBe(true);
+      expect(result.artifactPaths[name]).toBeDefined();
+    }
 
     // Lease release strictly derived from the factual confirmed outcome.
     const lease = JSON.parse(
@@ -294,5 +347,170 @@ describe("consumer positive composition", () => {
       const content = readFileSync(path, "utf8");
       expect(content).not.toContain("proof_pass");
     }
+  });
+
+  it("does not complete when the final settlement state is failed or cancelled", async () => {
+    for (const state of ["failed", "cancelled"]) {
+      seedTerminalExecution(`review-${state}`, `child-${state}`);
+      db.prepare("update review_attempt_settlements set state = ?").run(state);
+      const calls: Array<{ channel: string }> = [];
+      const invoke = vi.fn(async (input: { channel: string }) => {
+        calls.push({ channel: input.channel });
+        if (input.channel === "review:start") {
+          return {
+            value: {
+              status: "admitted",
+              reviewId: `review-${state}`,
+              childSessionId: `child-${state}`,
+              contextSnapshotId: "ctx-1",
+            },
+            transport: "test",
+          };
+        }
+        return { value: undefined, transport: "test" };
+      });
+      const result = await runConsumerPositiveComposition({
+        rpcPort: 1,
+        rpcToken: "token",
+        artifactRoot: artifactRoot(),
+        db,
+        invoke: invoke as never,
+        readEvents: vi.fn(async () => [readyEvent]) as never,
+        exportDiagnostics: vi.fn(async () => ({
+          path: "x",
+          externalSharing: false as const,
+        })) as never,
+      });
+      expect(result.classification).toBe("composition_error");
+      expect(result.error).toContain(state);
+      expect(result.classification).not.toBe("positive_composition_completed");
+    }
+  });
+
+  it("does not stop at an intermediate retry settlement — only the final attempt concludes", async () => {
+    seedTerminalExecution("review-1", "child-1");
+    // A retry attempt starts AFTER the intermediate settlement: the review is
+    // not terminal until the final attempt settles.
+    db.prepare("delete from review_attempt_settlements").run();
+    db.prepare(
+      "insert into review_attempt_settlements (attempt_id, state, ended_at) values ('attempt-review-1-1', 'failed', '2026-01-01T00:00:04.000Z')",
+    ).run();
+    db.prepare(
+      "insert into review_attempts (id, review_id, sequence, started_at) values ('attempt-review-1-2', 'review-1', 2, '2026-01-01T00:00:04.500Z')",
+    ).run();
+    const calls: Array<{ channel: string }> = [];
+    const result = await runConsumerPositiveComposition({
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: artifactRoot(),
+      timeoutMs: 400,
+      db,
+      invoke: invokeMock(calls) as never,
+      readEvents: vi.fn(async () => [readyEvent]) as never,
+    });
+    // Final attempt unsettled → no conclusion at all (timeout, honest).
+    expect(result.classification).toBe("infrastructure_inconclusive");
+
+    // Once the FINAL attempt settles completed, the composition concludes.
+    db.prepare(
+      "insert into review_attempt_settlements (attempt_id, state, ended_at) values ('attempt-review-1-2', 'completed', '2026-01-01T00:00:06.000Z')",
+    ).run();
+    const calls2: Array<{ channel: string }> = [];
+    const completed = await runConsumerPositiveComposition({
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: artifactRoot(),
+      db,
+      invoke: invokeMock(calls2) as never,
+      readEvents: vi.fn(async () => [readyEvent]) as never,
+      exportDiagnostics: vi.fn(async () => ({
+        path: "x",
+        externalSharing: false as const,
+      })) as never,
+    });
+    expect(completed.classification).toBe("positive_composition_completed");
+    expect((completed.trace as { events: Array<{ createdAt: string }> }).events[2]?.createdAt).toBe(
+      "2026-01-01T00:00:06.000Z",
+    );
+  });
+
+  it("does not complete when the operation.ready fact is missing", async () => {
+    seedTerminalExecution("review-1", "child-1");
+    const calls: Array<{ channel: string }> = [];
+    const noReady = await runConsumerPositiveComposition({
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: artifactRoot(),
+      db,
+      invoke: invokeMock(calls) as never,
+      readEvents: vi.fn(async () => []) as never,
+      exportDiagnostics: vi.fn(async () => ({
+        path: "x",
+        externalSharing: false as const,
+      })) as never,
+    });
+    expect(noReady.classification).toBe("composition_error");
+    expect(noReady.error).toContain("runtime_ready_observed");
+  });
+
+  it("never rewrites outcome_unknown and does not complete without strict lease release", async () => {
+    seedTerminalExecution("review-1", "child-1");
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-1",
+        outcome: {
+          outcome: "outcome_unknown",
+          consumerId: "agent-review:review-1",
+          operationId: "operation-1",
+          cancelIntentPersisted: true,
+          stopSharedInstallation: true,
+          observedCancellation: false,
+          automaticCleanupReplayAllowed: false,
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
+    const calls: Array<{ channel: string }> = [];
+    const unknownLease = await runConsumerPositiveComposition({
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: artifactRoot(),
+      db,
+      invoke: invokeMock(calls) as never,
+      readEvents: vi.fn(async () => [readyEvent]) as never,
+      exportDiagnostics: vi.fn(async () => ({
+        path: "x",
+        externalSharing: false as const,
+      })) as never,
+    });
+    expect(unknownLease.classification).toBe("composition_error");
+    expect(unknownLease.error).toContain("lease release not strictly derivable");
+    const exportArtifact = JSON.parse(
+      readFileSync(
+        unknownLease.artifactPaths["consumer-provenance-export.json"] as string,
+      ).toString("utf8"),
+    );
+    // outcome_unknown is NEVER rewritten to release_observed.
+    expect(exportArtifact.leaseCancelOutcome).toBeNull();
+    expect(exportArtifact.rawLeaseCancelOutcome).toMatchObject({ outcome: "outcome_unknown" });
+  });
+
+  it("does not complete when runtime diagnostics export fails", async () => {
+    seedTerminalExecution("review-1", "child-1");
+    const calls: Array<{ channel: string }> = [];
+    const diagFail = await runConsumerPositiveComposition({
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: artifactRoot(),
+      db,
+      invoke: invokeMock(calls) as never,
+      readEvents: vi.fn(async () => [readyEvent]) as never,
+      exportDiagnostics: vi.fn(async () => {
+        throw new Error("diagnostics unavailable");
+      }) as never,
+    });
+    expect(diagFail.classification).toBe("composition_error");
+    expect(diagFail.error).toContain("diagnostics");
   });
 });

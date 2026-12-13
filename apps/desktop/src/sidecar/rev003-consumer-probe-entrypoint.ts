@@ -109,6 +109,9 @@ export async function runRev003ConsumerProbeEntrypoint(
   }
 
   const completed = composition.classification === "positive_composition_completed";
+  const measured =
+    composition.artifactMeasurements !== undefined &&
+    Object.keys(composition.artifactMeasurements).length > 0;
   writeAtomicJson(resolve(resultPath), {
     ...base,
     // NEVER proof_pass in this slice: positive-only execution is mechanism,
@@ -117,7 +120,10 @@ export async function runRev003ConsumerProbeEntrypoint(
     proofOutcome: completed
       ? "positive_composition_completed_non_probatory"
       : composition.classification,
-    artifactsMeasuredAtExecution: completed,
+    // Honest measurement: true only when sha256/sizeBytes were factually
+    // measured at execution; never asserted without measuring.
+    artifactsMeasuredAtExecution: measured,
+    artifactMeasurements: composition.artifactMeasurements ?? {},
     consumerProbeExecutionImplemented: true,
     reviewId: composition.reviewId ?? null,
     operationId: composition.operationId ?? null,

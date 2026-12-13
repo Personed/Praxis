@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -33,14 +34,15 @@ import { invokeProductIpcOverWebsocket } from "./rev003-consumer-probe-transport
  * (provenance, events, settlements, agent_runs) are observation only.
  */
 
-/** Bounded wait for preparation+execution. Derivation: the Kiri runtime
- * preparation in a packaged Linux x64 host installs the shared runtime image
- * on first use; the REV-006 reviewer-child with the deterministic loopback
- * model settles in seconds once generation starts, but runtime preparation is
- * the dominant cost and is network/host dependent. 900s matches the
- * preparation budgets already used by the productive smoke harnesses; it is a
- * harness bound, never a product criterion, and a timeout classifies honestly
- * instead of producing any fallback. */
+/** Bounded wait for preparation+execution. Derivation: the dominant cost is
+ * the Kiri runtime preparation in the packaged Linux x64 host — the runtime
+ * install/verify pipeline is network and host dependent and strictly bounded
+ * by the RuntimeManager itself; the deterministic loopback reviewer settles
+ * in seconds once preparation completes. 900s is a conservative harness bound
+ * chosen strictly above the preparation pipeline's own stage timeouts so that
+ * a genuine preparation can always finish, while a wedged one still
+ * classifies honestly instead of hanging the boot — it is never a product
+ * criterion and produces no fallback. */
 const COMPOSITION_TIMEOUT_MS = 900_000;
 const POLL_INTERVAL_MS = 500;
 const LEASE_RELEASE_GRACE_MS = 20_000;
@@ -68,9 +70,11 @@ function assertContained(path: string, root: string): void {
  * model config, runtime config and provenance never use it. */
 function insertFixtureOrigin(workspace: string, compositeModelId: string, db: DatabaseSync): void {
   const at = now();
-  db.prepare(`insert into workspaces (id, root_path, display_name, last_opened_at, created_at)
+  // insert-or-ignore: fixture seeding is idempotent so repeated probe
+  // executions against the same disposable user-data do not collide.
+  db.prepare(`insert or ignore into workspaces (id, root_path, display_name, last_opened_at, created_at)
     values ('workspace', ?, 'Workspace', ?, ?)`).run(workspace, at, at);
-  db.prepare(`insert into agent_sessions (
+  db.prepare(`insert or ignore into agent_sessions (
     id, workspace_id, title, cwd, status, runtime, model, parent_session_id, created_at, updated_at
   ) values ('origin', 'workspace', 'Origin', ?, 'idle', 'pi-sdk', ?, null, ?, ?)`).run(
     workspace,
@@ -107,9 +111,11 @@ function firstAgentRun(
   db: DatabaseSync,
   childSessionId: string,
 ): { startedAt: string; userMessageId: string | null } | null {
+  // Deterministic tiebreak by rowid (insertion order fact): equal timestamps
+  // must never make the first run ambiguous.
   const row = db
     .prepare(
-      "select started_at as startedAt, user_message_id as userMessageId from agent_runs where session_id = ? order by started_at limit 1",
+      "select started_at as startedAt, user_message_id as userMessageId from agent_runs where session_id = ? order by started_at, rowid limit 1",
     )
     .get(childSessionId) as { startedAt: string; userMessageId: string | null } | undefined;
   return row ?? null;
@@ -119,15 +125,21 @@ function terminalSettlement(
   db: DatabaseSync,
   reviewId: string,
 ): { state: string; endedAt: string } | null {
+  // Only the settlement of the FINAL attempt concludes the review: retry or
+  // multi-attempt executions settle intermediate attempts, and stopping at
+  // any of those would fabricate completion. The final attempt is the one
+  // with the highest sequence; the review is terminal exactly when THAT
+  // attempt is settled.
   const row = db
     .prepare(
       `select s.state as state, s.ended_at as endedAt
-       from review_attempt_settlements s
-       join review_attempts a on a.id = s.attempt_id
+       from review_attempts a
+       join review_attempt_settlements s on s.attempt_id = a.id
        where a.review_id = ?
-       order by s.ended_at desc limit 1`,
+         and a.sequence = (select max(sequence) from review_attempts where review_id = ?)
+       limit 1`,
     )
-    .get(reviewId) as { state: string; endedAt: string } | undefined;
+    .get(reviewId, reviewId) as { state: string; endedAt: string } | undefined;
   return row ?? null;
 }
 
@@ -173,6 +185,9 @@ export type ConsumerProbeCompositionResult = {
   consumerId?: string | undefined;
   error?: string | undefined;
   artifactPaths: Record<string, string>;
+  artifactMeasurements?:
+    | Record<string, { sha256: string; sizeBytes: number; measuredAtExecution: true }>
+    | undefined;
   trace?: Record<string, unknown> | undefined;
 };
 
@@ -196,10 +211,22 @@ export async function runConsumerPositiveComposition(input: {
   const timeoutMs = input.timeoutMs ?? COMPOSITION_TIMEOUT_MS;
   const artifactPaths: Record<string, string> = {};
 
+  const artifactMeasurements: Record<
+    string,
+    { sha256: string; sizeBytes: number; measuredAtExecution: true }
+  > = {};
   const artifact = (name: string, value: unknown): string => {
     const path = join(artifactRoot, name);
     assertContained(path, artifactRoot);
     writeAtomicJson(path, value);
+    // Factual measurement at execution time — sha256/sizeBytes of the bytes
+    // actually written, never asserted without measuring.
+    const bytes = readFileSync(path);
+    artifactMeasurements[name] = {
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      sizeBytes: bytes.length,
+      measuredAtExecution: true,
+    };
     artifactPaths[name] = path;
     return path;
   };
@@ -361,45 +388,127 @@ export async function runConsumerPositiveComposition(input: {
       const operationId = provenance?.operationId ?? undefined;
       const consumerId = provenance?.consumerId ?? undefined;
 
-      // 8. Canonical artifacts.
+      // 8. Runtime diagnostics export — a completion dependency, so it runs
+      // before classification.
+      let diagnosticsExported = false;
+      let diagnosticsError: string | null = null;
+      if (operationId) {
+        try {
+          const diagnosticsDir = join(artifactRoot, "runtime-diagnostics");
+          assertContained(join(diagnosticsDir, "x"), artifactRoot);
+          mkdirSync(diagnosticsDir, { recursive: true });
+          const exported = await exportDiagnostics(operationId, diagnosticsDir);
+          artifactPaths["runtime-diagnostics"] = exported.path;
+          diagnosticsExported = true;
+        } catch (error) {
+          diagnosticsError = error instanceof Error ? error.message : String(error);
+          artifact("runtime-diagnostics-error.json", {
+            schemaVersion: 1,
+            kind: "rev003-consumer-diagnostics-error",
+            error: diagnosticsError,
+            note: "diagnostics export failure is recorded honestly, never replaced with synthetic content",
+          });
+        }
+      } else {
+        diagnosticsError = "no operationId in provenance; diagnostics export impossible";
+      }
+
+      // 9. Canonical artifacts in the exact shapes the evidence validator
+      // consumes — never approximate shapes.
       artifact("controlled-model-transcript.json", {
-        kind: "rev003-consumer-controlled-model-transcript",
+        schemaVersion: 1,
+        kind: "rev003-controlled-model-transcript",
+        deterministic: true,
+        modelIdentity: configured.modelId,
         note: "factual request/response record of the loopback controlled model; the model is the only non-product surface in this composition",
         entries: fixture.transcript(),
       });
 
+      const terminal = finished as { timestamp: string; source: string; state: string };
+      const ms = (value: string): number => Date.parse(value);
       const orderingValid =
         readyObserved !== null &&
         startRequested !== null &&
         finished !== null &&
-        readyObserved.timestamp <= startRequested.timestamp &&
-        startRequested.timestamp <= finished.timestamp;
+        Number.isFinite(ms(readyObserved.timestamp)) &&
+        Number.isFinite(ms(startRequested.timestamp)) &&
+        Number.isFinite(ms(terminal.timestamp)) &&
+        ms(readyObserved.timestamp) <= ms(startRequested.timestamp) &&
+        ms(startRequested.timestamp) <= ms(terminal.timestamp);
+      const events: Array<Record<string, unknown>> = [];
+      if (readyObserved !== null) {
+        events.push({
+          sequence: 1,
+          type: "runtime_ready_observed",
+          createdAt: readyObserved.timestamp,
+          payload: {
+            operationId: readyObserved.operationId,
+            consumerId: consumerId ?? null,
+            source: readyObserved.source,
+          },
+        });
+      }
+      if (startRequested !== null) {
+        events.push({
+          sequence: 2,
+          type: "review_start_requested",
+          createdAt: startRequested.timestamp,
+          payload: {
+            reviewId,
+            operationId: operationId ?? null,
+            consumerId: consumerId ?? null,
+            surface: "product_ipc",
+            userMessageId: startRequested.userMessageId,
+            source: startRequested.source,
+          },
+        });
+      }
+      if (finished !== null) {
+        events.push({
+          sequence: 3,
+          type: "review_finished",
+          createdAt: terminal.timestamp,
+          payload: { reviewId, state: terminal.state, source: finished.source },
+        });
+      }
       const trace = {
-        kind: "rev003-consumer-review-trace",
         schemaVersion: 1,
+        kind: "rev003-consumer-review-trace",
         reviewId,
         operationId: operationId ?? null,
         consumerId: consumerId ?? null,
         childSessionId,
-        ordering: {
-          runtime_ready_observed: readyObserved,
-          review_start_requested: startRequested,
-          review_finished: finished,
-        },
-        orderingFactsHonest:
-          "review_start_requested derives from the first agent_runs row of the child session — created inside prompt() after the readiness gate, never the initial admission; review_finished derives from review_attempt_settlements.ended_at of the terminal attempt. Observation timestamps are product-persisted causal timestamps, not probe observation time.",
+        events,
         causalOrderingValid: orderingValid,
+        orderingFactsHonest:
+          "review_start_requested derives from the first agent_runs row of the child session — created inside prompt() after the readiness gate, never the initial admission; review_finished derives from review_attempt_settlements.ended_at of the terminal attempt. Timestamps are product-persisted causal timestamps, not probe observation time.",
       };
       artifact("consumer-review-trace.json", trace);
 
       artifact("consumer-provenance-export.json", {
-        kind: "rev003-consumer-provenance-export",
         schemaVersion: 1,
-        note: "canonical readReviewRuntimeProvenance row, exported verbatim without rewriting any field",
-        provenance: provenance ?? null,
+        kind: "rev003-consumer-provenance-export",
+        note: "canonical flattened export of the real persisted provenance row; leaseCancelOutcome is the strict anti-fabrication derivation, with the raw persisted outcome preserved alongside — never a rewrite",
+        reviewId: provenance?.reviewId ?? reviewId,
+        consumerId: provenance?.consumerId ?? null,
+        operationId: provenance?.operationId ?? null,
+        artifactVersion: provenance?.artifactVersion ?? null,
+        artifactDigest: provenance?.artifactDigest ?? null,
+        manifestSelected: provenance?.manifestSelected ?? null,
+        runtimeEventRefs: provenance?.runtimeEventRefs ?? [],
+        diagnosticRefs: provenance?.diagnosticRefs ?? [],
+        runtimeReadyObservedBeforeReviewStart:
+          provenance?.runtimeReadyObservedBeforeReviewStart ?? false,
+        localExecutionFallbackObserved: provenance?.localExecutionFallbackObserved ?? false,
+        leaseCancelOutcome:
+          leaseRelease.leaseCancelOutcome === "release_observed" ? "release_observed" : null,
+        leaseDerivation: leaseRelease.derivation,
+        rawLeaseCancelOutcome: leaseRelease.rawOutcome,
+        rawProvenanceRow: provenance ?? null,
       });
 
       artifact("boundary-facts.json", {
+        schemaVersion: 1,
         kind: "rev003-consumer-boundary-facts",
         transport: {
           surface: transportSurface,
@@ -430,25 +539,40 @@ export async function runConsumerPositiveComposition(input: {
       });
 
       artifact("lease-release-observation.json", {
+        schemaVersion: 1,
         kind: "rev003-consumer-lease-release-observation",
         note: "positive-path release observation from provenance/events/diagnostics; NOT the structured negative control lease_release_observed",
         ...leaseRelease,
       });
 
-      if (operationId) {
-        try {
-          const diagnosticsDir = join(artifactRoot, "runtime-diagnostics");
-          assertContained(join(diagnosticsDir, "x"), artifactRoot);
-          mkdirSync(diagnosticsDir, { recursive: true });
-          const exported = await exportDiagnostics(operationId, diagnosticsDir);
-          artifactPaths["runtime-diagnostics"] = exported.path;
-        } catch (error) {
-          artifact("runtime-diagnostics-error.json", {
-            kind: "rev003-consumer-diagnostics-error",
-            error: error instanceof Error ? error.message : String(error),
-            note: "diagnostics export failure is recorded honestly, never replaced with synthetic content",
-          });
-        }
+      // 10. Strict completion classification: positive_composition_completed
+      // ONLY when every positive fact is factual and complete.
+      const completionGaps: string[] = [];
+      if (terminal.state !== "completed") {
+        completionGaps.push(`terminal settlement state is ${terminal.state}, not completed`);
+      }
+      if (readyObserved === null) completionGaps.push("runtime_ready_observed fact missing");
+      if (startRequested === null) {
+        completionGaps.push("review_start_requested fact missing (no child agent_runs row)");
+      }
+      if (!orderingValid) completionGaps.push("causal ordering invalid or incomplete");
+      if (leaseRelease.leaseCancelOutcome !== "release_observed") {
+        completionGaps.push(`lease release not strictly derivable: ${leaseRelease.derivation}`);
+      }
+      if (!diagnosticsExported) {
+        completionGaps.push(`runtime diagnostics export failed: ${diagnosticsError}`);
+      }
+      if (completionGaps.length > 0) {
+        return {
+          classification: "composition_error",
+          reviewId,
+          operationId,
+          consumerId,
+          error: `positive execution did not complete factually: ${completionGaps.join("; ")}`,
+          artifactPaths,
+          artifactMeasurements,
+          trace: trace as unknown as Record<string, unknown>,
+        };
       }
 
       return {
@@ -457,6 +581,7 @@ export async function runConsumerPositiveComposition(input: {
         operationId,
         consumerId,
         artifactPaths,
+        artifactMeasurements,
         trace: trace as unknown as Record<string, unknown>,
       };
     } finally {
