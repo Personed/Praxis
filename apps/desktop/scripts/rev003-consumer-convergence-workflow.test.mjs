@@ -468,8 +468,13 @@ describe("ci probe script structural pins", () => {
         expect(after).toBe(before);
         expect(record.originalModesSha256).toBeTruthy();
       } finally {
-        execFileSync("sudo", ["-n", "chmod", "-R", "u+rwX", dir], { stdio: "ignore" });
-        rmSync(dir, { recursive: true, force: true });
+        // files inside are nobody-owned — runner cannot chmod or delete
+        // them as non-owner; cleanup must go through the same sudo channel
+        try {
+          execFileSync("sudo", ["-n", "rm", "-rf", dir], { stdio: "ignore" });
+        } catch {
+          rmSync(dir, { recursive: true, force: true });
+        }
       }
     },
   );
