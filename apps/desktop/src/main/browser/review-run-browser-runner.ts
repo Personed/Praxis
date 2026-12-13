@@ -23,6 +23,7 @@ import {
   createBrowserTab,
   hideBrowserTab,
   navigateBrowser,
+  probeHiddenViewFixtureDocument,
   REVIEW_MEASUREMENT_SURFACE_URL,
   selectBrowserTab,
   setHiddenViewFrameMarker,
@@ -118,6 +119,7 @@ type RunnerDeps = {
   ): void;
   selectTab?(window: BrowserWindowType, tabId: string): void;
   setFrameMarker?(tabId: string, frameMarker: number): Promise<void>;
+  probeFixtureDocument?(tabId: string): Promise<Record<string, unknown>>;
   readCaptureEvents?(captureDirectory: string): CaptureEvent[];
   readCaptureFrameIndex?(captureDirectory: string): Array<Record<string, unknown>>;
   annotateHiddenConfirmation?(input: {
@@ -256,6 +258,9 @@ async function waitForFactualObservation(
  */
 export class ReviewRunBrowserRunner {
   private activeTrace: HiddenViewControlTrace | undefined;
+  private firstCaptureFrameConfirmed = false;
+  private fixtureControlReady = false;
+  private lastFixtureUrl: string | undefined;
 
   constructor(private readonly deps: RunnerDeps) {}
 
@@ -295,6 +300,9 @@ export class ReviewRunBrowserRunner {
     if (initialRun.executionStatus !== "running") {
       throw new Error("ReviewRun browser execution requires a running ReviewRun");
     }
+    this.firstCaptureFrameConfirmed = false;
+    this.fixtureControlReady = false;
+    this.lastFixtureUrl = undefined;
     if (input.hiddenView) {
       // Trace initialization is fail-closed BEFORE any capture activity: a
       // trace that cannot be written is not a factual control record.
@@ -492,11 +500,20 @@ export class ReviewRunBrowserRunner {
   ): Promise<void> {
     switch (step.type) {
       case "navigate":
+        // First-frame barrier: the capture pipeline must have produced at
+        // least one factual frame for this exact run/session before fixture
+        // navigation. A capturePage in flight during navigation can be
+        // disrupted and never settle (run 49046352189); this barrier proves
+        // the pipeline operational before any mutation — no post-mutation
+        // pixel claim needed because nothing has been mutated yet.
+        await this.awaitFirstCaptureFrame(capture, reviewRunId);
         if (window) {
           await this.deps.navigate({ window, workspaceId, tabId, url: step.url });
         } else {
           await this.deps.navigate({ workspaceId, tabId, url: step.url });
         }
+        this.lastFixtureUrl = step.url;
+        this.fixtureControlReady = false;
         this.trace("fixture_navigation_committed", {
           reviewRunId,
           captureSessionId: capture.captureSessionId,
@@ -505,6 +522,7 @@ export class ReviewRunBrowserRunner {
         });
         return;
       case "setFrameMarker":
+        await this.awaitFixtureControlReady(tabId, capture, reviewRunId);
         await this.induceControl(
           capture,
           reviewRunId,
@@ -987,6 +1005,150 @@ export class ReviewRunBrowserRunner {
   }
 
   /**
+   * First-frame barrier: bounded wait for at least one factual captured frame
+   * of the exact reviewRunId/captureSessionId, correlated to a real
+   * frames/index.jsonl entry — the same strict correlation discipline as the
+   * frame-sync checkpoints. Nothing is forced or fabricated and the capture
+   * cadence is untouched; timeout or missing/corrupt correlation fails closed
+   * as infrastructure_inconclusive BEFORE any fixture navigation.
+   */
+  private async awaitFirstCaptureFrame(
+    capture: CaptureContext,
+    reviewRunId: string,
+  ): Promise<void> {
+    if (this.firstCaptureFrameConfirmed) return;
+    let confirmed: { sequence: number; videoOffsetMs: number; frame: string } | undefined;
+    await waitForFactualObservation("first factual capture frame before fixture navigation", () => {
+      confirmed = undefined;
+      for (const event of this.captureEvents(capture)) {
+        if (
+          event.reviewRunId !== reviewRunId ||
+          event.captureSessionId !== capture.captureSessionId ||
+          event.type !== "frame_captured" ||
+          typeof event.sequence !== "number" ||
+          typeof event.detail !== "string" ||
+          !event.detail.startsWith("frames/")
+        ) {
+          continue;
+        }
+        const frameName = event.detail.slice("frames/".length);
+        const entry = this.captureFrameIndex(capture).find((row) => row.frame === frameName);
+        if (entry === undefined || typeof entry.videoOffsetMs !== "number") {
+          continue;
+        }
+        confirmed = {
+          sequence: event.sequence,
+          videoOffsetMs: entry.videoOffsetMs as number,
+          frame: frameName,
+        };
+        break;
+      }
+      return confirmed !== undefined;
+    });
+    if (!confirmed) {
+      throw infrastructureInconclusive("first capture frame was not factually confirmed");
+    }
+    const frame = confirmed as { sequence: number; videoOffsetMs: number; frame: string };
+    this.firstCaptureFrameConfirmed = true;
+    this.trace("first_capture_frame_confirmed", {
+      reviewRunId,
+      captureSessionId: capture.captureSessionId,
+      sequence: frame.sequence,
+      videoOffsetMs: frame.videoOffsetMs,
+      frame: `frames/${frame.frame}`,
+    });
+  }
+
+  /**
+   * Fixture-control readiness barrier: bounded polling of the real target
+   * document until the fixture control is factually installed — exact
+   * committed fixture URL, `typeof globalThis.setHiddenViewFrameMarker ===
+   * "function"`, and canvas corroboration — without ever executing the
+   * mutating control during readiness. Module/deferred script execution may
+   * settle after navigation commit, so this polls rather than checking once.
+   * Timeout writes factual document diagnostics to the control trace before
+   * failing closed as infrastructure_inconclusive BEFORE any mutation.
+   */
+  private async awaitFixtureControlReady(
+    tabId: string,
+    capture: CaptureContext,
+    reviewRunId: string,
+  ): Promise<void> {
+    if (this.fixtureControlReady) return;
+    if (!this.deps.probeFixtureDocument) {
+      throw infrastructureInconclusive("fixture document probing is unavailable");
+    }
+    if (!this.lastFixtureUrl) {
+      throw infrastructureInconclusive(
+        "frame marker mutation requires a committed fixture navigation first",
+      );
+    }
+    const fixtureUrl = this.lastFixtureUrl;
+    let facts: Record<string, unknown> | undefined;
+    const ready = (probe: Record<string, unknown> | undefined): boolean =>
+      probe !== undefined &&
+      probe.href === fixtureUrl &&
+      probe.markerControlType === "function" &&
+      typeof probe.canvasCount === "number" &&
+      (probe.canvasCount as number) >= 1;
+    try {
+      await waitForFactualObservation("fixture control readiness", async () => {
+        try {
+          facts = await this.deps.probeFixtureDocument?.(tabId);
+        } catch {
+          facts = undefined;
+        }
+        return ready(facts);
+      });
+    } catch (error) {
+      // Factual failure diagnostics: only directly observable document facts,
+      // never fabricated console/network errors; unavailable facts omitted.
+      if (facts !== undefined) {
+        const diagnostic: Record<string, unknown> = {
+          reviewRunId,
+          captureSessionId: capture.captureSessionId,
+          expectedFixtureUrl: fixtureUrl,
+        };
+        for (const key of [
+          "href",
+          "readyState",
+          "title",
+          "canvasCount",
+          "scriptCount",
+          "markerControlType",
+          "markerGetterType",
+          "markerValue",
+          "markerResources",
+        ]) {
+          if (facts[key] !== undefined && facts[key] !== null) diagnostic[key] = facts[key];
+        }
+        this.trace("fixture_control_readiness_failed", diagnostic);
+      } else {
+        this.trace("fixture_control_readiness_failed", {
+          reviewRunId,
+          captureSessionId: capture.captureSessionId,
+          expectedFixtureUrl: fixtureUrl,
+          probeUnavailable: true,
+        });
+      }
+      throw error;
+    }
+    if (!ready(facts)) {
+      throw infrastructureInconclusive("fixture control readiness was not factually confirmed");
+    }
+    this.fixtureControlReady = true;
+    const document: Record<string, unknown> = {};
+    for (const key of ["href", "readyState", "canvasCount", "markerControlType"]) {
+      if (facts?.[key] !== undefined) document[key] = facts[key];
+    }
+    this.trace("fixture_control_ready", {
+      reviewRunId,
+      captureSessionId: capture.captureSessionId,
+      ...document,
+    });
+  }
+
+  /**
    * Frame-synchronized checkpoint: a checkpoint is only registered after the
    * real capture pipeline produced frame evidence posterior to the frontier
    * that the checkpoint semantically follows.
@@ -1309,6 +1471,8 @@ export function createReviewRunBrowserRunner(input: {
       reviewRunCaptureRegistry.checkpointForRun(reviewRunId, kind, frameMarker),
     selectTab: (window, tabId) => selectBrowserTab(window, tabId),
     setFrameMarker: (tabId, frameMarker) => setHiddenViewFrameMarker(tabId, frameMarker),
+
+    probeFixtureDocument: (tabId) => probeHiddenViewFixtureDocument(tabId),
     readCaptureEvents: readProductionCaptureEvents,
     readCaptureFrameIndex: readProductionCaptureFrameIndex,
     annotateHiddenConfirmation: (input) =>

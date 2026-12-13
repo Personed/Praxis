@@ -26,6 +26,7 @@ const runtime = {
 } as const;
 
 function harness() {
+  const harnessState: { navigatedUrl?: string } = {};
   const events: string[] = [];
   let lifecycleSequence = 1;
   let executionStatus: ReviewExecutionStatus = "running";
@@ -133,9 +134,21 @@ function harness() {
         return { id: `tab-${created}` };
       };
     })(),
-    navigate: async () => {
+    navigate: async (input: { url: string }) => {
       events.push("navigate");
+      harnessState.navigatedUrl = input.url;
     },
+    probeFixtureDocument: async () => ({
+      href: harnessState.navigatedUrl,
+      readyState: "complete",
+      title: "fixture",
+      markerControlType: "function",
+      markerGetterType: "function",
+      canvasCount: 1,
+      scriptCount: 2,
+      markerValue: 0,
+      markerResources: [],
+    }),
     hideTab: () => {
       events.push("hide");
       tabVisible = false;
@@ -963,6 +976,7 @@ describe("ReviewRunBrowserRunner", () => {
       window: {} as BrowserWindowType,
       initialBounds: { x: 0, y: 0, width: 800, height: 600 },
       steps: [
+        { type: "navigate", url: "https://example.test/fixture" },
         { type: "setFrameMarker", frameMarker: 10 },
         { type: "checkpoint", kind: "beforeHidden", frameMarker: 10 },
         { type: "hide" },
@@ -1028,6 +1042,7 @@ describe("ReviewRunBrowserRunner", () => {
         window: {} as BrowserWindowType,
         initialBounds: { x: 0, y: 0, width: 800, height: 600 },
         steps: [
+          { type: "navigate", url: "https://example.test/fixture" },
           { type: "setFrameMarker", frameMarker: 10 },
           { type: "checkpoint", kind: "beforeHidden", frameMarker: 10 },
         ],
@@ -1046,6 +1061,7 @@ describe("ReviewRunBrowserRunner", () => {
       window: {} as BrowserWindowType,
       initialBounds: { x: 0, y: 0, width: 800, height: 600 },
       steps: [
+        { type: "navigate", url: "https://example.test/fixture" },
         { type: "setFrameMarker", frameMarker: 10 },
         { type: "checkpoint", kind: "beforeHidden", frameMarker: 10 },
       ],
@@ -1064,6 +1080,7 @@ describe("ReviewRunBrowserRunner", () => {
         window: {} as BrowserWindowType,
         initialBounds: { x: 0, y: 0, width: 800, height: 600 },
         steps: [
+          { type: "navigate", url: "https://example.test/fixture" },
           { type: "setFrameMarker", frameMarker: 10 },
           { type: "checkpoint", kind: "beforeHidden", frameMarker: 10 },
         ],
@@ -1233,6 +1250,7 @@ describe("ReviewRunBrowserRunner", () => {
         initialBounds: { x: 0, y: 0, width: 800, height: 600 },
         hiddenView: { hiddenState: "native_set_visible_false", tracePath },
         steps: [
+          { type: "navigate", url: "https://example.test/fixture" },
           { type: "setFrameMarker", frameMarker: 10 },
           { type: "checkpoint", kind: "beforeHidden", frameMarker: 10 },
           { type: "hide" },
@@ -1349,6 +1367,228 @@ describe("ReviewRunBrowserRunner", () => {
     ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
     expect(events).not.toContain("checkpoint");
     expect(events).not.toContain("complete");
+  });
+
+  it("orders capture begin → first-frame barrier → fixture navigate → readiness → marker mutation", async () => {
+    const { deps, emitHiddenFrame, events, stopFramePump, runner } = harness();
+    stopFramePump();
+    let markerMutated = false;
+    deps.setFrameMarker = async () => {
+      markerMutated = true;
+    };
+    const probed: string[] = [];
+    const originalProbe = deps.probeFixtureDocument;
+    if (!originalProbe) throw new Error("harness probe missing");
+    deps.probeFixtureDocument = async (tabId) => {
+      probed.push("probe");
+      return originalProbe(tabId);
+    };
+
+    const running = runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      steps: [
+        { type: "navigate", url: "https://example.test/fixture" },
+        { type: "setFrameMarker", frameMarker: 10 },
+      ],
+    });
+    // No frame yet: navigation must NOT have happened despite the step being first.
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(events).not.toContain("navigate");
+    // The first factual frame releases the barrier; ordering proceeds exactly.
+    emitHiddenFrame({ visibility: "visible" });
+    await running;
+    expect(events.indexOf("navigate")).toBeGreaterThan(-1);
+    expect(markerMutated).toBe(true);
+    expect(probed.length).toBeGreaterThan(0);
+  });
+
+  it("never navigates the fixture when the first capture frame never arrives", async () => {
+    const { events, stopFramePump, runner } = harness();
+    stopFramePump();
+    const startedAt = Date.now();
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [{ type: "navigate", url: "https://example.test/fixture" }],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    // Bounded — no hang beyond the control confirmation timeout margin.
+    expect(Date.now() - startedAt).toBeLessThan(10_000);
+    expect(events).not.toContain("navigate");
+    expect(events).not.toContain("complete");
+  });
+
+  it("does not satisfy the first-frame barrier with a frame of another run/session", async () => {
+    const { captureEvents, events, frameIndexRows, stopFramePump, runner } = harness();
+    stopFramePump();
+    // Foreign-correlation frame: valid shape, wrong reviewRun/captureSession.
+    frameIndexRows.push({ frame: "000001.png", videoOffsetMs: 10 });
+    captureEvents.push({
+      sequence: 1,
+      type: "frame_captured",
+      visibility: "visible",
+      reviewRunId: "review-run-foreign",
+      captureSessionId: "capture-foreign",
+      conversationId: "conversation-1",
+      videoOffsetMs: 10,
+      detail: "frames/000001.png",
+    });
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [{ type: "navigate", url: "https://example.test/fixture" }],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(events).not.toContain("navigate");
+  });
+
+  it("never mutates the marker while the fixture control is absent", async () => {
+    const { deps, runner } = harness();
+    deps.probeFixtureDocument = async () => ({
+      href: "https://example.test/fixture",
+      readyState: "complete",
+      title: "fixture",
+      markerControlType: "undefined",
+      markerGetterType: "undefined",
+      canvasCount: 0,
+      scriptCount: 1,
+    });
+    let markerMutated = false;
+    deps.setFrameMarker = async () => {
+      markerMutated = true;
+    };
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [
+          { type: "navigate", url: "https://example.test/fixture" },
+          { type: "setFrameMarker", frameMarker: 10 },
+        ],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(markerMutated).toBe(false);
+  });
+
+  it("satisfies readiness when the control appears after navigation within the timeout", async () => {
+    const { deps, runner } = harness();
+    let probes = 0;
+    deps.probeFixtureDocument = async () => {
+      probes += 1;
+      const installed = probes >= 3;
+      return {
+        href: "https://example.test/fixture",
+        readyState: "complete",
+        title: "fixture",
+        markerControlType: installed ? "function" : "undefined",
+        markerGetterType: installed ? "function" : "undefined",
+        canvasCount: installed ? 1 : 0,
+        scriptCount: 2,
+      };
+    };
+    let markerMutated = false;
+    deps.setFrameMarker = async () => {
+      markerMutated = true;
+    };
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      steps: [
+        { type: "navigate", url: "https://example.test/fixture" },
+        { type: "setFrameMarker", frameMarker: 10 },
+      ],
+    });
+    expect(markerMutated).toBe(true);
+    expect(probes).toBeGreaterThanOrEqual(3);
+  });
+
+  it("does not satisfy readiness against the wrong committed document URL", async () => {
+    const { deps, runner } = harness();
+    deps.probeFixtureDocument = async () => ({
+      href: "about:blank",
+      readyState: "complete",
+      title: "",
+      markerControlType: "function",
+      markerGetterType: "function",
+      canvasCount: 1,
+      scriptCount: 2,
+    });
+    let markerMutated = false;
+    deps.setFrameMarker = async () => {
+      markerMutated = true;
+    };
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [
+          { type: "navigate", url: "https://example.test/fixture" },
+          { type: "setFrameMarker", frameMarker: 10 },
+        ],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(markerMutated).toBe(false);
+  });
+
+  it("appends factual document diagnostics to the trace when readiness fails", async () => {
+    const traceDir = mkdtempSync(join(tmpdir(), "modus-trace-diag-"));
+    const tracePath = join(traceDir, "control-trace.jsonl");
+    try {
+      const { deps, runner } = harness();
+      deps.probeFixtureDocument = async () => ({
+        href: "https://example.test/fixture",
+        readyState: "complete",
+        title: "wrong-document",
+        markerControlType: "undefined",
+        markerGetterType: "undefined",
+        canvasCount: 0,
+        scriptCount: 1,
+      });
+      await expect(
+        runner.run({
+          ...input,
+          window: {} as BrowserWindowType,
+          initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+          hiddenView: { hiddenState: "native_set_visible_false", tracePath },
+          steps: [
+            { type: "navigate", url: "https://example.test/fixture" },
+            { type: "setFrameMarker", frameMarker: 10 },
+          ],
+        }),
+      ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+
+      // Diagnostics exist as an incremental trace fact written at failure
+      // time — concrete document fields, nothing fabricated.
+      const lines = readFileSync(tracePath, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      const diagnostic = lines.find((line) => line.fact === "fixture_control_readiness_failed");
+      expect(diagnostic).toBeDefined();
+      expect(diagnostic.href).toBe("https://example.test/fixture");
+      expect(diagnostic.readyState).toBe("complete");
+      expect(diagnostic.markerControlType).toBe("undefined");
+      expect(diagnostic.canvasCount).toBe(0);
+      expect(diagnostic.expectedFixtureUrl).toBe("https://example.test/fixture");
+      expect(typeof diagnostic.wallClock).toBe("string");
+      // It was appended in execution order — after capture started, not as a
+      // post-processed reconstruction.
+      const facts = lines.map((line) => line.fact);
+      expect(facts.indexOf("capture_started")).toBeLessThan(
+        facts.indexOf("fixture_control_readiness_failed"),
+      );
+    } finally {
+      rmSync(traceDir, { recursive: true, force: true });
+    }
   });
 
   it("refuses a non-running ReviewRun before creating browser resources", async () => {

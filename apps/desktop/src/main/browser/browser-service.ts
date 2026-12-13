@@ -243,6 +243,73 @@ export async function setHiddenViewFrameMarker(
   }
 }
 
+/**
+ * Read-only probe of the hidden-view fixture document: factual readiness
+ * evidence for the marker control barrier. Never executes the mutating
+ * control — it only reads directly observable document facts. Facts that are
+ * unavailable are reported as such rather than fabricated.
+ */
+export async function probeHiddenViewFixtureDocument(
+  tabId: string,
+  timeoutMs = 3_000,
+): Promise<Record<string, unknown>> {
+  const tab = resolveTab({ tabId });
+  let timeout: NodeJS.Timeout | undefined;
+  try {
+    const result = await Promise.race([
+      tab.view.webContents.executeJavaScript(
+        `(() => {
+          const getter = globalThis.hiddenViewMarkerFrameMarker;
+          const resources = [];
+          try {
+            for (const entry of performance.getEntriesByType("resource")) {
+              if (
+                typeof entry.name === "string" &&
+                (entry.name.includes("marker-renderer") || entry.name.endsWith("index.html"))
+              ) {
+                resources.push(entry.name);
+              }
+            }
+          } catch {
+            // resource timing unavailable — omitted factually below
+          }
+          let markerValue = null;
+          if (typeof getter === "function") {
+            try {
+              markerValue = getter();
+            } catch {
+              markerValue = null;
+            }
+          }
+          return {
+            href: String(location.href),
+            readyState: document.readyState,
+            title: document.title,
+            markerControlType: typeof globalThis.setHiddenViewFrameMarker,
+            markerGetterType: typeof getter,
+            canvasCount: document.querySelectorAll("canvas").length,
+            scriptCount: document.querySelectorAll("script").length,
+            markerValue,
+            markerResources: resources,
+          };
+        })()`,
+      ),
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => {
+          reject(new Error(`fixture document probe did not settle within ${timeoutMs}ms`));
+        }, timeoutMs);
+        timeout.unref?.();
+      }),
+    ]);
+    if (typeof result !== "object" || result === null) {
+      throw new Error("fixture document probe returned no factual document facts");
+    }
+    return result as Record<string, unknown>;
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
 export async function dispatchBrowserInput(
   tabId: string,
   event: Record<string, unknown>,
