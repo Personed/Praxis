@@ -525,6 +525,12 @@ describe("preparation_blocked", () => {
     seedReviewAndSettlement("review-1", "child-1", "failed", {
       preparationFailureKind: "preparation_environment",
     });
+    // Error-class evidence: the productive outbox detail names the factual
+    // permission-blocked class — a generic terminal failure never suffices.
+    seedOutboxError(
+      "review-1",
+      "Runtime preparation failed before reviewer execution (preparation_environment); PRX_ENV_PERMISSION_REQUIRED: non-interactive authorization unavailable for uid 65534",
+    );
     const root = artifactRoot();
     const result = await runConsumerNegativeControlComposition({
       control: "preparation_blocked",
@@ -537,16 +543,64 @@ describe("preparation_blocked", () => {
     });
     expect(result.classification).toBe("expected_fail_closed_observed");
   });
+
+  it("is infrastructure_inconclusive when the terminal failure is not permission-class", async () => {
+    seedReviewAndSettlement("review-1", "child-1", "failed", {
+      preparationFailureKind: "preparation_environment",
+    });
+    // A network/download-class failure in the nobody user is NOT the
+    // measured object: environmental failure of another class.
+    seedOutboxError(
+      "review-1",
+      "Runtime preparation failed before reviewer execution (preparation_environment); PRX_NET_DOWNLOAD_FAILED: connection reset",
+    );
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "preparation_blocked",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      probeIdentity: () => ({ uid: 65534, sudoAvailable: false }),
+    });
+    expect(result.classification).toBe("infrastructure_inconclusive");
+    const artifact = readArtifact(root, "preparation_blocked-control.json");
+    expect(artifact.observedStatus).toBe("infrastructure_inconclusive");
+  });
 });
 
 describe("consumer_cancelled", () => {
   it("invokes agent:abort on the ORIGIN session and observes cancellation with raw lease outcome", async () => {
     seedReviewAndSettlement("review-1", "child-1", "cancelled");
-    // Factual mid-preparation admission: the host committed an ACTIVE lease
-    // for this review consumer in the durable runtime SQLite before the abort.
+    // Lease cancellation propagation fact: the outcome persisted after the
+    // terminal settlement (never rewritten — reported raw).
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-1",
+        outcome: {
+          outcome: "confirmed_cancelled",
+          consumerId: "agent-review:review-1",
+          operationId: "operation-1",
+          cancelIntentPersisted: true,
+          stopSharedInstallation: false,
+          observedCancellation: true,
+          automaticCleanupReplayAllowed: false,
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
     const runtimeDbPath = runtimeDbPathFor("cancel-pass");
-    writeRuntimeDbFixture(runtimeDbPath, {
-      leases: [{ consumerId: "agent-review:review-1", state: "active" }],
+    // Factual mid-preparation synchronization: the host journals the stall
+    // consumption of THIS control's exact controlId — the abort lands inside
+    // the window by construction. The lease commit is the admission fact.
+    const syncConfigure = vi.fn(async (input: { controlId: string }) => {
+      writeRuntimeDbFixture(runtimeDbPath, {
+        stallEvents: [{ controlId: input.controlId }],
+        leases: [{ consumerId: "agent-review:review-1", state: "active" }],
+      });
+      return {};
     });
     const calls: Array<{ channel: string; args?: unknown[] | undefined }> = [];
     const root = artifactRoot();
@@ -557,7 +611,7 @@ describe("consumer_cancelled", () => {
       artifactRoot: root,
       db,
       invoke: invokeMock(calls) as never,
-      configureProbeControl: vi.fn(async () => ({})) as never,
+      configureProbeControl: syncConfigure as never,
       readEvents: vi.fn(async () => []) as never,
       runtimeDbPath,
     });
@@ -578,9 +632,31 @@ describe("consumer_cancelled", () => {
 
   it("violates when settlement is not cancelled", async () => {
     seedReviewAndSettlement("review-1", "child-1", "completed", { withAgentRun: true });
+    // Propagation fact present so the violation is about the settlement
+    // itself, not absent infrastructure.
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-1",
+        outcome: {
+          outcome: "confirmed_cancelled",
+          consumerId: "agent-review:review-1",
+          operationId: "operation-1",
+          cancelIntentPersisted: true,
+          stopSharedInstallation: false,
+          observedCancellation: true,
+          automaticCleanupReplayAllowed: false,
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
     const runtimeDbPath = runtimeDbPathFor("cancel-violation");
-    writeRuntimeDbFixture(runtimeDbPath, {
-      leases: [{ consumerId: "agent-review:review-1", state: "active" }],
+    const syncConfigure = vi.fn(async (input: { controlId: string }) => {
+      writeRuntimeDbFixture(runtimeDbPath, {
+        stallEvents: [{ controlId: input.controlId }],
+        leases: [{ consumerId: "agent-review:review-1", state: "active" }],
+      });
+      return {};
     });
     const root = artifactRoot();
     const result = await runConsumerNegativeControlComposition({
@@ -590,7 +666,7 @@ describe("consumer_cancelled", () => {
       artifactRoot: root,
       db,
       invoke: invokeMock([]) as never,
-      configureProbeControl: vi.fn(async () => ({})) as never,
+      configureProbeControl: syncConfigure as never,
       readEvents: vi.fn(async () => []) as never,
       runtimeDbPath,
     });

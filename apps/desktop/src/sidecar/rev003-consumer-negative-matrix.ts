@@ -516,6 +516,7 @@ export async function runConsumerNegativeControlComposition(
           db,
           invoke,
           probeIdentity: input.probeIdentity ?? defaultProbeIdentity,
+          runtimeDbPath: input.runtimeDbPath ?? defaultRuntimeDbPath(),
         });
       case "consumer_cancelled":
         return await runConsumerCancelled(input, writer, {
@@ -938,6 +939,26 @@ async function runPreparationStall(
       }
       await new Promise((resolveWait) => setTimeout(resolveWait, POLL_INTERVAL_MS));
     }
+    // Premature EXECUTION slicing: a bug dispatching reviewer/model before
+    // readiness but without an immediate settlement would otherwise pass.
+    // Everything is sliced by the factual window end — post-window execution
+    // is legitimate product behavior and never punished.
+    const childRunsDuringWindow = deps.db
+      .prepare("select count(*) as c from agent_runs where session_id = ? and started_at < ?")
+      .get(setup.childSessionId, new Date(stallWindowEnd).toISOString()) as { c: number };
+    if (childRunsDuringWindow.c > 0) {
+      pendencyViolations.push(
+        `reviewer dispatch during the stall window (${childRunsDuringWindow.c} agent run(s) started before window end) — execution before readiness`,
+      );
+    }
+    const modelRequestsDuringWindow = setup.fixture
+      .transcript()
+      .filter((entry) => new Date(entry.receivedAt).getTime() < stallWindowEnd).length;
+    if (modelRequestsDuringWindow > 0) {
+      pendencyViolations.push(
+        `model execution during the stall window (${modelRequestsDuringWindow} controlled-model request(s) before window end) — execution before readiness`,
+      );
+    }
     if (readinessBeforeStallEnd) {
       pendencyViolations.push(
         "operation.ready observed before the stall window ended — fabricated readiness or induction not consumed",
@@ -992,7 +1013,12 @@ async function runPreparationStall(
       provenance?.leaseCancelOutcome !== null && typeof provenance?.leaseCancelOutcome === "object"
         ? (provenance.leaseCancelOutcome as Record<string, unknown>)
         : null;
+    // The PHASE A0 consumption read already discovered the operation
+    // factually — it is the PRIMARY source. Provenance operationId exists
+    // only at readiness and the lease outcome only at termination; neither
+    // can rediscover what the journal already witnessed.
     const discoveredOperationId =
+      stallFact?.operationId ??
       provenance?.operationId ??
       (typeof leaseOutcomeRecord?.operationId === "string" ? leaseOutcomeRecord.operationId : null);
     let validatedStallEvent: Record<string, unknown> | null = null;
@@ -1098,6 +1124,10 @@ async function runPreparationStall(
         duringStallPendency: {
           readinessBeforeStallEnd,
           settlementDuringStall,
+          childRunsDuringWindow,
+          modelRequestsDuringWindow,
+          executionSlicing:
+            "execution facts are sliced by the factual window end (stall consumption createdAt + stallMs): dispatch/request before window end is a violation; post-window execution is legitimate and never punished",
           honesty:
             "during the bounded stall the client must remain pending: no fabricated readiness, no premature settlement, consistent provenance",
         },
@@ -1153,10 +1183,38 @@ function defaultProbeIdentity(): { uid: number | null; sudoAvailable: boolean | 
   return { uid, sudoAvailable };
 }
 
+/** Journal evidence that the operation terminated in needs_system_action —
+ * the factual permission-blocked terminal state of the RuntimeManager. */
+function readNeedsSystemActionEvidence(
+  runtimeDbPath: string,
+): { operationId: string; createdAt: string } | null {
+  if (!existsSync(runtimeDbPath)) return null;
+  try {
+    const db = new DatabaseSync(runtimeDbPath, { readOnly: true });
+    try {
+      const row = db
+        .prepare(
+          "select operation_id, created_at from kiri_runtime_events where event_type = 'operation.needs_system_action' order by rowid desc limit 1",
+        )
+        .get() as { operation_id: string; created_at: string } | undefined;
+      return row !== undefined
+        ? { operationId: row.operation_id, createdAt: row.created_at }
+        : null;
+    } finally {
+      db.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 async function runPreparationBlocked(
   input: { rpcPort: number; rpcToken: string; timeoutMs?: number },
   writer: ArtifactWriter,
-  deps: CommonDeps & { probeIdentity: () => { uid: number | null; sudoAvailable: boolean | null } },
+  deps: CommonDeps & {
+    probeIdentity: () => { uid: number | null; sudoAvailable: boolean | null };
+    runtimeDbPath: string;
+  },
 ): Promise<ConsumerNegativeControlResult> {
   const control: ConsumerProbeControl = "preparation_blocked";
   // Factual induction preconditions: the composition must be running as a
@@ -1248,6 +1306,43 @@ async function runPreparationBlocked(
       evaluation.violations.length = 0;
       evaluation.observedStatus = "infrastructure_inconclusive";
     }
+    // Error-class assertion: not every terminal failure is a factual
+    // permission block — a network/download/integrity failure in the nobody
+    // user would otherwise pass as if the control had measured blocking.
+    // The factual classes are the journal `operation.needs_system_action`
+    // event or the error detail naming PRX_ENV_PERMISSION_REQUIRED.
+    const outboxError = readOutboxErrorFact(deps.db, setup.reviewId);
+    const journalEvidence = readNeedsSystemActionEvidence(deps.runtimeDbPath);
+    const detailNamesPermission =
+      outboxError !== null &&
+      (outboxError.detail?.includes("PRX_ENV_PERMISSION_REQUIRED") === true ||
+        outboxError.summary.includes("PRX_ENV_PERMISSION_REQUIRED") ||
+        outboxError.summary.includes("needs_system_action"));
+    const permissionEvidence =
+      journalEvidence !== null
+        ? { source: "journal", ...journalEvidence }
+        : detailNamesPermission
+          ? { source: "outbox", detail: outboxError?.summary ?? null }
+          : null;
+    const terminalFailurePresent =
+      observation.settlement !== null && observation.settlement.state === "failed";
+    if (
+      evaluation.observedStatus !== "infrastructure_inconclusive" &&
+      terminalFailurePresent &&
+      permissionEvidence === null
+    ) {
+      // Terminal failure of a NON-permission class: the control was not
+      // measured — environmental failures of other classes are inconclusive.
+      evaluation.violations.length = 0;
+      evaluation.observedStatus = "infrastructure_inconclusive";
+    }
+    if (
+      evaluation.observedStatus === "expected_fail_closed_observed" &&
+      permissionEvidence === null
+    ) {
+      evaluation.violations.length = 0;
+      evaluation.observedStatus = "infrastructure_inconclusive";
+    }
     writer.artifact("preparation_blocked-control.json", {
       ...controlArtifactBase({
         control,
@@ -1266,6 +1361,10 @@ async function runPreparationBlocked(
         settlement: observation.settlement,
         settlementTimedOut: observation.timedOut,
         preparationFailureKind: provenance?.preparationFailureKind ?? null,
+        factualErrorEvidence: outboxError,
+        permissionBlockedEvidence: permissionEvidence,
+        errorClassAssertion:
+          "terminal failure must be factually permission-class: journal operation.needs_system_action or detail naming PRX_ENV_PERMISSION_REQUIRED; any other terminal failure class is environmental and inconclusive, never a pass",
         ...facts,
       },
       violations: evaluation.violations,
@@ -1276,7 +1375,9 @@ async function runPreparationBlocked(
         controlKind: control,
         reviewId: setup.reviewId,
         error:
-          "observation timed out before the central fact (terminal fail-closed) could occur; never a product violation by default",
+          observation.timedOut && observation.settlement === null
+            ? "observation timed out before the central fact (terminal fail-closed) could occur; never a product violation by default"
+            : "terminal failure without factual permission-blocked evidence (wrong error class or unreadable journal/outbox) — control not measured honestly",
       });
     }
     if (evaluation.observedStatus !== "expected_fail_closed_observed") {
@@ -1403,19 +1504,75 @@ async function runConsumerCancelled(
     });
   }
   try {
-    // Wait for the lease admission to be durably committed in the host
-    // RuntimeManager SQLite — the ONLY factual mid-preparation admission
-    // signal (provenance operationId appears only at readiness, long after
-    // the stall window, so it can never time a mid-preparation abort).
+    // Factual mid-preparation synchronization: an active lease proves only
+    // ADMISSION, not that preparation is still in flight (the lease stays
+    // active through readiness and reviewer consumption). The honest signal
+    // is the journaled `preparation.stall_induced` consumption of THIS
+    // control's exact controlId: while the worker is inside the bounded
+    // stall, the operation is factually in preparation by construction.
+    // The abort must land inside [createdAt, createdAt+stallMs].
     const consumerId = `agent-review:${setup.reviewId}`;
-    const admitDeadline = Date.now() + 60_000;
-    let leaseAdmission = readLeaseAdmission(deps.runtimeDbPath, consumerId);
-    while (Date.now() < admitDeadline && !leaseAdmission.admitted) {
+    const syncDeadline = Date.now() + stallMs + 30_000;
+    let stallFact = readStallInducedFact(deps.runtimeDbPath, controlId);
+    while (stallFact === null && Date.now() < syncDeadline) {
       await new Promise((resolveWait) => setTimeout(resolveWait, POLL_INTERVAL_MS));
-      leaseAdmission = readLeaseAdmission(deps.runtimeDbPath, consumerId);
+      stallFact = readStallInducedFact(deps.runtimeDbPath, controlId);
+      const settlementRow = deps.db
+        .prepare(
+          `select s.state from review_attempt_settlements s
+           join review_attempts a on a.id = s.attempt_id
+           where a.review_id = ? order by s.ended_at desc limit 1`,
+        )
+        .get(setup.reviewId) as { state: string } | undefined;
+      if (settlementRow !== undefined) break;
     }
+    const leaseAdmission = readLeaseAdmission(deps.runtimeDbPath, consumerId);
     let provenance = readReviewRuntimeProvenance(setup.reviewId, deps.db);
 
+    // Without the consumed sync there is NO factual preparation window —
+    // cache/existing-install/fast-preparation all produce this shape. That
+    // is never a product violation: the control simply was not induced.
+    const stallWindowEnd =
+      stallFact !== null ? new Date(stallFact.createdAt).getTime() + stallMs : null;
+    const syncWindowOpen = stallWindowEnd !== null && Date.now() < stallWindowEnd;
+    if (stallFact === null || !syncWindowOpen) {
+      writer.artifact("consumer_cancelled-control.json", {
+        ...controlArtifactBase({
+          control,
+          induction: {
+            mechanism:
+              "productive agent:abort IPC on the origin session while the review was durably in preparation",
+            abortChannel: IPC_CHANNELS.agentAbort,
+            synchronization: {
+              mode: "stall_before_acquire",
+              stallMs,
+              controlId,
+              configured: syncConfigured,
+              configureError: syncConfigureError,
+              consumed: false,
+              windowMissed: stallFact !== null && !syncWindowOpen,
+            },
+          },
+          expectedStatus: "expected_cancellation_observed",
+          reviewId: setup.reviewId,
+        }),
+        observedStatus: "infrastructure_inconclusive",
+        observedOutcome:
+          stallFact === null
+            ? "synchronization stall never consumed (cache hit/existing installation/fast preparation); no factual mid-preparation window exists — the control was not induced"
+            : "synchronization window missed before the abort could land; timing unfactual",
+      });
+      return finish(writer, {
+        classification: "infrastructure_inconclusive",
+        controlKind: control,
+        reviewId: setup.reviewId,
+        error:
+          "mid-preparation synchronization not factually consumed; cancellation-during-preparation cannot be measured honestly",
+      });
+    }
+
+    const abortSentAt = Date.now();
+    const abortWithinWindow = abortSentAt < (stallWindowEnd ?? 0);
     const abortResult = await deps
       .invoke({
         port: input.rpcPort,
@@ -1447,8 +1604,19 @@ async function runConsumerCancelled(
     );
 
     // Lease cancellation facts: never rewritten — outcome_unknown stays
-    // outcome_unknown.
-    const rawOutcome = provenance?.leaseCancelOutcome ?? null;
+    // outcome_unknown. The object INCLUDES lease cancellation propagation:
+    // an outcome must persist within a bounded grace after the terminal
+    // settlement, otherwise the cancel did not propagate honestly.
+    let rawOutcome = provenance?.leaseCancelOutcome ?? null;
+    if (rawOutcome === null && observation.settlement !== null) {
+      const outcomeDeadline = Date.now() + 15_000;
+      while (rawOutcome === null && Date.now() < outcomeDeadline) {
+        await new Promise((resolveWait) => setTimeout(resolveWait, POLL_INTERVAL_MS));
+        provenance = readReviewRuntimeProvenance(setup.reviewId, deps.db) ?? provenance;
+        rawOutcome = provenance?.leaseCancelOutcome ?? null;
+      }
+    }
+    const leaseOutcomeMissing = rawOutcome === null;
     // Event correlation uses the lease-admitted operation — provenance
     // operationId only exists at readiness, which cancellation precludes.
     const eventsOperationId = provenance?.operationId ?? leaseAdmission.operationId;
@@ -1468,9 +1636,12 @@ async function runConsumerCancelled(
     }
 
     const violations: string[] = [];
-    if (!leaseAdmission.admitted) {
+    // Admission-absence is infrastructure, never a product violation: the
+    // cancel path cannot even be exercised without the lease being committed.
+    const admissionMissing = !leaseAdmission.admitted;
+    if (!abortWithinWindow) {
       violations.push(
-        "lease admission never observed in kiri_runtime_leases — the abort cannot be factually timed during preparation; timing unknown",
+        "abort landed outside the factual stall window — cancellation-during-preparation not actually measured",
       );
     }
     if (observation.settlement?.state !== "cancelled") {
@@ -1527,17 +1698,26 @@ async function runConsumerCancelled(
         consumerId: provenance?.consumerId ?? null,
       }),
       observedStatus:
-        violations.length === 0 ? "expected_cancellation_observed" : "control_violation",
+        violations.length > 0
+          ? "control_violation"
+          : admissionMissing || leaseOutcomeMissing
+            ? "infrastructure_inconclusive"
+            : "expected_cancellation_observed",
       observedOutcome: {
         settlement: observation.settlement,
         abortIpcFact: abortResult.ok
           ? "agent:abort invoked over real product IPC"
           : abortResult.error,
-        abortPhase: leaseAdmission.admitted
-          ? `preparation admitted factually (active lease for ${consumerId} in kiri_runtime_leases)`
-          : "lease admission never observed — abort timing unfactual",
+        abortPhase:
+          abortWithinWindow && stallFact !== null
+            ? `abort inside factual preparation window (stall consumed at ${stallFact.createdAt}, window ${stallMs}ms)`
+            : "abort outside factual preparation window — timing unfactual",
+        abortWithinWindow,
+        leaseAdmissionObserved: leaseAdmission.admitted,
         cancelledBeforeGate,
         leaseCancelOutcomeRaw: rawOutcome,
+        leaseOutcomeRequired:
+          "the cancel object includes lease propagation: an outcome must persist within bounded grace after the terminal settlement; missing outcome after grace is inconclusive infrastructure, never a pass",
         leaseOutcomeHonesty:
           "the persisted lease outcome is reported raw and never rewritten; outcome_unknown remains outcome_unknown",
         runtimeEventsCorrelated,
@@ -1551,6 +1731,16 @@ async function runConsumerCancelled(
         controlKind: control,
         reviewId: setup.reviewId,
         error: `cancellation expectation violated: ${violations.join("; ")}`,
+      });
+    }
+    if (admissionMissing || leaseOutcomeMissing) {
+      return finish(writer, {
+        classification: "infrastructure_inconclusive",
+        controlKind: control,
+        reviewId: setup.reviewId,
+        error: admissionMissing
+          ? "lease admission never observed in the durable runtime SQLite — cancellation propagation unverifiable"
+          : "lease cancellation outcome never persisted within bounded grace after the terminal settlement — propagation unverifiable",
       });
     }
     return finish(writer, {

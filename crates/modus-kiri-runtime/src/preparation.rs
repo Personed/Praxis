@@ -31,6 +31,15 @@ pub struct ProbePreparationStall {
     /// it never touches the productive 60-minute client wait, and what the
     /// control measures is the consumer's real fail-closed behavior when
     /// preparation never reaches readiness.
+    /// Internal plumbing only: the control surfaces (Tauri reverse-RPC
+    /// boundary and the TypeScript contract schema) reject
+    /// `terminal_fail_before_acquire` fail-closed — Backend adjudication
+    /// ruled a fast terminal failure measures a different object than the
+    /// `preparation_stall` control, and no honestly-named control uses it.
+    /// The flag remains inside the worker because the non-terminal stall and
+    /// the terminal path share the same journaled induction code, and the
+    /// static timeout/stall verification covers that shared path; it is
+    /// unreachable from any external surface.
     pub terminal_failure: bool,
 }
 
