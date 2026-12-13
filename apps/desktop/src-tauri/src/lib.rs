@@ -1234,7 +1234,7 @@ fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>, keyc
     "MODUS_REV003_CONSUMER_PROBE_RESULT",
     "MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT",
     "MODUS_REV003_CONSUMER_PROBE_CONTROL",
-    "MODUS_REV003_PROBE_CRASH_READY_FILE",
+    "MODUS_REV003_PROBE_CRASH_PHASE",
     // Documentation-only forwarding: these hooks act host-side; the sidecar
     // records them factually in control artifacts.
     "MODUS_REV003_PROBE_DISABLE_KIRI_REVERSE",

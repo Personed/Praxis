@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -47,6 +47,12 @@ function seedBase(): void {
     `insert or ignore into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at)
      values ('seed-session', 'seed-workspace', 'origin', '/tmp/ws', 'active', ?, ?)`,
   ).run(now(), now());
+}
+
+function seedOutboxError(reviewId: string, summary: string): void {
+  db.prepare(
+    "insert into review_result_outbox (review_id, result_id, request_hash, result_json, event_cursor) values (?, ?, ?, ?, ?)",
+  ).run(reviewId, `result-${reviewId}`, "a".repeat(64), JSON.stringify({ summary }), 1);
 }
 
 function seedReviewAndSettlement(
@@ -144,7 +150,7 @@ describe("control selection", () => {
       "preparation_blocked",
       "consumer_cancelled",
       "process_crash_and_restart",
-      "preparation_timeout",
+      "preparation_stall",
       "lease_release_observed",
     ]) {
       expect(parseConsumerProbeControlSelection(control)).toEqual({ control });
@@ -166,6 +172,10 @@ describe("bridge_unavailable / malformed_runtime_payload", () => {
     });
     const calls: Array<{ channel: string }> = [];
     const root = artifactRoot();
+    seedOutboxError(
+      "review-1",
+      "Runtime preparation failed before reviewer execution (runtime_readiness_unavailable); the reviewer/model never started, no local fallback was used and no review issues were produced. Kiri RuntimeManager bridge is unavailable: connect ECONNREFUSED",
+    );
     const result = await runConsumerNegativeControlComposition({
       control: "bridge_unavailable",
       rpcPort: 1,
@@ -173,6 +183,7 @@ describe("bridge_unavailable / malformed_runtime_payload", () => {
       artifactRoot: root,
       db,
       invoke: invokeMock(calls) as never,
+      env: { MODUS_REV003_PROBE_DISABLE_KIRI_REVERSE: "1" },
     });
     expect(result.classification).toBe("expected_fail_closed_observed");
     const artifact = readArtifact(root, "bridge_unavailable-control.json");
@@ -186,7 +197,9 @@ describe("bridge_unavailable / malformed_runtime_payload", () => {
     expect(outcome.agentRunsObserved).toBe(0);
     expect(outcome.modelRequestsObserved).toBe(0);
     expect(outcome.reviewIssuesProducedAsReviewResult).toBe(false);
-    expect(outcome.preparationFailureKind).toBe("bridge_unavailable");
+    expect((outcome.factualErrorEvidence as { detail: string }).detail).toContain(
+      "bridge is unavailable",
+    );
     // Artifacts are measured factually at execution.
     expect(result.artifactMeasurements?.["bridge_unavailable-control.json"]?.sha256).toMatch(
       /^[0-9a-f]{64}$/,
@@ -206,6 +219,7 @@ describe("bridge_unavailable / malformed_runtime_payload", () => {
       artifactRoot: root,
       db,
       invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_MALFORMED_OPERATION: "ensureReady" },
     });
     expect(result.classification).toBe("control_violation");
     const artifact = readArtifact(root, "malformed_runtime_payload-control.json");
@@ -223,49 +237,169 @@ describe("bridge_unavailable / malformed_runtime_payload", () => {
       artifactRoot: root,
       db,
       invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_DISABLE_KIRI_REVERSE: "1" },
     });
-    // No preparationFailureKind seeded → the error fact is missing.
+    // No outbox error persisted → the error fact is missing.
     expect(result.classification).toBe("control_violation");
     const artifact = readArtifact(root, "bridge_unavailable-control.json");
     expect((artifact.violations as string[]).join(" ")).toContain("no factual client error");
   });
 });
 
-describe("preparation_timeout", () => {
-  it("configures the terminal-failure hook and observes fail-closed with journaled induction", async () => {
-    seedReviewAndSettlement("review-1", "child-1", "failed", {
-      preparationFailureKind: "preparation_failed",
+describe("preparation_stall", () => {
+  function stallConfigure() {
+    return vi.fn(async () => ({ mode: "stall_before_acquire", oneShot: true }));
+  }
+
+  it("observes honest pendency during the stall and records post-stall outcome", async () => {
+    // Seed NOTHING terminal up front: the settlement arrives only after the
+    // stall window, driven by wall-clock timing like the real product.
+    seedBase();
+    db.prepare(
+      `insert into review_runs (
+        id, origin_kind, origin_session_id, origin_agent_run_id, origin_message_id,
+        origin_request_event_cursor, workspace_id, mode, provider_id, model_id, effort_id,
+        model_selection_source, environment_profile_id, policy_snapshot_id, created_at
+      ) values ('review-1', 'agent_tool_invocation', 'seed-session', 'agent-run-1', 'message-1', null,
+        'seed-workspace', 'review', 'provider', 'model', 'effort',
+        'origin-session-user-selection', 'environment', 'policy', ?)`,
+    ).run(now());
+    db.prepare(
+      `insert or ignore into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at)
+       values ('child-1', 'seed-workspace', 'child', '/tmp/child', 'active', ?, ?)`,
+    ).run(now(), now());
+    db.prepare(
+      "insert into review_attempts (id, review_id, sequence, started_at) values ('attempt-1', 'review-1', 1, ?)",
+    ).run(now());
+    insertPendingReviewRuntimeProvenance(
+      { reviewRunId: "review-1", consumerId: "agent-review:review-1" },
+      db,
+    );
+    const controlIdHolder: string[] = [];
+    const configure = vi.fn(async (input: { controlId: string }) => {
+      controlIdHolder.push(input.controlId);
+      return { mode: "stall_before_acquire", oneShot: true };
     });
-    const configure = vi.fn(async () => ({ mode: "terminal_fail_before_acquire", oneShot: true }));
-    const readEvents = vi.fn(async () => [
-      {
-        sequence: 2,
-        type: "preparation.stall_induced",
-        payload: { controlId: "c", probeControlled: true, terminalFailure: true },
-        createdAt: now(),
-      },
-    ]);
     const root = artifactRoot();
+    // Mid-flight: after the stall window (800ms), preparation genuinely
+    // resumes and completes — readiness then settlement are legitimate.
+    const timer = setTimeout(() => {
+      markReviewRuntimeReady(
+        {
+          reviewRunId: "review-1",
+          operationId: "operation-1",
+          artifactVersion: "1",
+          artifactDigest: null,
+          manifestSelected: null,
+          runtimeEventRefs: [],
+          diagnosticRefs: [],
+        },
+        db,
+      );
+      db.prepare(
+        "insert into review_attempt_settlements (attempt_id, state, ended_at) values ('attempt-1', 'completed', ?)",
+      ).run(new Date().toISOString());
+    }, 1_400);
     const result = await runConsumerNegativeControlComposition({
-      control: "preparation_timeout",
+      control: "preparation_stall",
       rpcPort: 1,
       rpcToken: "token",
       artifactRoot: root,
       db,
       invoke: invokeMock([]) as never,
       configureProbeControl: configure as never,
-      readEvents: readEvents as never,
+      readEvents: vi.fn(async () => [
+        {
+          sequence: 2,
+          type: "preparation.stall_induced",
+          payload: { controlId: controlIdHolder[0], probeControlled: true, terminalFailure: false },
+          createdAt: now(),
+        },
+      ]) as never,
+      stallMs: 800,
+      timeoutMs: 8_000,
     });
+    clearTimeout(timer);
     expect(result.classification).toBe("expected_fail_closed_observed");
-    expect(configure).toHaveBeenCalledWith(
-      expect.objectContaining({ mode: "terminal_fail_before_acquire" }),
-    );
-    const artifact = readArtifact(root, "preparation_timeout-control.json");
+    const artifact = readArtifact(root, "preparation_stall-control.json");
+    expect(artifact.controlKind).toBe("preparation_stall");
     const outcome = artifact.observedOutcome as Record<string, unknown>;
-    expect((outcome.stallInducedEvent as Record<string, unknown>).type).toBeUndefined();
-    expect((outcome.stallInducedEvent as Record<string, unknown>).sequence).toBe(2);
+    expect(outcome.inductionConsumed).toBe(true);
+    const pendency = outcome.duringStallPendency as Record<string, unknown>;
+    expect(pendency.readinessBeforeStallEnd).toBe(false);
+    expect(pendency.settlementDuringStall).toBe(null);
+    const post = outcome.postStallOutcome as Record<string, unknown>;
+    expect((post.settlement as Record<string, unknown>).state).toBe("completed");
+    expect(String(outcome.timeoutFiringCoverage)).toContain("NOT measured");
     const induction = artifact.induction as Record<string, unknown>;
-    expect(String(induction.productiveWaitUntouched)).toContain("60-minute");
+    expect(String(induction.scopeDocumentation)).toContain("productive 60-minute timeout");
+  });
+
+  it("violates when readiness is fabricated during the stall window", async () => {
+    seedReviewAndSettlement("review-1", "child-1", "completed", { withAgentRun: true });
+    // Provenance already ready BEFORE the stall ends — fabricated readiness.
+    const controlIdHolder: string[] = [];
+    const configure = vi.fn(async (input: { controlId: string }) => {
+      controlIdHolder.push(input.controlId);
+      return { mode: "stall_before_acquire", oneShot: true };
+    });
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "preparation_stall",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      configureProbeControl: configure as never,
+      readEvents: vi.fn(async () => [
+        {
+          sequence: 2,
+          type: "preparation.stall_induced",
+          payload: { controlId: controlIdHolder[0], probeControlled: true, terminalFailure: false },
+          createdAt: now(),
+        },
+      ]) as never,
+      stallMs: 900,
+      timeoutMs: 2_000,
+    });
+    expect(result.classification).toBe("control_violation");
+    const artifact = readArtifact(root, "preparation_stall-control.json");
+    expect((artifact.violations as string[]).join(" ")).toContain("fabricated readiness");
+  });
+
+  it("is infrastructure_inconclusive when the stall induction is not consumed", async () => {
+    seedBase();
+    db.prepare(
+      `insert into review_runs (
+        id, origin_kind, origin_session_id, origin_agent_run_id, origin_message_id,
+        origin_request_event_cursor, workspace_id, mode, provider_id, model_id, effort_id,
+        model_selection_source, environment_profile_id, policy_snapshot_id, created_at
+      ) values ('review-1', 'agent_tool_invocation', 'seed-session', 'agent-run-1', 'message-1', null,
+        'seed-workspace', 'review', 'provider', 'model', 'effort',
+        'origin-session-user-selection', 'environment', 'policy', ?)`,
+    ).run(now());
+    insertPendingReviewRuntimeProvenance(
+      { reviewRunId: "review-1", consumerId: "agent-review:review-1" },
+      db,
+    );
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "preparation_stall",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      configureProbeControl: stallConfigure() as never,
+      // No stall event ever journaled: hook not consumed (cache/existing install).
+      readEvents: vi.fn(async () => []) as never,
+      stallMs: 500,
+      timeoutMs: 1_200,
+    });
+    expect(result.classification).toBe("infrastructure_inconclusive");
+    const artifact = readArtifact(root, "preparation_stall-control.json");
+    expect(artifact.observedStatus).toBe("infrastructure_inconclusive");
   });
 
   it("is infrastructure_inconclusive when the probe hook is unavailable — never fabricates", async () => {
@@ -274,7 +408,7 @@ describe("preparation_timeout", () => {
     });
     const root = artifactRoot();
     const result = await runConsumerNegativeControlComposition({
-      control: "preparation_timeout",
+      control: "preparation_stall",
       rpcPort: 1,
       rpcToken: "token",
       artifactRoot: root,
@@ -283,7 +417,7 @@ describe("preparation_timeout", () => {
       configureProbeControl: configure as never,
     });
     expect(result.classification).toBe("infrastructure_inconclusive");
-    const artifact = readArtifact(root, "preparation_timeout-control.json");
+    const artifact = readArtifact(root, "preparation_stall-control.json");
     expect(artifact.observedStatus).toBe("infrastructure_inconclusive");
   });
 });
@@ -446,7 +580,7 @@ describe("lease_release_observed", () => {
 });
 
 describe("process_crash_and_restart", () => {
-  it("is infrastructure_inconclusive without the harness ready-file env", async () => {
+  it("is infrastructure_inconclusive without the harness phase env", async () => {
     const root = artifactRoot();
     const result = await runConsumerNegativeControlComposition({
       control: "process_crash_and_restart",
@@ -458,24 +592,13 @@ describe("process_crash_and_restart", () => {
       env: {},
     });
     expect(result.classification).toBe("infrastructure_inconclusive");
+    const artifact = readArtifact(root, "process_crash_and_restart-control.json");
+    expect(artifact.observedStatus).toBe("infrastructure_inconclusive");
   });
 
-  it("post-restart phase observes reconciliation without replay", async () => {
+  it("phase 1 reports inconclusive when the SIGKILL boundary never occurs", async () => {
+    seedBase();
     const root = artifactRoot();
-    seedReviewAndSettlement("review-crash", "child-crash", "failed");
-    // Pre-crash correlation artifact + ready file already exist (phase 2).
-    mkdirSync(root, { recursive: true });
-    writeFileSync(
-      join(root, "process-crash-phase1.json"),
-      JSON.stringify({
-        reviewId: "review-crash",
-        operationId: "operation-1",
-        consumerId: "agent-review:review-crash",
-        childSessionId: "child-crash",
-      }),
-    );
-    const readyFile = join(root, "ready");
-    writeFileSync(readyFile, "review-crash\n");
     const result = await runConsumerNegativeControlComposition({
       control: "process_crash_and_restart",
       rpcPort: 1,
@@ -483,20 +606,15 @@ describe("process_crash_and_restart", () => {
       artifactRoot: root,
       db,
       invoke: invokeMock([]) as never,
-      env: { MODUS_REV003_PROBE_CRASH_READY_FILE: readyFile },
-      timeoutMs: 300,
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "1" },
+      timeoutMs: 400,
     });
-    // Lease outcome never persisted → reconciliation not observed within window.
-    expect(["infrastructure_inconclusive", "control_violation"]).toContain(result.classification);
+    expect(result.classification).toBe("infrastructure_inconclusive");
     const artifact = readArtifact(root, "process_crash_and_restart-control.json");
-    const outcome = artifact.observedOutcome as Record<string, unknown>;
-    expect(outcome.sameUserDataPreserved).toBe(true);
-    const replay = outcome.replayProhibited as Record<string, unknown>;
-    expect(replay.agentRunsObserved).toBe(0);
+    expect(String(artifact.observedOutcome)).toContain("not SIGKILLed");
   });
 
-  it("post-restart phase with persisted reconciliation observes expected recovery", async () => {
-    const root = artifactRoot();
+  it("post-restart phase observes reconciliation with multi-fact durable non-execution", async () => {
     seedReviewAndSettlement("review-crash", "child-crash", "failed");
     markReviewRuntimeLeaseCancelOutcome(
       {
@@ -513,18 +631,7 @@ describe("process_crash_and_restart", () => {
       },
       db,
     );
-    mkdirSync(root, { recursive: true });
-    writeFileSync(
-      join(root, "process-crash-phase1.json"),
-      JSON.stringify({
-        reviewId: "review-crash",
-        operationId: "operation-1",
-        consumerId: "agent-review:review-crash",
-        childSessionId: "child-crash",
-      }),
-    );
-    const readyFile = join(root, "ready");
-    writeFileSync(readyFile, "review-crash\n");
+    const root = artifactRoot();
     const result = await runConsumerNegativeControlComposition({
       control: "process_crash_and_restart",
       rpcPort: 1,
@@ -532,15 +639,94 @@ describe("process_crash_and_restart", () => {
       artifactRoot: root,
       db,
       invoke: invokeMock([]) as never,
-      env: { MODUS_REV003_PROBE_CRASH_READY_FILE: readyFile },
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "2" },
+      timeoutMs: 400,
     });
     expect(result.classification).toBe("expected_recovery_observed");
     const artifact = readArtifact(root, "process_crash_and_restart-control.json");
     const outcome = artifact.observedOutcome as Record<string, unknown>;
-    // outcome_unknown is factual and never rewritten.
-    expect(
-      (outcome.bootReconciliation as Record<string, unknown>).leaseCancelOutcomeRaw,
-    ).toMatchObject({ outcome: "outcome_unknown" });
+    expect(outcome.sameUserDataPreserved).toBe(true);
+    const facts = outcome.nonExecutionFacts as Record<string, unknown>;
+    // Backend-adjudicated: never hard-coded 0 — explicit not_measurable.
+    expect(facts.modelRequestsObserved).toBe("not_measurable_post_restart");
+    expect(facts.agentRunsObserved).toBe(0);
+    expect(facts.transcriptEventsDelta).toBe(0);
+    expect(facts.leaseTerminalStateStable).toBe(true);
+    const reconciliation = outcome.bootReconciliation as Record<string, unknown>;
+    expect((reconciliation.leaseCancelOutcomeRaw as Record<string, unknown>).outcome).toBe(
+      "outcome_unknown",
+    );
+  });
+
+  it("violates when reviewer dispatch rows exist post-restart (replay)", async () => {
+    seedReviewAndSettlement("review-crash", "child-crash", "failed", { withAgentRun: true });
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-crash",
+        outcome: {
+          outcome: "outcome_unknown",
+          consumerId: "agent-review:review-crash",
+          cancelIntentPersisted: true,
+          stopSharedInstallation: true,
+          observedCancellation: false,
+          automaticCleanupReplayAllowed: false,
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "process_crash_and_restart",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "2" },
+      timeoutMs: 400,
+    });
+    expect(result.classification).toBe("control_violation");
+    const artifact = readArtifact(root, "process_crash_and_restart-control.json");
+    expect((artifact.violations as string[]).join(" ")).toContain("replay");
+  });
+
+  it("is infrastructure_inconclusive when correlation is ambiguous (multiple provenance rows)", async () => {
+    seedReviewAndSettlement("review-crash", "child-crash", "failed");
+    seedReviewAndSettlement("review-other", "child-other", "failed");
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "process_crash_and_restart",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "2" },
+      timeoutMs: 400,
+    });
+    expect(result.classification).toBe("infrastructure_inconclusive");
+    const artifact = readArtifact(root, "process_crash_and_restart-control.json");
+    const outcome = artifact.observedOutcome as Record<string, unknown>;
+    expect(String(outcome.reason)).toContain("ambiguous");
+  });
+
+  it("is infrastructure_inconclusive when reconciliation is not persisted within the window", async () => {
+    seedReviewAndSettlement("review-crash", "child-crash", "failed");
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "process_crash_and_restart",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "2" },
+      timeoutMs: 400,
+    });
+    expect(result.classification).toBe("infrastructure_inconclusive");
+    const artifact = readArtifact(root, "process_crash_and_restart-control.json");
+    expect(artifact.observedStatus).toBe("infrastructure_inconclusive");
   });
 });
 

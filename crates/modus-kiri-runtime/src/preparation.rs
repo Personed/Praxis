@@ -26,7 +26,8 @@ pub struct ProbePreparationStall {
     /// Probe-only terminal mode: instead of a bounded stall that lets
     /// preparation continue, the worker terminally fails the operation after
     /// journaling the induction — never performing external mutation. This is
-    /// the adjudicated terminal-stall/falha surface for preparation_timeout:
+    /// the adjudicated terminal-stall/falha surface (probe-only, honestly
+    /// separate from the preparation_stall non-terminal control):
     /// it never touches the productive 60-minute client wait, and what the
     /// control measures is the consumer's real fail-closed behavior when
     /// preparation never reaches readiness.

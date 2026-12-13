@@ -7,7 +7,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 --writable-root PATH --ready-file PATH --ready-timeout-ms MS -- COMMAND [ARG...]" >&2
+  echo "usage: $0 --writable-root PATH --ready-timeout-ms MS -- COMMAND [ARG...]" >&2
   exit 64
 }
 
@@ -21,18 +21,12 @@ command -v setsid >/dev/null 2>&1 || {
 }
 
 writable_root=""
-ready_file=""
 ready_timeout_ms=""
 while (($#)); do
   case "$1" in
     --writable-root)
       (($# >= 2)) || usage
       writable_root="$2"
-      shift 2
-      ;;
-    --ready-file)
-      (($# >= 2)) || usage
-      ready_file="$2"
       shift 2
       ;;
     --ready-timeout-ms)
@@ -47,7 +41,7 @@ while (($#)); do
     *) usage ;;
   esac
 done
-[[ -n "$writable_root" && -n "$ready_file" && -n "$ready_timeout_ms" && $# -gt 0 ]] || usage
+[[ -n "$writable_root" && -n "$ready_timeout_ms" && $# -gt 0 ]] || usage
 [[ "$ready_timeout_ms" =~ ^[0-9]+$ && "$ready_timeout_ms" -ge 100 && "$ready_timeout_ms" -le 120000 ]] || {
   echo "--ready-timeout-ms must be an integer between 100 and 120000" >&2
   exit 66
@@ -57,11 +51,6 @@ done
   exit 67
 }
 writable_root="$(realpath -m "$writable_root")"
-ready_file="$(realpath -m "$ready_file")"
-[[ "$ready_file" == "$writable_root"/* ]] || {
-  echo "--ready-file must be inside the preserved writable root" >&2
-  exit 68
-}
 
 mkdir -p "$writable_root/home" "$writable_root/config" "$writable_root/data" "$writable_root/cache" "$writable_root/runtime"
 chmod 700 "$writable_root/runtime"
@@ -78,7 +67,7 @@ for probe_env in \
   MODUS_REV003_CONSUMER_PROBE_RESULT \
   MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT \
   MODUS_REV003_CONSUMER_PROBE_CONTROL \
-  MODUS_REV003_PROBE_CRASH_READY_FILE \
+  MODUS_REV003_PROBE_CRASH_PHASE \
   MODUS_REV003_PROBE_DISABLE_KIRI_REVERSE \
   MODUS_REV003_PROBE_MALFORMED_OPERATION; do
   if [[ -v $probe_env ]]; then
@@ -104,29 +93,51 @@ run_target_session() {
   setsid env "${target_env[@]}" "$@"
 }
 
-[[ ! -e "$ready_file" ]] || {
-  echo "ready file already exists; crash harness requires a fresh first boot" >&2
-  exit 69
+# External factual readiness observation: the host RuntimeManager commits
+# the lease admission in ONE SQLite transaction — ensure_ready.started/joined
+# event, kiri_runtime_requests row, kiri_runtime_leases row with
+# state='active', operation update — inside <user-data>/kiri-runtime.sqlite,
+# BEFORE any dependent action. Polling therefore observes the committed fact
+# after the fact; even if the process crashes between commit and poll, the
+# fact stays durably visible, so no irremovable race exists and no in-process
+# probe signalling is needed. The harness only reads.
+poll_admission() {
+  local db_file
+  db_file=$(find "$writable_root" -name 'kiri-runtime.sqlite' -type f 2>/dev/null | head -n 1)
+  [[ -n "$db_file" ]] || return 1
+  node --input-type=module -e '
+    import { DatabaseSync } from "node:sqlite";
+    try {
+      const db = new DatabaseSync(process.argv[1], { readOnly: true });
+      const row = db.prepare("select count(*) as c from kiri_runtime_leases where state = '"'"'active'"'"'").get();
+      db.close();
+      process.exit(row.c > 0 ? 0 : 1);
+    } catch {
+      process.exit(1);
+    }
+  ' "$db_file" 2>/dev/null
 }
 
+target_env+=("MODUS_REV003_PROBE_CRASH_PHASE=1")
 run_target_session "$@" &
 first_pid=$!
 waited_ms=0
-while [[ ! -e "$ready_file" ]]; do
+until poll_admission; do
   if ! kill -0 "$first_pid" 2>/dev/null; then
     wait "$first_pid" || true
-    echo "target exited before reporting durable readiness" >&2
+    echo "target exited before the durable lease admission was committed" >&2
     exit 69
   fi
   if (( waited_ms >= ready_timeout_ms )); then
     kill -KILL -- "-$first_pid" 2>/dev/null || true
     wait "$first_pid" || true
-    echo "target did not report durable readiness before the timeout" >&2
+    echo "durable lease admission not committed before the timeout" >&2
     exit 70
   fi
   sleep 0.025
   waited_ms=$((waited_ms + 25))
 done
+echo "durable lease admission observed in SQLite; inducing factual SIGKILL crash" >&2
 kill -KILL -- "-$first_pid"
 set +e
 wait "$first_pid"
@@ -139,4 +150,5 @@ set -e
 
 # Restart the identical target command against the unchanged writable root.
 # The durable user-data directories are deliberately not recreated or cleaned.
+target_env+=("MODUS_REV003_PROBE_CRASH_PHASE=2")
 run_target "$@"

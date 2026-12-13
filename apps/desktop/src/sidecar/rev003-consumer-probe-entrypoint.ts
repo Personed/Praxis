@@ -64,7 +64,7 @@ export async function runRev003ConsumerProbeEntrypoint(
     negativeMatrixImplemented: true,
     workflowImplemented: false,
     nonProbatory:
-      "the negative control matrix and workflow slices are not implemented; this composition cannot produce proof_pass or canonical evidence regardless of positive-path success",
+      "the negative control matrix is implemented but no workflow/orchestrator slice exists; this composition cannot produce proof_pass or canonical evidence regardless of positive-path success",
     infrastructureInconclusiveNeverCountsAsProof: true,
     infrastructureInconclusiveBreaksConsecutivePassCounting: true,
     claims: {
