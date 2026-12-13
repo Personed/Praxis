@@ -533,6 +533,10 @@ describe("reconcileReviewRuntimeLeases", () => {
     for (const [label, operation] of [
       ["nullop", null],
       ["unknownstate", { state: "outcome_unknown-ish-future-state" }],
+      // Exact central regression case: a future refactor must never whitelist
+      // outcome_unknown — the shared-install dimension is by definition
+      // unresolved there.
+      ["outcomeunknown", { state: "outcome_unknown" }],
     ] as const) {
       insertReviewRun(`run-${label}`);
       insertAttemptOwner(`run-${label}`, `attempt-${label}`, await deadPid());

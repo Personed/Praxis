@@ -472,16 +472,29 @@ export async function reconcileReviewRuntimeLeases(input?: {
         continue;
       }
 
-      const outcome = await reconcileRow(row, db, deps, deadline);
+      let outcome: "reconciled" | "failed";
+      try {
+        outcome = await reconcileRow(row, db, deps, deadline);
+      } catch (error) {
+        // Unexpected per-row exception: isolated failure, never scan abort.
+        outcome = "failed";
+        recordAnomaly(result, {
+          reviewId: row.reviewId,
+          kind: "scan_row_error",
+          detail: boundedDetail(error),
+        });
+      }
       if (outcome === "reconciled") {
         result.reconciled += 1;
       } else {
         result.failed += 1;
-        recordAnomaly(result, {
-          reviewId: row.reviewId,
-          kind: "persist_failed",
-          detail: "lease outcome could not be persisted; row stays eligible next boot",
-        });
+        if (!result.anomalies.some((a) => a.reviewId === row.reviewId)) {
+          recordAnomaly(result, {
+            reviewId: row.reviewId,
+            kind: "persist_failed",
+            detail: "lease outcome could not be persisted; row stays eligible next boot",
+          });
+        }
       }
     }
   }
