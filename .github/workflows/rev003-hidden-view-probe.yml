@@ -110,7 +110,7 @@ jobs:
         run: |
           node --input-type=module - <<'NODE'
           import { existsSync, readFileSync } from 'node:fs';
-          import { resolve } from 'node:path';
+          import { resolve, sep } from 'node:path';
           import { validateRev003HiddenViewEvidence } from './apps/desktop/scripts/validate-rev003-hidden-view-evidence.mjs';
           import { validateRev003HiddenViewDisplayPreflight } from './apps/desktop/scripts/validate-rev003-hidden-view-display-preflight.mjs';
           import { resolveRev003HiddenViewCiArtifactPath, validateRev003HiddenViewCiResult } from './apps/desktop/scripts/validate-rev003-hidden-view-ci-result.mjs';
@@ -120,7 +120,17 @@ jobs:
             console.error('hidden-view proof outcome is not proof_pass');
             process.exit(1);
           }
-          const root = resolve(result.rawArtifactRoot);
+          const rawArtifactRoot = resolve(result.rawArtifactRoot);
+          // Artifact paths inside the evidence document are relative to the
+          // assembler's evidence root <rawArtifactRoot>/evidence, not to the
+          // raw root itself — validating against the raw root misresolves
+          // every scenarios/N/... path (run 49061133171). The evidence root
+          // must stay strictly contained inside the raw root, fail-closed.
+          const evidenceRoot = resolve(rawArtifactRoot, 'evidence');
+          if (!evidenceRoot.startsWith(rawArtifactRoot + sep)) {
+            console.error(`evidence root escapes the raw artifact root: ${evidenceRoot}`);
+            process.exit(1);
+          }
           const evidence = resolveRev003HiddenViewCiArtifactPath(result.rawArtifactRoot, result.evidenceDocumentPath);
           const supporting = result.supportingArtifacts ?? {};
           const paths = [
@@ -146,7 +156,7 @@ jobs:
           );
           console.log(JSON.stringify(preflightValidation, null, 2));
           if (!preflightValidation.valid) process.exit(1);
-          const validation = validateRev003HiddenViewEvidence(evidenceDocument, { root });
+          const validation = validateRev003HiddenViewEvidence(evidenceDocument, { root: evidenceRoot });
           console.log(JSON.stringify(validation, null, 2));
           if (!validation.valid) process.exit(1);
           const correlated = validateRev003HiddenViewCiResult(result, { evidenceDocument });
