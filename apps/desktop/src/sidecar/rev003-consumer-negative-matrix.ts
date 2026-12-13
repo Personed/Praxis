@@ -369,7 +369,10 @@ function evaluateFailClosed(input: {
   facts: ReturnType<typeof nonExecutionFacts>;
   errorFact: string | null;
 }): {
-  observedStatus: "expected_fail_closed_observed" | "control_violation" | "infrastructure_inconclusive";
+  observedStatus:
+    | "expected_fail_closed_observed"
+    | "control_violation"
+    | "infrastructure_inconclusive";
   violations: string[];
 } {
   const violations: string[] = [];
