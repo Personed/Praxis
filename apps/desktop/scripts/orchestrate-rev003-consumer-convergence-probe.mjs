@@ -20,13 +20,7 @@
 // - everything else is infrastructure_inconclusive — which never counts as
 //   proof and breaks any consecutive-pass counting.
 
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import {
