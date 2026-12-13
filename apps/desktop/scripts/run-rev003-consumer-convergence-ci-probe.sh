@@ -141,8 +141,12 @@ trap on_external_termination TERM INT
 # driver becomes an orphan (ppid 1), the step shell is factually gone and
 # the timeout/kill already happened, so the honest-partial path must run
 # while there is still time before runner cleanup.
+driver_pid=$$
 (
-  driver_pid=$PPID
+  # $$ is captured in the MAIN shell above — inside a subshell bash does
+  # NOT re-evaluate $PPID (it stays the parent of the original shell), so
+  # capturing it here would monitor the step shell instead of the driver
+  # and the watchdog would never fire (Oracle reproduction, PR #1332).
   while kill -0 "$driver_pid" 2>/dev/null; do
     sleep 2
     ppid="$(ps -o ppid= -p "$driver_pid" 2>/dev/null | tr -d ' ')"

@@ -128,7 +128,7 @@ describe("consumer probe execution runner path absoluteness (fail-closed)", () =
         writeFileSync(
           target,
           `#!/usr/bin/env bash
-printf '%s' "{"result":"$MODUS_REV003_CONSUMER_PROBE_RESULT","artifacts":"$MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT"}" > "${envDump}"
+node --input-type=module -e 'import("node:fs").then(({writeFileSync}) => writeFileSync(process.argv[1], JSON.stringify({ result: process.env.MODUS_REV003_CONSUMER_PROBE_RESULT, artifacts: process.env.MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT })))' "${envDump}"
 echo '{"proofOutcome":"fixture"}' > "$MODUS_REV003_CONSUMER_PROBE_RESULT"
 exec sleep 3600
 `,

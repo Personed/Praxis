@@ -35,6 +35,33 @@ describe("consumer probe entrypoint honest text", () => {
     expect(result.claims.rev003Homologated).toBe(false);
   });
 
+  it("accepts absolute probe paths without transformation (run 49157399949 contract)", async () => {
+    // Backend-required factual evidence: the productive entrypoint consumes
+    // ABSOLUTE paths as-is. resolve() is idempotent over absolute paths —
+    // the result file must be written exactly at the propagated absolute
+    // result path, and rawArtifactRoot must be byte-identical to the
+    // propagated absolute artifact root. This documents acceptance of the
+    // harness contract without altering resolve().
+    const dir = tempDir();
+    const nested = join(dir, "deeply", "nested", "probe-output");
+    const resultPath = join(nested, "result.json");
+    const artifactRoot = join(nested, "artifacts");
+    // sanity: the fixture inputs are factually absolute
+    expect(resultPath.startsWith("/")).toBe(true);
+    expect(artifactRoot.startsWith("/")).toBe(true);
+    await runRev003ConsumerProbeEntrypoint({
+      MODUS_REV003_CONSUMER_PROBE: "1",
+      MODUS_REV003_CONSUMER_PROBE_RESULT: resultPath,
+      MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT: artifactRoot,
+      // no transport → honest fast path, no workload executed
+    });
+    // written EXACTLY at the propagated absolute path — no cwd transformation
+    const result = JSON.parse(readFileSync(resultPath, "utf8"));
+    // byte-identical artifact root propagation — no transformation whatsoever
+    expect(result.rawArtifactRoot).toBe(artifactRoot);
+    expect(result.proofOutcome).toBe("infrastructure_inconclusive");
+  });
+
   it("never emits proof_pass for any individual execution outcome", async () => {
     const dir = tempDir();
     const resultPath = join(dir, "result.json");
