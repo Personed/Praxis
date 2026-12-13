@@ -39,7 +39,12 @@ conta como execução estável ao longo do tempo.
 5. Workflow conclusion sozinha **não é evidência**: todo passo exige o pacote
    de artifact e a revalidação independente.
 
-## Invariantes de schema/pinning
+## Schedule normativo
+
+- Cron exato: `0 6 * * *` — execução agendada diária às 06:00 UTC. Este
+  documento é a fonte normativa do schedule para fins de contagem.
+
+## Invariantes de schema/artifact e pinning exato
 
 - Plataforma: Linux x64 (`ubuntu-latest`, pacote Tauri x86_64).
 - `rev003-hidden-view-ci-probe-result` schemaVersion 1.
@@ -47,11 +52,27 @@ conta como execução estável ao longo do tempo.
 - Os seis estados canônicos hidden (`tab_deselected`,
   `panel_suppressed_by_overlay`, `window_minimized`, `window_hidden`,
   `native_set_visible_false`, `conversation_switched`).
-- Pinning de ferramenta já presente no workflow (ex.: Node 24.21.0,
-  toolchain Rust estável com cache).
-- O commit SHA de cada run contado é registrado. Mudança ordinária de produto
-  entre runs **não** invalida automaticamente a sequência; a invariante é o
-  schema/pinning acima, não o SHA.
+- Pinning exato existente: Node `24.21.0` (pinado em `actions/setup-node`).
+
+## Superfícies explicitamente não imutáveis
+
+- A toolchain Rust é `stable` — moving target, não pinning — e o cache de
+  build não é pinning. Actions pinadas por major (`actions/checkout@v7` e
+  congêneres) seguem o mesmo regime: não são invariantes da sequência.
+  Mudanças nessas superfícies não afetam a contagem, mas são registradas
+  factualmente quando observadas.
+
+## Efeito de desvio de schema/pinning
+
+- Um run agendado que viole as invariantes de schema/artifact ou o pinning
+  exato **não entra** na sequência contada — não é passe, não é reinício por
+  `proof_failed`, é simplesmente inelegível e deve ser documentado
+  factualmente.
+- Uma sequência homologável exige os 6 passes sob o **mesmo** schema/pinning.
+  Se o schema/pinning mudar intencionalmente, a contagem recomeça e o novo
+  baseline é documentado neste arquivo antes da nova contagem.
+- Mudança ordinária de produto entre runs **não** invalida a sequência: o
+  commit SHA de cada run contado é apenas registrado, sem efeito automático.
 
 ## Reinício e não-contagem
 

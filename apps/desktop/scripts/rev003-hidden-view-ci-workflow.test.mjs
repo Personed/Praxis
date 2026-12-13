@@ -156,6 +156,13 @@ test("hidden-view temporal stability criteria document registers the exact count
     "24.21.0",
     "candidatura temporal",
     "Não é homologação automática",
+    // Normative precision: exact cron, honest pinning (Rust stable is not
+    // pinning) and the explicit schema/pinning deviation rule.
+    "0 6 * * *",
+    "moving target, não pinning",
+    "não entra",
+    "mesmo** schema/pinning",
+    "baseline é documentado neste arquivo",
   ]) {
     expect(criteria).toContain(required);
   }
