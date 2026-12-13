@@ -9,9 +9,17 @@ set -eu
 # removal is attempted and any failure is reported honestly — active
 # enforcement is never silently ignored. When the profile was never loaded
 # (mediation absent/0 at install time), purge is never blocked.
-MODUS_SYSCTL_PATH="${MODUS_SYSCTL_PATH:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
-MODUS_PROFILES_PATH="${MODUS_PROFILES_PATH:-/sys/kernel/security/apparmor/profiles}"
-MODUS_APPARMOR_PARSER="${MODUS_APPARMOR_PARSER:-apparmor_parser}"
+# Test seams are inert unless explicitly unlocked; production installation
+# never honors them because dpkg never sets the unlock flag.
+if [ "${MODUS_APPARMOR_TEST_SEAMS:-0}" = "1" ]; then
+  MODUS_SYSCTL_PATH="${MODUS_SYSCTL_PATH:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
+  MODUS_PROFILES_PATH="${MODUS_PROFILES_PATH:-/sys/kernel/security/apparmor/profiles}"
+  MODUS_APPARMOR_PARSER="${MODUS_APPARMOR_PARSER:-apparmor_parser}"
+else
+  MODUS_SYSCTL_PATH=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+  MODUS_PROFILES_PATH=/sys/kernel/security/apparmor/profiles
+  MODUS_APPARMOR_PARSER=apparmor_parser
+fi
 
 modus_profile_loaded() {
   if [ -r "$MODUS_PROFILES_PATH" ]; then

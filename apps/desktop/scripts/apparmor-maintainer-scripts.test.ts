@@ -54,6 +54,7 @@ function makeHarness(): Harness {
   const parserLog = join(dir, "parser.log");
   const env: NodeJS.ProcessEnv = {
     ...process.env,
+    MODUS_APPARMOR_TEST_SEAMS: "1",
     MODUS_SYSCTL_PATH: sysctlPath,
     MODUS_PROFILES_PATH: profilesPath,
     MODUS_APPARMOR_PARSER: parserPath,

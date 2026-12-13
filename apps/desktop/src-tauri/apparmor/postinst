@@ -5,8 +5,15 @@ set -eu
 # user namespaces (sysctl value 1). Existence of the sysctl is not mediation:
 # on Ubuntu 22.04 it exists with value 0, and loading there would fail
 # because parser 3.0.x cannot compile the policy.
-MODUS_SYSCTL_PATH="${MODUS_SYSCTL_PATH:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
-MODUS_APPARMOR_PARSER="${MODUS_APPARMOR_PARSER:-apparmor_parser}"
+# Test seams are inert unless explicitly unlocked; production installation
+# never honors them because dpkg never sets the unlock flag.
+if [ "${MODUS_APPARMOR_TEST_SEAMS:-0}" = "1" ]; then
+  MODUS_SYSCTL_PATH="${MODUS_SYSCTL_PATH:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
+  MODUS_APPARMOR_PARSER="${MODUS_APPARMOR_PARSER:-apparmor_parser}"
+else
+  MODUS_SYSCTL_PATH=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+  MODUS_APPARMOR_PARSER=apparmor_parser
+fi
 
 userns_mediation_active() {
   [ -e "$MODUS_SYSCTL_PATH" ] && [ "$(cat "$MODUS_SYSCTL_PATH" 2>/dev/null || echo 0)" = "1" ]

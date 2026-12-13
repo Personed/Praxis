@@ -10,8 +10,15 @@ set -eu
 #
 # Paths are overridable only as test seams; production values are the real
 # kernel interfaces.
-MODUS_SYSCTL_PATH="${MODUS_SYSCTL_PATH:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
-MODUS_APPARMOR_PARSER="${MODUS_APPARMOR_PARSER:-apparmor_parser}"
+# Test seams are inert unless explicitly unlocked; production installation
+# never honors them because dpkg never sets the unlock flag.
+if [ "${MODUS_APPARMOR_TEST_SEAMS:-0}" = "1" ]; then
+  MODUS_SYSCTL_PATH="${MODUS_SYSCTL_PATH:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
+  MODUS_APPARMOR_PARSER="${MODUS_APPARMOR_PARSER:-apparmor_parser}"
+else
+  MODUS_SYSCTL_PATH=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+  MODUS_APPARMOR_PARSER=apparmor_parser
+fi
 
 userns_mediation_active() {
   [ -e "$MODUS_SYSCTL_PATH" ] && [ "$(cat "$MODUS_SYSCTL_PATH" 2>/dev/null || echo 0)" = "1" ]
@@ -37,8 +44,9 @@ fi
 # with abi/3.0, and /etc/apparmor.d/abi/4.0 does not exist there — the
 # protection is inexpressible on that parser, so existence of the command is
 # not sufficient evidence of capability.
-probe_dir="${TMPDIR:-/tmp}/modus-apparmor-capability.$$"
-mkdir -p "$probe_dir"
+# mktemp -d: a predictable root-owned path in /tmp would be a symlink-attack
+# surface during installation.
+probe_dir="$(mktemp -d "${TMPDIR:-/tmp}/modus-apparmor-capability.XXXXXX")"
 trap 'rm -rf "$probe_dir"' EXIT
 probe_policy="$probe_dir/probe"
 cat >"$probe_policy" <<'EOF'
@@ -53,7 +61,7 @@ EOF
 if ! "$MODUS_APPARMOR_PARSER" -Q "$probe_policy" >/dev/null 2>&1; then
   echo "modus: this kernel mediates unprivileged user namespaces (apparmor_restrict_unprivileged_userns=1), but the installed apparmor_parser cannot compile the mandatory profile." >&2
   echo "modus: the userns/default_allow constructs require AppArmor ABI 4 (Ubuntu 24.04+ or an upgraded apparmor stack)." >&2
-  echo "modus: Ubuntu 22.04 parser 3.0.x cannot express this protection; upgrade the host or, if your deployment does not require userns mediation, disable it before installing." >&2
+  echo "modus: Ubuntu 22.04 parser 3.0.x cannot express this protection; use Ubuntu 24.04+ or upgrade the apparmor stack. The installer never asks you to weaken kernel mediation — that security decision belongs to the host administrator, not to this package." >&2
   exit 1
 fi
 

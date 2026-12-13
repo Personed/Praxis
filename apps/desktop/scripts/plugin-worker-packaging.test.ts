@@ -114,6 +114,29 @@ describe("Linux worker packaging contract", () => {
     expect(profile).toContain("userns,");
     // Mediation detection is factual: the sysctl VALUE (1) gates everything,
     // never mere existence — on Ubuntu 22.04 the sysctl exists with value 0.
+    // preinst capability-probes before unpack with an unpredictable mktemp
+    // directory (predictable root-owned /tmp paths are a symlink-attack
+    // surface), never recommends weakening kernel mediation, and test seams
+    // are inert without the explicit unlock flag.
+    expect(preinst).toContain("mktemp -d");
+    expect(preinst).not.toContain("disable it before installing");
+    expect(preinst).toContain("MODUS_APPARMOR_TEST_SEAMS");
+    expect(postinst).toContain("MODUS_APPARMOR_TEST_SEAMS");
+    expect(prerm).toContain("MODUS_APPARMOR_TEST_SEAMS");
+    // Debian Policy orders only configuration for Depends; preinst needs
+    // Pre-Depends, which Tauri does not expose — the deterministic pipeline
+    // postprocess rewrites control, wired in every deb-building workflow.
+    const postprocess = source("./postprocess-linux-deb-predepends.mjs");
+    expect(postprocess).toContain("Pre-Depends: apparmor");
+    expect(postprocess).toContain("writeAr");
+    for (const workflowPath of [
+      "../../../.github/workflows/release.yml",
+      "../../../.github/workflows/packaged-security-probe-linux.yml",
+      "../../../.github/workflows/rev003-hidden-view-probe.yml",
+      "../../../.github/workflows/review-smoke-image-build.yml",
+    ]) {
+      expect(source(workflowPath)).toContain("postprocess-linux-deb-predepends.mjs");
+    }
     expect(preinst).toContain('-Q "$probe_policy"');
     expect(preinst).toContain("Ubuntu 24.04+");
     expect(preinst).toContain("userns");

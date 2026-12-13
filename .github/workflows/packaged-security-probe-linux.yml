@@ -80,6 +80,10 @@ jobs:
         env:
           MODUS_REA_RUST_TARGET: x86_64-unknown-linux-gnu
 
+      - name: Inject Pre-Depends apparmor into bundled .deb
+        if: runner.os == 'Linux'
+        run: node apps/desktop/scripts/postprocess-linux-deb-predepends.mjs
+
       - name: Build Linux keychain HOME diagnostic
         run: cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml --example keychain-home-probe
 
@@ -240,6 +244,10 @@ jobs:
           exit "$status"
         env:
           MODUS_REA_RUST_TARGET: ${{ matrix.rust_target }}
+
+      - name: Inject Pre-Depends apparmor into bundled .deb
+        if: runner.os == 'Linux'
+        run: node apps/desktop/scripts/postprocess-linux-deb-predepends.mjs
 
       - name: Execute packaged keychain migration and CSP probe
         shell: bash

@@ -31,7 +31,23 @@ therefore decide on the factual value, never on existence.
   `postinst` and leaving the package half-configured (which contaminates all
   subsequent apt operations, including the Kiri runtime install). The host
   then requires Ubuntu 24.04+ / AppArmor ABI 4, or an upgraded apparmor
-  stack.
+  stack. The installer never recommends weakening kernel mediation: that
+  security decision belongs to the host administrator, outside the product.
+
+## Why `Pre-Depends: apparmor` exists — do not remove
+
+Debian Policy orders only package **configuration** for `Depends`; a
+`preinst` script may not rely on it. The modus `preinst` probes
+`apparmor_parser` capability when mediation is factually active, so on a
+minimal host where apparmor is installed in the same apt transaction, plain
+`Depends` would not guarantee the parser exists before `preinst` runs — the
+install could fail unduly. `Pre-Depends` is the only field that orders
+installation before `preinst`. Tauri's DebConfig does not expose the field,
+so `apps/desktop/scripts/postprocess-linux-deb-predepends.mjs` rewrites the
+control member of every bundled `.deb` deterministically in the
+build/release pipeline (never manually), verifying that the data payload and
+every other control member remain byte-identical and failing the build
+closed if the rewrite or verification fails.
 
 ## Maintainer script contract
 

@@ -93,6 +93,10 @@ jobs:
         env:
           MODUS_REA_RUST_TARGET: x86_64-unknown-linux-gnu
 
+      - name: Inject Pre-Depends apparmor into bundled .deb
+        if: runner.os == 'Linux'
+        run: node apps/desktop/scripts/postprocess-linux-deb-predepends.mjs
+
       # Probe-side wiring only: live provenance provisioning, factual preflight,
       # negative-control execution and boot ordering remain production dependencies.
       # Missing production implementation must fail closed as infrastructure_inconclusive.
