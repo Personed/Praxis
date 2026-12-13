@@ -1,6 +1,11 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
+import {
+  type ConsumerProbeCompositionResult,
+  runConsumerPositiveComposition,
+} from "./rev003-consumer-probe-composition";
+
 const activationEnv = "MODUS_REV003_CONSUMER_PROBE";
 const resultPathEnv = "MODUS_REV003_CONSUMER_PROBE_RESULT";
 const artifactRootEnv = "MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT";
@@ -22,10 +27,15 @@ export function rev003ConsumerProbeActivated(env: ProbeEnv = process.env): boole
   return env[activationEnv] === "1";
 }
 
-/** Probe-only consumer-convergence boundary. This slice intentionally does not
- * execute the positive path or workflow; activation without a complete future
- * execution composition is fail-closed infrastructure_inconclusive. */
-export async function runRev003ConsumerProbeEntrypoint(env: ProbeEnv = process.env): Promise<void> {
+/** Probe-only consumer-convergence boundary. Activated inside the packaged
+ * sidecar, it runs the positive composition over the real transport and
+ * exports factual artifacts. The result is ALWAYS non-probatory in this
+ * slice: the negative matrix and workflow do not exist yet, and nothing here
+ * emits proof or canonical evidence. */
+export async function runRev003ConsumerProbeEntrypoint(
+  env: ProbeEnv = process.env,
+  transport?: { rpcPort: number; rpcToken: string },
+): Promise<void> {
   if (!rev003ConsumerProbeActivated(env)) return;
   const resultPath = env[resultPathEnv];
   if (!nonEmpty(resultPath)) {
@@ -33,12 +43,10 @@ export async function runRev003ConsumerProbeEntrypoint(env: ProbeEnv = process.e
     return;
   }
   const artifactRoot = nonEmpty(env[artifactRootEnv]) ? resolve(env[artifactRootEnv]) : undefined;
-  const missing: string[] = [];
-  if (!artifactRoot) missing.push(artifactRootEnv);
-  writeAtomicJson(resolve(resultPath), {
+
+  const base = {
     schemaVersion: 1,
     kind: "rev003-consumer-convergence-probe-result",
-    proofOutcome: "infrastructure_inconclusive",
     externalCorrelation: {
       observationRunId: env.GITHUB_RUN_ID ? `ci-${env.GITHUB_RUN_ID}` : "ci-local",
       observationAttemptId: env.GITHUB_RUN_ATTEMPT ? `ci-${env.GITHUB_RUN_ATTEMPT}` : "ci-local",
@@ -46,14 +54,12 @@ export async function runRev003ConsumerProbeEntrypoint(env: ProbeEnv = process.e
       provenanceSourceOfTruth: "consumer_convergence_productive_execution_facts",
     },
     rawArtifactRoot: artifactRoot,
-    artifactsMeasuredAtExecution: false,
     platform: { os: process.platform, arch: process.arch },
     productiveProbeEntrypointBoundary: true,
-    consumerProbeExecutionImplemented: false,
-    inconclusiveOrFailureReason:
-      missing.length > 0
-        ? `consumer probe boundary cannot establish required inputs; missing ${missing.join(", ")}`
-        : "consumer probe execution composition is not implemented in this infrastructure slice",
+    negativeMatrixImplemented: false,
+    workflowImplemented: false,
+    nonProbatory:
+      "the negative control matrix and workflow slices are not implemented; this composition cannot produce proof_pass or canonical evidence regardless of positive-path success",
     infrastructureInconclusiveNeverCountsAsProof: true,
     infrastructureInconclusiveBreaksConsecutivePassCounting: true,
     claims: {
@@ -62,8 +68,62 @@ export async function runRev003ConsumerProbeEntrypoint(env: ProbeEnv = process.e
       rev003Homologated: false,
       consumerConvergenceHomologated: false,
       agentWorkloadSandboxedInRuntime: false,
-      consumerProbeExecuted: false,
       temporalStability: false,
     },
+  };
+
+  const missing: string[] = [];
+  if (!artifactRoot) missing.push(artifactRootEnv);
+  if (!transport) missing.push("sidecar rpc transport wiring");
+  if (missing.length > 0) {
+    writeAtomicJson(resolve(resultPath), {
+      ...base,
+      proofOutcome: "infrastructure_inconclusive",
+      artifactsMeasuredAtExecution: false,
+      consumerProbeExecutionImplemented: true,
+      inconclusiveOrFailureReason: `consumer probe cannot establish required inputs; missing ${missing.join(", ")}`,
+      claims: { ...base.claims, consumerProbeExecuted: false },
+    });
+    return;
+  }
+  const endpoint = transport as { rpcPort: number; rpcToken: string };
+  const root = artifactRoot as string;
+
+  let composition: ConsumerProbeCompositionResult;
+  try {
+    composition = await runConsumerPositiveComposition({
+      rpcPort: endpoint.rpcPort,
+      rpcToken: endpoint.rpcToken,
+      artifactRoot: root,
+    });
+  } catch (error) {
+    writeAtomicJson(resolve(resultPath), {
+      ...base,
+      proofOutcome: "infrastructure_inconclusive",
+      artifactsMeasuredAtExecution: false,
+      consumerProbeExecutionImplemented: true,
+      inconclusiveOrFailureReason: `composition threw unexpectedly: ${error instanceof Error ? error.message : String(error)}`,
+      claims: { ...base.claims, consumerProbeExecuted: false },
+    });
+    return;
+  }
+
+  const completed = composition.classification === "positive_composition_completed";
+  writeAtomicJson(resolve(resultPath), {
+    ...base,
+    // NEVER proof_pass in this slice: positive-only execution is mechanism,
+    // not proof. Even a fully completed positive composition is explicitly
+    // non-probatory until the negative matrix exists.
+    proofOutcome: completed
+      ? "positive_composition_completed_non_probatory"
+      : composition.classification,
+    artifactsMeasuredAtExecution: completed,
+    consumerProbeExecutionImplemented: true,
+    reviewId: composition.reviewId ?? null,
+    operationId: composition.operationId ?? null,
+    consumerId: composition.consumerId ?? null,
+    artifactPaths: composition.artifactPaths,
+    ...(composition.error !== undefined ? { inconclusiveOrFailureReason: composition.error } : {}),
+    claims: { ...base.claims, consumerProbeExecuted: completed },
   });
 }

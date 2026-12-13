@@ -203,7 +203,10 @@ async function main(): Promise<void> {
     void initializeComposioService().catch(() => undefined);
   }
   if (process.env.MODUS_REV003_CONSUMER_PROBE === "1") {
-    void runRev003ConsumerProbeEntrypoint(process.env).catch((error: unknown) => {
+    void runRev003ConsumerProbeEntrypoint(process.env, {
+      rpcPort: rpc.port,
+      rpcToken: token,
+    }).catch((error: unknown) => {
       console.error("[rev003-consumer-probe] unhandled failure", error);
     });
   }

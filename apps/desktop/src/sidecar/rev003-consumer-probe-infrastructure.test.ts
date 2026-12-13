@@ -33,12 +33,16 @@ describe("REV-003 consumer probe infrastructure", () => {
       MODUS_REV003_CONSUMER_PROBE_RESULT: resultPath,
       MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT: join(dir, "raw"),
     });
-    expect(JSON.parse(readFileSync(resultPath, "utf8"))).toMatchObject({
+    const parsed = JSON.parse(readFileSync(resultPath, "utf8"));
+    expect(parsed).toMatchObject({
       kind: "rev003-consumer-convergence-probe-result",
       proofOutcome: "infrastructure_inconclusive",
-      consumerProbeExecutionImplemented: false,
+      consumerProbeExecutionImplemented: true,
       claims: { consumerProbeExecuted: false, consumerConvergenceHomologated: false },
     });
+    // Fail-closed without transport wiring: the composition cannot run, and
+    // the result honestly reports the missing input — never proof.
+    expect(parsed.inconclusiveOrFailureReason).toContain("transport");
   });
 
   it("invokes product IPC through the real WebSocket RPC transport", async () => {
@@ -56,18 +60,56 @@ describe("REV-003 consumer probe infrastructure", () => {
     });
   });
 
-  it("serves deterministic OpenAI-compatible output only on loopback", async () => {
+  it("serves deterministic schema-valid output derived from the embedded bundle", async () => {
     const fixture = await startRev003ControlledModelFixture();
     try {
       expect(fixture.baseUrl.startsWith("http://127.0.0.1:")).toBe(true);
-      const response = await fetch(`${fixture.baseUrl}/chat/completions`, {
+      // Without a bundle the fixture refuses to fabricate — honest 400.
+      const noBundle = await fetch(`${fixture.baseUrl}/chat/completions`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ model: "controlled-review", messages: [] }),
       });
+      expect(noBundle.status).toBe(400);
+
+      const snapshotId = `sha256:${"a".repeat(64)}`;
+      const bundle = {
+        objective: "review the controlled diff",
+        sourceSnapshot: {
+          sourceSnapshotId: snapshotId,
+          baseline: { status: "available", reference: "abc123" },
+        },
+      };
+      const response = await fetch(`${fixture.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "controlled-review",
+          messages: [
+            {
+              role: "user",
+              content: `<review_context_bundle>\n${JSON.stringify(bundle)}\n</review_context_bundle>`,
+            },
+          ],
+        }),
+      });
       expect(response.status).toBe(200);
       const body = await response.json();
-      expect(body.choices[0].message.content).toContain("controlled deterministic review output");
+      const content = body.choices[0].message.content as string;
+      // The output must parse through the REAL reviewer output contract.
+      const { parseReviewerChildOutput } = await import("../main/agent/reviewer-child-output");
+      const parsed = parseReviewerChildOutput(content);
+      expect(parsed.findings).toEqual([]);
+      expect(parsed.scope.objective).toBe("review the controlled diff");
+      expect(parsed.scope.sourceSnapshotId).toBe(snapshotId);
+      expect(parsed.scope.baseline).toEqual({ status: "available", reference: "abc123" });
+      // Transcript records the factual derivation.
+      const transcript = fixture.transcript();
+      expect(transcript).toHaveLength(2);
+      expect(transcript[1]?.bundleEmbedded).toBe(true);
+      expect(transcript[1]?.derivedScope.sourceSnapshotId).toBe(snapshotId);
+      expect(transcript[1]?.responseContent).toBe(content);
+      expect(transcript[0]?.bundleEmbedded).toBe(false);
     } finally {
       await fixture.close();
     }
