@@ -6,8 +6,20 @@
 
 set -euo pipefail
 
+# kill -0 is not a factual aliveness check for our own children: a terminated
+# child stays a zombie until reaped and kill -0 still succeeds, which would
+# make the SIGTERM grace loop spin forever. /proc state is the factual signal.
+process_alive() {
+  local pid="$1"
+  [[ -r "/proc/$pid/stat" ]] || return 1
+  local state
+  state=$(awk '{print $3}' "/proc/$pid/stat" 2>/dev/null) || return 1
+  [[ "$state" != "Z" && "$state" != "X" && -n "$state" ]]
+}
+
+
 usage() {
-  echo "usage: $0 --writable-root PATH --ready-timeout-ms MS -- COMMAND [ARG...]" >&2
+  echo "usage: $0 --writable-root PATH --ready-timeout-ms MS [--result-timeout-ms MS] -- COMMAND [ARG...]" >&2
   exit 64
 }
 
@@ -22,6 +34,7 @@ command -v setsid >/dev/null 2>&1 || {
 
 writable_root=""
 ready_timeout_ms=""
+result_timeout_ms="${MODUS_REV003_CRASH_RESULT_TIMEOUT_MS:-1800000}"
 while (($#)); do
   case "$1" in
     --writable-root)
@@ -32,6 +45,11 @@ while (($#)); do
     --ready-timeout-ms)
       (($# >= 2)) || usage
       ready_timeout_ms="$2"
+      shift 2
+      ;;
+    --result-timeout-ms)
+      (($# >= 2)) || usage
+      result_timeout_ms="$2"
       shift 2
       ;;
     --)
@@ -85,10 +103,6 @@ for output_env in MODUS_REV003_CONSUMER_PROBE_RESULT MODUS_REV003_CONSUMER_PROBE
   fi
 done
 
-run_target() {
-  env "${target_env[@]}" "$@"
-}
-
 # External factual readiness observation: the host RuntimeManager commits
 # the lease admission in ONE SQLite transaction — ensure_ready.started/joined
 # event, kiri_runtime_requests row, kiri_runtime_leases row with
@@ -131,7 +145,7 @@ setsid env "${target_env[@]}" "$@" &
 first_pid=$!
 waited_ms=0
 until poll_admission; do
-  if ! kill -0 "$first_pid" 2>/dev/null; then
+  if ! process_alive "$first_pid"; then
     wait "$first_pid" || true
     echo "target exited before the durable lease admission was committed" >&2
     exit 69
@@ -158,5 +172,84 @@ set -e
 
 # Restart the identical target command against the unchanged writable root.
 # The durable user-data directories are deliberately not recreated or cleaned.
+#
+# Lifecycle adjudication (PR3): the product never self-exits. Phase 2 starts
+# the target with setsid as the DIRECT backgrounded command (same PGID rule
+# as phase 1), waits for the probe result emitted by the product itself,
+# then terminates the process group: SIGTERM bounded, SIGKILL escalation.
+# The harness NEVER writes or infers a probe result in the product's name —
+# absence of result is recorded in the lifecycle evidence only.
 target_env+=("MODUS_REV003_PROBE_CRASH_PHASE=2")
-run_target "$@"
+setsid env "${target_env[@]}" "$@" &
+second_pid=$!
+result_path="${MODUS_REV003_CONSUMER_PROBE_RESULT:-}"
+result_seen=false
+waited_ms=0
+# Bounded wait for the probe result. This is a lifecycle/CI bound only —
+# it never shortens or parametrizes the productive 60-minute runtime wait,
+# which the composition enforces internally and which stays well below this
+# outer bound in every honest execution path.
+while true; do
+  if [[ -n "$result_path" && -f "$result_path" ]]; then
+    result_seen=true
+    break
+  fi
+  if ! process_alive "$second_pid"; then
+    break
+  fi
+  if (( waited_ms >= result_timeout_ms )); then
+    echo "phase 2 probe result not observed before the lifecycle timeout" >&2
+    break
+  fi
+  sleep 0.5
+  waited_ms=$((waited_ms + 500))
+done
+
+# Terminate the restarted process group factually: SIGTERM first, escalate
+# to SIGKILL after a bounded grace.
+termination="not_needed"
+if process_alive "$second_pid"; then
+  kill -TERM -- "-$second_pid" 2>/dev/null || true
+  grace=0
+  while process_alive "$second_pid" && (( grace < 10000 )); do
+    sleep 0.2
+    grace=$((grace + 200))
+  done
+  if process_alive "$second_pid"; then
+    kill -KILL -- "-$second_pid" 2>/dev/null || true
+    termination="sigkill_escalated"
+  else
+    termination="sigterm_observed"
+  fi
+fi
+set +e
+wait "$second_pid" 2>/dev/null
+second_status=$?
+set -e
+
+lifecycle_path="${MODUS_REV003_CRASH_LIFECYCLE_PATH:-}"
+if [[ -n "$lifecycle_path" ]]; then
+  node --input-type=module -e '
+    import { writeFileSync, mkdirSync } from "node:fs";
+    import { dirname } from "node:path";
+    const lifecycle = {
+      schemaVersion: 1,
+      kind: "rev003-crash-restart-execution-lifecycle",
+      phase1: { sigkillExit137Verified: true },
+      phase2: {
+        pid: Number(process.argv[1]),
+        resultSeen: process.argv[2] === "true",
+        resultWaitTimeoutMs: Number(process.argv[3]),
+        resultTimeoutHonesty:
+          "the result wait bound is lifecycle/CI only; it never shortens or parametrizes the productive 60-minute runtime wait enforced inside the composition",
+        termination: process.argv[4],
+        exitStatus: Number(process.argv[5]),
+      },
+      hostSideDiagnosticOnly: true,
+      neverWritesProbeResultOnBehalfOfProduct: true,
+    };
+    mkdirSync(dirname(process.argv[6]), { recursive: true });
+    writeFileSync(process.argv[6], JSON.stringify(lifecycle, null, 2) + "\n");
+  ' "$second_pid" "$result_seen" "$result_timeout_ms" "$termination" "$second_status" "$lifecycle_path"
+fi
+[[ "$result_seen" == "true" ]] || exit 72

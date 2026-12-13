@@ -1,0 +1,171 @@
+name: REV-003 consumer-convergence probe
+
+on:
+  # Manual-only: no schedule. Temporal stability is a separate milestone
+  # concern; this workflow executes one authorized probe per dispatch.
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Explicitly authorize one consumer-convergence probe execution by entering RUN_REV003_CONSUMER_PROBE."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  execute-linux-x64:
+    if: inputs.authorization == 'RUN_REV003_CONSUMER_PROBE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - uses: swatinem/rust-cache@v2
+
+      - name: Assert Linux x64 execution platform
+        run: |
+          test "$(uname -s)" = "Linux"
+          test "$(uname -m)" = "x86_64"
+
+      - name: Install Linux display, media and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg xvfb xauth openbox x11-utils x11-xserver-utils dbus-user-session \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            patchelf libxdo-dev libssl-dev
+
+      - name: Preflight display and process commands
+        run: |
+          mkdir -p consumer-convergence-probe/diagnostics
+          log=consumer-convergence-probe/diagnostics/environment-preflight.log
+          : >"$log"
+          missing=()
+          for command in xvfb-run dbus-run-session openbox setsid sudo dpkg-query sha256sum; do
+            if command -v "$command" >/dev/null 2>&1; then
+              printf '%s=%s\n' "$command" "$(command -v "$command")" | tee -a "$log"
+            else
+              printf '%s=missing\n' "$command" | tee -a "$log"
+              missing+=("$command")
+            fi
+          done
+          if ((${#missing[@]})); then
+            printf 'missing required commands: %s\n' "${missing[*]}" | tee -a "$log"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build sidecar, renderer and service binaries
+        run: npm --workspace @modus/desktop run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Stage bundled binaries
+        run: node apps/desktop/scripts/stage-bundle-bin.mjs
+
+      - name: Validate Linux modus package namespace
+        run: node apps/desktop/scripts/verify-modus-package-namespace.mjs
+
+      - name: Build Linux x64 Tauri package
+        run: |
+          mkdir -p consumer-convergence-probe/diagnostics
+          set +e
+          npm --workspace @modus/desktop exec -- tauri build --bundles deb --config '{"bundle":{"createUpdaterArtifacts":false}}' 2>&1 | tee consumer-convergence-probe/diagnostics/tauri-build.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          if (( rc != 0 )); then
+            echo "tauri build failed rc=$rc" | tee -a consumer-convergence-probe/diagnostics/tauri-build.log
+            exit 1
+          fi
+
+      - name: Postprocess .deb Pre-Depends (apparmor ordering)
+        run: node apps/desktop/scripts/postprocess-linux-deb-predepends.mjs
+
+      - name: Execute consumer-convergence probe (8 isolated sequential executions)
+        id: execute
+        continue-on-error: true
+        timeout-minutes: 300
+        run: |
+          set +e
+          bash apps/desktop/scripts/run-rev003-consumer-convergence-ci-probe.sh consumer-convergence-probe 2>&1 | tee consumer-convergence-probe/diagnostics/probe-driver.log
+          rc=${PIPESTATUS[0]}
+          echo "probe_driver_rc=$rc" >> "$GITHUB_OUTPUT"
+          # The probe script is designed to always produce a result json;
+          # even a driver-level failure must not erase raw evidence.
+          exit 0
+
+      - name: Validate ci probe result structure
+        if: always()
+        run: |
+          result=consumer-convergence-probe/consumer-convergence-ci-probe-result.json
+          if [[ ! -f "$result" ]]; then
+            echo "ci probe result json missing — driver-level infrastructure failure"
+            echo "result_missing=true" >> "$GITHUB_ENV"
+          else
+            node apps/desktop/scripts/validate-rev003-consumer-convergence-ci-result.mjs "$result" || echo "result_invalid=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Validate canonical evidence document when present
+        if: always()
+        run: |
+          evidence=consumer-convergence-probe/consumer-convergence-evidence.json
+          if [[ -f "$evidence" ]]; then
+            node --input-type=module -e '
+              const { validateRev003ConsumerConvergenceEvidence } = await import("./apps/desktop/scripts/validate-rev003-consumer-convergence-evidence.mjs");
+              const { readFileSync } = await import("node:fs");
+              const document = JSON.parse(readFileSync("consumer-convergence-probe/consumer-convergence-evidence.json", "utf8"));
+              const validation = validateRev003ConsumerConvergenceEvidence(document, { root: "consumer-convergence-probe/raw/evidence" });
+              if (!validation.valid) {
+                console.error("canonical evidence validation failed: " + validation.errors.join("; "));
+                process.exit(1);
+              }
+              console.log("canonical evidence valid");
+            '
+          else
+            echo "no canonical evidence document — assembly rejected or executions incomplete (honest outcome)"
+          fi
+
+      - name: Enforcement gate — exit 0 only on proof_pass
+        if: always()
+        run: |
+          result=consumer-convergence-probe/consumer-convergence-ci-probe-result.json
+          outcome=$(node -e 'try{console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).proofOutcome ?? "missing")}catch{console.log("missing")}' "$result" 2>/dev/null || echo missing)
+          echo "proof outcome: $outcome"
+          echo "proof_outcome=$outcome" >> "$GITHUB_ENV"
+          if [[ "$outcome" != "proof_pass" ]]; then
+            echo "ENFORCEMENT: outcome is $outcome — only proof_pass passes the gate. infrastructure_inconclusive never counts as proof; proof_failed is a factual product violation."
+            exit 1
+          fi
+
+      - name: Write fallback diagnostics when probe output is missing
+        if: always()
+        run: |
+          if [[ ! -d consumer-convergence-probe ]]; then
+            mkdir -p consumer-convergence-probe/diagnostics
+            {
+              echo "probe output directory missing entirely — earliest infrastructure failure"
+              echo "runner: $(uname -a)"
+              echo "time: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            } > consumer-convergence-probe/diagnostics/fallback-diagnostic.txt
+          fi
+
+      - name: Upload raw probe artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rev003-consumer-convergence-raw-${{ github.run_id }}-${{ github.run_attempt }}
+          path: consumer-convergence-probe/
+          retention-days: 30
+          if-no-files-found: warn

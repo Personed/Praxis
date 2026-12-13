@@ -1,0 +1,239 @@
+#!/usr/bin/env bash
+# REV-003 consumer-convergence CI probe: installs the real Linux x64 .deb and
+# runs the positive composition plus the full 7-control negative matrix as 8
+# isolated sequential executions of the packaged product, then orchestrates
+# manifest/assembly/classification. Host-side lifecycle only — the product
+# never self-exits, and no result is ever written in the product's name.
+#
+# usage: run-rev003-consumer-convergence-ci-probe.sh OUTPUT_DIR
+set -euo pipefail
+
+output_dir="${1:-consumer-convergence-probe}"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd "$script_dir/../../.." && pwd)"
+
+raw_root="$output_dir/raw"
+evidence_root="$raw_root/evidence"
+diagnostics_dir="$output_dir/diagnostics"
+mkdir -p "$raw_root/executions" "$evidence_root" "$diagnostics_dir"
+probe_log="$diagnostics_dir/ci-probe.log"
+: >"$probe_log"
+log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*" | tee -a "$probe_log"; }
+
+# ---------------------------------------------------------------- preflight
+preflight_failures=()
+[[ "$(uname -s)" == "Linux" ]] || preflight_failures+=("os=$(uname -s) is not linux")
+[[ "$(uname -m)" == "x86_64" ]] || preflight_failures+=("arch=$(uname -m) is not x64")
+for cmd in setsid xvfb-run dbus-run-session openbox node sudo dpkg-query sha256sum; do
+  command -v "$cmd" >/dev/null 2>&1 || preflight_failures+=("missing command: $cmd")
+done
+
+# exactly one real .deb from the factual build output
+deb_candidates=()
+while IFS= read -r candidate; do
+  deb_candidates+=("$candidate")
+done < <(find "$repo_root/target" -path '*/bundle/deb/*.deb' -type f 2>/dev/null | sort)
+if ((${#deb_candidates[@]} != 1)); then
+  preflight_failures+=("expected exactly one .deb under target/*/bundle/deb, found ${#deb_candidates[@]}")
+fi
+
+write_infra_result() {
+  local reason="$1"
+  mkdir -p "$output_dir"
+  node --input-type=module -e '
+    import { writeFileSync } from "node:fs";
+    const result = {
+      schemaVersion: 1,
+      kind: "rev003-consumer-convergence-ci-probe-result",
+      proofOutcome: "infrastructure_inconclusive",
+      inconclusiveOrFailureReason: process.argv[1],
+      infrastructureInconclusiveNeverCountsAsProof: true,
+      infrastructureInconclusiveBreaksConsecutivePassCounting: true,
+      claims: {
+        productWideReady: false,
+        multiplatformSupport: false,
+        rev003Homologated: false,
+        consumerConvergenceHomologated: false,
+        agentWorkloadSandboxedInRuntime: false,
+        temporalStability: false,
+      },
+    };
+    writeFileSync(process.argv[2], JSON.stringify(result, null, 2) + "\n");
+  ' "$reason" "$output_dir/consumer-convergence-ci-probe-result.json"
+}
+
+if ((${#preflight_failures[@]})); then
+  log "preflight failed: ${preflight_failures[*]}"
+  write_infra_result "preflight failed: ${preflight_failures[*]}"
+  exit 0
+fi
+
+deb_path="$(realpath "${deb_candidates[0]}")"
+log "installing real package $deb_path"
+
+# ------------------------------------------------------- packaged install
+install_log="$diagnostics_dir/apt-install.log"
+set +e
+sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$deb_path" 2>&1 | tee "$install_log"
+install_rc=${PIPESTATUS[0]}
+set -e
+if (( install_rc != 0 )); then
+  log "package installation failed rc=$install_rc"
+  write_infra_result "real .deb installation failed rc=$install_rc — infrastructure unavailable, never a product fact"
+  exit 0
+fi
+
+binary=/usr/bin/modus
+[[ -x "$binary" ]] || {
+  write_infra_result "installed binary $binary missing after successful install — packaging inconsistency"
+  exit 0
+}
+
+started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+finished_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+node --input-type=module -e '
+  import { createHash } from "node:crypto";
+  import { readFileSync, statSync, writeFileSync } from "node:fs";
+  import { basename } from "node:path";
+  const measure = (path) => ({
+    path,
+    basename: basename(path),
+    sha256: createHash("sha256").update(readFileSync(path)).digest("hex"),
+    sizeBytes: statSync(path).size,
+  });
+  const evidence = {
+    schemaVersion: 1,
+    kind: "rev003-consumer-convergence-packaged-install-evidence",
+    package: measure(process.argv[1]),
+    binary: measure(process.argv[2]),
+    installCommand: "sudo apt-get install -y <package.deb> (single apt transaction; apparmor Pre-Depends ordering verified by the packaging pipeline)",
+    installExitStatus: 0,
+    platform: { os: "linux", arch: "x64" },
+    startedAt: process.argv[3],
+    finishedAt: process.argv[4],
+    logPath: "diagnostics/apt-install.log",
+  };
+  writeFileSync(process.argv[5], JSON.stringify(evidence, null, 2) + "\n");
+' "$deb_path" "$binary" "$started_at" "$finished_at" "$raw_root/packaged-install-evidence.json"
+log "package installed and measured"
+
+# ------------------------------------------------------------- executions
+# Each execution: isolated writable root, product launched via the real
+# display stack, host-side lifecycle. Sequence fixed by the spec; everything
+# runs even when an earlier execution fails, as long as launch exists.
+openbox_wrapper="$script_dir/run-rev003-hidden-view-with-openbox.sh"
+exec_runner="$script_dir/run-rev003-consumer-probe-execution.sh"
+crash_harness="$script_dir/run-rev003-crash-restart-preserved-user-data.sh"
+nobody_harness="$script_dir/run-rev003-preparation-blocked-unprivileged.sh"
+
+run_execution() {
+  local name="$1"; shift
+  local control="$1"; shift
+  local exec_root="$raw_root/executions/$name"
+  mkdir -p "$exec_root"
+  local result_path="$exec_root/writable/probe-output/result.json"
+  local artifact_root="$exec_root/writable/probe-output/artifacts"
+  log "execution $name (control=${control:-positive}) starting"
+  set +e
+  env \
+    MODUS_REV003_CONSUMER_PROBE=1 \
+    ${control:+MODUS_REV003_CONSUMER_PROBE_CONTROL=$control} \
+    MODUS_REV003_CONSUMER_PROBE_RESULT="$result_path" \
+    MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT="$artifact_root" \
+    "$@" --writable-root "$exec_root/writable" -- \
+    dbus-run-session -- xvfb-run -a "$openbox_wrapper" "$binary" \
+    >"$exec_root/runner.stdout.log" 2>"$exec_root/runner.stderr.log"
+  local rc=$?
+  set -e
+  log "execution $name finished runner rc=$rc (result presence is the only honest signal)"
+}
+
+# positive composition first
+run_execution "positive" "" "$exec_runner"
+
+# negative controls in spec order
+run_execution "bridge_unavailable" "bridge_unavailable" \
+  env MODUS_REV003_PROBE_DISABLE_KIRI_REVERSE=1 "$exec_runner"
+
+run_execution "malformed_runtime_payload" "malformed_runtime_payload" \
+  env MODUS_REV003_PROBE_MALFORMED_OPERATION=ensureReady "$exec_runner"
+
+# preparation_blocked: real nobody-user induction. The outer lifecycle stays
+# host-side in the execution runner; the nobody harness is the target command
+# chain — setsid wrapping is direct, never function-wrapped, so PGID control
+# is factual.
+run_preparation_blocked() {
+  local name="preparation_blocked"
+  local exec_root="$raw_root/executions/$name"
+  mkdir -p "$exec_root"
+  local result_path="$exec_root/writable/probe-output/result.json"
+  local artifact_root="$exec_root/writable/probe-output/artifacts"
+  log "execution $name starting (real nobody induction)"
+  # The nobody harness owns user switching; invoke the execution runner's
+  # lifecycle by launching the harness chain as the target. The inner display
+  # stack runs inside the nobody context factually.
+  set +e
+  env \
+    MODUS_REV003_CONSUMER_PROBE=1 \
+    MODUS_REV003_CONSUMER_PROBE_CONTROL="preparation_blocked" \
+    MODUS_REV003_CONSUMER_PROBE_RESULT="$result_path" \
+    MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT="$artifact_root" \
+    "$exec_runner" --writable-root "$exec_root/writable" -- \
+    sudo -n "$nobody_harness" --writable-root "$exec_root/writable" -- \
+    dbus-run-session -- xvfb-run -a "$openbox_wrapper" "$binary" \
+    >"$exec_root/runner.stdout.log" 2>"$exec_root/runner.stderr.log"
+  local rc=$?
+  set -e
+  if grep -q "target user can sudo\|induction not factual" "$exec_root/runner.stderr.log" 2>/dev/null; then
+    log "preparation_blocked induction unavailable (infra) — recorded, never a violation"
+  fi
+  log "execution $name finished runner rc=$rc"
+}
+run_preparation_blocked
+
+run_execution "preparation_stall" "preparation_stall" "$exec_runner"
+run_execution "consumer_cancelled" "consumer_cancelled" "$exec_runner"
+
+# crash/restart: dedicated harness owns the two-phase factual boundary.
+run_crash_restart() {
+  local name="process_crash_and_restart"
+  local exec_root="$raw_root/executions/$name"
+  mkdir -p "$exec_root"
+  local result_path="$exec_root/writable/probe-output/result.json"
+  local artifact_root="$exec_root/writable/probe-output/artifacts"
+  log "execution $name starting (two-phase factual crash/restart)"
+  set +e
+  env \
+    MODUS_REV003_CONSUMER_PROBE=1 \
+    MODUS_REV003_CONSUMER_PROBE_CONTROL="process_crash_and_restart" \
+    MODUS_REV003_CONSUMER_PROBE_RESULT="$result_path" \
+    MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT="$artifact_root" \
+    MODUS_REV003_CRASH_LIFECYCLE_PATH="$exec_root/crash-lifecycle.json" \
+    "$crash_harness" --writable-root "$exec_root/writable" --ready-timeout-ms 120000 -- \
+    dbus-run-session -- xvfb-run -a "$openbox_wrapper" "$binary" \
+    >"$exec_root/runner.stdout.log" 2>"$exec_root/runner.stderr.log"
+  local rc=$?
+  set -e
+  log "execution $name finished harness rc=$rc"
+}
+run_crash_restart
+
+run_execution "lease_release_observed" "lease_release_observed" "$exec_runner"
+
+# ------------------------------------------------- orchestrate and assemble
+log "orchestrating manifest and canonical assembly"
+set +e
+node "$script_dir/orchestrate-rev003-consumer-convergence-probe.mjs" \
+  --raw-root "$(realpath "$raw_root")" \
+  --output-dir "$(realpath "$output_dir")" \
+  >>"$probe_log" 2>&1
+orch_rc=$?
+set -e
+if (( orch_rc != 0 )); then
+  log "orchestrator failed rc=$orch_rc — result json still required"
+  if [[ ! -f "$output_dir/consumer-convergence-ci-probe-result.json" ]]; then
+    write_infra_result "orchestrator infrastructure failure rc=$orch_rc — see ci-probe.log"
+  fi
+fi
+log "ci probe complete"
+exit 0

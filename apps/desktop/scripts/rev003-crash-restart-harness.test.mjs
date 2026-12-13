@@ -28,8 +28,8 @@ node --input-type=module -e '
   db.close();
 ' "$db"
 if [ "\${MODUS_REV003_PROBE_CRASH_PHASE:-}" = "2" ]; then
-  echo "phase2-exited-cleanly"
-  exit 0
+  echo '{"proofOutcome":"infrastructure_inconclusive","fixture":true}' > "\${MODUS_REV003_CONSUMER_PROBE_RESULT:-/dev/null}" 2>/dev/null || true
+  echo "phase2-result-written"
 fi
 exec sleep 3600
 `,
@@ -46,6 +46,8 @@ describe("crash/restart harness factual behavior (Linux-only)", () => {
       try {
         const target = writeFixtureTarget(dir);
         const writableRoot = join(dir, "writable");
+        const resultPath = join(dir, "writable", "probe-output", "result.json");
+        mkdirSync(join(dir, "writable", "probe-output"), { recursive: true });
         const result = spawnSync(
           "bash",
           [
@@ -58,11 +60,15 @@ describe("crash/restart harness factual behavior (Linux-only)", () => {
             "bash",
             target,
           ],
-          { encoding: "utf8", timeout: 60_000 },
+          {
+            encoding: "utf8",
+            timeout: 60_000,
+            env: { ...process.env, MODUS_REV003_CONSUMER_PROBE_RESULT: resultPath },
+          },
         );
         expect(result.stderr).not.toContain("No such process");
         expect(result.status).toBe(0);
-        expect(result.stdout).toContain("phase2-exited-cleanly");
+        expect(result.stdout).toContain("phase2-result-written");
         expect(result.stderr + result.stdout).toContain("SIGKILL");
       } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -105,6 +111,12 @@ describe("crash/restart harness factual behavior (Linux-only)", () => {
     // through a shell function (whose subshell owns a different PID/PGID).
     expect(script).toContain('setsid env "${target_env[@]}" "$@" &');
     expect(script).not.toContain("run_target_session");
+    expect(script).not.toContain("run_target()");
     expect(script).toContain("refusing dirty writable root");
+    // Phase 2 lifecycle: never foreground-without-return again.
+    expect(script).toContain('kill -TERM -- "-$second_pid"');
+    expect(script).toContain('kill -KILL -- "-$second_pid"');
+    expect(script).toContain("resultSeen");
+    expect(script).toContain("neverWritesProbeResultOnBehalfOfProduct");
   });
 });

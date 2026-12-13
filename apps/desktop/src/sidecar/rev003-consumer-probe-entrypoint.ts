@@ -33,10 +33,11 @@ export function rev003ConsumerProbeActivated(env: ProbeEnv = process.env): boole
 }
 
 /** Probe-only consumer-convergence boundary. Activated inside the packaged
- * sidecar, it runs the positive composition over the real transport and
- * exports factual artifacts. The result is ALWAYS non-probatory in this
- * slice: the negative matrix and workflow do not exist yet, and nothing here
- * emits proof or canonical evidence. */
+ * sidecar, it runs the positive composition or one negative control over the
+ * real transport and exports factual artifacts. Each individual result
+ * remains non-probatory BY DESIGN: the tripartite proof classification is
+ * assembled exclusively by the workflow orchestrator over all 8 executions —
+ * never by a single execution. */
 export async function runRev003ConsumerProbeEntrypoint(
   env: ProbeEnv = process.env,
   transport?: { rpcPort: number; rpcToken: string },
@@ -62,9 +63,9 @@ export async function runRev003ConsumerProbeEntrypoint(
     platform: { os: process.platform, arch: process.arch },
     productiveProbeEntrypointBoundary: true,
     negativeMatrixImplemented: true,
-    workflowImplemented: false,
+    workflowImplemented: true,
     nonProbatory:
-      "the negative control matrix is implemented but no workflow/orchestrator slice exists; this composition cannot produce proof_pass or canonical evidence regardless of positive-path success",
+      "an individual execution is mechanism, not proof: the tripartite classification is assembled only by the workflow orchestrator over all 8 sequential isolated executions; this result alone never constitutes proof_pass or canonical evidence",
     infrastructureInconclusiveNeverCountsAsProof: true,
     infrastructureInconclusiveBreaksConsecutivePassCounting: true,
     claims: {
@@ -145,9 +146,9 @@ export async function runRev003ConsumerProbeEntrypoint(
   writeAtomicJson(resolve(resultPath), {
     ...base,
     controlKind: selection.control ?? null,
-    // NEVER proof_pass in this slice: composition execution is mechanism,
-    // not proof. Even fully observed controls are explicitly non-probatory
-    // until the workflow/evidence slices exist.
+    // NEVER proof_pass in an individual execution: composition execution is
+    // mechanism, not proof. Even fully observed controls are explicitly
+    // non-probatory — the workflow orchestrator owns the classification.
     proofOutcome: completed
       ? "positive_composition_completed_non_probatory"
       : negativeObserved
