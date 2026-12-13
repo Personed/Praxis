@@ -17,7 +17,7 @@ function writeFixtureTarget(dir) {
     target,
     `#!/usr/bin/env bash
 set -euo pipefail
-dbdir="${XDG_CONFIG_HOME:-$XDG_DATA_HOME}/modus"
+dbdir="\${XDG_CONFIG_HOME:-\$XDG_DATA_HOME}/modus"
 mkdir -p "$dbdir"
 db="$dbdir/kiri-runtime.sqlite"
 node --input-type=module -e '
