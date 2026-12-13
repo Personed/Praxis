@@ -621,6 +621,60 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
   });
 
+  it("(d) transient state preparing is NOT terminal — inconclusive, never proof_failed", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      positiveOverrides: { diagnosticsOperationState: "preparing" },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+  });
+
+  it("(d) terminal outcome_unknown with consumed execution is proof_failed", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      positiveOverrides: { diagnosticsOperationState: "outcome_unknown" },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("proof_failed");
+  });
+
+  it("(d) operation state absent is incomplete — never proof_failed", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      positiveOverrides: { stripDiagnosticsField: "state" },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+  });
+
+  it("positive not completed + divergent review_finished trace is inconclusive — never proof_failed", () => {
+    // Backend adjudication: the review_finished contradiction requires BOTH
+    // sides to be product facts. When the productive outcome is not
+    // completed, the positive-completion gate rejects as incomplete before
+    // any typed check — a divergent trace can never classify as proof_failed.
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      positiveOutcome: "positive_composition_failed_inconclusive",
+      positiveOverrides: {
+        mutateTrace: (trace) => ({
+          ...trace,
+          events: trace.events.map((event) =>
+            event.type === "review_finished"
+              ? { ...event, payload: { ...event.payload, state: "cancelled" } }
+              : event,
+          ),
+        }),
+      },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+  });
+
   it("typed semantic contradiction — artifactVersion divergence — with complete coverage is proof_failed", () => {
     const rawRoot = makeTempDir();
     materializeCompleteRawRoot(rawRoot, {

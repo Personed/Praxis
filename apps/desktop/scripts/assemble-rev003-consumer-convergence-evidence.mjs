@@ -488,13 +488,30 @@ export function assembleConsumerConvergenceEvidence(manifest) {
       readyRuntimeEvent !== undefined,
     "runtime diagnostics do not factually show the reverse-RPC admission/readiness flow for the exact consumer — incomplete measurement",
   );
-  // (d) terminal non-ready operation with execution consumed is positive
-  // evidence of violation; an absent/malformed state is only incompleteness.
-  if (typeof diagnosticsOperation.state === "string" && diagnosticsOperation.state.length > 0) {
-    contra(
-      diagnosticsOperation.state === "ready",
-      `typed contradiction: operation terminal state ${JSON.stringify(diagnosticsOperation.state)} is not ready with execution consumed`,
-    );
+  // (d) TERMINAL non-ready operation with execution consumed is positive
+  // evidence of violation. Only states factualmente conhecidos como terminais
+  // count as contradiction; a transient/unknown/malformed state is only
+  // incompleteness — never positive evidence.
+  const terminalNonReadyStates = new Set([
+    "failed",
+    "cancelled",
+    "outcome_unknown",
+    "needs_system_action",
+    "reboot_required",
+  ]);
+  const operationState = diagnosticsOperation.state;
+  if (typeof operationState === "string" && operationState.length > 0) {
+    if (terminalNonReadyStates.has(operationState)) {
+      contra(
+        false,
+        `typed contradiction: operation terminal state ${JSON.stringify(operationState)} is not ready with execution consumed`,
+      );
+    } else {
+      incomplete(
+        operationState === "ready",
+        `operation state ${JSON.stringify(operationState)} is not terminal-ready nor a known terminal non-ready state — readiness not measurable`,
+      );
+    }
   } else {
     incomplete(false, "diagnostics operation state absent or malformed — readiness not measurable");
   }
@@ -519,12 +536,22 @@ export function assembleConsumerConvergenceEvidence(manifest) {
     reviewFinishedEvent !== undefined,
     "review trace does not contain the review_finished event — positive completion not measurable",
   );
+  // Contradiction validity precondition (Backend adjudication): BOTH sides
+  // must be product-emitted facts — the productive outcome
+  // `positive_composition_completed_non_probatory` in the product-emitted
+  // result JSON (an artifact emitted by the product itself, never a probe
+  // expectation) AND the divergent terminal state in the product review
+  // trace. The positive-completion gate above already rejects any
+  // non-completed positive as `incomplete` before this point, so a
+  // contradiction here is always product-fact × product-fact; when the
+  // positive did not complete, a divergent trace can never classify as
+  // proof_failed because assembly never reaches this check.
   if (reviewFinishedEvent !== undefined) {
     const finishedState = reviewFinishedEvent?.payload?.state;
     if (typeof finishedState === "string" && finishedState.length > 0) {
       contra(
         finishedState === "completed",
-        `typed contradiction: review_finished state ${JSON.stringify(finishedState)} is not completed in an execution claiming conclusion`,
+        `typed contradiction: review_finished state ${JSON.stringify(finishedState)} diverges from the product-emitted completed outcome — product fact × product fact`,
       );
     } else {
       incomplete(false, "review_finished state absent or malformed — completion not measurable");
