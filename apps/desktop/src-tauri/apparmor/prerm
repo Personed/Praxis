@@ -1,10 +1,44 @@
 #!/bin/sh
 set -eu
 
+# Removal is conditional on the factual loaded state of the profile, not on
+# the current sysctl value: the profile may have been loaded earlier and the
+# sysctl may have changed since. The kernel's own profiles listing is the
+# preferred evidence; aa-status is the fallback. When neither evidence source
+# is available and mediation is active we cannot prove the profile absent, so
+# removal is attempted and any failure is reported honestly — active
+# enforcement is never silently ignored. When the profile was never loaded
+# (mediation absent/0 at install time), purge is never blocked.
+MODUS_SYSCTL_PATH="${MODUS_SYSCTL_PATH:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
+MODUS_PROFILES_PATH="${MODUS_PROFILES_PATH:-/sys/kernel/security/apparmor/profiles}"
+MODUS_APPARMOR_PARSER="${MODUS_APPARMOR_PARSER:-apparmor_parser}"
+
+modus_profile_loaded() {
+  if [ -r "$MODUS_PROFILES_PATH" ]; then
+    grep -Eq '(^|[[:space:]])modus[[:space:]]' "$MODUS_PROFILES_PATH" 2>/dev/null
+    return $?
+  fi
+  if command -v aa-status >/dev/null 2>&1; then
+    aa-status 2>/dev/null | grep -Eq '(^|[[:space:]])modus([[:space:]]|$)'
+    return $?
+  fi
+  # No factual evidence source available. If mediation is inactive the kernel
+  # cannot be enforcing userns mediation; a stale default_allow profile would
+  # be inert, but there is also no factual basis to assume one is loaded, so
+  # report not-loaded and let removal proceed. If mediation is active, assume
+  # the profile may be loaded so removal is attempted below and fails loudly
+  # rather than ignoring active enforcement.
+  [ -e "$MODUS_SYSCTL_PATH" ] && [ "$(cat "$MODUS_SYSCTL_PATH" 2>/dev/null || echo 0)" = "1" ]
+}
+
 case "$1" in
   remove|purge)
-    if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] && command -v apparmor_parser >/dev/null 2>&1; then
-      apparmor_parser -R /etc/apparmor.d/modus
+    if modus_profile_loaded; then
+      if ! command -v "$MODUS_APPARMOR_PARSER" >/dev/null 2>&1; then
+        echo "modus: AppArmor profile appears loaded but apparmor_parser is unavailable; refusing to ignore active enforcement" >&2
+        exit 1
+      fi
+      "$MODUS_APPARMOR_PARSER" -R /etc/apparmor.d/modus
     fi
     ;;
 esac

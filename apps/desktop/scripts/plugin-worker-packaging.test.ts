@@ -94,6 +94,7 @@ describe("Linux worker packaging contract", () => {
   it("packages AppArmor atomically with the modus installation gate", () => {
     const config = source("../src-tauri/tauri.conf.json");
     const profile = source("../src-tauri/apparmor/modus");
+    const preinst = source("../src-tauri/apparmor/preinst");
     const postinst = source("../src-tauri/apparmor/postinst");
     const prerm = source("../src-tauri/apparmor/prerm");
     const releaseWorkflow = source("../../../.github/workflows/release.yml");
@@ -104,16 +105,29 @@ describe("Linux worker packaging contract", () => {
     expect(config).toContain('"deb"');
     expect(config).toContain('"apparmor"');
     expect(config).toContain('"/etc/apparmor.d/modus": "apparmor/modus"');
+    expect(config).toContain('"preInstallScript": "apparmor/preinst"');
     expect(config).toContain('"postInstallScript": "apparmor/postinst"');
     expect(config).toContain('"preRemoveScript": "apparmor/prerm"');
     expect(profile).toContain("profile modus /usr/bin/modus");
     expect(profile).toContain("abi <abi/4.0>,");
     expect(profile).toContain("flags=(default_allow)");
     expect(profile).toContain("userns,");
-    expect(postinst).toContain("apparmor_parser -r /etc/apparmor.d/modus");
+    // Mediation detection is factual: the sysctl VALUE (1) gates everything,
+    // never mere existence — on Ubuntu 22.04 the sysctl exists with value 0.
+    expect(preinst).toContain('-Q "$probe_policy"');
+    expect(preinst).toContain("Ubuntu 24.04+");
+    expect(preinst).toContain("userns");
+    expect(preinst).toContain("default_allow");
+    expect(postinst).toContain("-r /etc/apparmor.d/modus");
     expect(postinst).toContain("apparmor_restrict_unprivileged_userns");
+    expect(postinst).toContain('= "1"');
     expect(postinst).toContain("exit 1");
-    expect(prerm).toContain("apparmor_parser -R /etc/apparmor.d/modus");
+    expect(prerm).toContain("-R /etc/apparmor.d/modus");
+    expect(prerm).toContain("MODUS_PROFILES_PATH");
+    // No script may treat bare existence of the sysctl as active mediation.
+    for (const maintainerScript of [preinst, postinst]) {
+      expect(maintainerScript).toContain('= "1"');
+    }
     expect(releaseWorkflow).not.toContain("sysctl kernel.apparmor_restrict_unprivileged_userns=0");
     expect(bootProbe).toContain("apt-get install -y");
     expect(bootProbe).toContain("binary=/usr/bin/modus");

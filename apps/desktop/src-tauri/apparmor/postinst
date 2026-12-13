@@ -1,14 +1,23 @@
 #!/bin/sh
 set -eu
 
-apparmor_userns_mediated() {
-  [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]
+# The profile is loaded only when the kernel factually mediates unprivileged
+# user namespaces (sysctl value 1). Existence of the sysctl is not mediation:
+# on Ubuntu 22.04 it exists with value 0, and loading there would fail
+# because parser 3.0.x cannot compile the policy.
+MODUS_SYSCTL_PATH="${MODUS_SYSCTL_PATH:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
+MODUS_APPARMOR_PARSER="${MODUS_APPARMOR_PARSER:-apparmor_parser}"
+
+userns_mediation_active() {
+  [ -e "$MODUS_SYSCTL_PATH" ] && [ "$(cat "$MODUS_SYSCTL_PATH" 2>/dev/null || echo 0)" = "1" ]
 }
 
-if apparmor_userns_mediated; then
-  if ! command -v apparmor_parser >/dev/null 2>&1; then
+if userns_mediation_active; then
+  if ! command -v "$MODUS_APPARMOR_PARSER" >/dev/null 2>&1; then
     echo "modus requires apparmor_parser on hosts that mediate unprivileged user namespaces" >&2
     exit 1
   fi
-  apparmor_parser -r /etc/apparmor.d/modus
+  "$MODUS_APPARMOR_PARSER" -r /etc/apparmor.d/modus
+else
+  echo "modus: kernel is not mediating unprivileged user namespaces; skipping AppArmor profile load" >&2
 fi

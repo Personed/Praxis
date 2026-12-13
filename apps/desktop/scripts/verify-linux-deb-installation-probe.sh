@@ -79,8 +79,12 @@ binary_path=""
 resource_root=""
 old_installed_binary=""
 
+# Mediation is factual: the kernel mediates unprivileged user namespaces only
+# when the sysctl exists AND its value is 1. On Ubuntu 22.04 the sysctl exists
+# with value 0 and nothing is enforced; the profile is intentionally not
+# loaded there, so existence must not gate the assertions.
 apparmor_supported() {
-  [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]
+  [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]] &&     [[ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" == "1" ]]
 }
 
 assert_apparmor_state() {

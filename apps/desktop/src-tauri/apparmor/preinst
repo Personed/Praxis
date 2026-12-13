@@ -1,0 +1,60 @@
+#!/bin/sh
+set -eu
+
+# Factual mediation detection: the kernel mediates unprivileged user
+# namespaces only when the sysctl exists AND its value is 1. Existence alone
+# is not mediation: on Ubuntu 22.04 the sysctl exists with value 0, and the
+# kernel is not restricting anything. Installing without loading the profile
+# on such a host is not a degradation because there is no enforcement to
+# satisfy.
+#
+# Paths are overridable only as test seams; production values are the real
+# kernel interfaces.
+MODUS_SYSCTL_PATH="${MODUS_SYSCTL_PATH:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
+MODUS_APPARMOR_PARSER="${MODUS_APPARMOR_PARSER:-apparmor_parser}"
+
+userns_mediation_active() {
+  [ -e "$MODUS_SYSCTL_PATH" ] && [ "$(cat "$MODUS_SYSCTL_PATH" 2>/dev/null || echo 0)" = "1" ]
+}
+
+if ! userns_mediation_active; then
+  exit 0
+fi
+
+# Mediation is factually active: the packaged profile is mandatory, so the
+# parser must be capable of compiling it BEFORE unpacking. Otherwise apt
+# would fail in postinst and leave the package half-configured, contaminating
+# every subsequent apt operation (including the Kiri runtime install).
+if ! command -v "$MODUS_APPARMOR_PARSER" >/dev/null 2>&1; then
+  echo "modus: this kernel mediates unprivileged user namespaces (apparmor_restrict_unprivileged_userns=1), but apparmor_parser is not available." >&2
+  echo "modus: the mandatory AppArmor profile cannot be loaded; install apparmor or use Ubuntu 24.04+ (AppArmor ABI 4)." >&2
+  exit 1
+fi
+
+# Capability probe: the parser must accept the exact constructs the packaged
+# policy needs (abi/4.0, flags=(default_allow), the userns rule). Parser
+# 3.0.x (Ubuntu 22.04) rejects default_allow and cannot parse userns even
+# with abi/3.0, and /etc/apparmor.d/abi/4.0 does not exist there — the
+# protection is inexpressible on that parser, so existence of the command is
+# not sufficient evidence of capability.
+probe_dir="${TMPDIR:-/tmp}/modus-apparmor-capability.$$"
+mkdir -p "$probe_dir"
+trap 'rm -rf "$probe_dir"' EXIT
+probe_policy="$probe_dir/probe"
+cat >"$probe_policy" <<'EOF'
+abi <abi/4.0>,
+include <tunables/global>
+
+profile modus-capability-probe /nonexistent flags=(default_allow) {
+  userns,
+}
+EOF
+
+if ! "$MODUS_APPARMOR_PARSER" -Q "$probe_policy" >/dev/null 2>&1; then
+  echo "modus: this kernel mediates unprivileged user namespaces (apparmor_restrict_unprivileged_userns=1), but the installed apparmor_parser cannot compile the mandatory profile." >&2
+  echo "modus: the userns/default_allow constructs require AppArmor ABI 4 (Ubuntu 24.04+ or an upgraded apparmor stack)." >&2
+  echo "modus: Ubuntu 22.04 parser 3.0.x cannot express this protection; upgrade the host or, if your deployment does not require userns mediation, disable it before installing." >&2
+  exit 1
+fi
+
+exit 0

@@ -59,6 +59,7 @@
         "files": {
           "/etc/apparmor.d/modus": "apparmor/modus"
         },
+        "preInstallScript": "apparmor/preinst",
         "postInstallScript": "apparmor/postinst",
         "preRemoveScript": "apparmor/prerm"
       }
