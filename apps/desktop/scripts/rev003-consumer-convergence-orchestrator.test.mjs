@@ -693,6 +693,24 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     expect(malformed.phaseFacts).toBeDefined();
   });
 
+  it("phaseFacts still derive from disk artifacts in the timeout/no-result failure mode", () => {
+    // Oracle gap: when the execution dies without result there are no
+    // artifactPaths — phases must derive from artifacts ON DISK, or the
+    // 76-minute failure mode stays undiagnosable.
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, { omitPositiveResult: true });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    const positive = outcome.result.executions.positive;
+    expect(positive.resultSeen).toBe(false);
+    expect(positive.phaseFacts.diagnosticsEventCount).toBeGreaterThan(0);
+    expect(positive.phaseFacts.readinessMs).not.toBeNull();
+    expect(positive.phaseFacts.reviewMs).toBe(7000);
+    // explicit download/install phase fields exist (null when no factual source)
+    expect(positive.phaseFacts).toHaveProperty("downloadMs");
+    expect(positive.phaseFacts).toHaveProperty("installMs");
+  });
+
   it("typed semantic contradiction — artifactVersion divergence — with complete coverage is proof_failed", () => {
     const rawRoot = makeTempDir();
     materializeCompleteRawRoot(rawRoot, {

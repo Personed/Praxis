@@ -1,6 +1,14 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -475,6 +483,163 @@ describe("ci probe script structural pins", () => {
         } catch {
           rmSync(dir, { recursive: true, force: true });
         }
+      }
+    },
+  );
+
+  it.skipIf(
+    !(
+      process.platform === "linux" &&
+      spawnSync("sudo", ["-n", "true"], { encoding: "utf8" }).status === 0 &&
+      spawnSync("which", ["dpkg-deb"], { encoding: "utf8" }).status === 0
+    ),
+  )(
+    "external SIGTERM mid-execution evacuates partial evidence and writes honest partial result (functional, real driver)",
+    { timeout: 120000 },
+    () => {
+      // End-to-end with the REAL driver: a minimal but real installable
+      // .deb provides /usr/bin/modus as a stub that never writes a result
+      // (simulating the hung execution of run 49114584746). The display
+      // chain is PATH-stubbed — the unit under test is the driver's
+      // orchestration/trap, not the display stack. SIGTERM is delivered to
+      // the driver mid-first-execution; the trap must evacuate partial
+      // evidence and write an honest partial infrastructure_inconclusive
+      // result instead of dying empty.
+      const dir = mkdtempSync(join(tmpdir(), "driver-kill-test-"));
+      const stubBin = join(dir, "stub-bin");
+      mkdirSync(stubBin, { recursive: true });
+      const cleanup = () => {
+        try {
+          spawnSync("sudo", ["-n", "pkill", "-f", dir], { stdio: "ignore" });
+          spawnSync("pkill", "-f", dir, { stdio: "ignore" });
+        } catch {}
+        try {
+          execFileSync("sudo", ["-n", "rm", "-rf", dir], { stdio: "ignore" });
+        } catch {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      };
+      try {
+        // --- PATH stubs for the display chain (preflight + invocation) ---
+        writeFileSync(join(stubBin, "dbus-run-session"), '#!/bin/bash\nshift\nexec "$@"\n', {
+          mode: 0o755,
+        });
+        writeFileSync(
+          join(stubBin, "xvfb-run"),
+          '#!/bin/bash\n# drop -a and the openbox wrapper; exec the target binary directly\nshift 2\nexec "$@"\n',
+          { mode: 0o755 },
+        );
+        writeFileSync(join(stubBin, "openbox"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
+
+        // --- minimal real .deb with a never-completing stub modus ---
+        const pkg = join(dir, "pkg");
+        mkdirSync(join(pkg, "DEBIAN"), { recursive: true });
+        mkdirSync(join(pkg, "usr", "bin"), { recursive: true });
+        writeFileSync(
+          join(pkg, "DEBIAN", "control"),
+          "Package: modus\nVersion: 0.0.0-test\nArchitecture: amd64\nMaintainer: test\nDescription: driver trap test stub\n",
+        );
+        writeFileSync(
+          join(pkg, "usr", "bin", "modus"),
+          `#!/bin/bash\n# stub product: never writes a result, never exits — the hung-execution shape\necho "stub modus running marker-${Date.now()}"\nsleep infinity\n`,
+          { mode: 0o755 },
+        );
+        const debOut = join(dir, "target", "release", "bundle", "deb");
+        mkdirSync(debOut, { recursive: true });
+        execFileSync("dpkg-deb", ["--build", pkg, join(debOut, "modus_0.0.0-test_amd64.deb")]);
+
+        // --- launch the REAL driver ---
+        const outputDir = join(dir, "probe-output");
+        mkdirSync(outputDir, { recursive: true });
+        const child = spawn(
+          "bash",
+          [join(__dirname, "run-rev003-consumer-convergence-ci-probe.sh"), outputDir],
+          {
+            env: { ...process.env, PATH: `${stubBin}:${process.env.PATH}` },
+            cwd: dir,
+            stdio: "ignore",
+            detached: false,
+          },
+        );
+        // wait until the positive execution is factually in flight
+        const positiveStdout = join(
+          outputDir,
+          "raw",
+          "executions",
+          "positive",
+          "runner.stdout.log",
+        );
+        const deadline = Date.now() + 60000;
+        let inFlight = false;
+        while (Date.now() < deadline) {
+          if (existsSync(positiveStdout)) {
+            inFlight = true;
+            break;
+          }
+          if (child.exitCode !== null) break;
+          spawnSync("sleep", ["0.5"]);
+        }
+        expect(inFlight).toBe(true);
+        // external termination — the exact failure mode of the 300min step timeout
+        child.kill("SIGTERM");
+        const exitDeadline = Date.now() + 30000;
+        while (child.exitCode === null && Date.now() < exitDeadline) {
+          spawnSync("sleep", ["0.5"]);
+        }
+        expect(child.exitCode).not.toBeNull();
+
+        // --- verification: partial honest result + evacuated staging ---
+        const resultPath = join(outputDir, "consumer-convergence-ci-probe-result.json");
+        expect(existsSync(resultPath)).toBe(true);
+        const partial = JSON.parse(readFileSync(resultPath, "utf8"));
+        expect(partial.proofOutcome).toBe("infrastructure_inconclusive");
+        expect(partial.inconclusiveOrFailureReason).toContain("external termination");
+        expect(partial.inconclusiveOrFailureReason).toContain("positive");
+        const evacuationManifest = join(outputDir, "evacuated", "positive", "_evacuation.json");
+        expect(existsSync(evacuationManifest)).toBe(true);
+        const evacuation = JSON.parse(readFileSync(evacuationManifest, "utf8"));
+        expect(evacuation.copied.length).toBeGreaterThan(0);
+      } finally {
+        cleanup();
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "evacuation never follows symlinks and rejects containment escapes (functional)",
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), "evacuate-symlink-"));
+      try {
+        const execRoot = join(dir, "executions", "positive");
+        mkdirSync(join(execRoot, "writable", "probe-output"), { recursive: true });
+        // sensitive-file stand-in OUTSIDE the execution root
+        writeFileSync(join(dir, "host-secret.txt"), "host secret bytes");
+        symlinkSync(
+          join(dir, "host-secret.txt"),
+          join(execRoot, "writable", "probe-output", "result.json"),
+        );
+        writeFileSync(join(execRoot, "runner.stderr.log"), "legit log\n");
+        const staging = join(dir, "staging");
+        const run = spawnSync(
+          "bash",
+          [
+            join(__dirname, "rev003-evacuate-execution-evidence.sh"),
+            "--execution-root",
+            execRoot,
+            "--staging-dir",
+            staging,
+          ],
+          { encoding: "utf8" },
+        );
+        expect(run.status).toBe(0);
+        // symlink target content must NOT have been copied
+        expect(existsSync(join(staging, "probe-output", "result.json"))).toBe(false);
+        const manifest = JSON.parse(readFileSync(join(staging, "_evacuation.json"), "utf8"));
+        expect(manifest.missing.some((entry) => entry.includes("rejected"))).toBe(true);
+        // legitimate regular file inside the root is still copied
+        expect(readFileSync(join(staging, "runner.stderr.log"), "utf8")).toBe("legit log\n");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
       }
     },
   );

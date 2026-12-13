@@ -93,21 +93,109 @@ export function derivePhaseTimings(facts) {
     resultWaitMs: typeof lifecycle?.resultWaitMs === "number" ? lifecycle.resultWaitMs : null,
     resultTimeoutMs:
       typeof lifecycle?.resultTimeoutMs === "number" ? lifecycle.resultTimeoutMs : null,
+    installMs: null,
+    downloadMs: null,
     readinessMs: null,
     reviewMs: null,
     diagnosticsEventCount: 0,
     diagnosticsFirstEventAt: null,
     diagnosticsLastEventAt: null,
     diagnosticsPhaseTimeline: null,
+    inputMaterializationFacts: null,
   };
 
-  // readiness/review spans from the execution's own diagnostics artifact —
-  // event timestamps are product-emitted facts.
+  // install phase — the packaged install evidence records factual
+  // startedAt/finishedAt of the apt transaction (run-level, identical for
+  // every execution; recorded per execution for self-contained diagnosis).
+  const installEvidence = facts.installEvidence ?? null;
+  if (installEvidence) {
+    const installSpan = parseMs(installEvidence.finishedAt) - parseMs(installEvidence.startedAt);
+    if (Number.isFinite(installSpan) && installSpan >= 0) timings.installMs = installSpan;
+  }
+
+  // download phase — factual write span of the largest immutable input
+  // (birth → mtime of the model file inside THIS execution's writable
+  // root). Both timestamps are filesystem facts; the span is the factual
+  // duration of the input materialization write.
+  const writableRoot = join(facts.executionRoot ?? "", "writable");
+  const modelCandidates = [];
+  try {
+    const modelsDir = join(writableRoot, "config", "modus", "models");
+    if (existsSync(modelsDir)) {
+      for (const entry of readdirSync(modelsDir)) {
+        for (const file of ["model.onnx", "tokenizer.json"]) {
+          const candidate = join(modelsDir, entry, file);
+          if (existsSync(candidate)) modelCandidates.push(candidate);
+        }
+      }
+    }
+  } catch {
+    // absence of input facts is recorded as nulls, never invented
+  }
+  if (modelCandidates.length > 0) {
+    const inputFacts = [];
+    let largestSpan = null;
+    for (const candidate of modelCandidates) {
+      try {
+        const stat = statSync(candidate);
+        const writeSpanMs = stat.mtimeMs - stat.birthtimeMs;
+        inputFacts.push({
+          path: candidate.replace(`${facts.executionRoot}/`, ""),
+          sizeBytes: stat.size,
+          birthtime: new Date(stat.birthtimeMs).toISOString(),
+          mtime: new Date(stat.mtimeMs).toISOString(),
+          writeSpanMs: writeSpanMs >= 0 ? writeSpanMs : null,
+        });
+        if (writeSpanMs >= 0 && (largestSpan === null || stat.size > largestSpan.size))
+          largestSpan = { size: stat.size, span: writeSpanMs };
+      } catch {
+        // unstatable input — skip, never block
+      }
+    }
+    timings.inputMaterializationFacts = inputFacts;
+    if (largestSpan !== null) timings.downloadMs = largestSpan.span;
+  }
+
+  // readiness/review spans — product-emitted event timestamps. Source
+  // priority: (1) artifactPaths from the result when it exists; (2) the
+  // artifact root on disk — CRITICAL for the timeout/no-result failure
+  // mode, where artifacts may exist without any result.json pointing at
+  // them.
   const artifactPaths = facts.artifactPaths ?? {};
+  let diagnosticsContent = null;
   const diagnosticsKey = Object.keys(artifactPaths).find((key) => key.includes("diagnostics"));
-  if (diagnosticsKey) {
-    const diagnostics = readJsonIfExists(artifactPaths[diagnosticsKey]);
-    const events = Array.isArray(diagnostics?.events) ? diagnostics.events : [];
+  if (diagnosticsKey) diagnosticsContent = readJsonIfExists(artifactPaths[diagnosticsKey]);
+  if (
+    diagnosticsContent === null &&
+    typeof facts.artifactRoot === "string" &&
+    existsSync(facts.artifactRoot)
+  ) {
+    const diskCandidates = [];
+    const scan = (dir, depth) => {
+      if (depth > 2) return;
+      let entries = [];
+      try {
+        entries = readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) scan(full, depth + 1);
+        else if (entry.isFile() && entry.name.includes("diagnostics")) diskCandidates.push(full);
+      }
+    };
+    scan(facts.artifactRoot, 0);
+    for (const candidate of diskCandidates.sort()) {
+      const parsed = readJsonIfExists(candidate);
+      if (parsed && Array.isArray(parsed.events)) {
+        diagnosticsContent = parsed;
+        break;
+      }
+    }
+  }
+  if (diagnosticsContent) {
+    const events = Array.isArray(diagnosticsContent?.events) ? diagnosticsContent.events : [];
     const timed = events
       .filter((event) => typeof event?.type === "string" && parseMs(event?.createdAt) !== null)
       .map((event) => ({ type: event.type, createdAt: event.createdAt }));
@@ -126,10 +214,27 @@ export function derivePhaseTimings(facts) {
       timings.readinessMs = span >= 0 ? span : null;
     }
   }
+  let traceContent = null;
   const traceKey = Object.keys(artifactPaths).find((key) => key.includes("review-trace"));
-  if (traceKey) {
-    const trace = readJsonIfExists(artifactPaths[traceKey]);
-    const events = Array.isArray(trace?.events) ? trace.events : [];
+  if (traceKey) traceContent = readJsonIfExists(artifactPaths[traceKey]);
+  if (
+    traceContent === null &&
+    typeof facts.artifactRoot === "string" &&
+    existsSync(facts.artifactRoot)
+  ) {
+    try {
+      for (const entry of readdirSync(facts.artifactRoot)) {
+        if (entry.includes("review-trace")) {
+          traceContent = readJsonIfExists(join(facts.artifactRoot, entry));
+          break;
+        }
+      }
+    } catch {
+      // absent trace — nulls recorded
+    }
+  }
+  if (traceContent) {
+    const events = Array.isArray(traceContent?.events) ? traceContent.events : [];
     const start = events.find((event) => event?.type === "review_start_requested");
     const finish = events.find((event) => event?.type === "review_finished");
     if (
@@ -719,6 +824,8 @@ export function orchestrateConsumerConvergenceProbe(input) {
 
   const classification = classifyProofOutcome({ manifest, assembly });
 
+  const installEvidence = readJsonIfExists(join(rawRoot, "packaged-install-evidence.json"));
+
   const executionsSummary = Object.fromEntries(
     Object.entries(manifest.executions).map(([name, facts]) => [
       name,
@@ -736,7 +843,7 @@ export function orchestrateConsumerConvergenceProbe(input) {
         // Factual phase timing — makes the cause of a long execution
         // diagnosable in the next run (download/install/readiness/review
         // spans derived strictly from recorded timestamps; null when absent)
-        phaseFacts: derivePhaseTimings(facts),
+        phaseFacts: derivePhaseTimings({ ...facts, installEvidence }),
       },
     ]),
   );

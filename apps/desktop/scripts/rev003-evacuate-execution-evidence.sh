@@ -47,22 +47,40 @@ copied=()
 missing=()
 
 # copy_evidence SOURCE RELATIVE_DEST — byte-preserving, sudo read-only
-# fallback, honest recording.
+# fallback, honest recording. Containment is mandatory: only regular files
+# whose REALPATH stays inside the execution root are ever copied. A symlink
+# (or any non-regular file) is never followed — with the sudo fallback,
+# following one would be a privilege-escalated read/exfiltration primitive
+# if a compromised execution planted a symlink to a sensitive host file.
+execution_root_real="$(realpath "$execution_root")"
 copy_evidence() {
   local src="$1" rel="$2"
   local dest="$staging_dir/$rel"
-  if [[ ! -e "$src" ]]; then
+  if [[ ! -e "$src" && ! -L "$src" ]]; then
     missing+=("$rel:absent")
     return 0
   fi
+  if [[ -L "$src" || ! -f "$src" ]]; then
+    missing+=("$rel:rejected-non-regular-file")
+    return 0
+  fi
+  local src_real
+  src_real="$(realpath "$src" 2>/dev/null)" || {
+    missing+=("$rel:unresolvable")
+    return 0
+  }
+  if [[ "$src_real" != "$execution_root_real"/* ]]; then
+    missing+=("$rel:rejected-containment-escape")
+    return 0
+  fi
   mkdir -p "$(dirname "$dest")"
-  if cp "$src" "$dest" 2>/dev/null; then
+  if cp -- "$src" "$dest" 2>/dev/null; then
     copied+=("$rel")
     return 0
   fi
   # unreadable to the host user — read-only sudo fallback; never modifies
   # the source (cat reads bytes; shell redirection creates the dest)
-  if command -v sudo >/dev/null 2>&1 && sudo -n cat "$src" >"$dest" 2>/dev/null; then
+  if command -v sudo >/dev/null 2>&1 && sudo -n cat -- "$src" >"$dest" 2>/dev/null; then
     copied+=("$rel:sudo-readonly")
     return 0
   fi
@@ -78,14 +96,25 @@ copy_evidence "$execution_root/original-modes.txt" "original-modes.txt"
 copy_evidence "$execution_root/runner.stdout.log" "runner.stdout.log"
 copy_evidence "$execution_root/runner.stderr.log" "runner.stderr.log"
 copy_evidence "$execution_root/writable/probe-output/result.json" "probe-output/result.json"
+# crash harness phase-1 prewrite quarantine — factual evidence of phase 1
+copy_evidence "$execution_root/writable/probe-output/result.json.phase1-prewrite" "probe-output/result.json.phase1-prewrite"
 
-# small artifact JSONs — measurement facts, small by construction
+# artifact JSONs recursively — runtime-diagnostics can be nested one level
+# (probe-output/artifacts/runtime-diagnostics/*.json); all are measurement
+# facts, small by construction
 if [[ -d "$execution_root/writable/probe-output/artifacts" ]]; then
   while IFS= read -r artifact; do
     rel_name="${artifact#"$execution_root/writable/probe-output/artifacts/"}"
     copy_evidence "$artifact" "probe-output/artifacts/$rel_name"
-  done < <(find "$execution_root/writable/probe-output/artifacts" -maxdepth 1 -name "*.json" -type f 2>/dev/null | sort)
+  done < <(find "$execution_root/writable/probe-output/artifacts" -name "*.json" -type f 2>/dev/null | sort)
 fi
+
+# durable runtime evidence — the sqlite the product maintains inside its
+# writable root. When an execution dies before exporting diagnostics, this
+# is the only durable record of what the runtime actually did; small by
+# construction in probe executions.
+copy_evidence "$execution_root/writable/config/modus/kiri-runtime.sqlite" "durable/kiri-runtime.sqlite"
+copy_evidence "$execution_root/writable/data/modus/kiri-runtime.sqlite" "durable/kiri-runtime.sqlite"
 
 # product target logs — the internal evidence whose loss made run
 # 49114584746 undiagnosable
