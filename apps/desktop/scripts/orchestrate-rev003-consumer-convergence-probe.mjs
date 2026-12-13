@@ -169,9 +169,17 @@ const immutableInputMinBytes = 1_048_576;
 // shader caches, execution caches, dynamic state — is never a candidate no
 // matter how large: identical bytes do not prove immutability and divergent
 // cache bytes are not integrity violations.
-const immutableInputWhitelist = /(^|\/)kiri-runtime(\/|$)/;
+// Factual whitelist of the REAL pinned immutable inputs, verified against
+// the packaged execution layout (never a blacklist):
+// - the controlled model payload: config/modus/models/<model>/ (model.onnx,
+//   tokenizer.json — immutable despite the .json extension);
+// - the pinned Kiri runtime artifact: config/modus/kiri-artifacts/kiri_*.deb;
+// - the runtime installation payload tree when present (kiri-runtime/).
+// kiri-artifacts/rev003-evidence is DYNAMIC evidence and never matches.
+const immutableInputWhitelist =
+  /(^|\/)config\/modus\/models\/|(^|\/)config\/modus\/kiri-artifacts\/kiri_[^/]*\.deb$|(^|\/)kiri-runtime\//;
 const dynamicEvidenceExclusion =
-  /probe-output|\.(sqlite|sqlite3|db|db-wal|db-shm|log|json|txt|md)(-wal|-shm)?$/i;
+  /probe-output|rev003-evidence|\.(sqlite|sqlite3|db|db-wal|db-shm|log|md)(-wal|-shm)?$/i;
 
 function walkFiles(root) {
   const out = [];

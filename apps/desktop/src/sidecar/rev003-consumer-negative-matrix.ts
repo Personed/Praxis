@@ -1968,6 +1968,10 @@ async function runLeaseReleaseControl(
         consumerId: provenance?.consumerId ?? null,
       }),
       observedStatus: passed ? "expected_lease_release_observed" : "control_violation",
+      // Structured factual violations — required for the orchestrator to
+      // adjudicate proof_failed from independent violation evidence. Never
+      // fabricated: the entries are the strict derivation facts themselves.
+      violations: passed ? [] : [`lease release not strictly derivable: ${derivation.derivation}`],
       observedOutcome: {
         settlement: observation.settlement,
         leaseCancelOutcome: derivation.leaseCancelOutcome,

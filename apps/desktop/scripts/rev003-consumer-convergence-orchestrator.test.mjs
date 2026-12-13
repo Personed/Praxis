@@ -255,6 +255,7 @@ function controlArtifactContent(kind, overrides = {}) {
     kind: `rev003-consumer-negative-control-${kind}`,
     controlKind: kind,
     observedStatus: expectedControlStatuses[kind],
+    violations: [],
     observedOutcome,
     ...overrides,
   };
@@ -427,6 +428,32 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     expect(outcome.result.inconclusiveOrFailureReason).toContain("bridge_unavailable");
   });
 
+  it("lease control_violation with a valid factual artifact classifies proof_failed (B9)", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      controlOutcomes: { lease_release_observed: "control_violation" },
+      controlOverrides: {
+        lease_release_observed: {
+          observedStatus: "control_violation",
+          violations: ["lease release not strictly derivable: outcome absent after bounded grace"],
+          observedOutcome: {
+            settlement: { state: "completed", endedAt: "2026-01-01T00:10:00Z" },
+            leaseCancelOutcome: "outcome_unknown",
+            derivation: "outcome absent after bounded grace",
+            rawOutcome: null,
+            runtimeEventRefs: [],
+            reviewFindingsRowCount: 0,
+            reviewIssuesProducedAsReviewResult: false,
+          },
+        },
+      },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("proof_failed");
+    expect(outcome.result.inconclusiveOrFailureReason).toContain("lease_release_observed");
+  });
+
   it("classifies infrastructure_inconclusive when a product result is missing", () => {
     const rawRoot = makeTempDir();
     materializeCompleteRawRoot(rawRoot, { omitResultControls: ["consumer_cancelled"] });
@@ -522,6 +549,82 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     expect(outcome.result.proofOutcome).not.toBe("proof_pass");
     expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
     expect(outcome.result.inconclusiveOrFailureReason).toContain("integrity");
+  });
+
+  it("deduplicates the REAL pinned immutable inputs — controlled model + kiri artifact (B7 regression)", () => {
+    // Real packaged execution layout verified by Oracle on Linux:
+    //   config/modus/models/rerank03-v1/model.onnx (~390 MiB)
+    //   config/modus/models/rerank03-v1/tokenizer.json (~25 MiB — immutable
+    //     despite the .json extension)
+    //   config/modus/kiri-artifacts/kiri_0.3.0_amd64.deb (~58 MiB)
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot);
+    const files = {
+      "config/modus/models/rerank03-v1/model.onnx": Buffer.alloc(1_100_000, 7),
+      "config/modus/models/rerank03-v1/tokenizer.json": Buffer.alloc(1_100_000, 8),
+      "config/modus/kiri-artifacts/kiri_0.3.0_amd64.deb": Buffer.alloc(1_100_000, 9),
+    };
+    for (const name of ["positive", "bridge_unavailable"]) {
+      for (const [relative, payload] of Object.entries(files)) {
+        const full = join(rawRoot, "executions", name, "writable", relative);
+        mkdirSync(join(full, ".."), { recursive: true });
+        writeFileSync(full, payload);
+      }
+    }
+    // dynamic evidence inside kiri-artifacts must never be a candidate
+    for (const name of ["positive", "bridge_unavailable"]) {
+      const dynDir = join(
+        rawRoot,
+        "executions",
+        name,
+        "writable",
+        "config",
+        "modus",
+        "kiri-artifacts",
+        "rev003-evidence",
+      );
+      mkdirSync(dynDir, { recursive: true });
+      writeFileSync(join(dynDir, "large-dynamic.bin"), Buffer.alloc(1_100_000, 5));
+    }
+    const outputDir = join(makeTempDir(), "out");
+    orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    const manifest = JSON.parse(
+      readFileSync(join(outputDir, "consumer-convergence-orchestrator-manifest.json"), "utf8"),
+    );
+    const retention = manifest.immutableInputRetention;
+    expect(retention.candidates.length).toBe(3);
+    // tokenizer.json IS a candidate despite the .json extension — explicitly whitelisted
+    expect(retention.candidates.some((c) => c.relativePath.endsWith("tokenizer.json"))).toBe(true);
+    expect(retention.candidates.some((c) => c.relativePath.endsWith("kiri_0.3.0_amd64.deb"))).toBe(
+      true,
+    );
+    // duplicates factually removed, retained copies present
+    for (const candidate of retention.candidates) {
+      expect(existsSync(candidate.retainedCopy)).toBe(true);
+      expect(candidate.excludedPaths.length).toBe(2);
+    }
+    expect(retention.integrityViolations).toEqual([]);
+    // dynamic evidence bytes never touched
+    for (const name of ["positive", "bridge_unavailable"]) {
+      expect(
+        existsSync(
+          join(
+            rawRoot,
+            "executions",
+            name,
+            "writable",
+            "config",
+            "modus",
+            "kiri-artifacts",
+            "rev003-evidence",
+            "large-dynamic.bin",
+          ),
+        ),
+      ).toBe(true);
+    }
+    expect(retention.candidates.some((c) => c.relativePath.includes("rev003-evidence"))).toBe(
+      false,
+    );
   });
 
   it("mesa shader cache and other large non-whitelisted files are NEVER dedupe candidates (B3 regression)", () => {

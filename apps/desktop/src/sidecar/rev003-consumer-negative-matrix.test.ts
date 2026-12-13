@@ -1221,4 +1221,7 @@ it("lease and crash controls emit factual findings measurement in the real imple
   expect(source).toContain(
     "reviewIssuesProducedAsReviewResult: finalCounts.findings - baseline.findings > 0",
   );
+  // lease violation artifacts carry structured factual violations (B9) —
+  // without them a factual lease violation could never adjudicate proof_failed
+  expect(source).toContain("`lease release not strictly derivable: ${derivation.derivation}`");
 });

@@ -210,10 +210,27 @@ set -e
 # then terminates the process group: SIGTERM bounded, SIGKILL escalation.
 # The harness NEVER writes or infers a probe result in the product's name —
 # absence of result is recorded in the lifecycle evidence only.
+# Phase-1 pre-existing result quarantine (fail-closed measurement boundary):
+# the product never self-exits, so a scheduling delay may legitimately let the
+# phase-1 composition write its result before the SIGKILL poll observes the
+# crash. Those bytes must NEVER count as the phase-2 result. Quarantine the
+# pre-existing file as a factual artifact BEFORE restarting; the phase-2
+# result is then by construction only what the restarted product writes.
+result_path="${MODUS_REV003_CONSUMER_PROBE_RESULT:-}"
+phase1_prewrite_quarantined=false
+if [[ -n "$result_path" && -f "$result_path" ]]; then
+  if mv "$result_path" "${result_path}.phase1-prewrite" 2>/dev/null; then
+    phase1_prewrite_quarantined=true
+    echo "pre-existing phase-1 result quarantined to ${result_path}.phase1-prewrite — never counts as phase-2 result" >&2
+  else
+    echo "FAIL-CLOSED: pre-existing phase-1 result could not be quarantined — measurement boundary invalid" >&2
+    exit 73
+  fi
+fi
+
 target_env+=("MODUS_REV003_PROBE_CRASH_PHASE=2")
 setsid env "${target_env[@]}" "$@" &
 second_pid=$!
-result_path="${MODUS_REV003_CONSUMER_PROBE_RESULT:-}"
 result_seen=false
 waited_ms=0
 # Bounded wait for the probe result. This is a lifecycle/CI bound only —
@@ -285,12 +302,15 @@ if [[ -n "$lifecycle_path" ]]; then
           "the result wait bound is lifecycle/CI only; it never shortens or parametrizes the productive 60-minute runtime wait enforced inside the composition",
         termination: process.argv[4],
         exitStatus: Number(process.argv[5]),
+        phase1PrewriteQuarantined: process.argv[7] === "true",
+        measurementBoundary:
+          "a phase-1 result pre-written before the SIGKILL poll is quarantined as a factual artifact and NEVER counts as the phase-2 result; phase-2 resultSeen measures only bytes written after the restart",
       },
       hostSideDiagnosticOnly: true,
       neverWritesProbeResultOnBehalfOfProduct: true,
     };
     mkdirSync(dirname(process.argv[6]), { recursive: true });
     writeFileSync(process.argv[6], JSON.stringify(lifecycle, null, 2) + "\n");
-  ' "$second_pid" "$result_seen" "$result_timeout_ms" "$termination" "$second_status" "$lifecycle_path"
+  ' "$second_pid" "$result_seen" "$result_timeout_ms" "$termination" "$second_status" "$lifecycle_path" "$phase1_prewrite_quarantined"
 fi
 [[ "$result_seen" == "true" ]] || exit 72
