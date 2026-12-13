@@ -102,11 +102,15 @@ test("post-write evidence validation resolves the real evidence root inside the 
   // evidence root from the raw root, keep it strictly contained and pass it
   // to validateRev003HiddenViewEvidence — never the bare raw root.
   expect(workflow).toContain("const evidenceRoot = resolve(rawArtifactRoot, 'evidence');");
-  expect(workflow).toContain("validateRev003HiddenViewEvidence(evidenceDocument, { root: evidenceRoot })");
+  expect(workflow).toContain(
+    "validateRev003HiddenViewEvidence(evidenceDocument, { root: evidenceRoot })",
+  );
   // Containment stays fail-closed: escape of the raw artifact root is a hard error.
   expect(workflow).toContain("evidenceRoot.startsWith(rawArtifactRoot + sep)");
   expect(workflow).toContain("evidence root escapes the raw artifact root");
   // The raw root itself must never be passed as the validation root.
   expect(workflow).not.toContain("validateRev003HiddenViewEvidence(evidenceDocument, { root })");
-  expect(workflow).not.toContain("validateRev003HiddenViewEvidence(evidenceDocument, { root: rawArtifactRoot })");
+  expect(workflow).not.toContain(
+    "validateRev003HiddenViewEvidence(evidenceDocument, { root: rawArtifactRoot })",
+  );
 });
