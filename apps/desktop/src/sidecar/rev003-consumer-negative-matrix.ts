@@ -919,7 +919,9 @@ async function runPreparationStall(
     const pendencyViolations: string[] = [];
     let readinessBeforeStallEnd = false;
     let settlementDuringStall: unknown = null;
+    let windowObservations = 0;
     while (Date.now() < stallWindowEnd) {
+      windowObservations++;
       const provenance = readReviewRuntimeProvenance(setup.reviewId, deps.db);
       // Readiness fabricated = provenance gains the operation before the stall
       // window ends. operationId is persisted ONLY at factual readiness, so
@@ -939,6 +941,33 @@ async function runPreparationStall(
       }
       await new Promise((resolveWait) => setTimeout(resolveWait, POLL_INTERVAL_MS));
     }
+    // Window-coverage honesty: if the SQLite poll surfaced the consumption
+    // fact only after the window closed (lock/scheduler delay), the loop ran
+    // zero times and the pendency facts would be unobserved defaults, never
+    // facts. Retrospective evidence by factual timestamps is the only honest
+    // recovery: a settlement whose endedAt precedes the window end, or any
+    // readiness provenance gained — both measurable post hoc. If coverage is
+    // zero AND the operation produced no terminal evidence at all, the
+    // window simply was never measured => inconclusive.
+    if (windowObservations === 0) {
+      const retroSettlement = deps.db
+        .prepare(
+          `select s.state, s.ended_at from review_attempt_settlements s
+           join review_attempts a on a.id = s.attempt_id
+           where a.review_id = ? order by s.ended_at desc limit 1`,
+        )
+        .get(setup.reviewId) as { state: string; ended_at: string } | undefined;
+      const retroSettlementInWindow =
+        retroSettlement !== undefined &&
+        new Date(retroSettlement.ended_at).getTime() < stallWindowEnd;
+      if (retroSettlementInWindow && settlementDuringStall === null) {
+        settlementDuringStall = retroSettlement.state;
+      }
+      // Readiness retrospective: provenance operationId presence post hoc
+      // cannot establish WHEN readiness occurred, so it cannot substitute;
+      // only the settlement timestamp is factual retrospective evidence.
+    }
+
     // Premature EXECUTION slicing: a bug dispatching reviewer/model before
     // readiness but without an immediate settlement would otherwise pass.
     // Everything is sliced by the factual window end — post-window execution
@@ -1076,6 +1105,11 @@ async function runPreparationStall(
       // terminal fact it cannot be verified honestly.
       observedStatus = "infrastructure_inconclusive";
       classification = "infrastructure_inconclusive";
+    } else if (windowObservations === 0 && settlementDuringStall === null) {
+      // Zero in-window coverage and no retrospective fact: the stall window
+      // was never factually measured — unobserved defaults must never pass.
+      observedStatus = "infrastructure_inconclusive";
+      classification = "infrastructure_inconclusive";
     } else {
       violations.push(...pendencyViolations);
       if (eventsError !== null) {
@@ -1126,6 +1160,9 @@ async function runPreparationStall(
           settlementDuringStall,
           childRunsDuringWindow,
           modelRequestsDuringWindow,
+          windowObservations,
+          windowCoverageHonesty:
+            "zero in-window observations with no retrospective timestamped fact is inconclusive — unobserved defaults never pass",
           executionSlicing:
             "execution facts are sliced by the factual window end (stall consumption createdAt + stallMs): dispatch/request before window end is a violation; post-window execution is legitimate and never punished",
           honesty:
@@ -1183,10 +1220,14 @@ function defaultProbeIdentity(): { uid: number | null; sudoAvailable: boolean | 
   return { uid, sudoAvailable };
 }
 
-/** Journal evidence that the operation terminated in needs_system_action —
- * the factual permission-blocked terminal state of the RuntimeManager. */
+/** Journal evidence that the operation OF THE CURRENT REVIEW consumer
+ * terminated in needs_system_action — correlated by the operation_id of the
+ * active/any lease for `consumerId`, never by the latest global event
+ * (reused roots/retries would otherwise let an old event validate a new
+ * wrong-class failure). */
 function readNeedsSystemActionEvidence(
   runtimeDbPath: string,
+  consumerId: string,
 ): { operationId: string; createdAt: string } | null {
   if (!existsSync(runtimeDbPath)) return null;
   try {
@@ -1194,9 +1235,14 @@ function readNeedsSystemActionEvidence(
     try {
       const row = db
         .prepare(
-          "select operation_id, created_at from kiri_runtime_events where event_type = 'operation.needs_system_action' order by rowid desc limit 1",
+          `select e.operation_id, e.created_at from kiri_runtime_events e
+           where e.event_type = 'operation.needs_system_action'
+             and e.operation_id in (
+               select operation_id from kiri_runtime_leases where consumer_id = ?
+             )
+           order by e.rowid desc limit 1`,
         )
-        .get() as { operation_id: string; created_at: string } | undefined;
+        .get(consumerId) as { operation_id: string; created_at: string } | undefined;
       return row !== undefined
         ? { operationId: row.operation_id, createdAt: row.created_at }
         : null;
@@ -1312,7 +1358,10 @@ async function runPreparationBlocked(
     // The factual classes are the journal `operation.needs_system_action`
     // event or the error detail naming PRX_ENV_PERMISSION_REQUIRED.
     const outboxError = readOutboxErrorFact(deps.db, setup.reviewId);
-    const journalEvidence = readNeedsSystemActionEvidence(deps.runtimeDbPath);
+    const journalEvidence = readNeedsSystemActionEvidence(
+      deps.runtimeDbPath,
+      `agent-review:${setup.reviewId}`,
+    );
     const detailNamesPermission =
       outboxError !== null &&
       (outboxError.detail?.includes("PRX_ENV_PERMISSION_REQUIRED") === true ||
@@ -1617,6 +1666,25 @@ async function runConsumerCancelled(
       }
     }
     const leaseOutcomeMissing = rawOutcome === null;
+    // Strict outcome validation: the spec admits ONLY confirmed_cancelled
+    // or outcome_unknown with coherent shape. release_error means the
+    // productive propagation FAILED — a real violation, never a pass.
+    // reconciliation_uncertain/malformed shapes are unverifiable facts.
+    const outcomeRecord =
+      rawOutcome !== null && typeof rawOutcome === "object"
+        ? (rawOutcome as Record<string, unknown>)
+        : null;
+    const outcomeKind = typeof outcomeRecord?.outcome === "string" ? outcomeRecord.outcome : null;
+    const outcomeShapeCoherent =
+      outcomeRecord !== null &&
+      outcomeRecord.automaticCleanupReplayAllowed === false &&
+      (outcomeKind !== "confirmed_cancelled" || outcomeRecord.observedCancellation === true);
+    const leasePropagationFailed = outcomeKind === "release_error";
+    const outcomeFactuallyValid =
+      (outcomeKind === "confirmed_cancelled" || outcomeKind === "outcome_unknown") &&
+      outcomeShapeCoherent;
+    const outcomeUnverifiable =
+      !leaseOutcomeMissing && !leasePropagationFailed && !outcomeFactuallyValid;
     // Event correlation uses the lease-admitted operation — provenance
     // operationId only exists at readiness, which cancellation precludes.
     const eventsOperationId = provenance?.operationId ?? leaseAdmission.operationId;
@@ -1667,6 +1735,11 @@ async function runConsumerCancelled(
         `model execution observed (${facts.modelRequestsObserved} requests) — cancellation did not happen before the gate`,
       );
     }
+    if (leasePropagationFailed) {
+      violations.push(
+        `lease propagation failed factually (release_error: ${String(outcomeRecord?.detail ?? "no detail")}) — cancellation did not propagate to the runtime lease`,
+      );
+    }
     const cancelledBeforeGate = facts.agentRunsObserved === 0 && facts.modelRequestsObserved === 0;
     syncConsumed = runtimeEventsCorrelated.some((event) => {
       if (event.type !== "preparation.stall_induced") return false;
@@ -1700,7 +1773,7 @@ async function runConsumerCancelled(
       observedStatus:
         violations.length > 0
           ? "control_violation"
-          : admissionMissing || leaseOutcomeMissing
+          : admissionMissing || leaseOutcomeMissing || outcomeUnverifiable
             ? "infrastructure_inconclusive"
             : "expected_cancellation_observed",
       observedOutcome: {
@@ -1710,12 +1783,18 @@ async function runConsumerCancelled(
           : abortResult.error,
         abortPhase:
           abortWithinWindow && stallFact !== null
-            ? `abort inside factual preparation window (stall consumed at ${stallFact.createdAt}, window ${stallMs}ms)`
-            : "abort outside factual preparation window — timing unfactual",
+            ? `abort invoked/sent inside the factual preparation window (stall consumed at ${stallFact.createdAt}, window ${stallMs}ms); measures the consumer action instant, not handler processing`
+            : "abort invoked outside the factual preparation window — timing unfactual",
         abortWithinWindow,
         leaseAdmissionObserved: leaseAdmission.admitted,
         cancelledBeforeGate,
         leaseCancelOutcomeRaw: rawOutcome,
+        leaseOutcomeValidation: {
+          outcomeKind,
+          factuallyValid: outcomeFactuallyValid,
+          propagationFailed: leasePropagationFailed,
+          shapeCoherent: outcomeShapeCoherent,
+        },
         leaseOutcomeRequired:
           "the cancel object includes lease propagation: an outcome must persist within bounded grace after the terminal settlement; missing outcome after grace is inconclusive infrastructure, never a pass",
         leaseOutcomeHonesty:
@@ -1733,14 +1812,16 @@ async function runConsumerCancelled(
         error: `cancellation expectation violated: ${violations.join("; ")}`,
       });
     }
-    if (admissionMissing || leaseOutcomeMissing) {
+    if (admissionMissing || leaseOutcomeMissing || outcomeUnverifiable) {
       return finish(writer, {
         classification: "infrastructure_inconclusive",
         controlKind: control,
         reviewId: setup.reviewId,
         error: admissionMissing
           ? "lease admission never observed in the durable runtime SQLite — cancellation propagation unverifiable"
-          : "lease cancellation outcome never persisted within bounded grace after the terminal settlement — propagation unverifiable",
+          : leaseOutcomeMissing
+            ? "lease cancellation outcome never persisted within bounded grace after the terminal settlement — propagation unverifiable"
+            : `lease outcome shape unverifiable (outcome=${String(outcomeKind)}) — neither confirmed_cancelled nor coherent outcome_unknown`,
       });
     }
     return finish(writer, {

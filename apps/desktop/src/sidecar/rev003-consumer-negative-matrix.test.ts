@@ -406,6 +406,79 @@ describe("preparation_stall", () => {
     expect(String(induction.scopeDocumentation)).toContain("productive 60-minute timeout");
   });
 
+  it("is infrastructure_inconclusive when the stall window closes before any factual observation", async () => {
+    seedBase();
+    db.prepare(
+      `insert into review_runs (
+        id, origin_kind, origin_session_id, origin_agent_run_id, origin_message_id,
+        origin_request_event_cursor, workspace_id, mode, provider_id, model_id, effort_id,
+        model_selection_source, environment_profile_id, policy_snapshot_id, created_at
+      ) values ('review-1', 'agent_tool_invocation', 'seed-session', 'agent-run-1', 'message-1', null,
+        'seed-workspace', 'review', 'provider', 'model', 'effort',
+        'origin-session-user-selection', 'environment', 'policy', ?)`,
+    ).run(now());
+    insertPendingReviewRuntimeProvenance(
+      { reviewRunId: "review-1", consumerId: "agent-review:review-1" },
+      db,
+    );
+    const runtimeDbPath = runtimeDbPathFor("stall-zero-coverage");
+    // The consumption event exists but with an OLD createdAt: by the time the
+    // poll surfaces it (lock/scheduler delay), createdAt+stallMs has already
+    // passed — the observation loop runs zero times. Unobserved defaults are
+    // never facts: inconclusive, never pass.
+    const configure = vi.fn(async (input: { controlId: string }) => {
+      mkdirSync(dirname(runtimeDbPath), { recursive: true });
+      const fixture = new DatabaseSync(runtimeDbPath);
+      try {
+        fixture.exec(`create table if not exists kiri_runtime_leases (
+          lease_id text primary key, consumer_id text not null, installation_id text not null,
+          operation_id text not null, compatible_profile_key text not null, state text not null)`);
+        fixture.exec(`create table if not exists kiri_runtime_events (
+          operation_id text not null, sequence integer not null, event_type text not null,
+          payload_json text not null, created_at text not null, primary key(operation_id, sequence))`);
+        fixture
+          .prepare(
+            "insert into kiri_runtime_events (operation_id, sequence, event_type, payload_json, created_at) values (?, ?, ?, ?, ?)",
+          )
+          .run(
+            "operation-1",
+            1,
+            "preparation.stall_induced",
+            JSON.stringify({
+              controlId: input.controlId,
+              stallMs: 800,
+              beforeExternalMutation: true,
+              probeControlled: true,
+              terminalFailure: false,
+            }),
+            new Date(Date.now() - 60_000).toISOString(),
+          );
+      } finally {
+        fixture.close();
+      }
+      return { mode: "stall_before_acquire", oneShot: true };
+    });
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "preparation_stall",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      configureProbeControl: configure as never,
+      readEvents: vi.fn(async () => []) as never,
+      runtimeDbPath,
+      stallMs: 800,
+      timeoutMs: 1_500,
+    });
+    expect(result.classification).toBe("infrastructure_inconclusive");
+    const artifact = readArtifact(root, "preparation_stall-control.json");
+    const outcome = artifact.observedOutcome as Record<string, unknown>;
+    const pendency = outcome.duringStallPendency as Record<string, unknown>;
+    expect(pendency.windowObservations).toBe(0);
+  });
+
   it("violates when readiness is fabricated during the stall window", async () => {
     seedReviewAndSettlement("review-1", "child-1", "completed", { withAgentRun: true });
     // Provenance already ready BEFORE the stall ends — fabricated readiness.
@@ -628,6 +701,53 @@ describe("consumer_cancelled", () => {
     const outcome = artifact.observedOutcome as Record<string, unknown>;
     expect((outcome.settlement as Record<string, unknown>).state).toBe("cancelled");
     expect(String(outcome.leaseOutcomeHonesty)).toContain("never rewritten");
+  });
+
+  it("violates when lease propagation fails with release_error (never a pass)", async () => {
+    seedReviewAndSettlement("review-1", "child-1", "cancelled");
+    // The productive propagation FAILED: cancelKiriRuntimeConsumer errored
+    // and bestEffortCancelLease persisted release_error. Settlement cancelled
+    // alone must never pass — the object includes lease propagation.
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-1",
+        outcome: {
+          outcome: "release_error",
+          consumerId: "agent-review:review-1",
+          operationId: "operation-1",
+          cancelIntentPersisted: true,
+          stopSharedInstallation: false,
+          observedCancellation: false,
+          automaticCleanupReplayAllowed: false,
+          detail: "cancel rpc timed out",
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
+    const runtimeDbPath = runtimeDbPathFor("cancel-release-error");
+    const syncConfigure = vi.fn(async (input: { controlId: string }) => {
+      writeRuntimeDbFixture(runtimeDbPath, {
+        stallEvents: [{ controlId: input.controlId }],
+        leases: [{ consumerId: "agent-review:review-1", state: "active" }],
+      });
+      return {};
+    });
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "consumer_cancelled",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      configureProbeControl: syncConfigure as never,
+      readEvents: vi.fn(async () => []) as never,
+      runtimeDbPath,
+    });
+    expect(result.classification).toBe("control_violation");
+    const artifact = readArtifact(root, "consumer_cancelled-control.json");
+    expect((artifact.violations as string[]).join(" ")).toContain("release_error");
   });
 
   it("violates when settlement is not cancelled", async () => {
