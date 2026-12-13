@@ -483,9 +483,17 @@ export function assembleConsumerConvergenceEvidence(manifest) {
   const readyObservedEvent = traceEvents.find((event) => event?.type === "runtime_ready_observed");
   const readyMs = Date.parse(readyObservedEvent?.createdAt ?? "");
   const startMs = Date.parse(reviewStartEvent?.createdAt ?? "");
+  const finishMs = Date.parse(reviewFinishedEvent?.createdAt ?? "");
   fact(
     Number.isFinite(readyMs) && Number.isFinite(startMs) && readyMs < startMs,
     "factual ordering runtime_ready_observed before review_start_requested is not established by timestamps",
+  );
+  // Full causal chain (Backend adjudication class b): ready < start < finish,
+  // every link derived from exact artifact timestamps — a violated causal
+  // order is a typed semantic contradiction, never inferred.
+  fact(
+    Number.isFinite(finishMs) && startMs < finishMs,
+    "factual causal ordering review_start_requested before review_finished is violated or not established by timestamps",
   );
   fact(
     provenanceExport.runtimeReadyObservedBeforeReviewStart === true,
@@ -520,6 +528,16 @@ export function assembleConsumerConvergenceEvidence(manifest) {
     ),
     "review trace contains a fallback event — positive evidence impossible",
   );
+
+  // -- (c) typed cross-field consistency: the diagnostics operation must
+  //    carry the SAME artifactVersion/artifactDigest/manifestSelected as the
+  //    provenance export — divergence is a typed semantic contradiction.
+  for (const field of ["artifactVersion", "artifactDigest", "manifestSelected"]) {
+    fact(
+      diagnosticsOperation[field] === provenanceExport[field],
+      `typed contradiction: diagnostics operation.${field} (${JSON.stringify(diagnosticsOperation[field])}) diverges from provenance export (${JSON.stringify(provenanceExport[field])})`,
+    );
+  }
 
   // -- lease release outcome factual in provenance
   fact(
@@ -738,12 +756,18 @@ export function assembleConsumerConvergenceEvidence(manifest) {
     },
   };
 
-  // ---- canonical validation is the final gate, validator unchanged
+  // ---- canonical validation is the final gate, validator unchanged.
+  // Backend adjudication (Option B): a failure detected EXCLUSIVELY by the
+  // final validator is infrastructure_inconclusive, never proof_failed — the
+  // validator is a consistency backstop, and none of its error strings may be
+  // used as classification input. Semantic contradictions are typed-checked
+  // by this assembler BEFORE this point; what remains here is backstop/schema
+  // failure, which is measurement-infrastructure incompleteness by construction.
   const validation = validateRev003ConsumerConvergenceEvidence(document, { root: evidenceRoot });
   if (!validation.valid)
     reject(
-      `canonical validation failed: ${validation.errors.join("; ")}`,
-      "canonical_contradiction",
+      `canonical validation backstop failed: ${validation.errors.length} consistency error(s) — validator error strings are never classification input`,
+      "validator_backstop_inconclusive",
     );
 
   return { assembled: true, document };

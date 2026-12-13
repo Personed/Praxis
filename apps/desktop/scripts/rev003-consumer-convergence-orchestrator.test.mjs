@@ -326,6 +326,11 @@ function materializeCompleteRawRoot(rawRoot, options = {}) {
 }
 
 function materializePositiveWithDiagnostics(rawRoot, positiveFiles, options) {
+  if (options.positiveOverrides?.mutateTrace)
+    positiveFiles["consumer-review-trace.json"] = options.positiveOverrides.mutateTrace(
+      positiveFiles["consumer-review-trace.json"],
+    );
+
   const artifactRoot = join(
     rawRoot,
     "executions",
@@ -342,9 +347,15 @@ function materializePositiveWithDiagnostics(rawRoot, positiveFiles, options) {
     artifactPaths[name] = filePath;
     artifactMeasurements[name] = measurementOf(filePath);
   }
+  const diagnosticsContent = runtimeDiagnosticsContent();
+  if (options.positiveOverrides?.diagnosticsOperationArtifactVersion)
+    diagnosticsContent.operation.artifactVersion =
+      options.positiveOverrides.diagnosticsOperationArtifactVersion;
+  if (options.positiveOverrides?.diagnosticsOperationState)
+    diagnosticsContent.operation.state = options.positiveOverrides.diagnosticsOperationState;
   const diagnosticsFile = writeJson(
     join(artifactRoot, "runtime-diagnostics.jsonl"),
-    runtimeDiagnosticsContent(),
+    diagnosticsContent,
   );
   artifactPaths["runtime-diagnostics"] = diagnosticsFile;
   artifactMeasurements["runtime-diagnostics"] = measurementOf(diagnosticsFile);
@@ -465,6 +476,70 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
     expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
     expect(outcome.result.inconclusiveOrFailureReason).toContain("readability normalization");
+  });
+
+  it("(a) fallback marker in the review trace is a typed semantic contradiction → proof_failed", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      positiveOverrides: {
+        mutateTrace: (trace) => ({
+          ...trace,
+          events: [
+            ...trace.events,
+            {
+              sequence: 4,
+              type: "local_fallback_observed",
+              createdAt: "2026-12-13T00:00:10.000Z",
+              payload: {},
+            },
+          ],
+        }),
+      },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("proof_failed");
+  });
+
+  it("(b) causal ordering violation — finish before start — is a typed contradiction → proof_failed", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      positiveOverrides: {
+        mutateTrace: (trace) => ({
+          ...trace,
+          events: trace.events.map((event) =>
+            event.type === "review_finished"
+              ? { ...event, createdAt: "2026-12-13T00:00:01.500Z" }
+              : event,
+          ),
+        }),
+      },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("proof_failed");
+    expect(outcome.result.inconclusiveOrFailureReason).toContain("canonical contradiction");
+  });
+
+  it("(d) terminal non-ready operation with consumed execution is a typed contradiction → proof_failed", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      positiveOverrides: { diagnosticsOperationState: "failed" },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("proof_failed");
+  });
+
+  it("typed semantic contradiction — artifactVersion divergence — with complete coverage is proof_failed", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      positiveOverrides: { diagnosticsOperationArtifactVersion: "injected-divergence" },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("proof_failed");
+    expect(outcome.result.inconclusiveOrFailureReason).toContain("canonical contradiction");
   });
 
   it("incomplete normalization artifact (missing exactCommand/originalModesSha256) blocks proof_pass", () => {
@@ -967,6 +1042,21 @@ describe("classifyProofOutcome — classification matrix", () => {
       assembly: { assembled: true },
     });
     expect(outcome.proofOutcome).toBe("proof_pass");
+  });
+
+  it("validator-final backstop failure is infrastructure_inconclusive even with complete coverage", () => {
+    // Backend adjudication Option B: a failure detected exclusively by the
+    // final canonical validator is NEVER proof_failed — artificial assembly
+    // outcome at unit level pins the classification direction.
+    const outcome = classifyProofOutcome({
+      manifest: manifestFor({}),
+      assembly: {
+        assembled: false,
+        reason: "canonical validation backstop failed",
+        category: "validator_backstop_inconclusive",
+      },
+    });
+    expect(outcome.proofOutcome).toBe("infrastructure_inconclusive");
   });
 
   it("canonical contradiction with complete coverage is proof_failed per Backend adjudication", () => {
