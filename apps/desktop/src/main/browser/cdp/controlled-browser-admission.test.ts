@@ -227,4 +227,44 @@ controlled("SEC-03 controlled-browser admission", () => {
       expect(observedUrl, testCase.name).toBe(parserCanonicalUrl);
     }
   }, 45_000);
+
+  it("resolves executeJavaScript with Electron promise parity in the real browser", async () => {
+    // Dynamic protocol regression against real Chromium — CDP-param mocks
+    // alone cannot prove the browser honors awaitPromise as the shim expects.
+    await expect(view.webContents.executeJavaScript("40 + 2")).resolves.toBe(42);
+    await expect(view.webContents.executeJavaScript("(async () => 42)()")).resolves.toBe(42);
+    await expect(
+      view.webContents.executeJavaScript(
+        "(async () => new Promise((resolve) => setTimeout(() => resolve('deferred'), 20)))()",
+      ),
+    ).resolves.toBe("deferred");
+    const objectResult = await view.webContents.executeJavaScript(
+      "(async () => ({ href: location.href, ready: document.readyState }))()",
+    );
+    expect(objectResult).toMatchObject({ href: expect.stringContaining("127.0.0.1") });
+    await expect(
+      view.webContents.executeJavaScript(
+        "(async () => { throw new Error('controlled async rejection'); })()",
+      ),
+    ).rejects.toThrow(/controlled async rejection/);
+    await expect(view.webContents.executeJavaScript("null.x")).rejects.toThrow(
+      /Cannot read propert/,
+    );
+  }, 30_000);
+
+  it("resolves isolated-world evaluation with the same parity in the real browser", async () => {
+    await expect(
+      view.webContents.executeJavaScriptInIsolatedWorld(977, [
+        { code: "(async () => 'isolated-async-ok')()" },
+      ]),
+    ).resolves.toBe("isolated-async-ok");
+    await expect(
+      view.webContents.executeJavaScriptInIsolatedWorld(977, [{ code: "'isolated-sync'" }]),
+    ).resolves.toBe("isolated-sync");
+    await expect(
+      view.webContents.executeJavaScriptInIsolatedWorld(977, [
+        { code: "throw new Error('isolated sync rejection')" },
+      ]),
+    ).rejects.toThrow(/isolated sync rejection/);
+  }, 30_000);
 });
