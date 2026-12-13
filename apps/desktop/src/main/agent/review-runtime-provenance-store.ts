@@ -26,6 +26,17 @@ function parseJsonArray(value: string): unknown[] {
   return Array.isArray(parsed) ? parsed : [];
 }
 
+/** Tolerant outcome parse: a malformed lease_cancel_outcome_json must never
+ * crash readers/scanners — it is semantically uncertain, so it reads as null
+ * (eligible for reconciliation) rather than aborting the whole scan. */
+function parseOutcomeJson(value: string | null): unknown {
+  try {
+    return JSON.parse(value ?? "null");
+  } catch {
+    return null;
+  }
+}
+
 function readRow(row: Record<string, unknown>): ReviewRuntimeProvenanceRow {
   return {
     reviewId: row.review_id as string,
@@ -36,7 +47,7 @@ function readRow(row: Record<string, unknown>): ReviewRuntimeProvenanceRow {
     manifestSelected: (row.manifest_selected as string | null) ?? null,
     runtimeEventRefs: parseJsonArray(row.runtime_event_refs_json as string),
     diagnosticRefs: parseJsonArray(row.diagnostic_refs_json as string),
-    leaseCancelOutcome: JSON.parse((row.lease_cancel_outcome_json as string) ?? "null"),
+    leaseCancelOutcome: parseOutcomeJson((row.lease_cancel_outcome_json as string) ?? null),
     runtimeReadyObservedBeforeReviewStart: row.runtime_ready_observed_before_review_start === 1,
     localExecutionFallbackObserved: row.local_execution_fallback_observed === 1,
     localAnalysisLabel: (row.local_analysis_label as string | null) ?? null,
@@ -116,14 +127,43 @@ export function markReviewRuntimeReady(
     );
 }
 
-/** Persist the lease cancellation outcome and merge cancellation event refs. */
+function refKey(ref: unknown): string | null {
+  if (typeof ref !== "object" || ref === null) return null;
+  const record = ref as Record<string, unknown>;
+  if (!Number.isInteger(record.sequence) || typeof record.type !== "string") return null;
+  // Stable factual key: the RuntimeManager journal position. consumer/request
+  // discriminate events sharing a sequence across operations when present.
+  const discriminator = [record.consumerId, record.requestId, record.operationId]
+    .filter((part) => typeof part === "string")
+    .join(":");
+  return `${record.type}:${record.sequence}:${discriminator}`;
+}
+
+function mergeEventRefsDistinct(existing: unknown[], additions: unknown[]): unknown[] {
+  const seen = new Set(existing.map(refKey).filter((key) => key !== null));
+  const merged = [...existing];
+  for (const addition of additions) {
+    const key = refKey(addition);
+    if (key !== null) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    merged.push(addition);
+  }
+  return merged;
+}
+
+/** Persist the lease cancellation outcome and merge cancellation event refs.
+ * Refs are deduplicated by their stable factual journal key — repeated
+ * reconciliations (e.g. release_error followed by a later boot) must never
+ * duplicate entries. */
 export function markReviewRuntimeLeaseCancelOutcome(
   input: { reviewRunId: string; outcome: unknown; runtimeEventRefs: unknown[] },
   db?: DatabaseSync,
 ): void {
   const database = db ?? getDatabase();
   const current = readReviewRuntimeProvenance(input.reviewRunId, database);
-  const merged = [...(current?.runtimeEventRefs ?? []), ...input.runtimeEventRefs];
+  const merged = mergeEventRefsDistinct(current?.runtimeEventRefs ?? [], input.runtimeEventRefs);
   database
     .prepare(
       `update agent_review_runtime_provenance set

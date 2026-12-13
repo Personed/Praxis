@@ -11,6 +11,7 @@ import {
 } from "../main/agent/model-service";
 import { recoverInterruptedReviewContextExecutions } from "../main/agent/review-context-execution";
 import { ReviewDeliveryStore } from "../main/agent/review-delivery-store";
+import { reconcileReviewRuntimeLeases } from "../main/agent/review-runtime-recovery";
 import {
   reconcileOrphanedAgentRunsAtStartup,
   shutdownAgentRuntime,
@@ -121,6 +122,22 @@ async function main(): Promise<void> {
     });
   } catch (error) {
     console.warn("[startup] Could not scan for interrupted review attempts.", error);
+  }
+  // RuntimeManager lease reconciliation runs BEFORE the delivery outbox
+  // recovery publishes anything: a review result must never be published
+  // while its consumer lease is still silently unreconciled. The scan is
+  // paginated, RPC-timeout-bounded and deadline-bounded — it cannot hang the
+  // boot, and any residual rows stay eligible for the next one.
+  try {
+    const reconciliation = await reconcileReviewRuntimeLeases();
+    if (reconciliation.failed > 0 || reconciliation.residual > 0) {
+      console.warn(
+        "[startup] Runtime lease reconciliation incomplete; rows remain eligible next boot.",
+        reconciliation,
+      );
+    }
+  } catch (error) {
+    console.warn("[startup] Could not scan runtime leases for reconciliation.", error);
   }
   try {
     new ReviewDeliveryStore().recoverPending((scope, error) => {
