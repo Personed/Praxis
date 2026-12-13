@@ -109,9 +109,9 @@ export async function runRev003ConsumerProbeEntrypoint(
   }
 
   const completed = composition.classification === "positive_composition_completed";
-  const measured =
-    composition.artifactMeasurements !== undefined &&
-    Object.keys(composition.artifactMeasurements).length > 0;
+  // Honest measurement: true only when EVERY exported artifact was factually
+  // measured (sha256/sizeBytes at execution); partial coverage stays false.
+  const measured = composition.measurementCoverageComplete === true;
   writeAtomicJson(resolve(resultPath), {
     ...base,
     // NEVER proof_pass in this slice: positive-only execution is mechanism,

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -128,6 +128,14 @@ function invokeMock(calls: Array<{ channel: string }>) {
   });
 }
 
+function diagnosticsMock() {
+  return vi.fn(async (_operationId: string, directory: string) => {
+    const path = join(directory, "diagnostics.json");
+    writeFileSync(path, JSON.stringify({ schemaVersion: 1, operationId: _operationId }));
+    return { path, externalSharing: false as const };
+  });
+}
+
 const readyEvent: KiriRuntimeEvent = {
   sequence: 3,
   type: "operation.ready",
@@ -139,17 +147,15 @@ describe("consumer positive composition", () => {
   it("completes the positive path and exports factual artifacts with correlated trace", async () => {
     seedTerminalExecution("review-1", "child-1");
     const calls: Array<{ channel: string }> = [];
+    const rootDir = artifactRoot();
     const result = await runConsumerPositiveComposition({
       rpcPort: 1,
       rpcToken: "token",
-      artifactRoot: artifactRoot(),
+      artifactRoot: rootDir,
       db,
       invoke: invokeMock(calls) as never,
       readEvents: vi.fn(async () => [readyEvent]) as never,
-      exportDiagnostics: vi.fn(async () => ({
-        path: join(artifactRoot(), "x"),
-        externalSharing: false as const,
-      })) as never,
+      exportDiagnostics: diagnosticsMock() as never,
     });
 
     expect(result.classification).toBe("positive_composition_completed");
@@ -246,6 +252,13 @@ describe("consumer positive composition", () => {
       expect(measurement.sizeBytes).toBeGreaterThan(0);
       expect(measurement.measuredAtExecution).toBe(true);
       expect(result.artifactPaths[name]).toBeDefined();
+    }
+    // Regression: diagnostics is measured and coverage is complete over
+    // EVERY exported artifact path — partial coverage would be dishonest.
+    expect(result.artifactMeasurements?.["runtime-diagnostics"]).toBeDefined();
+    expect(result.measurementCoverageComplete).toBe(true);
+    for (const name of Object.keys(result.artifactPaths)) {
+      expect(result.artifactMeasurements?.[name]).toBeDefined();
     }
 
     // Lease release strictly derived from the factual confirmed outcome.
@@ -423,10 +436,7 @@ describe("consumer positive composition", () => {
       db,
       invoke: invokeMock(calls2) as never,
       readEvents: vi.fn(async () => [readyEvent]) as never,
-      exportDiagnostics: vi.fn(async () => ({
-        path: "x",
-        externalSharing: false as const,
-      })) as never,
+      exportDiagnostics: diagnosticsMock() as never,
     });
     expect(completed.classification).toBe("positive_composition_completed");
     expect((completed.trace as { events: Array<{ createdAt: string }> }).events[2]?.createdAt).toBe(

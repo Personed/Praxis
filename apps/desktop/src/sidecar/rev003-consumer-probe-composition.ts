@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -34,16 +34,21 @@ import { invokeProductIpcOverWebsocket } from "./rev003-consumer-probe-transport
  * (provenance, events, settlements, agent_runs) are observation only.
  */
 
-/** Bounded wait for preparation+execution. Derivation: the dominant cost is
- * the Kiri runtime preparation in the packaged Linux x64 host — the runtime
- * install/verify pipeline is network and host dependent and strictly bounded
- * by the RuntimeManager itself; the deterministic loopback reviewer settles
- * in seconds once preparation completes. 900s is a conservative harness bound
- * chosen strictly above the preparation pipeline's own stage timeouts so that
- * a genuine preparation can always finish, while a wedged one still
- * classifies honestly instead of hanging the boot — it is never a product
- * criterion and produces no fallback. */
-const COMPOSITION_TIMEOUT_MS = 900_000;
+/** Bounded wait for preparation+execution, derived exactly from the factual
+ * productive limits: the productive readiness wait in
+ * `runtime-reverse.ts` is `preparationWaitMs = 60 * 60_000` (3_600_000ms) —
+ * itself covering the RuntimeManager's own stage budgets on a cold host
+ * (artifact download timeout 920s in adapters.rs, Linux install budget
+ * 1800s, capability verification). The composition can never cut legitimate
+ * cold-host preparation short, so the bound starts at the full productive
+ * ceiling and adds only the post-readiness execution margin: the
+ * deterministic loopback reviewer settles in seconds once generation
+ * starts, but schema-corrective retry can require a second generation and
+ * settlement/publication add pipeline overhead — 300s covers that pipeline
+ * with a wide margin. Total 3_900_000ms is a harness bound derived from
+ * product facts, never a product criterion, and a timeout still classifies
+ * honestly with no fallback. */
+const COMPOSITION_TIMEOUT_MS = 3_600_000 + 300_000;
 const POLL_INTERVAL_MS = 500;
 const LEASE_RELEASE_GRACE_MS = 20_000;
 
@@ -67,16 +72,23 @@ function assertContained(path: string, root: string): void {
 
 /** FIXTURE SETUP ONLY — disposable direct SQL for workspace/origin seeding.
  * This is the ONLY place direct SQL writes happen in the probe; review start,
- * model config, runtime config and provenance never use it. */
-function insertFixtureOrigin(workspace: string, compositeModelId: string, db: DatabaseSync): void {
+ * model config, runtime config and provenance never use it. Ids are unique
+ * per composition execution: plain INSERT fails loudly on collision rather
+ * than masking reused stale fixture state. */
+function insertFixtureOrigin(
+  workspace: string,
+  compositeModelId: string,
+  ids: { workspaceId: string; sessionId: string },
+  db: DatabaseSync,
+): void {
   const at = now();
-  // insert-or-ignore: fixture seeding is idempotent so repeated probe
-  // executions against the same disposable user-data do not collide.
-  db.prepare(`insert or ignore into workspaces (id, root_path, display_name, last_opened_at, created_at)
-    values ('workspace', ?, 'Workspace', ?, ?)`).run(workspace, at, at);
-  db.prepare(`insert or ignore into agent_sessions (
+  db.prepare(`insert into workspaces (id, root_path, display_name, last_opened_at, created_at)
+    values (?, ?, 'Workspace', ?, ?)`).run(ids.workspaceId, workspace, at, at);
+  db.prepare(`insert into agent_sessions (
     id, workspace_id, title, cwd, status, runtime, model, parent_session_id, created_at, updated_at
-  ) values ('origin', 'workspace', 'Origin', ?, 'idle', 'pi-sdk', ?, null, ?, ?)`).run(
+  ) values (?, ?, 'Origin', ?, 'idle', 'pi-sdk', ?, null, ?, ?)`).run(
+    ids.sessionId,
+    ids.workspaceId,
     workspace,
     compositeModelId,
     at,
@@ -189,7 +201,17 @@ export type ConsumerProbeCompositionResult = {
     | Record<string, { sha256: string; sizeBytes: number; measuredAtExecution: true }>
     | undefined;
   trace?: Record<string, unknown> | undefined;
+  /** True only when EVERY exported artifact path is factually measured. */
+  measurementCoverageComplete?: boolean | undefined;
 };
+
+function coverageComplete(
+  paths: Record<string, string>,
+  measurements: Record<string, unknown>,
+): boolean {
+  const keys = Object.keys(paths);
+  return keys.length > 0 && keys.every((key) => key in measurements);
+}
 
 export async function runConsumerPositiveComposition(input: {
   rpcPort: number;
@@ -249,8 +271,13 @@ export async function runConsumerPositiveComposition(input: {
       });
       durableMutations.push("model:upsert-custom-provider", "model:set-default");
 
-      // 3. FIXTURE-SETUP-ONLY direct SQL: workspace/origin seeding.
-      insertFixtureOrigin(gitFixture.workspace, configured.modelId, db);
+      // 3. FIXTURE-SETUP-ONLY direct SQL: workspace/origin seeding with
+      // execution-unique ids — never masked reuse of stale fixture rows.
+      const fixtureIds = {
+        workspaceId: `probe-workspace-${randomUUID()}`,
+        sessionId: `probe-origin-${randomUUID()}`,
+      };
+      insertFixtureOrigin(gitFixture.workspace, configured.modelId, fixtureIds, db);
 
       // 4. Kiri runtime gate exclusively through product IPC.
       const runtimeConfig = {
@@ -278,7 +305,13 @@ export async function runConsumerPositiveComposition(input: {
         port: input.rpcPort,
         token: input.rpcToken,
         channel: IPC_CHANNELS.reviewStart,
-        args: [{ cwd: gitFixture.workspace, sessionId: "origin", workspaceId: "workspace" }],
+        args: [
+          {
+            cwd: gitFixture.workspace,
+            sessionId: fixtureIds.sessionId,
+            workspaceId: fixtureIds.workspaceId,
+          },
+        ],
         timeoutMs: 30_000,
       });
       const admission = admissionResult.value;
@@ -399,6 +432,14 @@ export async function runConsumerPositiveComposition(input: {
           mkdirSync(diagnosticsDir, { recursive: true });
           const exported = await exportDiagnostics(operationId, diagnosticsDir);
           artifactPaths["runtime-diagnostics"] = exported.path;
+          // Diagnostics is measured like every other exported artifact —
+          // measurement coverage must be complete, never partial.
+          const bytes = readFileSync(exported.path);
+          artifactMeasurements["runtime-diagnostics"] = {
+            sha256: createHash("sha256").update(bytes).digest("hex"),
+            sizeBytes: bytes.length,
+            measuredAtExecution: true,
+          };
           diagnosticsExported = true;
         } catch (error) {
           diagnosticsError = error instanceof Error ? error.message : String(error);
@@ -500,6 +541,8 @@ export async function runConsumerPositiveComposition(input: {
         runtimeReadyObservedBeforeReviewStart:
           provenance?.runtimeReadyObservedBeforeReviewStart ?? false,
         localExecutionFallbackObserved: provenance?.localExecutionFallbackObserved ?? false,
+        localAnalysisPresented: (provenance?.localAnalysisLabel ?? null) !== null,
+        localAnalysisLabel: provenance?.localAnalysisLabel ?? null,
         leaseCancelOutcome:
           leaseRelease.leaseCancelOutcome === "release_observed" ? "release_observed" : null,
         leaseDerivation: leaseRelease.derivation,
@@ -549,7 +592,9 @@ export async function runConsumerPositiveComposition(input: {
       // ONLY when every positive fact is factual and complete.
       const completionGaps: string[] = [];
       if (terminal.state !== "completed") {
-        completionGaps.push(`terminal settlement state is ${terminal.state}, not completed`);
+        completionGaps.push(
+          `terminal settlement state is ${terminal.state}, not completed — the productive review execution did not complete positively`,
+        );
       }
       if (readyObserved === null) completionGaps.push("runtime_ready_observed fact missing");
       if (startRequested === null) {
@@ -571,6 +616,7 @@ export async function runConsumerPositiveComposition(input: {
           error: `positive execution did not complete factually: ${completionGaps.join("; ")}`,
           artifactPaths,
           artifactMeasurements,
+          measurementCoverageComplete: coverageComplete(artifactPaths, artifactMeasurements),
           trace: trace as unknown as Record<string, unknown>,
         };
       }
@@ -582,6 +628,7 @@ export async function runConsumerPositiveComposition(input: {
         consumerId,
         artifactPaths,
         artifactMeasurements,
+        measurementCoverageComplete: coverageComplete(artifactPaths, artifactMeasurements),
         trace: trace as unknown as Record<string, unknown>,
       };
     } finally {
