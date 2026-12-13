@@ -37,9 +37,34 @@ process_alive() {
   [[ "$state" != "Z" && "$state" != "X" && -n "$state" ]]
 }
 
+# A process GROUP is alive while any member (including the leader) exists in
+# it — the leader exiting first never means the group is gone. pgrep -g
+# counts members factually; zombies inside the group are transient (their
+# parent reaps them) and the bounded wait absorbs the race.
+group_alive() {
+  local pgid="$1"
+  pgrep -g "$pgid" >/dev/null 2>&1
+}
+
+# Cross-UID factual termination: a process that changed UID (the nobody
+# harness drops into the unprivileged user) cannot be signalled by the runner
+# user — the direct kill fails with EPERM and the group survives forever.
+# CI runners have passwordless sudo for exactly this host-side lifecycle
+# purpose; `sudo -n` never prompts and fails closed when unavailable. This
+# grants no privilege to the product — it only ends processes the harness
+# itself started.
+kill_group() {
+  local pgid="$1" signal="$2"
+  kill -"$signal" -- "-$pgid" 2>/dev/null && return 0
+  if command -v sudo >/dev/null 2>&1; then
+    sudo -n kill -"$signal" -- "-$pgid" 2>/dev/null && return 0
+  fi
+  return 1
+}
+
 
 usage() {
-  echo "usage: $0 --writable-root PATH [--result-timeout-ms MS] -- COMMAND [ARG...]" >&2
+  echo "usage: $0 --writable-root PATH [--lifecycle-path PATH] [--result-timeout-ms MS] -- COMMAND [ARG...]" >&2
   exit 64
 }
 
@@ -53,12 +78,18 @@ command -v setsid >/dev/null 2>&1 || {
 }
 
 writable_root=""
+lifecycle_path=""
 result_timeout_ms="${MODUS_REV003_EXECUTION_RESULT_TIMEOUT_MS:-4500000}"
 while (($#)); do
   case "$1" in
     --writable-root)
       (($# >= 2)) || usage
       writable_root="$2"
+      shift 2
+      ;;
+    --lifecycle-path)
+      (($# >= 2)) || usage
+      lifecycle_path="$2"
       shift 2
       ;;
     --result-timeout-ms)
@@ -153,18 +184,31 @@ while true; do
 done
 finished_wait_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-# Terminate the process group factually: SIGTERM bounded grace, then SIGKILL.
-termination="process_already_exited"
-if process_alive "$target_pid"; then
-  kill -TERM -- "-$target_pid" 2>/dev/null || true
+# Terminate the process GROUP factually — never inferred from the leader
+# alone: the leader may exit first while children survive in the same PGID,
+# and host-side lifecycle means the group ends, not just the leader.
+termination="group_already_exited"
+if group_alive "$target_pid"; then
+  kill_group "$target_pid" TERM || true
   grace=0
-  while process_alive "$target_pid" && (( grace < 10000 )); do
+  while group_alive "$target_pid" && (( grace < 10000 )); do
     sleep 0.2
     grace=$((grace + 200))
   done
-  if process_alive "$target_pid"; then
-    kill -KILL -- "-$target_pid" 2>/dev/null || true
-    termination="sigkill_escalated"
+  if group_alive "$target_pid"; then
+    kill_group "$target_pid" KILL || true
+    # Bounded final wait: SIGKILL is factually inescapable, so the group must
+    # empty; the bound only guards host-side observation.
+    final_wait=0
+    while group_alive "$target_pid" && (( final_wait < 5000 )); do
+      sleep 0.2
+      final_wait=$((final_wait + 200))
+    done
+    if group_alive "$target_pid"; then
+      termination="sigkill_group_survived_inconclusive"
+    else
+      termination="sigkill_escalated"
+    fi
   else
     termination="sigterm_observed"
   fi
@@ -174,7 +218,13 @@ wait "$target_pid" 2>/dev/null
 target_status=$?
 set -e
 
-lifecycle_path="$writable_root/execution-lifecycle.json"
+# The lifecycle record lives OUTSIDE the writable root by default: harnesses
+# that chown the root to the unprivileged target (preparation_blocked) must
+# never make host-side diagnostic writing impossible.
+if [[ -z "$lifecycle_path" ]]; then
+  lifecycle_path="$(dirname "$writable_root")/execution-lifecycle.json"
+fi
+mkdir -p "$(dirname "$lifecycle_path")"
 node --input-type=module -e '
   import { writeFileSync } from "node:fs";
   const lifecycle = {

@@ -17,6 +17,29 @@ process_alive() {
   [[ "$state" != "Z" && "$state" != "X" && -n "$state" ]]
 }
 
+# See run-rev003-consumer-probe-execution.sh: group aliveness is factual via
+# pgrep -g; the leader exiting first never implies the group is gone.
+group_alive() {
+  local pgid="$1"
+  pgrep -g "$pgid" >/dev/null 2>&1
+}
+
+# Cross-UID factual termination: a process that changed UID (the nobody
+# harness drops into the unprivileged user) cannot be signalled by the runner
+# user — the direct kill fails with EPERM and the group survives forever.
+# CI runners have passwordless sudo for exactly this host-side lifecycle
+# purpose; `sudo -n` never prompts and fails closed when unavailable. This
+# grants no privilege to the product — it only ends processes the harness
+# itself started.
+kill_group() {
+  local pgid="$1" signal="$2"
+  kill -"$signal" -- "-$pgid" 2>/dev/null && return 0
+  if command -v sudo >/dev/null 2>&1; then
+    sudo -n kill -"$signal" -- "-$pgid" 2>/dev/null && return 0
+  fi
+  return 1
+}
+
 
 usage() {
   echo "usage: $0 --writable-root PATH --ready-timeout-ms MS [--result-timeout-ms MS] -- COMMAND [ARG...]" >&2
@@ -87,7 +110,9 @@ for probe_env in \
   MODUS_REV003_CONSUMER_PROBE_CONTROL \
   MODUS_REV003_PROBE_CRASH_PHASE \
   MODUS_REV003_PROBE_DISABLE_KIRI_REVERSE \
-  MODUS_REV003_PROBE_MALFORMED_OPERATION; do
+  MODUS_REV003_PROBE_MALFORMED_OPERATION \
+  GITHUB_RUN_ID \
+  GITHUB_RUN_ATTEMPT; do
   if [[ -v $probe_env ]]; then
     target_env+=("$probe_env=${!probe_env}")
   fi
@@ -186,9 +211,10 @@ result_path="${MODUS_REV003_CONSUMER_PROBE_RESULT:-}"
 result_seen=false
 waited_ms=0
 # Bounded wait for the probe result. This is a lifecycle/CI bound only —
-# it never shortens or parametrizes the productive 60-minute runtime wait,
-# which the composition enforces internally and which stays well below this
-# outer bound in every honest execution path.
+# it never shortens or parametrizes the productive 60-minute runtime wait.
+# In the crash/restart path the composition settles before that productive
+# wait whenever the harness works honestly, because the restart path does not
+# re-run preparation; the bound here guards only against a hung composition.
 while true; do
   if [[ -n "$result_path" && -f "$result_path" ]]; then
     result_seen=true
@@ -207,17 +233,26 @@ done
 
 # Terminate the restarted process group factually: SIGTERM first, escalate
 # to SIGKILL after a bounded grace.
-termination="not_needed"
-if process_alive "$second_pid"; then
-  kill -TERM -- "-$second_pid" 2>/dev/null || true
+termination="group_already_exited"
+if group_alive "$second_pid"; then
+  kill_group "$second_pid" TERM || true
   grace=0
-  while process_alive "$second_pid" && (( grace < 10000 )); do
+  while group_alive "$second_pid" && (( grace < 10000 )); do
     sleep 0.2
     grace=$((grace + 200))
   done
-  if process_alive "$second_pid"; then
-    kill -KILL -- "-$second_pid" 2>/dev/null || true
-    termination="sigkill_escalated"
+  if group_alive "$second_pid"; then
+    kill_group "$second_pid" KILL || true
+    final_wait=0
+    while group_alive "$second_pid" && (( final_wait < 5000 )); do
+      sleep 0.2
+      final_wait=$((final_wait + 200))
+    done
+    if group_alive "$second_pid"; then
+      termination="sigkill_group_survived_inconclusive"
+    else
+      termination="sigkill_escalated"
+    fi
   else
     termination="sigterm_observed"
   fi

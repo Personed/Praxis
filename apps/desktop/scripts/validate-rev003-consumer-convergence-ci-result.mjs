@@ -11,7 +11,7 @@
 // - correlation fields must follow the ci-<run> convention;
 // - honest invariants must be present and true.
 
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
 
 const validOutcomes = new Set(["proof_pass", "proof_failed", "infrastructure_inconclusive"]);
@@ -70,23 +70,49 @@ export function validateRev003ConsumerConvergenceCiResult(document, options = {}
     }
   }
 
-  // correlation shape
+  // correlation shape — required on EVERY result, including early infra
   const correlation = document.externalCorrelation;
-  if (document.proofOutcome !== undefined && correlation !== undefined) {
-    if (!correlation || typeof correlation !== "object") {
-      fail(errors, "externalCorrelation object required");
-    } else {
-      if (!/^ci-.+/.test(correlation.observationRunId ?? ""))
-        fail(errors, "externalCorrelation.observationRunId must follow the ci-<run> convention");
-      if (!/^ci-.+/.test(correlation.observationAttemptId ?? ""))
-        fail(
-          errors,
-          "externalCorrelation.observationAttemptId must follow the ci-<attempt> convention",
-        );
-      if (correlation.nonProductiveCorrelationOnly !== true)
-        fail(errors, "externalCorrelation.nonProductiveCorrelationOnly must be true");
-    }
+  if (!correlation || typeof correlation !== "object" || Array.isArray(correlation)) {
+    fail(errors, "externalCorrelation object required");
+  } else {
+    if (!/^ci-.+/.test(correlation.observationRunId ?? ""))
+      fail(errors, "externalCorrelation.observationRunId must follow the ci-<run> convention");
+    if (!/^ci-.+/.test(correlation.observationAttemptId ?? ""))
+      fail(
+        errors,
+        "externalCorrelation.observationAttemptId must follow the ci-<attempt> convention",
+      );
+    if (correlation.nonProductiveCorrelationOnly !== true)
+      fail(errors, "externalCorrelation.nonProductiveCorrelationOnly must be true");
+    if (correlation.provenanceSourceOfTruth !== "consumer_convergence_productive_execution_facts")
+      fail(
+        errors,
+        "externalCorrelation.provenanceSourceOfTruth must name the productive execution facts",
+      );
   }
+
+  // minimum spec fields on every result
+  nonEmpty(errors, "rawArtifactRoot", document.rawArtifactRoot);
+  if (!document.platform || document.platform.os !== "linux" || document.platform.arch !== "x64")
+    fail(errors, "platform must be exactly {os:linux, arch:x64} — the probe is linux x64 scoped");
+  if (
+    !document.executions ||
+    typeof document.executions !== "object" ||
+    Array.isArray(document.executions)
+  )
+    fail(
+      errors,
+      "executions object required (empty object is honest for pre-execution infra failure)",
+    );
+  for (const key of [
+    "orchestratorNeverWritesResultOnBehalfOfProduct",
+    "productiveRuntimeTimeoutUnchangedAt60Minutes",
+    "hostSideLifecycleNeverDependsOnProductSelfExit",
+  ]) {
+    if (document[key] !== true) fail(errors, `${key} must be true`);
+  }
+  if (document.proofOutcome === "proof_failed")
+    nonEmpty(errors, "inconclusiveOrFailureReason", document.inconclusiveOrFailureReason);
 
   // factual path validation — proof_pass requires real, contained artifacts
   const artifactRoot = options.artifactRoot ?? document.rawArtifactRoot;
@@ -95,18 +121,24 @@ export function validateRev003ConsumerConvergenceCiResult(document, options = {}
     if (typeof document.evidenceDocumentPath === "string" && document.evidenceDocumentPath) {
       if (!existsSync(document.evidenceDocumentPath))
         fail(errors, "proof_pass requires an existing evidence document");
-      else if (
-        typeof artifactRoot === "string" &&
-        artifactRoot.length > 0 &&
-        !containedIn(artifactRoot, document.evidenceDocumentPath) &&
-        !containedIn(
-          resolve(document.evidenceDocumentPath, "..", ".."),
-          document.evidenceDocumentPath,
+      else {
+        // Non-tautological containment: the evidence document must live inside
+        // the result file's own output tree or inside the raw artifact root.
+        const anchors = [];
+        if (typeof options.resultPath === "string" && options.resultPath.length > 0)
+          anchors.push(resolve(options.resultPath, ".."));
+        if (typeof artifactRoot === "string" && artifactRoot.length > 0) anchors.push(artifactRoot);
+        if (
+          anchors.length > 0 &&
+          !anchors.some((anchor) => containedIn(anchor, document.evidenceDocumentPath))
         )
-      ) {
-        // The evidence document lives beside the result in the output dir or
-        // inside the artifact tree; it must never point outside both.
-        fail(errors, "evidenceDocumentPath escapes the artifact tree");
+          fail(errors, "evidenceDocumentPath escapes the probe output trees");
+        // Correlation result↔evidence: the canonical filename is fixed.
+        if (!document.evidenceDocumentPath.endsWith("consumer-convergence-evidence.json"))
+          fail(
+            errors,
+            "evidenceDocumentPath must name the canonical consumer-convergence-evidence.json",
+          );
       }
     }
     const executions = document.executions;
@@ -134,6 +166,37 @@ export function validateRev003ConsumerConvergenceCiResult(document, options = {}
     nonEmpty(errors, "inconclusiveOrFailureReason", document.inconclusiveOrFailureReason);
   }
 
+  // Backend adjudication — topLevelCiIdentityForbidden: the canonical
+  // evidence identity (runId/attemptId) is the probe-side measurement
+  // execution identity, NEVER the raw GitHub CI identity. GitHub identity
+  // belongs only in externalCorrelation. Verified factually from the evidence
+  // document whenever it is readable.
+  if (
+    typeof document.evidenceDocumentPath === "string" &&
+    document.evidenceDocumentPath.length > 0 &&
+    existsSync(document.evidenceDocumentPath)
+  ) {
+    try {
+      const evidence = JSON.parse(readFileSync(document.evidenceDocumentPath, "utf8"));
+      const rawRunId = (correlation?.observationRunId ?? "").replace(/^ci-/, "");
+      const rawAttemptId = (correlation?.observationAttemptId ?? "").replace(/^ci-/, "");
+      if (rawRunId.length > 0 && evidence.runId === rawRunId)
+        fail(
+          errors,
+          "topLevelCiIdentityForbidden: evidence runId is the raw CI run id — probe-side measurement identity required",
+        );
+      if (rawAttemptId.length > 0 && evidence.attemptId === rawAttemptId)
+        fail(
+          errors,
+          "topLevelCiIdentityForbidden: evidence attemptId is the raw CI attempt id — probe-side measurement identity required",
+        );
+      if (typeof evidence.runId === "string" && !evidence.runId.startsWith("probe-"))
+        fail(errors, "evidence runId must be the probe-side measurement identity (probe-*)");
+    } catch {
+      fail(errors, "evidence document unreadable for identity validation");
+    }
+  }
+
   return { valid: errors.length === 0, errors };
 }
 
@@ -157,7 +220,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     );
     process.exit(1);
   }
-  const validation = validateRev003ConsumerConvergenceCiResult(document);
+  const validation = validateRev003ConsumerConvergenceCiResult(document, {
+    resultPath: resolve(path),
+  });
   if (!validation.valid) {
     console.error(`invalid ci probe result: ${validation.errors.join("; ")}`);
     process.exit(1);

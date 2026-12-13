@@ -17,7 +17,7 @@ function writeFixtureTarget(dir) {
     target,
     `#!/usr/bin/env bash
 set -euo pipefail
-dbdir="\${XDG_CONFIG_HOME:-\$XDG_DATA_HOME}/modus"
+dbdir="\${XDG_CONFIG_HOME:-$XDG_DATA_HOME}/modus"
 mkdir -p "$dbdir"
 db="$dbdir/kiri-runtime.sqlite"
 node --input-type=module -e '
@@ -114,9 +114,12 @@ describe("crash/restart harness factual behavior (Linux-only)", () => {
     expect(script).not.toContain("run_target()");
     expect(script).toContain("refusing dirty writable root");
     // Phase 2 lifecycle: never foreground-without-return again.
-    expect(script).toContain('kill -TERM -- "-$second_pid"');
-    expect(script).toContain('kill -KILL -- "-$second_pid"');
+    expect(script).toContain('kill_group "$second_pid" TERM');
+    expect(script).toContain('kill_group "$second_pid" KILL');
     expect(script).toContain("resultSeen");
     expect(script).toContain("neverWritesProbeResultOnBehalfOfProduct");
+    // Group-based + cross-UID termination (same adjudicated lifecycle).
+    expect(script).toContain("group_alive()");
+    expect(script).toContain("sudo -n kill");
   });
 });

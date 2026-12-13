@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 // REV-003 consumer-convergence probe orchestrator.
 //
 // Reads the factual per-execution outputs of the 8 isolated probe executions
@@ -20,7 +21,19 @@
 // - everything else is infrastructure_inconclusive — which never counts as
 //   proof and breaks any consecutive-pass counting.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import {
@@ -63,7 +76,7 @@ function externalCorrelation() {
  * only product fact), the host-side lifecycle record, and the artifact
  * inventory the product measured. */
 export function collectExecutionFacts(executionRoot) {
-  const lifecycle = readJsonIfExists(join(executionRoot, "writable", "execution-lifecycle.json"));
+  const lifecycle = readJsonIfExists(join(executionRoot, "execution-lifecycle.json"));
   const resultPath = join(executionRoot, "writable", "probe-output", "result.json");
   const result = readJsonIfExists(resultPath);
   const artifactRoot = join(executionRoot, "writable", "probe-output", "artifacts");
@@ -100,10 +113,18 @@ export function buildProbeManifest(input) {
     };
   });
 
+  // Backend adjudication (Interpretation A): the canonical runId/attemptId
+  // are the probe-side identity of THIS measurement execution — generated
+  // factually by the orchestrator, unique, registered in the manifest, stable
+  // within the execution. GitHub CI identity belongs ONLY in
+  // externalCorrelation. Rationale: one canonical document covers positive +
+  // 7 controls, each with their own productive review runs — no single
+  // productive runId could represent them.
+  const measurementEntropy = `${Date.now().toString(36)}-${process.pid.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   return {
     rawArtifactRoot: rawRoot,
-    runId: process.env.GITHUB_RUN_ID ?? "local",
-    attemptId: process.env.GITHUB_RUN_ATTEMPT ?? "local",
+    runId: `probe-run-${measurementEntropy}`,
+    attemptId: "probe-attempt-1",
     externalCorrelation: externalCorrelation(),
     packagedInstallEvidencePath: join(rawRoot, "packaged-install-evidence.json"),
     positive: {
@@ -116,6 +137,216 @@ export function buildProbeManifest(input) {
     controls,
     executions,
   };
+}
+
+/**
+ * Immutable-input retention/deduplication (Backend-adjudicated policy):
+ *
+ * Large runtime payload inputs (ONNX weights, runtime binaries) are byte-
+ * identical across all 8 isolated executions; keeping 8 copies would make the
+ * raw artifact hundreds of MiB. Policy:
+ *
+ * 1. BEFORE any exclusion, every candidate input is measured factually per
+ *    execution: path, sha256, sizeBytes — measured on the real file present,
+ *    never assumed from a pin.
+ * 2. Exactly ONE physical copy of each distinct digest is retained at
+ *    `<rawRoot>/immutable-inputs/<digest>/<basename>`; the duplicates are
+ *    removed and reference the retained copy by digest.
+ * 3. Dynamic/causal evidence is NEVER deduplicated: anything under
+ *    probe-output, sqlite state, logs, and json artifacts is excluded from
+ *    candidacy by construction, and only files >= 1 MiB identical across at
+ *    least two executions qualify.
+ * 4. The exact list of excluded paths per execution is recorded here.
+ * 5. A path that is large in multiple executions but whose digests DIFFER is
+ *    an integrity violation: input bytes that should be immutable diverged —
+ *    classified as infrastructure_inconclusive of integrity (never pass,
+ *    never proof_failed without causal product evidence).
+ */
+const immutableInputMinBytes = 1_048_576;
+const dynamicEvidenceExclusion =
+  /probe-output|\.(sqlite|sqlite3|db|db-wal|db-shm|log|json|txt|md)(-wal|-shm)?$/i;
+
+function walkFiles(root) {
+  const out = [];
+  const stack = [root];
+  while (stack.length > 0) {
+    const dir = stack.pop();
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) stack.push(full);
+      else if (entry.isFile()) out.push(full);
+    }
+  }
+  return out;
+}
+
+function sha256File(path) {
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+export function measureImmutableInputs(manifest, rawRoot) {
+  const registry = {
+    policy:
+      "fail-closed deduplication of immutable inputs: measured before exclusion; one physical copy per distinct digest; dynamic/causal evidence (probe-output, sqlite, logs, json) never deduplicated; digest divergence at the same path across executions is an integrity violation classified as infrastructure_inconclusive",
+    candidates: [],
+    excludedPathsByExecution: {},
+    integrityViolations: [],
+    retainedCopies: [],
+  };
+
+  // Collect large non-dynamic files per execution.
+  const perExecution = {};
+  for (const name of executionOrder) {
+    const writable = join(rawRoot, "executions", name, "writable");
+    if (!existsSync(writable)) continue;
+    const files = walkFiles(writable).filter((file) => {
+      const relative = file.slice(writable.length + 1);
+      if (dynamicEvidenceExclusion.test(relative)) return false;
+      try {
+        return statSync(file).size >= immutableInputMinBytes;
+      } catch {
+        return false;
+      }
+    });
+    perExecution[name] = files.map((file) => ({
+      path: file,
+      relative: file.slice(writable.length + 1),
+      sha256: sha256File(file),
+      sizeBytes: statSync(file).size,
+    }));
+  }
+
+  // Group by relative path: the same logical input across executions.
+  const byRelative = new Map();
+  for (const [name, files] of Object.entries(perExecution)) {
+    for (const file of files) {
+      if (!byRelative.has(file.relative)) byRelative.set(file.relative, []);
+      byRelative.get(file.relative).push({ execution: name, ...file });
+    }
+  }
+
+  const digestCounts = new Map();
+  for (const files of Object.values(perExecution))
+    for (const file of files)
+      digestCounts.set(file.sha256, (digestCounts.get(file.sha256) ?? 0) + 1);
+
+  for (const [relative, instances] of byRelative) {
+    if (instances.length < 2) {
+      // unique to one execution — potentially dynamic evidence; retained in place.
+      continue;
+    }
+    const digests = new Set(instances.map((instance) => instance.sha256));
+    if (digests.size > 1) {
+      registry.integrityViolations.push({
+        relativePath: relative,
+        detail: `input present in ${instances.length} executions with ${digests.size} distinct digests — immutable input bytes diverged`,
+        instances: instances.map((instance) => ({
+          execution: instance.execution,
+          sha256: instance.sha256,
+          sizeBytes: instance.sizeBytes,
+        })),
+      });
+      continue;
+    }
+    // identical immutable input — dedupe: one physical copy retained.
+    const digest = instances[0].sha256;
+    const retainedName = `${relative.split("/").pop()}`;
+    const retainedPath = join(rawRoot, "immutable-inputs", digest, retainedName);
+    registry.candidates.push({
+      relativePath: relative,
+      sha256: digest,
+      sizeBytes: instances[0].sizeBytes,
+      provenance: "execution_writable_root_runtime_input",
+      instances: instances.map((instance) => ({
+        execution: instance.execution,
+        path: instance.path,
+        sha256: instance.sha256,
+        sizeBytes: instance.sizeBytes,
+      })),
+      retainedCopy: retainedPath,
+      copiesRemoved: instances.slice(1).map((instance) => instance.path),
+    });
+  }
+  return registry;
+}
+
+/** Execute the deduplication exactly as recorded in the registry — AFTER the
+ * manifest documenting every measurement has been written. Never touches
+ * dynamic evidence; failure leaves files in place (upload merely larger). */
+export function executeImmutableInputDeduplication(registry) {
+  for (const candidate of registry.candidates) {
+    try {
+      const firstInstance = candidate.instances[0].path;
+      mkdirSync(dirname(candidate.retainedCopy), { recursive: true });
+      if (!existsSync(candidate.retainedCopy)) copyFileSync(firstInstance, candidate.retainedCopy);
+      // verify the retained copy matches the measured digest before removing
+      const retainedDigest = sha256File(candidate.retainedCopy);
+      if (retainedDigest !== candidate.sha256) {
+        candidate.copyError = `retained copy digest mismatch — copies left in place`;
+        continue;
+      }
+      const removed = [];
+      for (const path of candidate.copiesRemoved.concat([firstInstance])) {
+        try {
+          unlinkSync(path);
+          removed.push(path);
+        } catch {
+          // leave in place — honest, merely larger upload
+        }
+      }
+      candidate.excludedPaths = removed;
+    } catch (error) {
+      candidate.copyError = error instanceof Error ? error.message : String(error);
+    }
+  }
+  return registry;
+}
+
+/** Validate the factual violation artifact of one control: it must exist
+ * inside the execution artifact root (realpath containment), be parseable,
+ * record observedStatus exactly "control_violation", and carry a structured
+ * non-empty violations list. Anything less is measurement infrastructure
+ * incompleteness — NEVER product-defect evidence. */
+export function validateViolationArtifactEvidence(manifest, kind) {
+  const facts = manifest.executions?.[kind];
+  if (!facts) return { valid: false, reason: "execution facts missing" };
+  const artifactName = `${kind}-control.json`;
+  const artifactPath = facts.artifactPaths?.[artifactName];
+  if (typeof artifactPath !== "string" || artifactPath.length === 0)
+    return { valid: false, reason: "violation artifact path absent" };
+  const root = facts.artifactRoot;
+  try {
+    // fs imports are module-level in this file
+    const rootReal = realpathSync(root);
+    const fullReal = realpathSync(artifactPath);
+    if (fullReal !== rootReal && !fullReal.startsWith(`${rootReal}/`))
+      return { valid: false, reason: "violation artifact escapes its execution root" };
+    if (!existsSync(fullReal)) return { valid: false, reason: "violation artifact missing" };
+    const parsed = JSON.parse(readFileSync(fullReal, "utf8"));
+    if (parsed.observedStatus !== "control_violation")
+      return {
+        valid: false,
+        reason: `artifact observedStatus ${JSON.stringify(parsed.observedStatus)} is not exactly control_violation`,
+      };
+    if (!Array.isArray(parsed.violations) || parsed.violations.length === 0)
+      return { valid: false, reason: "artifact carries no structured violations list" };
+    if (
+      !parsed.violations.every((violation) => typeof violation === "string" && violation.length > 0)
+    )
+      return { valid: false, reason: "violations list is not structured factual strings" };
+    return { valid: true, violations: parsed.violations };
+  } catch (error) {
+    return {
+      valid: false,
+      reason: `violation artifact unreadable: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
 }
 
 /** Tripartite classification over the factual manifest and assembly outcome. */
@@ -143,7 +374,7 @@ export function classifyProofOutcome(input) {
           : null,
       violation:
         typeof result?.proofOutcome === "string" &&
-        result.proofOutcome.includes("control_violation"),
+        result.proofOutcome.replace(/_non_probatory$/, "") === "control_violation",
     };
   });
 
@@ -157,28 +388,63 @@ export function classifyProofOutcome(input) {
   );
   const assemblyAccepted = assembly?.assembled === true;
 
-  // proof_failed requires sufficient INDEPENDENT violation evidence: a
-  // control_violation factually observed in at least one control whose own
-  // execution was complete (result present, induction consumed). Simultaneous
-  // violation + incompleteness elsewhere still counts as proof_failed only
-  // because the violation evidence is itself complete and independent.
-  if (
-    violations.length > 0 &&
-    violations.every((state) => state.resultSeen) &&
-    assemblyAccepted !== undefined
-  ) {
+  const coverageCompleteForFailure = missingResults.length === 0;
+  // proof_failed requires sufficient INDEPENDENT violation evidence: the
+  // factual violation artifact of each violating control must exist inside
+  // its execution root, be parseable, record observedStatus exactly
+  // "control_violation" and carry a structured violations list. A claimed
+  // violation whose artifact is missing/corrupt/incomplete is measurement
+  // infrastructure incompleteness — NEVER product-defect evidence.
+  if (violations.length > 0 && violations.every((state) => state.resultSeen)) {
+    const artifactChecks = violations.map((state) => ({
+      kind: state.kind,
+      check: validateViolationArtifactEvidence(manifest, state.kind),
+    }));
+    if (artifactChecks.every((entry) => entry.check.valid)) {
+      return {
+        proofOutcome: "proof_failed",
+        reason: `control violation factually evidenced in: ${violations.map((state) => state.kind).join(", ")}`,
+        controlStates,
+      };
+    }
+    const invalid = artifactChecks.filter((entry) => !entry.check.valid);
     return {
-      proofOutcome: "proof_failed",
-      reason: `control violation factually observed in: ${violations.map((state) => state.kind).join(", ")}`,
+      proofOutcome: "infrastructure_inconclusive",
+      reason: `violation claimed but factual artifact invalid (${invalid.map((entry) => `${entry.kind}: ${entry.check.reason}`).join("; ")}) — measurement incompleteness is never product-defect evidence`,
       controlStates,
     };
   }
+  // Backend adjudication: canonical contradiction (contract/correlation
+  // contradicted by the artifacts themselves) with COMPLETE coverage is
+  // proof_failed — it is causal factual evidence about the product. Host-side
+  // integrity ambiguity (hash mismatch, containment escape) is NEVER
+  // proof_failed: measurement integrity uncertainty is not product evidence;
+  // recurrence across executions is a harness-compromise signal for its own
+  // investigation. Missing/incomplete coverage is always inconclusive.
+  if (
+    assembly?.assembled === false &&
+    assembly.category === "canonical_contradiction" &&
+    coverageCompleteForFailure
+  ) {
+    return {
+      proofOutcome: "proof_failed",
+      reason: `canonical contradiction with complete artifact coverage: ${assembly.reason}`,
+      controlStates,
+    };
+  }
+
+  // Immutable-input integrity: digest divergence at the same logical input
+  // path across executions is measurement-integrity ambiguity — never a pass
+  // (and never proof_failed without causal product evidence).
+  const integrityViolations = manifest.immutableInputRetention?.integrityViolations ?? [];
+  const integrityAmbiguous = integrityViolations.length > 0;
 
   if (
     positiveCompleted &&
     allControlsCanonical &&
     missingResults.length === 0 &&
-    assemblyAccepted
+    assemblyAccepted &&
+    !integrityAmbiguous
   ) {
     return {
       proofOutcome: "proof_pass",
@@ -189,6 +455,10 @@ export function classifyProofOutcome(input) {
   }
 
   const gaps = [];
+  if (integrityAmbiguous)
+    gaps.push(
+      `immutable input integrity violations: ${integrityViolations.map((v) => v.relativePath).join(", ")} — host-side integrity ambiguity, never pass nor proof_failed without causal product evidence`,
+    );
   if (missingResults.length > 0)
     gaps.push(`product results missing for: ${missingResults.join(", ")}`);
   if (!positiveCompleted && executions.positive.resultSeen)
@@ -214,10 +484,28 @@ export function orchestrateConsumerConvergenceProbe(input) {
   mkdirSync(outputDir, { recursive: true });
 
   const manifest = buildProbeManifest({ rawRoot });
+  // Immutable-input retention: measure factually BEFORE any exclusion, then
+  // record the full registry in the manifest; the physical dedupe runs only
+  // after the manifest write below.
+  const immutableInputRetention = measureImmutableInputs(manifest, rawRoot);
+  manifest.immutableInputRetention = immutableInputRetention;
   atomicWriteJson(join(outputDir, "consumer-convergence-orchestrator-manifest.json"), {
     schemaVersion: 1,
     kind: "rev003-consumer-convergence-orchestrator-manifest",
     externalCorrelation: manifest.externalCorrelation,
+    immutableInputRetention: {
+      policy: immutableInputRetention.policy,
+      candidates: immutableInputRetention.candidates.map((candidate) => ({
+        relativePath: candidate.relativePath,
+        sha256: candidate.sha256,
+        sizeBytes: candidate.sizeBytes,
+        provenance: candidate.provenance,
+        instances: candidate.instances,
+        retainedCopy: candidate.retainedCopy,
+        copiesRemoved: candidate.copiesRemoved,
+      })),
+      integrityViolations: immutableInputRetention.integrityViolations,
+    },
     executions: Object.fromEntries(
       Object.entries(manifest.executions).map(([name, facts]) => [
         name,
@@ -233,6 +521,10 @@ export function orchestrateConsumerConvergenceProbe(input) {
       "this manifest records facts only; it never writes results in the product's name and never infers outcomes",
   });
 
+  // The manifest now documents every measurement; physical deduplication may
+  // run. Dynamic evidence is never touched by construction.
+  executeImmutableInputDeduplication(immutableInputRetention);
+
   // Assembly: fail-closed. Rejection is an honest outcome, never hidden.
   let assembly;
   try {
@@ -244,20 +536,25 @@ export function orchestrateConsumerConvergenceProbe(input) {
         error instanceof AssemblyRejection
           ? error.message
           : `unexpected assembly error: ${error instanceof Error ? error.message : String(error)}`,
+      category: error instanceof AssemblyRejection ? error.category : "incomplete",
     };
   }
 
   let evidencePath = null;
   let rejectionPath = null;
+  // Canonical evidence lives INSIDE the raw artifact root — same pattern as
+  // the hidden-view probe (raw/rev003-hidden-view-evidence.json): every proof
+  // artifact stays contained in the raw root the workflow uploads.
   if (assembly.assembled === true) {
-    evidencePath = join(outputDir, "consumer-convergence-evidence.json");
+    evidencePath = join(rawRoot, "consumer-convergence-evidence.json");
     atomicWriteJson(evidencePath, assembly.document);
   } else {
-    rejectionPath = join(outputDir, "assembly-rejection.json");
+    rejectionPath = join(rawRoot, "assembly-rejection.json");
     atomicWriteJson(rejectionPath, {
       schemaVersion: 1,
       kind: "rev003-consumer-convergence-assembly-rejection",
       reason: assembly.reason,
+      category: assembly.category ?? "incomplete",
       honestInvariant:
         "the canonical evidence document is never written when assembly validation fails; absence of evidence is not proof failure",
       rejectedAt: new Date().toISOString(),
@@ -294,6 +591,8 @@ export function orchestrateConsumerConvergenceProbe(input) {
     rawArtifactRoot: rawRoot,
     evidenceDocumentPath: evidencePath,
     assemblyRejectionPath: rejectionPath,
+    assemblyRejectionCategory: assembly.assembled === false ? assembly.category : null,
+    hostIntegrityAmbiguityNeverProofFailed: true,
     platform: { os: "linux", arch: "x64" },
     packageInstallEvidencePath: join(rawRoot, "packaged-install-evidence.json"),
     executions: executionsSummary,

@@ -35,9 +35,26 @@ describe("consumer-convergence workflow structural pins", () => {
   it("keeps execution non-blocking for evidence collection but enforcement tripartite", () => {
     expect(workflow).toContain("continue-on-error: true");
     expect(workflow).toContain("if: always()");
-    // enforcement passes only on proof_pass
-    expect(workflow).toContain('if [[ "$outcome" != "proof_pass" ]]');
     expect(workflow).toContain("infrastructure_inconclusive never counts as proof");
+  });
+
+  it("enforcement is fail-closed: proof_pass without valid evidence/result never passes", () => {
+    // Regression: validator failure suppressed, absent evidence accepted, and
+    // gate reading only the outcome allowed fake proof_pass. All three are
+    // now hard requirements.
+    expect(workflow).toContain('[[ "$RESULT_VALID" == "true" ]]');
+    expect(workflow).toContain('[[ "$EVIDENCE_VALID" == "true" ]]');
+    expect(workflow).toContain("canonical evidence missing or invalid");
+    // correlation result↔evidence factually enforced
+    expect(workflow).toContain("result↔evidence correlation");
+    expect(workflow).toContain("consumer-convergence-probe/raw/consumer-convergence-evidence.json");
+    // evidence lives inside the raw root (hidden-view pattern)
+    expect(workflow).toContain("raw/consumer-convergence-evidence.json");
+  });
+
+  it("has a separate fallback diagnostics upload when the raw upload fails", () => {
+    expect(workflow).toContain("steps.raw-upload.outcome == 'failure'");
+    expect(workflow).toContain("rev003-consumer-convergence-fallback-diagnostics-");
   });
 
   it("uploads raw artifacts unconditionally with run/attempt correlation", () => {
@@ -95,6 +112,39 @@ describe("ci probe script structural pins", () => {
     expect(ciProbeScript).toContain("MODUS_REV003_PROBE_DISABLE_KIRI_REVERSE=1");
     expect(ciProbeScript).toContain("MODUS_REV003_PROBE_MALFORMED_OPERATION=ensureReady");
     expect(ciProbeScript).toContain("MODUS_REV003_CONSUMER_PROBE_CONTROL");
+  });
+
+  it("preparation_blocked does not strip probe envs through external sudo", () => {
+    // Regression: sudo env_reset removes MODUS_REV003_* — the nobody harness
+    // must be invoked directly; it enters the unprivileged user itself with
+    // explicit env assignments.
+    expect(ciProbeScript).not.toContain('sudo -n "$nobody_harness"');
+    const nobodyHarness = readFileSync(
+      join(__dirname, "run-rev003-preparation-blocked-unprivileged.sh"),
+      "utf8",
+    );
+    expect(nobodyHarness).toContain("sudo -n -u nobody env");
+    // GITHUB_RUN_ID/ATTEMPT correlation propagated through every harness.
+    for (const harness of [
+      "run-rev003-preparation-blocked-unprivileged.sh",
+      "run-rev003-crash-restart-preserved-user-data.sh",
+      "run-rev003-consumer-probe-execution.sh",
+    ]) {
+      const content = readFileSync(join(__dirname, harness), "utf8");
+      expect(content, `${harness} must propagate GITHUB_RUN_ID`).toContain("GITHUB_RUN_ID");
+      expect(content, `${harness} must propagate GITHUB_RUN_ATTEMPT`).toContain(
+        "GITHUB_RUN_ATTEMPT",
+      );
+    }
+  });
+
+  it("install evidence timestamps are captured around the real transaction", () => {
+    const startCapture = ciProbeScript.indexOf('install_started_at="$(date');
+    const aptInstall = ciProbeScript.indexOf("apt-get install -y");
+    const finishCapture = ciProbeScript.indexOf('install_finished_at="$(date');
+    expect(startCapture).toBeGreaterThan(-1);
+    expect(startCapture).toBeLessThan(aptInstall);
+    expect(finishCapture).toBeGreaterThan(aptInstall);
   });
 
   it("never writes a probe result in the product's name", () => {

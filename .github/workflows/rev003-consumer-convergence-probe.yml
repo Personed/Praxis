@@ -108,44 +108,86 @@ jobs:
 
       - name: Validate ci probe result structure
         if: always()
+        id: result-validation
         run: |
           result=consumer-convergence-probe/consumer-convergence-ci-probe-result.json
           if [[ ! -f "$result" ]]; then
             echo "ci probe result json missing — driver-level infrastructure failure"
-            echo "result_missing=true" >> "$GITHUB_ENV"
+            echo "result_valid=false" >> "$GITHUB_OUTPUT"
+          elif node apps/desktop/scripts/validate-rev003-consumer-convergence-ci-result.mjs "$result"; then
+            echo "result_valid=true" >> "$GITHUB_OUTPUT"
           else
-            node apps/desktop/scripts/validate-rev003-consumer-convergence-ci-result.mjs "$result" || echo "result_invalid=true" >> "$GITHUB_ENV"
+            echo "result_valid=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Validate canonical evidence document when present
         if: always()
+        id: evidence-validation
         run: |
-          evidence=consumer-convergence-probe/consumer-convergence-evidence.json
+          evidence=consumer-convergence-probe/raw/consumer-convergence-evidence.json
           if [[ -f "$evidence" ]]; then
-            node --input-type=module -e '
+            if node --input-type=module -e '
               const { validateRev003ConsumerConvergenceEvidence } = await import("./apps/desktop/scripts/validate-rev003-consumer-convergence-evidence.mjs");
               const { readFileSync } = await import("node:fs");
-              const document = JSON.parse(readFileSync("consumer-convergence-probe/consumer-convergence-evidence.json", "utf8"));
+              const document = JSON.parse(readFileSync("consumer-convergence-probe/raw/consumer-convergence-evidence.json", "utf8"));
               const validation = validateRev003ConsumerConvergenceEvidence(document, { root: "consumer-convergence-probe/raw/evidence" });
               if (!validation.valid) {
                 console.error("canonical evidence validation failed: " + validation.errors.join("; "));
                 process.exit(1);
               }
               console.log("canonical evidence valid");
-            '
+            '; then
+              echo "evidence_valid=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "evidence_valid=false" >> "$GITHUB_OUTPUT"
+            fi
           else
-            echo "no canonical evidence document — assembly rejected or executions incomplete (honest outcome)"
+            echo "no canonical evidence document — assembly rejected or executions incomplete"
+            echo "evidence_valid=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Enforcement gate — exit 0 only on proof_pass
+      - name: Enforcement gate — exit 0 only on factual proof_pass
         if: always()
+        env:
+          RESULT_VALID: ${{ steps.result-validation.outputs.result_valid }}
+          EVIDENCE_VALID: ${{ steps.evidence-validation.outputs.evidence_valid }}
         run: |
           result=consumer-convergence-probe/consumer-convergence-ci-probe-result.json
           outcome=$(node -e 'try{console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).proofOutcome ?? "missing")}catch{console.log("missing")}' "$result" 2>/dev/null || echo missing)
-          echo "proof outcome: $outcome"
+          echo "proof outcome: $outcome | result_valid=$RESULT_VALID | evidence_valid=$EVIDENCE_VALID"
           echo "proof_outcome=$outcome" >> "$GITHUB_ENV"
-          if [[ "$outcome" != "proof_pass" ]]; then
-            echo "ENFORCEMENT: outcome is $outcome — only proof_pass passes the gate. infrastructure_inconclusive never counts as proof; proof_failed is a factual product violation."
+          fail=0
+          [[ "$outcome" == "proof_pass" ]] || { echo "ENFORCEMENT: outcome is $outcome — only proof_pass passes"; fail=1; }
+          [[ "$RESULT_VALID" == "true" ]] || { echo "ENFORCEMENT: ci result validator did not accept the result — invalid results never pass"; fail=1; }
+          [[ "$EVIDENCE_VALID" == "true" ]] || { echo "ENFORCEMENT: canonical evidence missing or invalid — proof_pass without validated evidence is impossible"; fail=1; }
+          # Correlation result↔evidence: the result must point at the exact
+          # evidence document inside the raw root, and the evidence identity
+          # must be the probe-side measurement identity (never raw CI ids).
+          if (( fail == 0 )); then
+            node --input-type=module -e '
+              const { readFileSync, existsSync } = await import("node:fs");
+              const result = JSON.parse(readFileSync("consumer-convergence-probe/consumer-convergence-ci-probe-result.json", "utf8"));
+              const expected = "consumer-convergence-probe/raw/consumer-convergence-evidence.json";
+              const normalize = (p) => (p ?? "").replace(/^\/+/, "").replace(/^\.\//, "");
+              const pointed = normalize(result.evidenceDocumentPath);
+              if (!pointed.endsWith("consumer-convergence-probe/raw/consumer-convergence-evidence.json") && pointed !== expected && !pointed.endsWith("raw/consumer-convergence-evidence.json")) {
+                console.error(`ENFORCEMENT: result evidenceDocumentPath ${result.evidenceDocumentPath} does not correlate with the canonical evidence inside the raw root`);
+                process.exit(1);
+              }
+              if (!existsSync(expected)) {
+                console.error("ENFORCEMENT: canonical evidence document missing inside raw root");
+                process.exit(1);
+              }
+              const evidence = JSON.parse(readFileSync(expected, "utf8"));
+              if (!String(evidence.runId).startsWith("probe-")) {
+                console.error("ENFORCEMENT: evidence runId is not the probe-side measurement identity");
+                process.exit(1);
+              }
+              console.log("result↔evidence correlation factual");
+            ' || fail=1
+          fi
+          if (( fail != 0 )); then
+            echo "ENFORCEMENT FAILED — infrastructure_inconclusive never counts as proof; proof_failed is a factual product violation; invalid/absent evidence never passes."
             exit 1
           fi
 
@@ -163,9 +205,27 @@ jobs:
 
       - name: Upload raw probe artifacts
         if: always()
+        id: raw-upload
         uses: actions/upload-artifact@v4
         with:
           name: rev003-consumer-convergence-raw-${{ github.run_id }}-${{ github.run_attempt }}
           path: consumer-convergence-probe/
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Fallback diagnostics upload when the raw upload fails
+        if: always() && steps.raw-upload.outcome == 'failure'
+        run: |
+          mkdir -p probe-fallback-diagnostics
+          cp -r consumer-convergence-probe/diagnostics probe-fallback-diagnostics/ 2>/dev/null || true
+          find consumer-convergence-probe -name "*.json" -path "*raw*" -size -1M -exec cp {} probe-fallback-diagnostics/ \; 2>/dev/null || true
+          echo "fallback diagnostics collected at $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> probe-fallback-diagnostics/fallback-marker.txt
+
+      - name: Upload fallback diagnostics artifact
+        if: always() && steps.raw-upload.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rev003-consumer-convergence-fallback-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: probe-fallback-diagnostics/
           retention-days: 30
           if-no-files-found: warn

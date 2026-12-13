@@ -51,9 +51,7 @@ describe("consumer probe execution runner lifecycle (Linux-only)", () => {
         );
         expect(result.status).toBe(0);
         expect(result.stderr).not.toContain("No such process");
-        const lifecycle = JSON.parse(
-          readFileSync(join(writableRoot, "execution-lifecycle.json"), "utf8"),
-        );
+        const lifecycle = JSON.parse(readFileSync(join(dir, "execution-lifecycle.json"), "utf8"));
         expect(lifecycle.resultSeen).toBe(true);
         expect(["sigterm_observed", "sigkill_escalated", "process_already_exited"]).toContain(
           lifecycle.termination,
@@ -94,7 +92,7 @@ describe("consumer probe execution runner lifecycle (Linux-only)", () => {
         );
         expect(result.status).toBe(72);
         // No fabricated result in the product's name — ever.
-        expect(readFileSync(join(writableRoot, "execution-lifecycle.json"), "utf8")).toContain(
+        expect(readFileSync(join(dir, "execution-lifecycle.json"), "utf8")).toContain(
           '"resultSeen": false',
         );
         let resultExists = true;
@@ -111,16 +109,74 @@ describe("consumer probe execution runner lifecycle (Linux-only)", () => {
     50_000,
   );
 
+  it.skipIf(!isLinux)(
+    "terminates the process GROUP when the leader exits leaving children in the PGID",
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), "probe-exec-pgid-"));
+      try {
+        // The leader spawns a child in the same session and exits immediately:
+        // group termination must still end the child — leader-based inference
+        // would leave it alive forever.
+        const target = join(dir, "fixture-leader-exit.sh");
+        writeFileSync(
+          target,
+          `#!/usr/bin/env bash
+sleep 3600 &
+echo $! > "${dir}/child.pid"
+exit 0
+`,
+        );
+        chmodSync(target, 0o755);
+        const writableRoot = join(dir, "writable");
+        const result = spawnSync(
+          "bash",
+          [
+            runnerPath,
+            "--writable-root",
+            writableRoot,
+            "--result-timeout-ms",
+            "3000",
+            "--",
+            "bash",
+            target,
+          ],
+          { encoding: "utf8", timeout: 40_000 },
+        );
+        expect(result.status).toBe(72);
+        const childPid = readFileSync(join(dir, "child.pid"), "utf8").trim();
+        const alive = spawnSync("kill", ["-0", childPid], { encoding: "utf8" });
+        expect(alive.status, `child ${childPid} must not survive group termination`).not.toBe(0);
+        const lifecycle = JSON.parse(readFileSync(join(dir, "execution-lifecycle.json"), "utf8"));
+        expect(["sigterm_observed", "sigkill_escalated"]).toContain(lifecycle.termination);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    50_000,
+  );
+
   it("structural pins: direct setsid, PGID termination, zombie-safe aliveness", () => {
     const script = execFileSync("cat", [runnerPath], { encoding: "utf8" });
     expect(script).toContain('setsid env "${target_env[@]}" "$@"');
-    expect(script).toContain('kill -TERM -- "-$target_pid"');
-    expect(script).toContain('kill -KILL -- "-$target_pid"');
+    expect(script).toContain('kill_group "$target_pid" TERM');
+    expect(script).toContain('kill_group "$target_pid" KILL');
     // No shell-function wrapping of the backgrounded session.
     expect(script).not.toMatch(/run_target\(\)/);
     // Zombie-safe factual aliveness (kill -0 succeeds on unreaped children).
     expect(script).toContain("process_alive()");
     expect(script).toContain("/proc/$pid/stat");
     expect(script).toContain("neverWritesProbeResultOnBehalfOfProduct");
+    // Group termination is group-based, not leader-inferred.
+    expect(script).toContain("group_alive()");
+    expect(script).toContain("pgrep -g");
+    // Cross-UID termination: processes that changed UID (nobody harness) need
+    // the sudo fallback — direct kill fails with EPERM.
+    expect(script).toContain("kill_group()");
+    expect(script).toContain("sudo -n kill");
+    // Lifecycle record lives OUTSIDE the writable root (nobody harness chowns it).
+    expect(script).toContain(
+      'lifecycle_path="$(dirname "$writable_root")/execution-lifecycle.json"',
+    );
+    expect(script).not.toContain('lifecycle_path="$writable_root/execution-lifecycle.json"');
   });
 });

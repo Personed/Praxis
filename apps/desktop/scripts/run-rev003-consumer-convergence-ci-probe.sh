@@ -47,8 +47,23 @@ write_infra_result() {
       kind: "rev003-consumer-convergence-ci-probe-result",
       proofOutcome: "infrastructure_inconclusive",
       inconclusiveOrFailureReason: process.argv[1],
+      externalCorrelation: {
+        observationRunId: process.env.GITHUB_RUN_ID ? `ci-${process.env.GITHUB_RUN_ID}` : "ci-local",
+        observationAttemptId: process.env.GITHUB_RUN_ATTEMPT ? `ci-${process.env.GITHUB_RUN_ATTEMPT}` : "ci-local",
+        nonProductiveCorrelationOnly: true,
+        provenanceSourceOfTruth: "consumer_convergence_productive_execution_facts",
+      },
+      rawArtifactRoot: process.argv[3],
+      evidenceDocumentPath: null,
+      assemblyRejectionPath: null,
+      platform: { os: "linux", arch: "x64" },
+      packageInstallEvidencePath: null,
+      executions: {},
       infrastructureInconclusiveNeverCountsAsProof: true,
       infrastructureInconclusiveBreaksConsecutivePassCounting: true,
+      orchestratorNeverWritesResultOnBehalfOfProduct: true,
+      productiveRuntimeTimeoutUnchangedAt60Minutes: true,
+      hostSideLifecycleNeverDependsOnProductSelfExit: true,
       claims: {
         productWideReady: false,
         multiplatformSupport: false,
@@ -56,10 +71,12 @@ write_infra_result() {
         consumerConvergenceHomologated: false,
         agentWorkloadSandboxedInRuntime: false,
         temporalStability: false,
+        positiveCompositionExecuted: false,
+        allExecutionsProducedProductResults: false,
       },
     };
     writeFileSync(process.argv[2], JSON.stringify(result, null, 2) + "\n");
-  ' "$reason" "$output_dir/consumer-convergence-ci-probe-result.json"
+  ' "$reason" "$output_dir/consumer-convergence-ci-probe-result.json" "$(realpath "$raw_root")"
 }
 
 if ((${#preflight_failures[@]})); then
@@ -72,6 +89,7 @@ deb_path="$(realpath "${deb_candidates[0]}")"
 log "installing real package $deb_path"
 
 # ------------------------------------------------------- packaged install
+install_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 install_log="$diagnostics_dir/apt-install.log"
 set +e
 sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$deb_path" 2>&1 | tee "$install_log"
@@ -89,8 +107,7 @@ binary=/usr/bin/modus
   exit 0
 }
 
-started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-finished_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+install_finished_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 node --input-type=module -e '
   import { createHash } from "node:crypto";
   import { readFileSync, statSync, writeFileSync } from "node:fs";
@@ -111,10 +128,11 @@ node --input-type=module -e '
     platform: { os: "linux", arch: "x64" },
     startedAt: process.argv[3],
     finishedAt: process.argv[4],
+    timestampsHonest: "startedAt is captured before the apt transaction begins; finishedAt after it completes"
     logPath: "diagnostics/apt-install.log",
   };
   writeFileSync(process.argv[5], JSON.stringify(evidence, null, 2) + "\n");
-' "$deb_path" "$binary" "$started_at" "$finished_at" "$raw_root/packaged-install-evidence.json"
+' "$deb_path" "$binary" "$install_started_at" "$install_finished_at" "$raw_root/packaged-install-evidence.json"
 log "package installed and measured"
 
 # ------------------------------------------------------------- executions
@@ -140,7 +158,7 @@ run_execution() {
     ${control:+MODUS_REV003_CONSUMER_PROBE_CONTROL=$control} \
     MODUS_REV003_CONSUMER_PROBE_RESULT="$result_path" \
     MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT="$artifact_root" \
-    "$@" --writable-root "$exec_root/writable" -- \
+    "$@" --writable-root "$exec_root/writable" --lifecycle-path "$exec_root/execution-lifecycle.json" -- \
     dbus-run-session -- xvfb-run -a "$openbox_wrapper" "$binary" \
     >"$exec_root/runner.stdout.log" 2>"$exec_root/runner.stderr.log"
   local rc=$?
@@ -178,8 +196,8 @@ run_preparation_blocked() {
     MODUS_REV003_CONSUMER_PROBE_CONTROL="preparation_blocked" \
     MODUS_REV003_CONSUMER_PROBE_RESULT="$result_path" \
     MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT="$artifact_root" \
-    "$exec_runner" --writable-root "$exec_root/writable" -- \
-    sudo -n "$nobody_harness" --writable-root "$exec_root/writable" -- \
+    "$exec_runner" --writable-root "$exec_root/writable" --lifecycle-path "$exec_root/execution-lifecycle.json" -- \
+    "$nobody_harness" --writable-root "$exec_root/writable" -- \
     dbus-run-session -- xvfb-run -a "$openbox_wrapper" "$binary" \
     >"$exec_root/runner.stdout.log" 2>"$exec_root/runner.stderr.log"
   local rc=$?

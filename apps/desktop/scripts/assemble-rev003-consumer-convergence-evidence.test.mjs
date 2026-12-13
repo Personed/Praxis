@@ -22,7 +22,12 @@ function minimalManifest(root) {
     runId: "run-1",
     attemptId: "attempt-1",
     packagedInstallEvidencePath: join(root, "packaged-install-evidence.json"),
-    positive: { artifactRoot: root, artifactPaths: {}, artifactMeasurements: {} },
+    positive: {
+      artifactRoot: root,
+      artifactPaths: {},
+      artifactMeasurements: {},
+      result: { proofOutcome: "positive_composition_completed_non_probatory" },
+    },
     controls: canonicalControlOrder.map((kind) => ({
       kind,
       artifactRoot: root,

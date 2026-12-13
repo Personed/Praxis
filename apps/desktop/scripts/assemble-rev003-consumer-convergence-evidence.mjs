@@ -28,6 +28,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
@@ -66,10 +67,31 @@ function atomicWriteJson(path, value) {
   renameSync(temporary, path);
 }
 
-export class AssemblyRejection extends Error {}
+export class AssemblyRejection extends Error {
+  constructor(message, category = "incomplete") {
+    super(message);
+    this.category = category;
+  }
+}
 
-function reject(reasons) {
-  throw new AssemblyRejection(Array.isArray(reasons) ? reasons.join("; ") : String(reasons));
+export const rejectionCategories = Object.freeze({
+  // missing artifacts/controls/executions — coverage incomplete, never a product fact
+  incomplete: "incomplete",
+  // host-side integrity ambiguity (hash mismatch, containment/symlink escape).
+  // Backend adjudication: NEVER proof_failed — measurement integrity uncertainty
+  // is not causal evidence about the product; recurrence across executions is a
+  // harness-compromise signal for its own investigation.
+  host_integrity_ambiguous: "host_integrity_ambiguous",
+  // canonical contract/correlation contradicted with COMPLETE artifact coverage
+  // — factual product contradiction, proof_failed per adjudication
+  canonical_contradiction: "canonical_contradiction",
+});
+
+function reject(reasons, category = "incomplete") {
+  throw new AssemblyRejection(
+    Array.isArray(reasons) ? reasons.join("; ") : String(reasons),
+    category,
+  );
 }
 
 /** realpath-based containment: the source artifact must live inside its
@@ -91,7 +113,10 @@ function containedSourcePath(root, artifactPath, label) {
     reject(`${label}: execution root does not exist: ${root}`);
   }
   if (fullPath !== rootPath && !fullPath.startsWith(`${rootPath}${sep}`))
-    reject(`${label}: artifact escapes its execution root (symlink or path traversal)`);
+    reject(
+      `${label}: artifact escapes its execution root (symlink or path traversal) — host-side integrity ambiguity, never product evidence`,
+      "host_integrity_ambiguous",
+    );
   if (!existsSync(fullPath)) reject(`${label}: artifact missing: ${artifactPath}`);
   return fullPath;
 }
@@ -116,13 +141,35 @@ function copyAndMeasureArtifact(input) {
   if (relativePath.startsWith("/") || relativePath.includes(".."))
     reject(`${label}: evidence relative path escapes the evidence root`);
 
-  // Pre-copy verification: the file bytes must still match what the product
-  // measured at execution time. A mismatch is factual evidence inconsistency.
-  if (productMeasurement && typeof productMeasurement.sha256 === "string") {
-    const current = sha256File(sourcePath);
-    if (current !== productMeasurement.sha256)
+  // Measurement coverage is fail-closed: EVERY copied artifact must carry the
+  // complete productive measurement (sha256 + size + measuredAtExecution).
+  // The only exception is host-produced evidence (packaged install) which the
+  // host itself measured at execution — marked by productMeasurement null and
+  // justified in the descriptor.
+  const hasProductMeasurement =
+    productMeasurement !== null &&
+    typeof productMeasurement?.sha256 === "string" &&
+    /^[a-f0-9]{64}$/.test(productMeasurement.sha256) &&
+    Number.isInteger(productMeasurement?.sizeBytes) &&
+    productMeasurement.sizeBytes > 0 &&
+    productMeasurement?.measuredAtExecution === true;
+  if (!hasProductMeasurement && productMeasurement !== null)
+    reject(
+      `${label}: incomplete productive measurement — coverage is fail-closed, never partial`,
+      "incomplete",
+    );
+
+  let preCopySha256 = null;
+  let preCopySize = null;
+  if (hasProductMeasurement) {
+    // Pre-copy verification: the file bytes must still match what the product
+    // measured at execution time.
+    preCopySha256 = sha256File(sourcePath);
+    preCopySize = statSync(sourcePath).size;
+    if (preCopySha256 !== productMeasurement.sha256 || preCopySize !== productMeasurement.sizeBytes)
       reject(
-        `${label}: source sha256 (${current}) no longer matches the product execution measurement (${productMeasurement.sha256}) — evidence integrity violated`,
+        `${label}: source bytes no longer match the product execution measurement (sha256/size) — host-side integrity ambiguity; adjudicated as never proof_failed and never pass, recurrence signals harness compromise`,
+        "host_integrity_ambiguous",
       );
   }
 
@@ -130,15 +177,43 @@ function copyAndMeasureArtifact(input) {
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(sourcePath, target);
 
-  // Re-measure AFTER copy: the artifactIndex records only what was actually
-  // copied, never the pre-copy measurement.
+  // Re-measure AFTER copy — and require factual equality across the whole
+  // chain: product measurement == source pre-copy == copied post-copy. A
+  // rewrite in the verification→copy window must NEVER be silently accepted
+  // by recording the new bytes.
   const bytes = readFileSync(target);
+  const postCopySha256 = createHash("sha256").update(bytes).digest("hex");
+  const postCopySize = bytes.length;
+  if (hasProductMeasurement) {
+    if (postCopySha256 !== preCopySha256 || postCopySize !== preCopySize)
+      reject(
+        `${label}: copied bytes diverge from the pre-copy source — rewrite in the verification/copy window; host-side integrity ambiguity, never pass nor proof_failed without causal product evidence`,
+        "host_integrity_ambiguous",
+      );
+    if (
+      postCopySha256 !== productMeasurement.sha256 ||
+      postCopySize !== productMeasurement.sizeBytes
+    )
+      reject(
+        `${label}: copied bytes diverge from the product execution measurement — host-side integrity ambiguity`,
+        "host_integrity_ambiguous",
+      );
+  }
   return {
     path: relativePath,
-    sha256: createHash("sha256").update(bytes).digest("hex"),
-    sizeBytes: bytes.length,
+    sha256: postCopySha256,
+    sizeBytes: postCopySize,
     measuredAtExecution: true,
   };
+}
+
+/** Deterministic JSON serialization: sorted keys at every depth so the
+ * recorded measurement is stable and factually derived from the artifact. */
+function deterministicJson(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((entry) => deterministicJson(entry)).join(",")}]`;
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${deterministicJson(value[key])}`).join(",")}}`;
 }
 
 /**
@@ -162,6 +237,16 @@ export function assembleConsumerConvergenceEvidence(manifest) {
   // ---- structural composition: exactly 1 positive + exactly the 7 canonical
   const positive = manifest.positive;
   if (!positive || typeof positive !== "object") failfast("manifest.positive is required");
+  // Positive completion is a hard precondition for assembling ANY evidence:
+  // a failed/cancelled positive execution must never produce a document with
+  // positiveEvidence.observed=true. Positive incompletion is not product
+  // defect evidence — it has many infrastructure causes.
+  const positiveOutcome = positive.result?.proofOutcome ?? null;
+  if (positiveOutcome !== "positive_composition_completed_non_probatory")
+    reject(
+      `positive execution did not complete factually (proofOutcome=${JSON.stringify(positiveOutcome)}) — canonical evidence cannot claim positive observations`,
+      "incomplete",
+    );
   const controls = Array.isArray(manifest.controls) ? manifest.controls : [];
   const controlKinds = controls.map((control) => control?.kind);
   for (const kind of canonicalControlOrder) {
@@ -289,6 +374,10 @@ export function assembleConsumerConvergenceEvidence(manifest) {
   }
 
   // ---- parse artifact CONTENT for factual positive evidence
+  // Derivation discipline (Backend adjudication): NO canonical field is a
+  // literal. Every positiveEvidence/provenance/negativeControls field is
+  // derived from cross-checked artifact content; divergence is a factual
+  // contradiction, absence is incompleteness — never assumed.
   const readCopiedJson = (ref) => {
     const entry = artifactIndex.find((artifact) => artifact.ref === ref);
     if (!entry) reject(`internal: copied artifact ${ref} missing`);
@@ -300,6 +389,7 @@ export function assembleConsumerConvergenceEvidence(manifest) {
   const reviewTrace = readCopiedJson("positive-review-trace");
   const transcript = readCopiedJson("positive-model-transcript");
   const provenanceExport = readCopiedJson("positive-provenance-export");
+  const diagnosticsContent = readCopiedJson("positive-runtime-diagnostics");
   readCopiedJson("positive-lease-release");
 
   const evidenceErrors = [];
@@ -308,72 +398,159 @@ export function assembleConsumerConvergenceEvidence(manifest) {
     return condition === true;
   };
 
+  // -- packagedTauriLinuxX64: factual install success on linux/x64
   const packagedOk =
     installEvidence.installExitStatus === 0 &&
     installEvidence.platform?.os === "linux" &&
     installEvidence.platform?.arch === "x64";
   fact(packagedOk, "packaged install evidence does not show a successful linux/x64 install");
 
+  // -- cross-artifact correlation: reviewId/consumerId/operationId must agree
+  //    EXACTLY across provenance export, review trace and runtime diagnostics.
+  const provenanceIds = {
+    reviewId: provenanceExport.reviewId,
+    consumerId: provenanceExport.consumerId,
+    operationId: provenanceExport.operationId,
+  };
+  const idsComplete = Object.values(provenanceIds).every(
+    (value) => typeof value === "string" && value.length > 0,
+  );
+  fact(idsComplete, "provenance identifiers incomplete");
+  const traceIdMatch =
+    reviewTrace.reviewId === provenanceIds.reviewId &&
+    reviewTrace.consumerId === provenanceIds.consumerId &&
+    reviewTrace.operationId === provenanceIds.operationId;
+  fact(
+    traceIdMatch,
+    "review trace identifiers diverge from provenance — factual correlation contradiction",
+  );
+  const diagnosticsOperation = diagnosticsContent.operation ?? {};
+  const diagnosticsIdMatch =
+    diagnosticsOperation.operationId === provenanceIds.operationId &&
+    diagnosticsOperation.consumerId === provenanceIds.consumerId;
+  fact(
+    diagnosticsIdMatch,
+    "runtime diagnostics operation identifiers diverge from provenance — factual correlation contradiction",
+  );
+
+  // -- realReverseRpcBoundary: boundary-facts ONLY in conjunction with
+  //    diagnostics/provenance (Backend adjudication). The diagnostics must
+  //    factually show the reverse-RPC runtime flow: consumer lease admission
+  //    (ensure_ready.started) and readiness (operation.ready) for the exact
+  //    operation/consumer, terminal state ready.
   const boundaryOk =
     typeof boundaryFacts.transport?.surface === "string" &&
     boundaryFacts.transport.surface.length > 0 &&
     typeof boundaryFacts.transport?.admissionTransport === "string" &&
     boundaryFacts.transport.admissionTransport.length > 0;
-  fact(boundaryOk, "boundary facts do not show the real reverse RPC transport");
+  fact(boundaryOk, "boundary facts do not show the product transport surface");
+  const diagnosticsEvents = Array.isArray(diagnosticsContent.events)
+    ? diagnosticsContent.events
+    : [];
+  const admissionEvent = diagnosticsEvents.find((event) => event?.type === "ensure_ready.started");
+  const readyRuntimeEvent = diagnosticsEvents.find((event) => event?.type === "operation.ready");
+  fact(
+    admissionEvent !== undefined &&
+      admissionEvent?.payload?.consumerId === provenanceIds.consumerId &&
+      readyRuntimeEvent !== undefined &&
+      diagnosticsOperation.state === "ready",
+    "runtime diagnostics do not factually show the reverse-RPC admission/readiness flow for the exact consumer — realReverseRpcBoundary unsupported",
+  );
 
+  // -- productIpcOrUiReviewStart: mechanism derived from the factual trace
+  //    payload, never a literal.
   const traceEvents = Array.isArray(reviewTrace.events) ? reviewTrace.events : [];
-  const reviewStartObserved = traceEvents.some(
+  const reviewStartEvent = traceEvents.find(
     (event) => typeof event?.type === "string" && event.type.includes("review_start_requested"),
   );
-  fact(reviewStartObserved, "review trace does not contain the factual review start event");
+  fact(
+    reviewStartEvent !== undefined,
+    "review trace does not contain the factual review start event",
+  );
+  const startSurface = reviewStartEvent?.payload?.surface;
+  fact(
+    startSurface === "product_ipc" || startSurface === "product_ui",
+    `review start surface ${JSON.stringify(startSurface)} is not a product mechanism`,
+  );
+  const reviewFinishedEvent = traceEvents.find((event) => event?.type === "review_finished");
+  fact(
+    reviewFinishedEvent?.payload?.state === "completed",
+    "review trace does not contain review_finished with state completed — positive completion is not factual",
+  );
 
+  // -- runtimePreparationReadyBeforeReview: ordering derived from factual
+  //    timestamp comparison, never from the provenance boolean alone.
+  const readyObservedEvent = traceEvents.find((event) => event?.type === "runtime_ready_observed");
+  const readyMs = Date.parse(readyObservedEvent?.createdAt ?? "");
+  const startMs = Date.parse(reviewStartEvent?.createdAt ?? "");
+  fact(
+    Number.isFinite(readyMs) && Number.isFinite(startMs) && readyMs < startMs,
+    "factual ordering runtime_ready_observed before review_start_requested is not established by timestamps",
+  );
+  fact(
+    provenanceExport.runtimeReadyObservedBeforeReviewStart === true,
+    "provenance does not factually record runtime ready before review start",
+  );
+
+  // -- controlledDeterministicModel: transcript must be deterministic with
+  //    factual entries and identity.
   const transcriptEntries = Array.isArray(transcript.entries)
     ? transcript.entries
     : Array.isArray(transcript.requests)
       ? transcript.requests
       : [];
   fact(
-    transcriptEntries.length > 0 || transcript.controlledModelLoopbackOnly === true,
-    "controlled model transcript missing factual entries",
+    transcript.deterministic === true && transcriptEntries.length > 0,
+    "controlled model transcript is not deterministic with factual entries",
   );
   const modelIdentity =
     typeof transcript.modelIdentity === "string" && transcript.modelIdentity.length > 0
       ? transcript.modelIdentity
-      : typeof boundaryFacts.runtimeConfigConfirmed === "string"
-        ? boundaryFacts.runtimeConfigConfirmed
-        : null;
+      : null;
   fact(modelIdentity !== null, "controlled model identity not factual in artifacts");
 
-  const readyBeforeStart = provenanceExport.runtimeReadyObservedBeforeReviewStart === true;
-  fact(readyBeforeStart, "provenance does not factually record runtime ready before review start");
+  // -- noSilentLocalFallback
+  fact(
+    provenanceExport.localExecutionFallbackObserved === false,
+    "local execution fallback was observed — positive evidence impossible",
+  );
+  fact(
+    !traceEvents.some(
+      (event) => typeof event?.type === "string" && event.type.includes("fallback"),
+    ),
+    "review trace contains a fallback event — positive evidence impossible",
+  );
 
-  const provenanceComplete =
-    typeof provenanceExport.reviewId === "string" &&
-    provenanceExport.reviewId.length > 0 &&
-    typeof provenanceExport.consumerId === "string" &&
-    provenanceExport.consumerId.length > 0 &&
-    typeof provenanceExport.operationId === "string" &&
-    provenanceExport.operationId.length > 0;
-  fact(provenanceComplete, "provenance identifiers incomplete");
+  // -- lease release outcome factual in provenance
+  fact(
+    provenanceExport.leaseCancelOutcome === "release_observed",
+    "lease release outcome is not release_observed in provenance",
+  );
 
-  const noFallback = provenanceExport.localExecutionFallbackObserved === false;
-  fact(noFallback, "local execution fallback was observed — positive evidence impossible");
-
-  const leaseObserved = provenanceExport.leaseCancelOutcome === "release_observed";
-  fact(leaseObserved, "lease release outcome is not release_observed in provenance");
-
-  if (evidenceErrors.length > 0) reject(evidenceErrors);
+  if (evidenceErrors.length > 0) reject(evidenceErrors, "canonical_contradiction");
 
   // ---- provenance section derived ONLY from the positive provenance export
   if (
     typeof provenanceExport.artifactDigest !== "string" ||
     !/^[a-f0-9]{64}$/.test(provenanceExport.artifactDigest)
   )
-    reject("provenance artifactDigest missing or not a sha256 hex digest");
+    reject(
+      "provenance artifactDigest missing or not a sha256 hex digest",
+      "canonical_contradiction",
+    );
   for (const key of ["artifactVersion", "manifestSelected"]) {
     if (typeof provenanceExport[key] !== "string" || provenanceExport[key].length === 0)
-      reject(`provenance ${key} missing`);
+      reject(`provenance ${key} missing`, "canonical_contradiction");
   }
+
+  // correlationObserved is DERIVED, never literal: the exact cross-artifact
+  // identifier agreement fact-checked above.
+  const correlationObserved = idsComplete && traceIdMatch && diagnosticsIdMatch;
+  if (correlationObserved !== true)
+    reject(
+      "internal: correlation derivation inconsistent with fact checks",
+      "canonical_contradiction",
+    );
 
   const provenance = {
     reviewId: provenanceExport.reviewId,
@@ -386,39 +563,94 @@ export function assembleConsumerConvergenceEvidence(manifest) {
     diagnosticRefs: ["positive-runtime-diagnostics"],
     persistenceRefs: ["positive-provenance-export"],
     leaseCancelOutcome: "release_observed",
-    correlationObserved: true,
+    correlationObserved,
   };
 
-  // ---- negative controls with exact canonical classifications
+  // ---- negative controls: status cross-checked artifact × execution result;
+  // findings derived from factual measurement — never literals.
   const negativeControls = [];
   for (const kind of canonicalControlOrder) {
+    const control = controls.find((candidate) => candidate.kind === kind);
     const controlArtifact = readCopiedJson(`control-${kind}`);
-    const observedStatus = controlArtifact.observedStatus ?? controlArtifact.classification;
-    if (observedStatus !== expectedControlStatuses[kind])
+    const artifactStatus = controlArtifact.observedStatus ?? controlArtifact.classification;
+    if (artifactStatus !== expectedControlStatuses[kind])
       reject(
-        `control ${kind} observed status ${JSON.stringify(observedStatus)} does not match canonical ${expectedControlStatuses[kind]} — the matrix is not factually complete`,
+        `control ${kind} artifact status ${JSON.stringify(artifactStatus)} does not match canonical ${expectedControlStatuses[kind]} — the artifact factually contradicts the canonical expectation`,
+        "canonical_contradiction",
       );
-    const findingsProduced = controlArtifact.facts?.reviewIssuesProducedAsReviewResult === true;
-    if (findingsProduced)
-      reject(`control ${kind} produced review findings as review result — control violation`);
+    // Cross-check artifact × execution result: the product result proofOutcome
+    // must be exactly `<status>_non_probatory`. Divergence is a factual
+    // contradiction, not a pass.
+    const resultOutcome = control?.result?.proofOutcome ?? null;
+    const expectedResultOutcome = `${expectedControlStatuses[kind]}_non_probatory`;
+    if (resultOutcome !== expectedResultOutcome)
+      reject(
+        `control ${kind} execution result ${JSON.stringify(resultOutcome)} diverges from the artifact-observed canonical status — artifact×result contradiction`,
+        resultOutcome === null ? "incomplete" : "canonical_contradiction",
+      );
+    // Real product shape: the fact lives inside observedOutcome (object with
+    // spread facts) — never in a `facts` key. Fail-closed when absent or
+    // ambiguous: a missing measurement is not evidence of absence.
+    const outcomeObject = controlArtifact.observedOutcome;
+    let findingsFact = null;
+    if (outcomeObject && typeof outcomeObject === "object" && !Array.isArray(outcomeObject)) {
+      if (outcomeObject.reviewIssuesProducedAsReviewResult === true) findingsFact = true;
+      else if (outcomeObject.reviewIssuesProducedAsReviewResult === false) findingsFact = false;
+    }
+    if (findingsFact === true)
+      reject(
+        `control ${kind} produced review findings as review result — control violation factually measured`,
+        "canonical_contradiction",
+      );
+    if (findingsFact === null)
+      reject(
+        `control ${kind} artifact does not factually measure reviewIssuesProducedAsReviewResult in observedOutcome — underivable measurement is infrastructure_inconclusive, never assumed false`,
+        "incomplete",
+      );
+    // observedOutcome is DERIVED from the measured artifact — never a
+    // synthetic fallback sentence. Object outcomes are serialized
+    // deterministically (sorted keys) so the document records the actual
+    // measurement; absent/unintelligible outcomes reject the assembly.
+    let derivedOutcome = null;
+    if (
+      typeof controlArtifact.observedOutcome === "string" &&
+      controlArtifact.observedOutcome.length > 0
+    ) {
+      derivedOutcome = controlArtifact.observedOutcome;
+    } else if (
+      outcomeObject &&
+      typeof outcomeObject === "object" &&
+      !Array.isArray(outcomeObject)
+    ) {
+      derivedOutcome = deterministicJson(outcomeObject);
+    }
+    if (derivedOutcome === null || derivedOutcome.length === 0)
+      reject(
+        `control ${kind} artifact outcome absent or unintelligible — no synthetic outcome may be fabricated`,
+        "incomplete",
+      );
     negativeControls.push({
       kind,
-      status: observedStatus,
-      observedOutcome:
-        typeof controlArtifact.observedOutcome === "string"
-          ? controlArtifact.observedOutcome
-          : `canonical ${expectedControlStatuses[kind]} observed in ${kind}-control.json`,
+      status: artifactStatus,
+      observedOutcome: derivedOutcome,
       artifactRefs: [`control-${kind}`],
-      reviewIssuesProducedAsReviewResult: false,
+      reviewIssuesProducedAsReviewResult: findingsFact,
     });
   }
 
   const positiveEvidence = {
     packagedTauriLinuxX64: { observed: true, artifactRefs: ["packaged-install"] },
-    realReverseRpcBoundary: { observed: true, artifactRefs: ["positive-boundary-facts"] },
+    realReverseRpcBoundary: {
+      observed: true,
+      artifactRefs: [
+        "positive-boundary-facts",
+        "positive-runtime-diagnostics",
+        "positive-provenance-export",
+      ],
+    },
     productIpcOrUiReviewStart: {
       observed: true,
-      mechanism: "product_ipc",
+      mechanism: startSurface,
       artifactRefs: ["positive-review-trace"],
     },
     controlledDeterministicModel: {
@@ -447,6 +679,32 @@ export function assembleConsumerConvergenceEvidence(manifest) {
     },
   };
 
+  // artifactsMeasuredAtExecution is DERIVED from measurement coverage: every
+  // copied artifact whose source the product measured must carry
+  // measuredAtExecution:true. Host-measured artifacts (packaged install) are
+  // measured factually by the host at execution by construction.
+  const measurementCoverageComplete = descriptors.every((descriptor) => {
+    // host-produced artifacts (packaged install evidence) are measured by the
+    // host itself at execution — no product measurement exists by design.
+    if (descriptor.productMeasurement === null) return descriptor.ref === "packaged-install";
+    return (
+      typeof descriptor.productMeasurement?.sha256 === "string" &&
+      /^[a-f0-9]{64}$/.test(descriptor.productMeasurement.sha256) &&
+      Number.isInteger(descriptor.productMeasurement?.sizeBytes) &&
+      descriptor.productMeasurement.sizeBytes > 0 &&
+      descriptor.productMeasurement?.measuredAtExecution === true
+    );
+  });
+  if (!measurementCoverageComplete)
+    reject(
+      "product measurement coverage incomplete — artifactsMeasuredAtExecution cannot be derived as true",
+      "incomplete",
+    );
+
+  // reviewResultIntegrity: the first invariant is DERIVED from the matrix
+  // measurements above (every control factually measured zero findings — the
+  // loop rejects otherwise). The remaining three are declarative scope/logic
+  // invariants of the probe design, not measurements — documented as such.
   const document = {
     schemaVersion: 1,
     evidenceKind: "rev003-consumer-convergence-evidence",
@@ -457,13 +715,16 @@ export function assembleConsumerConvergenceEvidence(manifest) {
     platformScope: rev003LinuxX64OwnerScope,
     runId: manifest.runId,
     attemptId: manifest.attemptId,
-    artifactsMeasuredAtExecution: true,
+    artifactsMeasuredAtExecution: measurementCoverageComplete,
     artifactIndex,
     positiveEvidence,
     provenance,
     negativeControls,
     reviewResultIntegrity: {
-      runtimeFailureNeverProducesReviewIssuesAsReviewResult: true,
+      runtimeFailureNeverProducesReviewIssuesAsReviewResult: negativeControls.every(
+        (control) => control.reviewIssuesProducedAsReviewResult === false,
+      ),
+      // Declarative invariants of the probe design — not measurements:
       infrastructureFailureIsNotProofFailure: true,
       infrastructureFailureIsNotProofPass: true,
       controlledModelOutputIsNotProductModelQualityEvidence: true,
@@ -479,7 +740,11 @@ export function assembleConsumerConvergenceEvidence(manifest) {
 
   // ---- canonical validation is the final gate, validator unchanged
   const validation = validateRev003ConsumerConvergenceEvidence(document, { root: evidenceRoot });
-  if (!validation.valid) reject(`canonical validation failed: ${validation.errors.join("; ")}`);
+  if (!validation.valid)
+    reject(
+      `canonical validation failed: ${validation.errors.join("; ")}`,
+      "canonical_contradiction",
+    );
 
   return { assembled: true, document };
 }

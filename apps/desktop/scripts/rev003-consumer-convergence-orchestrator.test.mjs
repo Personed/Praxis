@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -210,8 +218,10 @@ function controlArtifactContent(kind, overrides = {}) {
     kind: `rev003-consumer-negative-control-${kind}`,
     controlKind: kind,
     observedStatus: expectedControlStatuses[kind],
-    observedOutcome: `${kind} behaved as canonically required`,
-    facts: {
+    // REAL product shape: measurement facts live inside observedOutcome as a
+    // spread object — never in a `facts` key.
+    observedOutcome: {
+      narrative: `${kind} behaved as canonically required`,
       agentRunsObserved: 0,
       modelRequestsObserved: 0,
       reviewIssuesProducedAsReviewResult: false,
@@ -323,7 +333,9 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     expect(document.negativeControls).toHaveLength(7);
     expect(document.positiveEvidence.packagedTauriLinuxX64.observed).toBe(true);
     // ci result itself passes the result validator
-    const resultValidation = validateRev003ConsumerConvergenceCiResult(outcome.result);
+    const resultValidation = validateRev003ConsumerConvergenceCiResult(outcome.result, {
+      resultPath: outcome.resultPath,
+    });
     expect(resultValidation).toEqual({ valid: true, errors: [] });
   });
 
@@ -369,7 +381,9 @@ describe("orchestrated assembly — integrated factual fixture", () => {
       controlOverrides: {
         bridge_unavailable: {
           observedStatus: "control_violation",
-          facts: {
+          violations: ["reviewer dispatch observed despite fail-closed expectation"],
+          observedOutcome: {
+            narrative: "reviewer dispatch observed despite fail-closed expectation",
             agentRunsObserved: 2,
             modelRequestsObserved: 1,
             reviewIssuesProducedAsReviewResult: false,
@@ -392,6 +406,105 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     expect(outcome.result.inconclusiveOrFailureReason).toContain("consumer_cancelled");
   });
 
+  it("deduplicates byte-identical immutable inputs with factual manifest registry", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot);
+    // Simulate the runtime payload: a >1MiB binary identical in two executions.
+    const payload = Buffer.alloc(1_100_000, 7);
+    for (const name of ["positive", "bridge_unavailable"]) {
+      const dir = join(
+        rawRoot,
+        "executions",
+        name,
+        "writable",
+        "data",
+        "modus",
+        "kiri-runtime",
+        "linux-x64",
+      );
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "model.onnx"), payload);
+    }
+    const outputDir = join(makeTempDir(), "out");
+    orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    const manifest = JSON.parse(
+      readFileSync(join(outputDir, "consumer-convergence-orchestrator-manifest.json"), "utf8"),
+    );
+    const retention = manifest.immutableInputRetention;
+    expect(retention.candidates.length).toBe(1);
+    const candidate = retention.candidates[0];
+    expect(candidate.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(candidate.sizeBytes).toBe(1_100_000);
+    expect(candidate.instances.length).toBe(2);
+    // one physical copy retained inside the raw root; duplicates removed
+    expect(existsSync(candidate.retainedCopy)).toBe(true);
+    expect(
+      existsSync(
+        join(
+          rawRoot,
+          "executions",
+          "bridge_unavailable",
+          "writable",
+          "data",
+          "modus",
+          "kiri-runtime",
+          "linux-x64",
+          "model.onnx",
+        ),
+      ),
+    ).toBe(false);
+    // dynamic evidence is NEVER deduplicated
+    expect(retention.integrityViolations).toEqual([]);
+  });
+
+  it("digest divergence at the same immutable input path is integrity-inconclusive, never pass", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot);
+    for (const [name, fill] of [
+      ["positive", 7],
+      ["bridge_unavailable", 9],
+    ]) {
+      const dir = join(
+        rawRoot,
+        "executions",
+        name,
+        "writable",
+        "data",
+        "modus",
+        "kiri-runtime",
+        "linux-x64",
+      );
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "model.onnx"), Buffer.alloc(1_100_000, fill));
+    }
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).not.toBe("proof_pass");
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+    expect(outcome.result.inconclusiveOrFailureReason).toContain("integrity");
+  });
+
+  it("never deduplicates dynamic evidence even when byte-identical and large", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot);
+    const payload = Buffer.alloc(1_100_000, 3);
+    for (const name of ["positive", "bridge_unavailable"]) {
+      const dir = join(rawRoot, "executions", name, "writable", "probe-output");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "large-evidence.json"), payload);
+    }
+    const outputDir = join(makeTempDir(), "out");
+    orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    // the probe-output copies must both remain in place
+    for (const name of ["positive", "bridge_unavailable"]) {
+      expect(
+        existsSync(
+          join(rawRoot, "executions", name, "writable", "probe-output", "large-evidence.json"),
+        ),
+      ).toBe(true);
+    }
+  });
+
   it("never writes a result in the product's name — executions without results stay absent", () => {
     const rawRoot = makeTempDir();
     materializeCompleteRawRoot(rawRoot, { omitResultControls: ["lease_release_observed"] });
@@ -412,6 +525,94 @@ describe("orchestrated assembly — integrated factual fixture", () => {
       exists = false;
     }
     expect(exists).toBe(false);
+  });
+});
+
+describe("assembly derivation discipline (Backend audit)", () => {
+  it("positive execution not completed produces NO evidence document", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, { positiveOutcome: "infrastructure_inconclusive" });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.evidencePath).toBeNull();
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+    const rejection = JSON.parse(readFileSync(outcome.rejectionPath, "utf8"));
+    expect(rejection.reason).toContain("did not complete factually");
+  });
+
+  it("real-shape findings measurement true in observedOutcome never becomes false", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      controlOverrides: {
+        preparation_stall: {
+          observedOutcome: {
+            narrative: "findings produced despite stall",
+            reviewIssuesProducedAsReviewResult: true,
+          },
+        },
+      },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.evidencePath).toBeNull();
+    const rejection = JSON.parse(readFileSync(outcome.rejectionPath, "utf8"));
+    expect(rejection.reason).toContain("review findings");
+  });
+
+  it("missing findings measurement is infrastructure_inconclusive, never assumed false", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      controlOverrides: {
+        consumer_cancelled: {
+          observedOutcome: { narrative: "measurement absent" },
+        },
+      },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.evidencePath).toBeNull();
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+    const rejection = JSON.parse(readFileSync(outcome.rejectionPath, "utf8"));
+    expect(rejection.reason).toContain("underivable measurement");
+  });
+
+  it("artifact×result divergence is a factual contradiction, never a pass", () => {
+    const rawRoot = makeTempDir();
+    // artifact says canonical stall status but the execution result disagrees
+    materializeCompleteRawRoot(rawRoot, {
+      controlOutcomes: { preparation_stall: "infrastructure_inconclusive" },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.evidencePath).toBeNull();
+    expect(outcome.result.proofOutcome).toBe("proof_failed");
+    expect(outcome.result.inconclusiveOrFailureReason).toContain("canonical contradiction");
+  });
+
+  it("review trace without review_finished completed produces no evidence", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot);
+    // corrupt the finished state in the positive trace factually
+    const tracePath = join(
+      rawRoot,
+      "executions",
+      "positive",
+      "writable",
+      "probe-output",
+      "artifacts",
+      "consumer-review-trace.json",
+    );
+    const trace = JSON.parse(readFileSync(tracePath, "utf8"));
+    for (const event of trace.events) {
+      if (event.type === "review_finished") event.payload.state = "failed";
+    }
+    writeJson(tracePath, trace);
+    // re-measure honestly: the result measurement now mismatches, which is
+    // host-integrity — but the derivation must reject BEFORE that matters.
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.evidencePath).toBeNull();
+    expect(outcome.result.proofOutcome).not.toBe("proof_pass");
   });
 });
 
@@ -440,13 +641,27 @@ describe("classifyProofOutcome — classification matrix", () => {
       },
     };
     for (const state of controlStates) {
-      executions[state.kind] = {
+      const entry = {
         resultSeen: state.resultSeen && !missing.includes(state.kind),
         result:
           state.resultSeen && !missing.includes(state.kind)
             ? { proofOutcome: state.proofOutcome }
             : null,
       };
+      if (state.violation === true) {
+        // Factual violation artifact on disk — the classifier requires it as
+        // independent evidence; a fabricated manifest without the artifact
+        // must classify inconclusive.
+        const root = makeTempDir();
+        const artifactPath = join(root, `${state.kind}-control.json`);
+        writeJson(artifactPath, {
+          observedStatus: "control_violation",
+          violations: [`${state.kind} violation factually observed`],
+        });
+        entry.artifactRoot = root;
+        entry.artifactPaths = { [`${state.kind}-control.json`]: artifactPath };
+      }
+      executions[state.kind] = entry;
     }
     return { executions };
   }
@@ -459,10 +674,47 @@ describe("classifyProofOutcome — classification matrix", () => {
     expect(outcome.proofOutcome).toBe("proof_pass");
   });
 
-  it("assembly rejection blocks proof_pass even with all executions canonical", () => {
+  it("canonical contradiction with complete coverage is proof_failed per Backend adjudication", () => {
     const outcome = classifyProofOutcome({
       manifest: manifestFor({}),
-      assembly: { assembled: false, reason: "canonical validation failed" },
+      assembly: {
+        assembled: false,
+        reason: "canonical validation failed",
+        category: "canonical_contradiction",
+      },
+    });
+    expect(outcome.proofOutcome).toBe("proof_failed");
+  });
+
+  it("canonical contradiction with INCOMPLETE coverage is infrastructure_inconclusive", () => {
+    const outcome = classifyProofOutcome({
+      manifest: manifestFor({ missing: ["preparation_stall"] }),
+      assembly: {
+        assembled: false,
+        reason: "canonical validation failed",
+        category: "canonical_contradiction",
+      },
+    });
+    expect(outcome.proofOutcome).toBe("infrastructure_inconclusive");
+  });
+
+  it("host-side integrity ambiguity is NEVER proof_failed, even with complete coverage", () => {
+    const outcome = classifyProofOutcome({
+      manifest: manifestFor({}),
+      assembly: {
+        assembled: false,
+        reason: "sha256 mismatch",
+        category: "host_integrity_ambiguous",
+      },
+    });
+    expect(outcome.proofOutcome).toBe("infrastructure_inconclusive");
+    expect(outcome.proofOutcome).not.toBe("proof_failed");
+  });
+
+  it("incomplete/missing assembly rejection is infrastructure_inconclusive", () => {
+    const outcome = classifyProofOutcome({
+      manifest: manifestFor({}),
+      assembly: { assembled: false, reason: "control artifact missing", category: "incomplete" },
     });
     expect(outcome.proofOutcome).toBe("infrastructure_inconclusive");
   });
@@ -510,6 +762,30 @@ describe("classifyProofOutcome — classification matrix", () => {
     expect(outcome.proofOutcome).toBe("proof_failed");
   });
 
+  it("violation claimed without a factual artifact is infrastructure_inconclusive, never proof_failed", () => {
+    const controlStates = baseControlStates.map((state) =>
+      state.kind === "lease_release_observed"
+        ? {
+            ...state,
+            violation: true,
+            canonicalObserved: "control_violation",
+            proofOutcome: "control_violation",
+          }
+        : state,
+    );
+    // manifest without artifact materialization for the violation — the claim
+    // has no independent factual evidence.
+    const manifest = manifestFor({ controlStates });
+    delete manifest.executions.lease_release_observed.artifactPaths;
+    delete manifest.executions.lease_release_observed.artifactRoot;
+    const outcome = classifyProofOutcome({
+      manifest,
+      assembly: { assembled: true },
+    });
+    expect(outcome.proofOutcome).toBe("infrastructure_inconclusive");
+    expect(outcome.reason).toContain("violation artifact");
+  });
+
   it("infrastructure_inconclusive never masquerades as pass or failure", () => {
     const outcome = classifyProofOutcome({
       manifest: manifestFor({ missing: ["process_crash_and_restart"] }),
@@ -522,7 +798,11 @@ describe("classifyProofOutcome — classification matrix", () => {
 describe("ci result validator", () => {
   function validResult(outputDir, evidenceFileName = "consumer-convergence-evidence.json") {
     const evidencePath = join(outputDir, evidenceFileName);
-    writeJson(evidencePath, { note: "evidence exists for path validation" });
+    writeJson(evidencePath, {
+      note: "evidence exists for path validation",
+      runId: "probe-run-test-1",
+      attemptId: "probe-attempt-1",
+    });
     return {
       schemaVersion: 1,
       kind: "rev003-consumer-convergence-ci-probe-result",
@@ -539,6 +819,10 @@ describe("ci result validator", () => {
       executions: Object.fromEntries(
         ["positive", ...canonicalControlOrder].map((name) => [name, { resultSeen: true }]),
       ),
+      platform: { os: "linux", arch: "x64" },
+      orchestratorNeverWritesResultOnBehalfOfProduct: true,
+      productiveRuntimeTimeoutUnchangedAt60Minutes: true,
+      hostSideLifecycleNeverDependsOnProductSelfExit: true,
       infrastructureInconclusiveNeverCountsAsProof: true,
       infrastructureInconclusiveBreaksConsecutivePassCounting: true,
       claims: {
