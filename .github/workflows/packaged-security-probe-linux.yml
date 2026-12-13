@@ -94,7 +94,7 @@ jobs:
             echo "host-minimal: FAIL-CLOSED: expected exactly 1 bundled .deb, found $count" >&2
             exit 1
           fi
-          sh apps/desktop/scripts/verify-host-minimal-apt-transaction.sh "$deb" packaged-security-probe/diagnostics/host-minimal-evidence
+          bash apps/desktop/scripts/verify-host-minimal-apt-transaction.sh "$deb" packaged-security-probe/diagnostics/host-minimal-evidence
 
       - name: Build Linux keychain HOME diagnostic
         run: cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml --example keychain-home-probe
