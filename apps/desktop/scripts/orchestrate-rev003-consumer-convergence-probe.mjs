@@ -89,6 +89,9 @@ export function collectExecutionFacts(executionRoot) {
     artifactMeasurements: result?.artifactMeasurements ?? {},
     resultPath,
     artifactRootExists: existsSync(artifactRoot),
+    readabilityNormalization: readJsonIfExists(
+      join(executionRoot, "readability-normalization.json"),
+    ),
   };
 }
 
@@ -176,10 +179,15 @@ const immutableInputMinBytes = 1_048_576;
 // - the pinned Kiri runtime artifact: config/modus/kiri-artifacts/kiri_*.deb;
 // - the runtime installation payload tree when present (kiri-runtime/).
 // kiri-artifacts/rev003-evidence is DYNAMIC evidence and never matches.
+// Exact immutable FILES only — never directory-wide: the productive
+// downloader preserves *.partial resume files inside the model tree, and
+// those are dynamic/causal evidence of failure/cancellation, never immutable
+// input. The kiri-runtime arm was removed: no proven real layout exists, and
+// a fictitious broad whitelist is worse than none.
 const immutableInputWhitelist =
-  /(^|\/)config\/modus\/models\/|(^|\/)config\/modus\/kiri-artifacts\/kiri_[^/]*\.deb$|(^|\/)kiri-runtime\//;
+  /(^|\/)config\/modus\/models\/[^/]+\/(model\.onnx|tokenizer\.json)$|(^|\/)config\/modus\/kiri-artifacts\/kiri_[^/]*\.deb$/;
 const dynamicEvidenceExclusion =
-  /probe-output|rev003-evidence|\.(sqlite|sqlite3|db|db-wal|db-shm|log|md)(-wal|-shm)?$/i;
+  /probe-output|rev003-evidence|\.partial$|\.(sqlite|sqlite3|db|db-wal|db-shm|log|md)(-wal|-shm)?$/i;
 
 function walkFiles(root) {
   const out = [];
@@ -463,12 +471,26 @@ export function classifyProofOutcome(input) {
   const integrityViolations = manifest.immutableInputRetention?.integrityViolations ?? [];
   const integrityAmbiguous = integrityViolations.length > 0;
 
+  // Readability normalization chain (B10): the nobody execution's evidence
+  // is only independently revalidatable when the normalization artifact
+  // exists, records the factual lifecycle condition, and chmodExitStatus is
+  // zero when normalization was permitted. Missing/failed normalization of
+  // preparation_blocked evidence blocks any pass — never proof_failed
+  // material, always measurement-infrastructure incompleteness.
+  const blockedNorm = executions.preparation_blocked?.readabilityNormalization ?? null;
+  const readabilityChainValid =
+    blockedNorm !== null &&
+    typeof blockedNorm === "object" &&
+    blockedNorm.kind === "rev003-readability-normalization" &&
+    (blockedNorm.normalizationPermitted !== true || blockedNorm.chmodExitStatus === 0);
+
   if (
     positiveCompleted &&
     allControlsCanonical &&
     missingResults.length === 0 &&
     assemblyAccepted &&
-    !integrityAmbiguous
+    !integrityAmbiguous &&
+    readabilityChainValid
   ) {
     return {
       proofOutcome: "proof_pass",
@@ -479,6 +501,10 @@ export function classifyProofOutcome(input) {
   }
 
   const gaps = [];
+  if (!readabilityChainValid)
+    gaps.push(
+      `preparation_blocked readability normalization missing/incomplete/failed (artifact present: ${blockedNorm !== null}, chmodExitStatus: ${blockedNorm?.chmodExitStatus ?? "n/a"}) — evidence not independently revalidatable`,
+    );
   if (integrityAmbiguous)
     gaps.push(
       `immutable input integrity violations: ${integrityViolations.map((v) => v.relativePath).join(", ")} — host-side integrity ambiguity, never pass nor proof_failed without causal product evidence`,

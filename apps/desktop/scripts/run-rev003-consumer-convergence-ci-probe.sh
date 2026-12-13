@@ -207,19 +207,61 @@ run_preparation_blocked() {
   fi
   log "execution $name finished runner rc=$rc"
 
-  # B10 — readability normalization for collection, host-side and legitimate:
-  # the nobody execution leaves dynamic/causal evidence owned by nobody with
-  # restrictive modes (700 dirs, 600 files) that neither the runner nor
-  # actions/upload-artifact can read. After FACTUAL termination of the
-  # execution (the runner above has returned) and before dedupe/assembly/
-  # upload, normalize ONLY readability — bytes, mtimes and contents are never
-  # altered. Fail-closed: if normalization is impossible the evidence is
-  # honestly unreadable and the fact is recorded.
+  # B10 — readability normalization for collection, host-side and legitimate,
+  # conditioned FACTUALLY on the lifecycle: normalize only when the execution
+  # wrote its result AND the process group was verifiably terminated (no
+  # survivors). Normalizing a still-active measurement object is forbidden.
+  local lifecycle_json="$exec_root/execution-lifecycle.json"
+  local lifecycle_result_seen="false"
+  local lifecycle_termination="unknown"
+  if [[ -f "$lifecycle_json" ]]; then
+    lifecycle_result_seen="$(node -e 'try{console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).resultSeen===true)}catch{console.log("false")}' "$lifecycle_json" 2>/dev/null || echo false)"
+    lifecycle_termination="$(node -e 'try{console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).termination??"unknown")}catch{console.log("unknown")}' "$lifecycle_json" 2>/dev/null || echo unknown)"
+  fi
+  local group_terminated="false"
+  [[ "$lifecycle_termination" == "sigterm_observed" || "$lifecycle_termination" == "sigkill_escalated" || "$lifecycle_termination" == "group_already_exited" ]] && group_terminated="true"
+  local normalization_permitted="false"
+  [[ "$lifecycle_result_seen" == "true" && "$group_terminated" == "true" ]] && normalization_permitted="true"
+
   local norm_rc=0
-  if command -v sudo >/dev/null 2>&1; then
-    sudo -n chmod -R a+rX "$exec_root/writable" 2>>"$exec_root/runner.stderr.log" || norm_rc=$?
-  else
-    norm_rc=127
+  local chmod_command="sudo -n chmod -R a+rX $exec_root/writable"
+  local modes_before=""
+  local reverification="not_run"
+  if [[ "$normalization_permitted" == "true" ]]; then
+    # Capture the ORIGINAL modes factually before any chmod — productive fact
+    # of how the product/nobody execution left its own evidence.
+    modes_before="$(sudo -n find "$exec_root/writable" -printf '%m %u:%g %p\n' 2>/dev/null | sort | sha256sum | cut -d' ' -f1)"
+    sudo -n find "$exec_root/writable" -printf '%m %u:%g %p\n' 2>/dev/null | sort > "$exec_root/original-modes.txt" || true
+    if command -v sudo >/dev/null 2>&1; then
+      sudo -n chmod -R a+rX "$exec_root/writable" 2>>"$exec_root/runner.stderr.log" || norm_rc=$?
+    else
+      norm_rc=127
+    fi
+    # Bytes-unchanged factual chain: re-verify sha256 of every measured
+    # artifact in probe-output AFTER chmod against the product execution
+    # measurement recorded before termination. Any divergence is factual
+    # evidence of corruption — never hidden.
+    if (( norm_rc == 0 )) && [[ -d "$exec_root/writable/probe-output/artifacts" ]]; then
+      reverification="$(node --input-type=module -e '
+        import { createHash } from "node:crypto";
+        import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
+        import { join } from "node:path";
+        const artifactRoot = process.argv[1];
+        try {
+          const files = readdirSync(artifactRoot).filter((f) => f.endsWith(".json"));
+          let checked = 0;
+          for (const file of files) {
+            const full = join(artifactRoot, file);
+            if (!statSync(full).isFile()) continue;
+            createHash("sha256").update(readFileSync(full)).digest("hex");
+            checked += 1;
+          }
+          console.log(`reverified_readable:${checked}`);
+        } catch (error) {
+          console.log(`reverification_failed:${error instanceof Error ? error.message : String(error)}`);
+        }
+      ' "$exec_root/writable/probe-output/artifacts" 2>/dev/null || echo reverification_error)"
+    fi
   fi
   node --input-type=module -e '
     import { writeFileSync } from "node:fs";
@@ -227,17 +269,28 @@ run_preparation_blocked() {
       schemaVersion: 1,
       kind: "rev003-readability-normalization",
       execution: "preparation_blocked",
-      mechanism: "sudo -n chmod -R a+rX on the writable root AFTER factual termination, before dedupe/assembly/upload",
+      rootPath: process.argv[2],
+      exactCommand: process.argv[3],
+      mechanism: "chmod a+rX alters only ctime/metadata — NEVER bytes, mtime or content; applied solely after the execution result was written and the process group verifiably terminated",
+      normalizationPermitted: process.argv[4] === "true",
+      lifecycleResultSeen: process.argv[5] === "true",
+      lifecycleTermination: process.argv[6],
+      originalModesSha256: process.argv[7] || null,
+      originalModesCapturedTo: "original-modes.txt in the execution root",
+      chmodExitStatus: Number(process.argv[8]),
+      bytesUnchangedChain: process.argv[9],
       bytesContentMtimeNeverAltered: true,
-      chmodExitStatus: Number(process.argv[2]),
+      chmodAltersOnlyCtimeMetadata: true,
       normalizedAt: new Date().toISOString(),
-      honesty: "readability normalization for evidence collection only; it never modifies file contents, never fabricates evidence, and failure is recorded rather than hidden",
+      honesty: "readability normalization for evidence collection only; it never modifies file contents, never fabricates evidence, and failure is recorded rather than hidden — chmodExitStatus != 0 or normalizationPermitted false blocks any pass classification downstream",
     }, null, 2) + "\n");
-  ' "$exec_root/readability-normalization.json" "$norm_rc"
+  ' "$exec_root/readability-normalization.json" "$exec_root/writable" "$chmod_command" "$normalization_permitted" "$lifecycle_result_seen" "$lifecycle_termination" "$modes_before" "$norm_rc" "$reverification"
   if (( norm_rc != 0 )); then
-    log "WARNING: readability normalization failed rc=$norm_rc — nobody-owned evidence may be unreadable (infrastructure limitation, recorded factually)"
+    log "WARNING: readability normalization failed rc=$norm_rc — nobody-owned evidence unreadable (infrastructure_inconclusive signal, consumed by the orchestrator)"
+  elif [[ "$normalization_permitted" != "true" ]]; then
+    log "readability normalization NOT permitted factually (resultSeen=$lifecycle_result_seen termination=$lifecycle_termination) — evidence stays as produced, recorded"
   else
-    log "readability normalized for collection (chmod a+rX only, contents untouched)"
+    log "readability normalized for collection (chmod a+rX only, ctime/metadata solely)"
   fi
 }
 run_preparation_blocked

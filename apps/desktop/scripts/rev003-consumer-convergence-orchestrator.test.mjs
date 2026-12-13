@@ -209,6 +209,18 @@ function materializeExecution(input) {
       artifactsMeasuredAtExecution: true,
     });
   }
+  if (name === "preparation_blocked" && !input.omitNormalization) {
+    writeJson(join(rawRoot, "executions", name, "readability-normalization.json"), {
+      schemaVersion: 1,
+      kind: "rev003-readability-normalization",
+      execution: "preparation_blocked",
+      normalizationPermitted: true,
+      chmodExitStatus: input.normalizationChmodExitStatus ?? 0,
+      lifecycleResultSeen: true,
+      lifecycleTermination: "sigterm_observed",
+      bytesContentMtimeNeverAltered: true,
+    });
+  }
   return { artifactRoot, artifactPaths, artifactMeasurements };
 }
 
@@ -290,6 +302,8 @@ function materializeCompleteRawRoot(rawRoot, options = {}) {
         options.controlOutcomes?.[kind] ?? `${expectedControlStatuses[kind]}_non_probatory`,
       omitResult: options.omitResultControls?.includes(kind) ?? false,
       corruptMeasurement: options.corruptMeasurementControls?.includes(kind) ?? false,
+      omitNormalization: options.omitNormalizationControls?.includes(kind) ?? false,
+      normalizationChmodExitStatus: options.normalizationChmodExitStatus,
     });
   }
   return rawRoot;
@@ -428,6 +442,23 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     expect(outcome.result.inconclusiveOrFailureReason).toContain("bridge_unavailable");
   });
 
+  it("chmod failure in readability normalization blocks proof_pass (B10 item 4)", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, { normalizationChmodExitStatus: 1 });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+    expect(outcome.result.inconclusiveOrFailureReason).toContain("readability normalization");
+  });
+
+  it("missing readability normalization artifact blocks proof_pass", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, { omitNormalizationControls: ["preparation_blocked"] });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+  });
+
   it("lease control_violation with a valid factual artifact classifies proof_failed (B9)", () => {
     const rawRoot = makeTempDir();
     materializeCompleteRawRoot(rawRoot, {
@@ -474,10 +505,10 @@ describe("orchestrated assembly — integrated factual fixture", () => {
         "executions",
         name,
         "writable",
-        "data",
+        "config",
         "modus",
-        "kiri-runtime",
-        "linux-x64",
+        "models",
+        "rerank03-v1",
       );
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "model.onnx"), payload);
@@ -502,10 +533,10 @@ describe("orchestrated assembly — integrated factual fixture", () => {
           "executions",
           "bridge_unavailable",
           "writable",
-          "data",
+          "config",
           "modus",
-          "kiri-runtime",
-          "linux-x64",
+          "models",
+          "rerank03-v1",
           "model.onnx",
         ),
       ),
@@ -536,10 +567,10 @@ describe("orchestrated assembly — integrated factual fixture", () => {
         "executions",
         name,
         "writable",
-        "data",
+        "config",
         "modus",
-        "kiri-runtime",
-        "linux-x64",
+        "models",
+        "rerank03-v1",
       );
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "model.onnx"), Buffer.alloc(1_100_000, fill));
@@ -625,6 +656,52 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     expect(retention.candidates.some((c) => c.relativePath.includes("rev003-evidence"))).toBe(
       false,
     );
+  });
+
+  it("download partials inside the model tree are NEVER dedupe candidates (B7 refinement regression)", () => {
+    // the productive downloader preserves *.partial resume files — dynamic
+    // causal evidence of failure/cancellation, never immutable input.
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot);
+    const partial = Buffer.alloc(2_000_000, 13);
+    for (const name of ["positive", "bridge_unavailable"]) {
+      const dir = join(
+        rawRoot,
+        "executions",
+        name,
+        "writable",
+        "config",
+        "modus",
+        "models",
+        "rerank03-v1",
+      );
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "model.onnx.partial"), partial);
+    }
+    const outputDir = join(makeTempDir(), "out");
+    orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    const manifest = JSON.parse(
+      readFileSync(join(outputDir, "consumer-convergence-orchestrator-manifest.json"), "utf8"),
+    );
+    expect(manifest.immutableInputRetention.candidates).toEqual([]);
+    expect(manifest.immutableInputRetention.integrityViolations).toEqual([]);
+    for (const name of ["positive", "bridge_unavailable"]) {
+      expect(
+        existsSync(
+          join(
+            rawRoot,
+            "executions",
+            name,
+            "writable",
+            "config",
+            "modus",
+            "models",
+            "rerank03-v1",
+            "model.onnx.partial",
+          ),
+        ),
+      ).toBe(true);
+    }
   });
 
   it("mesa shader cache and other large non-whitelisted files are NEVER dedupe candidates (B3 regression)", () => {
@@ -818,6 +895,13 @@ describe("classifyProofOutcome — classification matrix", () => {
             ? { proofOutcome: state.proofOutcome }
             : null,
       };
+      if (state.kind === "preparation_blocked") {
+        entry.readabilityNormalization = {
+          kind: "rev003-readability-normalization",
+          normalizationPermitted: true,
+          chmodExitStatus: 0,
+        };
+      }
       if (state.violation === true) {
         // Factual violation artifact on disk — the classifier requires it as
         // independent evidence; a fabricated manifest without the artifact
