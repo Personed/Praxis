@@ -8,6 +8,7 @@ import {
   rmSync,
   symlinkSync,
   writeFileSync,
+  openSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -558,6 +559,10 @@ describe("ci probe script structural pins", () => {
         // --- launch the REAL driver ---
         const outputDir = join(dir, "probe-output");
         mkdirSync(outputDir, { recursive: true });
+        const driverOut = join(dir, "driver.stdout.log");
+        const driverErr = join(dir, "driver.stderr.log");
+        const driverOutFd = openSync(driverOut, "w");
+        const driverErrFd = openSync(driverErr, "w");
         const child = spawn(
           "bash",
           [join(__dirname, "run-rev003-consumer-convergence-ci-probe.sh"), outputDir],
@@ -568,7 +573,7 @@ describe("ci probe script structural pins", () => {
               REV003_CONSUMER_PROBE_DEB_ROOT: join(dir, "target"),
             },
             cwd: dir,
-            stdio: "ignore",
+            stdio: ["ignore", driverOutFd, driverErrFd],
             detached: false,
           },
         );
@@ -596,6 +601,36 @@ describe("ci probe script structural pins", () => {
         const exitDeadline = Date.now() + 30000;
         while (child.exitCode === null && Date.now() < exitDeadline) {
           spawnSync("sleep", ["0.5"]);
+        }
+        if (child.exitCode === null) {
+          // diagnostic evidence in CI output — where exactly the driver hung
+          const tail = (file) => {
+            try {
+              return readFileSync(file, "utf8").split("\n").slice(-30).join("\n");
+            } catch {
+              return "<unreadable>";
+            }
+          };
+          console.log("=== driver.stdout tail ===\n" + tail(driverOut));
+          console.log("=== driver.stderr tail ===\n" + tail(driverErr));
+          console.log(
+            "=== probe log tail ===\n" + tail(join(outputDir, "consumer-convergence-ci-probe.log")),
+          );
+          console.log(
+            "=== positive runner.stdout tail ===\n" + tail(positiveStdout),
+          );
+          console.log(
+            "=== positive runner.stderr tail ===\n" +
+              tail(
+                join(outputDir, "raw", "executions", "positive", "runner.stderr.log"),
+              ),
+          );
+          const ps = spawnSync("ps", ["-eo", "pid,ppid,stat,comm,args"], { encoding: "utf8" });
+          console.log("=== ps (modus/bash/timeout/sleep) ===\n" +
+            (ps.stdout ?? "").split("\n").filter((line) =>
+              /modus|bash|timeout|sleep|xvfb|dbus/.test(line)
+            ).slice(0, 30).join("\n"));
+          child.kill("SIGKILL");
         }
         expect(child.exitCode).not.toBeNull();
 
