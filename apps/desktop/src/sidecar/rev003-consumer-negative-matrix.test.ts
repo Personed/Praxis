@@ -417,16 +417,24 @@ describe("preparation_stall", () => {
         'seed-workspace', 'review', 'provider', 'model', 'effort',
         'origin-session-user-selection', 'environment', 'policy', ?)`,
     ).run(now());
+    db.prepare(
+      `insert or ignore into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at)
+       values ('child-1', 'seed-workspace', 'child', '/tmp/child', 'active', ?, ?)`,
+    ).run(now(), now());
+    db.prepare(
+      "insert into review_attempts (id, review_id, sequence, started_at) values ('attempt-1', 'review-1', 1, ?)",
+    ).run(now());
     insertPendingReviewRuntimeProvenance(
       { reviewRunId: "review-1", consumerId: "agent-review:review-1" },
       db,
     );
     const runtimeDbPath = runtimeDbPathFor("stall-zero-coverage");
     // The consumption event exists but with an OLD createdAt: by the time the
-    // poll surfaces it (lock/scheduler delay), createdAt+stallMs has already
-    // passed — the observation loop runs zero times. Unobserved defaults are
-    // never facts: inconclusive, never pass.
+    // poll surfaces it, createdAt+stallMs has already passed — the
+    // observation loop runs zero times.
+    const controlIdHolder: string[] = [];
     const configure = vi.fn(async (input: { controlId: string }) => {
+      controlIdHolder.push(input.controlId);
       mkdirSync(dirname(runtimeDbPath), { recursive: true });
       const fixture = new DatabaseSync(runtimeDbPath);
       try {
@@ -458,6 +466,29 @@ describe("preparation_stall", () => {
       }
       return { mode: "stall_before_acquire", oneShot: true };
     });
+    // REGRESSION ISOLATION: a legitimate post-window completion arrives
+    // mid-flight — readiness then settlement, exactly like the pass test.
+    // The window ended 60s ago in wall-clock terms, so this completion is
+    // factually post-window legitimate; WITHOUT the coverage check the
+    // composition would pass on unobserved defaults. With it, zero coverage
+    // is inconclusive.
+    const timer = setTimeout(() => {
+      markReviewRuntimeReady(
+        {
+          reviewRunId: "review-1",
+          operationId: "operation-1",
+          artifactVersion: "1",
+          artifactDigest: null,
+          manifestSelected: null,
+          runtimeEventRefs: [],
+          diagnosticRefs: [],
+        },
+        db,
+      );
+      db.prepare(
+        "insert into review_attempt_settlements (attempt_id, state, ended_at) values ('attempt-1', 'completed', ?)",
+      ).run(new Date().toISOString());
+    }, 900);
     const root = artifactRoot();
     const result = await runConsumerNegativeControlComposition({
       control: "preparation_stall",
@@ -467,16 +498,25 @@ describe("preparation_stall", () => {
       db,
       invoke: invokeMock([]) as never,
       configureProbeControl: configure as never,
-      readEvents: vi.fn(async () => []) as never,
+      readEvents: vi.fn(async () => [
+        {
+          sequence: 1,
+          type: "preparation.stall_induced",
+          payload: { controlId: controlIdHolder[0], probeControlled: true, terminalFailure: false },
+          createdAt: new Date(Date.now() - 60_000).toISOString(),
+        },
+      ]) as never,
       runtimeDbPath,
       stallMs: 800,
-      timeoutMs: 1_500,
+      timeoutMs: 4_000,
     });
+    clearTimeout(timer);
     expect(result.classification).toBe("infrastructure_inconclusive");
     const artifact = readArtifact(root, "preparation_stall-control.json");
     const outcome = artifact.observedOutcome as Record<string, unknown>;
     const pendency = outcome.duringStallPendency as Record<string, unknown>;
     expect(pendency.windowObservations).toBe(0);
+    expect(outcome.inductionConsumed).toBe(true);
   });
 
   it("violates when readiness is fabricated during the stall window", async () => {

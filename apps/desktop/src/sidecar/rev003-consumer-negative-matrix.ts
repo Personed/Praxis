@@ -1675,10 +1675,23 @@ async function runConsumerCancelled(
         ? (rawOutcome as Record<string, unknown>)
         : null;
     const outcomeKind = typeof outcomeRecord?.outcome === "string" ? outcomeRecord.outcome : null;
+    // Anti-vacuous strictness: a vacuous `confirmed_cancelled` is persisted
+    // with cancelIntentPersisted:false when NO active lease was found — but
+    // this control observed the active lease before the abort, so that shape
+    // is contradictory and never passes. Coherence is exact:
+    // (confirmed_cancelled) ⇔ observedCancellation, so outcome_unknown
+    // requires observedCancellation:false. Identity must match THIS review.
     const outcomeShapeCoherent =
       outcomeRecord !== null &&
+      outcomeRecord.cancelIntentPersisted === true &&
+      outcomeRecord.consumerId === `agent-review:${setup.reviewId}` &&
       outcomeRecord.automaticCleanupReplayAllowed === false &&
-      (outcomeKind !== "confirmed_cancelled" || outcomeRecord.observedCancellation === true);
+      (outcomeKind === "confirmed_cancelled") === (outcomeRecord.observedCancellation === true) &&
+      // operationId correlation: when both sides carry one they must agree —
+      // a mismatch means the outcome belongs to another operation entirely.
+      (typeof outcomeRecord.operationId !== "string" ||
+        leaseAdmission.operationId === null ||
+        outcomeRecord.operationId === leaseAdmission.operationId);
     const leasePropagationFailed = outcomeKind === "release_error";
     const outcomeFactuallyValid =
       (outcomeKind === "confirmed_cancelled" || outcomeKind === "outcome_unknown") &&
