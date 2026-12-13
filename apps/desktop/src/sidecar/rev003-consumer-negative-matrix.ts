@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import type { DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
+
+import { app as electronApp } from "electron";
 
 import { readReviewRuntimeProvenance } from "../main/agent/review-runtime-provenance-store";
 import { getDatabase } from "../main/db/database";
@@ -79,6 +81,7 @@ function _now(): string {
 export type ConsumerNegativeControlResult = {
   classification:
     | "expected_fail_closed_observed"
+    | "expected_stall_pendency_observed"
     | "expected_cancellation_observed"
     | "expected_recovery_observed"
     | "expected_lease_release_observed"
@@ -106,6 +109,8 @@ type Deps = {
   env?: Record<string, string | undefined>;
   /** Test seam: factual identity/capability probe for preparation_blocked. */
   probeIdentity?: () => { uid: number | null; sudoAvailable: boolean | null };
+  /** Host RuntimeManager durable database path (user-data/kiri-runtime.sqlite). */
+  runtimeDbPath?: string;
 };
 
 type ArtifactWriter = {
@@ -371,6 +376,7 @@ function evaluateFailClosed(input: {
 }): {
   observedStatus:
     | "expected_fail_closed_observed"
+    | "expected_stall_pendency_observed"
     | "control_violation"
     | "infrastructure_inconclusive";
   violations: string[];
@@ -386,6 +392,14 @@ function evaluateFailClosed(input: {
   }
   if (input.settlement === null) {
     violations.push("terminal settlement missing");
+  }
+  // The measured object is fail-closed INFRASTRUCTURE failure: settlement
+  // `failed` with a factual error. A cancelled/other terminal state is not
+  // the fail-closed behavior — it must not pass.
+  if (input.settlement !== null && input.settlement.state !== "failed") {
+    violations.push(
+      `terminal settlement state is ${input.settlement.state}, not failed — fail-closed infrastructure failure is the measured object`,
+    );
   }
   if (input.facts.agentRunsObserved > 0) {
     violations.push(
@@ -495,6 +509,7 @@ export async function runConsumerNegativeControlComposition(
           invoke,
           readEvents,
           configureProbeControl,
+          runtimeDbPath: input.runtimeDbPath ?? defaultRuntimeDbPath(),
         });
       case "preparation_blocked":
         return await runPreparationBlocked(input, writer, {
@@ -508,6 +523,7 @@ export async function runConsumerNegativeControlComposition(
           invoke,
           readEvents,
           configureProbeControl,
+          runtimeDbPath: input.runtimeDbPath ?? defaultRuntimeDbPath(),
         });
       case "lease_release_observed":
         return await runLeaseReleaseControl(input, writer, { db, invoke, readEvents });
@@ -521,11 +537,43 @@ export async function runConsumerNegativeControlComposition(
         });
     }
   } catch (error) {
+    // Even infrastructure/observation exceptions must leave factual evidence
+    // whenever the writer can write — an invisible composition result is
+    // never acceptable.
+    const message = error instanceof Error ? error.message : String(error);
+    if (process.env.REV003_DEBUG_COMPOSITION === "1") {
+      console.error("composition error debug:", error instanceof Error ? error.stack : error);
+    }
+    try {
+      writer.artifact(`${control}-control.json`, {
+        ...controlArtifactBase({
+          control,
+          induction: {
+            mechanism: "not reached — composition error before/during measurement",
+          },
+          expectedStatus: "composition_error",
+        }),
+        observedStatus: "composition_error",
+        observedOutcome: `composition infrastructure error: ${message}`,
+      });
+    } catch {
+      // If even the artifact write fails, the composition is invalid
+      // infrastructure and must fail noisily — never silently.
+      throw new Error(`composition error artifact unwritable for control ${control}: ${message}`);
+    }
     return finish(writer, {
       classification: "composition_error",
       controlKind: control,
-      error: error instanceof Error ? error.message : String(error),
+      error: message,
     });
+  }
+}
+
+function defaultRuntimeDbPath(): string {
+  try {
+    return join(electronApp.getPath("userData"), "kiri-runtime.sqlite");
+  } catch {
+    return join(process.env.XDG_DATA_HOME ?? "", "modus", "kiri-runtime.sqlite");
   }
 }
 
@@ -567,14 +615,21 @@ async function runBridgeOrMalformed(
   // composition classifies infrastructure_inconclusive instead of fabricating
   // either verdict.
   const namedOperation = deps.env.MODUS_REV003_PROBE_MALFORMED_OPERATION ?? null;
+  // Fail-closed restriction: the malformed induction is factual only when it
+  // names a REAL operation the consumer flow actually exercises — a random
+  // string proves nothing. ensureReady is the operation the readiness gate
+  // genuinely invokes.
+  const REAL_CONSUMER_OPERATIONS = ["ensureReady"] as const;
   const preconditionFailure =
     control === "bridge_unavailable"
       ? deps.env.MODUS_REV003_PROBE_DISABLE_KIRI_REVERSE === "1"
         ? null
         : "MODUS_REV003_PROBE_DISABLE_KIRI_REVERSE is not armed (=1); the bridge-unavailable induction is not factual on this host"
-      : namedOperation !== null && namedOperation.trim() !== ""
-        ? null
-        : "MODUS_REV003_PROBE_MALFORMED_OPERATION does not name an operation; the malformed-payload induction is not factual on this host";
+      : namedOperation === null || namedOperation.trim() === ""
+        ? "MODUS_REV003_PROBE_MALFORMED_OPERATION does not name an operation; the malformed-payload induction is not factual on this host"
+        : !(REAL_CONSUMER_OPERATIONS as readonly string[]).includes(namedOperation)
+          ? `MODUS_REV003_PROBE_MALFORMED_OPERATION names "${namedOperation}", which the consumer flow never exercises — the induction cannot be factual; expected one of ${REAL_CONSUMER_OPERATIONS.join(", ")}`
+          : null;
   if (preconditionFailure !== null) {
     writer.artifact(`${control}-control.json`, {
       ...controlArtifactBase({
@@ -691,12 +746,68 @@ async function runBridgeOrMalformed(
   }
 }
 
+/** Reads the exact probe stall consumption fact from the durable runtime
+ * journal — the only honest anchor for the stall window. */
+function readStallInducedFact(
+  runtimeDbPath: string,
+  controlId: string,
+): { operationId: string; createdAt: string } | null {
+  if (!existsSync(runtimeDbPath)) return null;
+  try {
+    const db = new DatabaseSync(runtimeDbPath, { readOnly: true });
+    try {
+      const rows = db
+        .prepare(
+          "select operation_id, payload_json, created_at from kiri_runtime_events where event_type = 'preparation.stall_induced' order by rowid desc",
+        )
+        .all() as Array<{ operation_id: string; payload_json: string; created_at: string }>;
+      for (const row of rows) {
+        try {
+          const payload = JSON.parse(row.payload_json) as Record<string, unknown>;
+          if (payload.controlId === controlId && payload.probeControlled === true) {
+            return { operationId: row.operation_id, createdAt: row.created_at };
+          }
+        } catch {
+          // malformed payload rows are not the consumption fact
+        }
+      }
+      return null;
+    } finally {
+      db.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** Factual post-terminal cleanup evidence: no active lease remains for the
+ * consumer once the operation settled terminally. */
+function readActiveLeaseCount(runtimeDbPath: string, consumerId: string): number | null {
+  if (!existsSync(runtimeDbPath)) return null;
+  try {
+    const db = new DatabaseSync(runtimeDbPath, { readOnly: true });
+    try {
+      const row = db
+        .prepare(
+          "select count(*) as c from kiri_runtime_leases where consumer_id = ? and state = 'active'",
+        )
+        .get(consumerId) as { c: number };
+      return row.c;
+    } finally {
+      db.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 async function runPreparationStall(
   input: { rpcPort: number; rpcToken: string; timeoutMs?: number; stallMs?: number },
   writer: ArtifactWriter,
   deps: CommonDeps & {
     readEvents: typeof readKiriRuntimeEvents;
     configureProbeControl: typeof configureKiriRuntimePreparationProbeControl;
+    runtimeDbPath: string;
   },
 ): Promise<ConsumerNegativeControlResult> {
   const control: ConsumerProbeControl = "preparation_stall";
@@ -775,11 +886,31 @@ async function runPreparationStall(
     });
   }
   try {
-    // The stall window starts when the worker consumes the one-shot hook.
-    // Watch provenance for the operation to appear; the stall deadline is
-    // bounded by configuration time + stallMs + slack, not by first sighting.
-    const configureFinishedAt = Date.now();
-    const stallWindowEnd = configureFinishedAt + stallMs;
+    // PHASE A0 — anchor the window on the FACTUAL consumption instant: the
+    // worker journals `preparation.stall_induced` in the durable runtime
+    // SQLite in the same transaction that arms the stall. setup completion is
+    // NOT the stall start (spawn/admission delay would otherwise mis-anchor
+    // the measured window and fabricate passes/violations).
+    const consumptionDeadline = Date.now() + stallMs + 30_000;
+    let stallFact = readStallInducedFact(deps.runtimeDbPath, controlId);
+    while (stallFact === null && Date.now() < consumptionDeadline) {
+      await new Promise((resolveWait) => setTimeout(resolveWait, POLL_INTERVAL_MS));
+      stallFact = readStallInducedFact(deps.runtimeDbPath, controlId);
+      // If the operation already terminated without the stall event, the
+      // induction was never consumed — stop waiting.
+      const settlementRow = deps.db
+        .prepare(
+          `select s.state from review_attempt_settlements s
+           join review_attempts a on a.id = s.attempt_id
+           where a.review_id = ? order by s.ended_at desc limit 1`,
+        )
+        .get(setup.reviewId) as { state: string } | undefined;
+      if (settlementRow !== undefined) break;
+    }
+    // The stall window is anchored on the journaled consumption instant, not
+    // on wall-clock configuration completion.
+    const stallWindowEnd =
+      stallFact !== null ? new Date(stallFact.createdAt).getTime() + stallMs : Date.now() + stallMs;
 
     // PHASE A — during the stall window: the client must remain honestly
     // pending. Any readiness fact, settlement, or reviewer dispatch before
@@ -836,6 +967,23 @@ async function runPreparationStall(
       setup.fixture.transcript().length,
     );
 
+    // CLEANUP measurement (adjudication-required): once the review reaches a
+    // terminal settlement the lease must not remain active — the productive
+    // cancel/release path drains it. A persistently active lease after the
+    // terminal fact is incorrect cleanup, a real violation.
+    const consumerId = `agent-review:${setup.reviewId}`;
+    let activeLeaseCount: number | null = null;
+    let cleanupVerified: boolean | null = null;
+    if (observation.settlement !== null) {
+      const cleanupDeadline = Date.now() + 15_000;
+      activeLeaseCount = readActiveLeaseCount(deps.runtimeDbPath, consumerId);
+      while (activeLeaseCount !== null && activeLeaseCount > 0 && Date.now() < cleanupDeadline) {
+        await new Promise((resolveWait) => setTimeout(resolveWait, POLL_INTERVAL_MS));
+        activeLeaseCount = readActiveLeaseCount(deps.runtimeDbPath, consumerId);
+      }
+      cleanupVerified = activeLeaseCount === null ? null : activeLeaseCount === 0;
+    }
+
     // Validated post-window read of the induction event: the payload must
     // carry the exact controlId, probeControlled:true and non-terminal shape.
     // The operation id is discovered factually — persisted at readiness, or
@@ -878,7 +1026,7 @@ async function runPreparationStall(
       payloadFacts !== null &&
       payloadFacts.controlId === controlId &&
       payloadFacts.probeControlled === true &&
-      payloadFacts.terminalFailure !== true;
+      payloadFacts.terminalFailure === false;
     const inductionPayloadInvalid =
       validatedStallEvent !== null &&
       (payloadFacts === null ||
@@ -907,10 +1055,27 @@ async function runPreparationStall(
       if (eventsError !== null) {
         violations.push(`runtime events unreadable post-stall: ${eventsError}`);
       }
-      observedStatus =
-        violations.length === 0 ? "expected_stall_pendency_observed" : "control_violation";
-      classification =
-        violations.length === 0 ? "expected_fail_closed_observed" : "control_violation";
+      if (cleanupVerified === false) {
+        violations.push(
+          `lease remains active (${activeLeaseCount}) after terminal settlement — cleanup/release incorrect`,
+        );
+      }
+      const cleanupUnverifiable = cleanupVerified === null && observation.settlement !== null;
+      if (violations.length > 0) {
+        // Product misbehavior dominates: a violation is never masked by
+        // inconclusive infrastructure.
+        observedStatus = "control_violation";
+        classification = "control_violation";
+      } else if (cleanupUnverifiable) {
+        // Cleanup unfactual to verify — the control can never pass on an
+        // unverifiable cleanup, but unreadable infrastructure is honestly
+        // inconclusive, not a product violation.
+        observedStatus = "infrastructure_inconclusive";
+        classification = "infrastructure_inconclusive";
+      } else {
+        observedStatus = "expected_stall_pendency_observed";
+        classification = "expected_stall_pendency_observed";
+      }
     }
 
     writer.artifact("preparation_stall-control.json", {
@@ -942,6 +1107,12 @@ async function runPreparationStall(
           honesty:
             "post-stall preparation resumes genuinely; the outcome is recorded, not prescribed — readiness/completion after the stall is legitimate product behavior",
         },
+        postStallCleanup: {
+          activeLeaseCount,
+          cleanupVerified,
+          honesty:
+            "correct cleanup means no active lease remains for the consumer once the review is terminal; measured in the durable runtime SQLite",
+        },
         preparationFailureKind: provenance?.preparationFailureKind ?? null,
         timeoutFiringCoverage:
           "the firing of the productive 60-minute timeout is NOT measured here; it is covered by static verification of the timeout configuration plus the shared timeout/stall code path",
@@ -960,7 +1131,9 @@ async function runPreparationStall(
         classification === "control_violation"
           ? `stall pendency expectation violated: ${violations.join("; ")}`
           : classification === "infrastructure_inconclusive"
-            ? "stall induction not factually consumed (existing installation/cache/environment race); behavior-during-stall cannot be measured honestly"
+            ? !inductionConsumed
+              ? "stall induction not factually consumed (existing installation/cache/environment race); behavior-during-stall cannot be measured honestly"
+              : "lease cleanup unverifiable in the durable runtime SQLite; correct cleanup cannot be confirmed honestly"
             : undefined,
     });
   } finally {
@@ -1126,12 +1299,49 @@ async function runPreparationBlocked(
   }
 }
 
+/**
+ * Factual lease-admission observation for cancellation timing: the host
+ * RuntimeManager commits `kiri_runtime_leases` rows in the same transaction
+ * as the ensure_ready events, BEFORE dependent actions. Reading the durable
+ * database is the only honest pre-readiness admission signal — provenance
+ * `operationId` is persisted only AT readiness and can never witness
+ * mid-preparation admission.
+ */
+function readLeaseAdmission(
+  runtimeDbPath: string,
+  consumerId: string,
+): { admitted: boolean; operationId: string | null; error?: string } {
+  if (!existsSync(runtimeDbPath)) {
+    return { admitted: false, operationId: null };
+  }
+  try {
+    const db = new DatabaseSync(runtimeDbPath, { readOnly: true });
+    try {
+      const row = db
+        .prepare(
+          "select operation_id from kiri_runtime_leases where consumer_id = ? and state = 'active' order by rowid desc limit 1",
+        )
+        .get(consumerId) as { operation_id: string } | undefined;
+      return { admitted: row !== undefined, operationId: row?.operation_id ?? null };
+    } finally {
+      db.close();
+    }
+  } catch (error) {
+    return {
+      admitted: false,
+      operationId: null,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 async function runConsumerCancelled(
   input: { rpcPort: number; rpcToken: string; timeoutMs?: number },
   writer: ArtifactWriter,
   deps: CommonDeps & {
     readEvents: typeof readKiriRuntimeEvents;
     configureProbeControl: typeof configureKiriRuntimePreparationProbeControl;
+    runtimeDbPath: string;
   },
 ): Promise<ConsumerNegativeControlResult> {
   const control: ConsumerProbeControl = "consumer_cancelled";
@@ -1193,15 +1403,18 @@ async function runConsumerCancelled(
     });
   }
   try {
-    // Wait for the preparation to be durably admitted (provenance row with
-    // operationId) so the abort lands during preparation, then abort the
-    // origin session through the REAL productive IPC path.
+    // Wait for the lease admission to be durably committed in the host
+    // RuntimeManager SQLite — the ONLY factual mid-preparation admission
+    // signal (provenance operationId appears only at readiness, long after
+    // the stall window, so it can never time a mid-preparation abort).
+    const consumerId = `agent-review:${setup.reviewId}`;
     const admitDeadline = Date.now() + 60_000;
-    let provenance = readReviewRuntimeProvenance(setup.reviewId, deps.db);
-    while (Date.now() < admitDeadline && !provenance?.operationId) {
+    let leaseAdmission = readLeaseAdmission(deps.runtimeDbPath, consumerId);
+    while (Date.now() < admitDeadline && !leaseAdmission.admitted) {
       await new Promise((resolveWait) => setTimeout(resolveWait, POLL_INTERVAL_MS));
-      provenance = readReviewRuntimeProvenance(setup.reviewId, deps.db) ?? provenance;
+      leaseAdmission = readLeaseAdmission(deps.runtimeDbPath, consumerId);
     }
+    let provenance = readReviewRuntimeProvenance(setup.reviewId, deps.db);
 
     const abortResult = await deps
       .invoke({
@@ -1236,14 +1449,18 @@ async function runConsumerCancelled(
     // Lease cancellation facts: never rewritten — outcome_unknown stays
     // outcome_unknown.
     const rawOutcome = provenance?.leaseCancelOutcome ?? null;
+    // Event correlation uses the lease-admitted operation — provenance
+    // operationId only exists at readiness, which cancellation precludes.
+    const eventsOperationId = provenance?.operationId ?? leaseAdmission.operationId;
     let runtimeEventsCorrelated: Array<Record<string, unknown>> = [];
-    if (provenance?.operationId) {
+    if (eventsOperationId !== null) {
       try {
-        const events = await deps.readEvents(provenance.operationId, 0);
+        const events = await deps.readEvents(eventsOperationId, 0);
         runtimeEventsCorrelated = events.map((event) => ({
           sequence: event.sequence,
           type: event.type,
           createdAt: event.createdAt,
+          payload: event.payload,
         }));
       } catch {
         runtimeEventsCorrelated = [];
@@ -1251,6 +1468,11 @@ async function runConsumerCancelled(
     }
 
     const violations: string[] = [];
+    if (!leaseAdmission.admitted) {
+      violations.push(
+        "lease admission never observed in kiri_runtime_leases — the abort cannot be factually timed during preparation; timing unknown",
+      );
+    }
     if (observation.settlement?.state !== "cancelled") {
       violations.push(
         `terminal settlement state is ${observation.settlement?.state ?? "missing"}, not cancelled`,
@@ -1262,10 +1484,24 @@ async function runConsumerCancelled(
     if (facts.reviewIssuesProducedAsReviewResult) {
       violations.push("review findings produced as review result despite cancellation");
     }
-    const cancelledBeforeGate = facts.agentRunsObserved === 0;
-    syncConsumed = runtimeEventsCorrelated.some(
-      (event) => event.type === "preparation.stall_induced",
-    );
+    // Cancellation BEFORE the gate/execution is the measured object: any
+    // reviewer dispatch or model request means the abort came too late.
+    if (facts.agentRunsObserved > 0) {
+      violations.push(
+        `reviewer dispatch observed (${facts.agentRunsObserved} agent runs) — cancellation did not happen before the gate`,
+      );
+    }
+    if (facts.modelRequestsObserved > 0) {
+      violations.push(
+        `model execution observed (${facts.modelRequestsObserved} requests) — cancellation did not happen before the gate`,
+      );
+    }
+    const cancelledBeforeGate = facts.agentRunsObserved === 0 && facts.modelRequestsObserved === 0;
+    syncConsumed = runtimeEventsCorrelated.some((event) => {
+      if (event.type !== "preparation.stall_induced") return false;
+      const payload = event.payload as Record<string, unknown> | undefined;
+      return payload?.controlId === controlId && payload?.probeControlled === true;
+    });
 
     writer.artifact("consumer_cancelled-control.json", {
       ...controlArtifactBase({
@@ -1297,9 +1533,9 @@ async function runConsumerCancelled(
         abortIpcFact: abortResult.ok
           ? "agent:abort invoked over real product IPC"
           : abortResult.error,
-        abortPhase: provenance?.operationId
-          ? "preparation admitted (operationId persisted)"
-          : "before preparation admission",
+        abortPhase: leaseAdmission.admitted
+          ? `preparation admitted factually (active lease for ${consumerId} in kiri_runtime_leases)`
+          : "lease admission never observed — abort timing unfactual",
         cancelledBeforeGate,
         leaseCancelOutcomeRaw: rawOutcome,
         leaseOutcomeHonesty:
@@ -1601,6 +1837,31 @@ async function runCrashAndRestart(
     const row = deps.db.prepare(`select count(*) as c from ${table}`).get() as { c: number };
     return row.c;
   };
+  // Transcript growth is scoped to the REVIEW CHILD session — global counting
+  // mixes startup/origin noise. The child is identified factually: the
+  // sessions present in this isolated user-data that are not the review's
+  // origin session (durable in review_runs). Identification happens BEFORE
+  // the scan window so the delta straddles it.
+  const originRow = deps.db
+    .prepare("select origin_session_id from review_runs where id = ?")
+    .get(reviewId) as { origin_session_id: string } | undefined;
+  const childSessions =
+    originRow !== undefined
+      ? (deps.db
+          .prepare("select id from agent_sessions where id != ?")
+          .all(originRow.origin_session_id) as Array<{ id: string }>)
+      : [];
+  const firstChild = childSessions[0];
+  const childSessionId =
+    childSessions.length === 1 && firstChild !== undefined ? firstChild.id : null;
+  const countChildEvents = (): number => {
+    if (childSessionId === null) return -1;
+    const row = deps.db
+      .prepare("select count(*) as c from agent_events where session_id = ?")
+      .get(childSessionId) as { c: number };
+    return row.c;
+  };
+  const childScopeAmbiguous = childSessionId === null;
   const scanWindowMs = input.timeoutMs ?? 30_000;
   const scanDeadline = Date.now() + scanWindowMs;
 
@@ -1610,6 +1871,7 @@ async function runCrashAndRestart(
     findings: countRows("review_findings"),
     agentEvents: countRows("agent_events"),
   };
+  const childEventsBaseline = countChildEvents();
   let provenance = readReviewRuntimeProvenance(reviewId, deps.db);
   const durableStatePreserved = provenance !== null && provenance !== undefined;
   let firstObservedOutcome: unknown = null;
@@ -1628,6 +1890,7 @@ async function runCrashAndRestart(
     provenance = readReviewRuntimeProvenance(reviewId, deps.db) ?? provenance;
   }
   const finalOutcome = provenance?.leaseCancelOutcome ?? null;
+  const childEventsFinal = countChildEvents();
   const finalCounts = {
     agentRuns: countRows("agent_runs"),
     settlements: countRows("review_attempt_settlements"),
@@ -1647,17 +1910,22 @@ async function runCrashAndRestart(
       `agent run rows present post-restart (baseline=${baseline.agentRuns}, final=${finalCounts.agentRuns}) — reviewer replay is prohibited; the crash happens during preparation so zero is the only factual count`,
     );
   }
-  if (finalCounts.agentEvents !== baseline.agentEvents) {
+  if (!childScopeAmbiguous && childEventsFinal !== childEventsBaseline) {
     violations.push(
-      `persisted transcript grew post-restart (${baseline.agentEvents} → ${finalCounts.agentEvents} agent_events) — replay evidence`,
+      `persisted child transcript grew post-restart (${childEventsBaseline} → ${childEventsFinal} scoped agent_events) — replay evidence`,
     );
   }
-  if (finalCounts.findings !== baseline.findings) {
-    violations.push("review findings rows transitioned post-restart — replay evidence");
-  }
-  if (finalCounts.settlements !== baseline.settlements) {
+  // Absolute-zero expectation, not delta: the crash happens DURING
+  // preparation, so no settlement or finding can factually exist at all —
+  // neither pre-crash nor post-restart. Any row is replay/fabrication evidence.
+  if (finalCounts.findings > 0 || baseline.findings > 0) {
     violations.push(
-      `settlement rows transitioned post-restart (${baseline.settlements} → ${finalCounts.settlements}) — replay evidence`,
+      `review findings rows present (baseline=${baseline.findings}, final=${finalCounts.findings}) — impossible during preparation; replay/fabrication evidence`,
+    );
+  }
+  if (finalCounts.settlements > 0 || baseline.settlements > 0) {
+    violations.push(
+      `settlement rows present (baseline=${baseline.settlements}, final=${finalCounts.settlements}) — impossible during preparation; replay/fabrication evidence`,
     );
   }
   if (
@@ -1666,6 +1934,11 @@ async function runCrashAndRestart(
     JSON.stringify(finalOutcome) !== JSON.stringify(firstObservedOutcome)
   ) {
     violations.push("lease terminal outcome transitioned after first persistence — not terminal");
+  }
+  if (childScopeAmbiguous) {
+    ambiguities.push(
+      `review child session not factually identifiable post-restart (${childSessions.length} non-origin sessions; origin row ${originRow === undefined ? "missing" : "present"}) — transcript growth fact cannot be scoped`,
+    );
   }
   const reconciliationObserved = finalOutcome !== null;
   if (!reconciliationObserved) {
@@ -1711,7 +1984,10 @@ async function runCrashAndRestart(
           "the controlled-model fixture is in-memory and co-dies with the crashed process; model request counting cannot be measured post-restart (Backend-adjudicated Option B). Non-execution sufficiency derives instead from multiple independent durable facts",
         reviewFindingsRowsDelta: finalCounts.findings - baseline.findings,
         settlementRowsDelta: finalCounts.settlements - baseline.settlements,
-        transcriptEventsDelta: finalCounts.agentEvents - baseline.agentEvents,
+        transcriptEventsDelta: childScopeAmbiguous ? null : childEventsFinal - childEventsBaseline,
+        transcriptScope: childScopeAmbiguous
+          ? "unscoped — child session unidentifiable (ambiguity => inconclusive)"
+          : `scoped to review child session ${childSessionId}`,
         leaseTerminalStateStable:
           firstObservedOutcome !== null &&
           JSON.stringify(finalOutcome) === JSON.stringify(firstObservedOutcome),

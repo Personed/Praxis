@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -36,6 +36,69 @@ function artifactRoot(): string {
   const dir = mkdtempSync(join(tmpdir(), "consumer-negative-matrix-"));
   dirs.push(dir);
   return join(dir, "raw");
+}
+
+/** Writes a fixture of the HOST runtime durable database (kiri-runtime.sqlite)
+ * with the exact schema shape the composition reads. The host commits lease
+ * and event rows transactionally; the composition polls them read-only. */
+function writeRuntimeDbFixture(
+  path: string,
+  rows: {
+    stallEvents?: Array<{ controlId: string; operationId?: string; terminalFailure?: boolean }>;
+    leases?: Array<{ consumerId: string; state: string; operationId?: string }>;
+  },
+): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const fixture = new DatabaseSync(path);
+  try {
+    fixture.exec(`create table if not exists kiri_runtime_leases (
+      lease_id text primary key, consumer_id text not null, installation_id text not null,
+      operation_id text not null, compatible_profile_key text not null, state text not null)`);
+    fixture.exec(`create table if not exists kiri_runtime_events (
+      operation_id text not null, sequence integer not null, event_type text not null,
+      payload_json text not null, created_at text not null, primary key(operation_id, sequence))`);
+    let sequence = 1;
+    for (const event of rows.stallEvents ?? []) {
+      fixture
+        .prepare(
+          "insert into kiri_runtime_events (operation_id, sequence, event_type, payload_json, created_at) values (?, ?, ?, ?, ?)",
+        )
+        .run(
+          event.operationId ?? "operation-1",
+          sequence++,
+          "preparation.stall_induced",
+          JSON.stringify({
+            controlId: event.controlId,
+            stallMs: 800,
+            beforeExternalMutation: true,
+            probeControlled: true,
+            terminalFailure: event.terminalFailure ?? false,
+          }),
+          new Date().toISOString(),
+        );
+    }
+    let leaseSequence = 1;
+    for (const lease of rows.leases ?? []) {
+      fixture
+        .prepare(
+          "insert into kiri_runtime_leases (lease_id, consumer_id, installation_id, operation_id, compatible_profile_key, state) values (?, ?, ?, ?, ?, ?)",
+        )
+        .run(
+          `lease-${leaseSequence++}`,
+          lease.consumerId,
+          "kiri-runtime",
+          lease.operationId ?? "operation-1",
+          "linux-x64/reviewer-profile-v1",
+          lease.state,
+        );
+    }
+  } finally {
+    fixture.close();
+  }
+}
+
+function runtimeDbPathFor(testName: string): string {
+  return join(mkdtempSync(join(tmpdir(), `runtime-db-${testName}-`)), "kiri-runtime.sqlite");
 }
 
 function seedBase(): void {
@@ -276,8 +339,15 @@ describe("preparation_stall", () => {
       db,
     );
     const controlIdHolder: string[] = [];
+    const runtimeDbPath = runtimeDbPathFor("stall-pass");
     const configure = vi.fn(async (input: { controlId: string }) => {
       controlIdHolder.push(input.controlId);
+      // The host journals the stall consumption fact in the durable runtime
+      // SQLite at the moment the worker consumes the hook — fixture mirrors
+      // that factual shape. No active lease post-cleanup (empty lease table).
+      writeRuntimeDbFixture(runtimeDbPath, {
+        stallEvents: [{ controlId: input.controlId }],
+      });
       return { mode: "stall_before_acquire", oneShot: true };
     });
     const root = artifactRoot();
@@ -316,11 +386,12 @@ describe("preparation_stall", () => {
           createdAt: now(),
         },
       ]) as never,
+      runtimeDbPath,
       stallMs: 800,
       timeoutMs: 8_000,
     });
     clearTimeout(timer);
-    expect(result.classification).toBe("expected_fail_closed_observed");
+    expect(result.classification).toBe("expected_stall_pendency_observed");
     const artifact = readArtifact(root, "preparation_stall-control.json");
     expect(artifact.controlKind).toBe("preparation_stall");
     const outcome = artifact.observedOutcome as Record<string, unknown>;
@@ -383,6 +454,15 @@ describe("preparation_stall", () => {
       { reviewRunId: "review-1", consumerId: "agent-review:review-1" },
       db,
     );
+    // The review settles WITHOUT the hook ever being consumed — the factual
+    // cache-hit/existing-installation shape. This also bounds the consumption
+    // wait: a completion fact means no consumption can still arrive.
+    db.prepare(
+      "insert into review_attempts (id, review_id, sequence, started_at) values ('attempt-nc', 'review-1', 1, ?)",
+    ).run(now());
+    db.prepare(
+      "insert into review_attempt_settlements (attempt_id, state, ended_at) values ('attempt-nc', 'completed', ?)",
+    ).run(now());
     const root = artifactRoot();
     const result = await runConsumerNegativeControlComposition({
       control: "preparation_stall",
@@ -462,6 +542,12 @@ describe("preparation_blocked", () => {
 describe("consumer_cancelled", () => {
   it("invokes agent:abort on the ORIGIN session and observes cancellation with raw lease outcome", async () => {
     seedReviewAndSettlement("review-1", "child-1", "cancelled");
+    // Factual mid-preparation admission: the host committed an ACTIVE lease
+    // for this review consumer in the durable runtime SQLite before the abort.
+    const runtimeDbPath = runtimeDbPathFor("cancel-pass");
+    writeRuntimeDbFixture(runtimeDbPath, {
+      leases: [{ consumerId: "agent-review:review-1", state: "active" }],
+    });
     const calls: Array<{ channel: string; args?: unknown[] | undefined }> = [];
     const root = artifactRoot();
     const result = await runConsumerNegativeControlComposition({
@@ -473,6 +559,7 @@ describe("consumer_cancelled", () => {
       invoke: invokeMock(calls) as never,
       configureProbeControl: vi.fn(async () => ({})) as never,
       readEvents: vi.fn(async () => []) as never,
+      runtimeDbPath,
     });
     expect(result.classification).toBe("expected_cancellation_observed");
     const abortCall = calls.find((call) => call.channel === "agent:abort");
@@ -491,6 +578,10 @@ describe("consumer_cancelled", () => {
 
   it("violates when settlement is not cancelled", async () => {
     seedReviewAndSettlement("review-1", "child-1", "completed", { withAgentRun: true });
+    const runtimeDbPath = runtimeDbPathFor("cancel-violation");
+    writeRuntimeDbFixture(runtimeDbPath, {
+      leases: [{ consumerId: "agent-review:review-1", state: "active" }],
+    });
     const root = artifactRoot();
     const result = await runConsumerNegativeControlComposition({
       control: "consumer_cancelled",
@@ -501,6 +592,7 @@ describe("consumer_cancelled", () => {
       invoke: invokeMock([]) as never,
       configureProbeControl: vi.fn(async () => ({})) as never,
       readEvents: vi.fn(async () => []) as never,
+      runtimeDbPath,
     });
     expect(result.classification).toBe("control_violation");
   });
@@ -579,6 +671,30 @@ describe("lease_release_observed", () => {
   });
 });
 
+/** Seeds the durable pre-crash state factually: review admitted in
+ * preparation, provenance pending, NO settlement (impossible during
+ * preparation) — the crash boundary shape. */
+function seedCrashDurableState(reviewId: string, childSessionId: string): void {
+  seedBase();
+  db.prepare(
+    `insert into review_runs (
+      id, origin_kind, origin_session_id, origin_agent_run_id, origin_message_id,
+      origin_request_event_cursor, workspace_id, mode, provider_id, model_id, effort_id,
+      model_selection_source, environment_profile_id, policy_snapshot_id, created_at
+    ) values (?, 'agent_tool_invocation', 'seed-session', 'agent-run-1', 'message-1', null,
+      'seed-workspace', 'review', 'provider', 'model', 'effort',
+      'origin-session-user-selection', 'environment', 'policy', ?)`,
+  ).run(reviewId, now());
+  db.prepare(
+    `insert or ignore into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at)
+     values (?, 'seed-workspace', 'child', '/tmp/child', 'active', ?, ?)`,
+  ).run(childSessionId, now(), now());
+  insertPendingReviewRuntimeProvenance(
+    { reviewRunId: reviewId, consumerId: `agent-review:${reviewId}` },
+    db,
+  );
+}
+
 describe("process_crash_and_restart", () => {
   it("is infrastructure_inconclusive without the harness phase env", async () => {
     const root = artifactRoot();
@@ -615,7 +731,7 @@ describe("process_crash_and_restart", () => {
   });
 
   it("post-restart phase observes reconciliation with multi-fact durable non-execution", async () => {
-    seedReviewAndSettlement("review-crash", "child-crash", "failed");
+    seedCrashDurableState("review-crash", "child-crash");
     markReviewRuntimeLeaseCancelOutcome(
       {
         reviewRunId: "review-crash",
@@ -692,7 +808,7 @@ describe("process_crash_and_restart", () => {
   });
 
   it("is infrastructure_inconclusive when correlation is ambiguous (multiple provenance rows)", async () => {
-    seedReviewAndSettlement("review-crash", "child-crash", "failed");
+    seedCrashDurableState("review-crash", "child-crash");
     seedReviewAndSettlement("review-other", "child-other", "failed");
     const root = artifactRoot();
     const result = await runConsumerNegativeControlComposition({
@@ -712,7 +828,7 @@ describe("process_crash_and_restart", () => {
   });
 
   it("is infrastructure_inconclusive when reconciliation is not persisted within the window", async () => {
-    seedReviewAndSettlement("review-crash", "child-crash", "failed");
+    seedCrashDurableState("review-crash", "child-crash");
     const root = artifactRoot();
     const result = await runConsumerNegativeControlComposition({
       control: "process_crash_and_restart",

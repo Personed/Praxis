@@ -85,12 +85,6 @@ const preparationProbeControlInputSchema = z.discriminatedUnion("mode", [
     stallMs: z.number().int().min(1).max(120_000),
   }),
   z.object({
-    mode: z.literal("terminal_fail_before_acquire"),
-    controlId: requiredString,
-    installationId: requiredString,
-    compatibleProfileKey: requiredString,
-  }),
-  z.object({
     mode: z.literal("clear"),
     installationId: requiredString,
     compatibleProfileKey: requiredString,
@@ -104,13 +98,6 @@ const preparationProbeControlOutcomeSchema = z.discriminatedUnion("mode", [
     installationId: requiredString,
     compatibleProfileKey: requiredString,
     stallMs: z.number().int().min(1).max(120_000),
-    oneShot: z.literal(true),
-  }),
-  z.object({
-    mode: z.literal("terminal_fail_before_acquire"),
-    controlId: requiredString,
-    installationId: requiredString,
-    compatibleProfileKey: requiredString,
     oneShot: z.literal(true),
   }),
   z.object({

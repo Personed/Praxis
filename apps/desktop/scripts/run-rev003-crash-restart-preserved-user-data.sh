@@ -89,10 +89,6 @@ run_target() {
   env "${target_env[@]}" "$@"
 }
 
-run_target_session() {
-  setsid env "${target_env[@]}" "$@"
-}
-
 # External factual readiness observation: the host RuntimeManager commits
 # the lease admission in ONE SQLite transaction — ensure_ready.started/joined
 # event, kiri_runtime_requests row, kiri_runtime_leases row with
@@ -118,8 +114,20 @@ poll_admission() {
   ' "$db_file" 2>/dev/null
 }
 
+# Reject a dirty root: the admission polling counts the lease of THIS run's
+# consumer/review only when the root is fresh. A pre-existing runtime database
+# makes the boundary unfactual.
+if find "$writable_root" -name 'kiri-runtime.sqlite' -type f 2>/dev/null | grep -q .; then
+  echo "refusing dirty writable root: kiri-runtime.sqlite already exists" >&2
+  exit 69
+fi
+
 target_env+=("MODUS_REV003_PROBE_CRASH_PHASE=1")
-run_target_session "$@" &
+# setsid must be the direct backgrounded command: $! is then the session
+# leader PID, and the process group -$first_pid factually exists. Wrapping in
+# a shell function backgrounds the function's subshell instead — the real
+# target gets a different PGID and the kill misses (No such process).
+setsid env "${target_env[@]}" "$@" &
 first_pid=$!
 waited_ms=0
 until poll_admission; do

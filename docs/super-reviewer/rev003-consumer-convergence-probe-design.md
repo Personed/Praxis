@@ -52,8 +52,10 @@ Cada controle precisa de artefato próprio e status esperado:
 | `preparation_blocked` | `expected_fail_closed_observed` |
 | `consumer_cancelled` | `expected_cancellation_observed` |
 | `process_crash_and_restart` | `expected_recovery_observed` |
-| `preparation_timeout` | `expected_fail_closed_observed` |
+| `preparation_stall` | `expected_stall_pendency_observed` |
 | `lease_release_observed` | `expected_lease_release_observed` |
+
+`preparation_stall` mede o comportamento do cliente durante um stall NÃO-terminal bounded: preparação que nunca completa nem falha dentro da janela — o cliente deve permanecer honestamente pendente (sem readiness fabricado, sem settlement prematuro, provenance consistente) e o cleanup/release pós-terminal deve ser correto. O disparo do timeout produtivo de 60min NÃO é medido (impraticável em CI; o wait produtivo nunca é reduzido/alterado) — o firing é coberto por verificação estática da configuração mais o mesmo caminho de código de timeout/stall. O controle foi reescopado de `preparation_timeout` por adjudicação: falha terminal rápida mede objeto diferente e não satisfaz o controle.
 
 `infrastructure_inconclusive` é classificação honesta permitida no campo, mas nunca completa a matriz nem conta como passe. O validador falha fechado se ela aparecer em um documento apresentado como evidência positiva validável.
 

@@ -57,7 +57,7 @@
       "preparation_blocked",
       "consumer_cancelled",
       "process_crash_and_restart",
-      "preparation_timeout",
+      "preparation_stall",
       "lease_release_observed"
     ],
     "factualMechanismRequired": true,
@@ -97,7 +97,7 @@
     "controlled deterministic model configuration through a normal product surface",
     "product_ipc trigger implementation over real host/renderer-to-sidecar transport",
     "factual inducer for preparation_blocked",
-    "factual inducible stall/timeout mechanism for preparation_timeout",
+    "factual inducible NON-terminal bounded stall mechanism for preparation_stall (behavior-during-stall; the productive 60-minute timeout firing is covered by static verification, never shortened)",
     "crash/restart harness preserving real user data and exposing reconciliation evidence"
   ],
   "claims": {

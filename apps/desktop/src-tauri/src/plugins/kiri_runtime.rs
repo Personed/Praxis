@@ -84,22 +84,6 @@ fn probe_control_operation(
         )?;
         return Ok(runner.clear_probe_preparation_stall(installation_id, compatible_profile_key));
     }
-    if mode == "terminal_fail_before_acquire" {
-        reject_unknown_probe_control_keys(
-            &params,
-            &["mode", "controlId", "installationId", "compatibleProfileKey"],
-        )?;
-        let control_id = required_string(&params, "controlId")?;
-        let stall = ProbePreparationStall::new_terminal_failure(
-            control_id,
-            installation_id,
-            compatible_profile_key,
-        )
-        .map_err(store_error)?;
-        return runner
-            .configure_probe_preparation_stall(stall)
-            .map_err(store_error);
-    }
     if mode != "stall_before_acquire" {
         return Err(ReverseRpcError::named(
             "InvalidParams",
@@ -412,10 +396,11 @@ mod tests {
             &runner,
             "configurePreparationProbeControl",
             json!({
-                "mode":"terminal_fail_before_acquire",
-                "controlId":"control-terminal-closed",
+                "mode":"stall_before_acquire",
+                "controlId":"control-stall-closed",
                 "installationId":"installation-test",
-                "compatibleProfileKey":"linux-x64/reviewer-profile-v1"
+                "compatibleProfileKey":"linux-x64/reviewer-profile-v1",
+                "stallMs":1000
             }),
         )
         .unwrap_err();
@@ -425,7 +410,11 @@ mod tests {
         unsafe {
             std::env::set_var("MODUS_REV003_CONSUMER_PROBE", "1");
         }
-        let outcome = handle_kiri_runtime_operation(
+        // terminal_fail_before_acquire is OUT OF SCOPE: Backend adjudication
+        // ruled a fast terminal failure measures a different object than the
+        // preparation_stall control, and no honestly-named control uses it.
+        // The surface rejects it fail-closed even with the probe armed.
+        let rejected_mode = handle_kiri_runtime_operation(
             &runner,
             "configurePreparationProbeControl",
             json!({
@@ -435,18 +424,18 @@ mod tests {
                 "compatibleProfileKey":"linux-x64/reviewer-profile-v1"
             }),
         )
-        .unwrap();
-        assert_eq!(outcome["mode"], "terminal_fail_before_acquire");
-        assert_eq!(outcome["oneShot"], true);
-        // Unknown fields stay rejected fail-closed in terminal mode.
+        .unwrap_err();
+        assert_eq!(rejected_mode.name.as_deref(), Some("InvalidParams"));
+        // Unknown fields stay rejected fail-closed in stall mode.
         let rejected = handle_kiri_runtime_operation(
             &runner,
             "configurePreparationProbeControl",
             json!({
-                "mode":"terminal_fail_before_acquire",
-                "controlId":"control-terminal-extra",
+                "mode":"stall_before_acquire",
+                "controlId":"control-stall-extra",
                 "installationId":"installation-test",
                 "compatibleProfileKey":"linux-x64/reviewer-profile-v1",
+                "stallMs":1000,
                 "unexpectedField": true
             }),
         )
