@@ -1233,6 +1233,12 @@ fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>, keyc
     "MODUS_REV003_CONSUMER_PROBE",
     "MODUS_REV003_CONSUMER_PROBE_RESULT",
     "MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT",
+    "MODUS_REV003_CONSUMER_PROBE_CONTROL",
+    "MODUS_REV003_PROBE_CRASH_PHASE",
+    // Documentation-only forwarding: these hooks act host-side; the sidecar
+    // records them factually in control artifacts.
+    "MODUS_REV003_PROBE_DISABLE_KIRI_REVERSE",
+    "MODUS_REV003_PROBE_MALFORMED_OPERATION",
     "GITHUB_RUN_ID",
     "GITHUB_RUN_ATTEMPT",
   ] {
@@ -1467,11 +1473,26 @@ pub fn run() {
         .map_err(|e| -> Box<dyn std::error::Error> { format!("CDP policy reverse rpc: {e}").into() })?;
       let cdp_policy_reverse = Some((cdp_policy_server.addr().port(), cdp_policy_token));
       app.manage(CdpPolicyState { server: cdp_policy_server });
-      let kiri_runtime_token = random_token();
-      let kiri_runtime_server = plugins::kiri_runtime::start_kiri_runtime_reverse_rpc(kiri_runtime_token.clone())
-        .map_err(|e| -> Box<dyn std::error::Error> { format!("Kiri runtime reverse rpc: {e}").into() })?;
-      let kiri_runtime_reverse = Some((kiri_runtime_server.addr().port(), kiri_runtime_token));
-      app.manage(KiriRuntimeState { server: kiri_runtime_server });
+      // Probe-only induction (bridge_unavailable): when the packaged host runs
+      // with MODUS_REV003_CONSUMER_PROBE=1 and the probe-specific disable env is
+      // set, the reverse server genuinely never starts — the sidecar receives
+      // no bridge endpoint and the real client fail-closed path is exercised.
+      // Outside probe mode this env is inert and production is unchanged.
+      let probe_disable_kiri_reverse = std::env::var("MODUS_REV003_CONSUMER_PROBE")
+        .is_ok_and(|value| value == "1")
+        && std::env::var("MODUS_REV003_PROBE_DISABLE_KIRI_REVERSE")
+          .is_ok_and(|value| value == "1");
+      let kiri_runtime_reverse = if probe_disable_kiri_reverse {
+        eprintln!("[rev003-probe] Kiri runtime reverse server not started: MODUS_REV003_PROBE_DISABLE_KIRI_REVERSE probe induction active");
+        None
+      } else {
+        let kiri_runtime_token = random_token();
+        let kiri_runtime_server = plugins::kiri_runtime::start_kiri_runtime_reverse_rpc(kiri_runtime_token.clone())
+          .map_err(|e| -> Box<dyn std::error::Error> { format!("Kiri runtime reverse rpc: {e}").into() })?;
+        let reverse = Some((kiri_runtime_server.addr().port(), kiri_runtime_token));
+        app.manage(KiriRuntimeState { server: kiri_runtime_server });
+        reverse
+      };
       let window_controls_reverse_token = random_token();
       let window_controls_reverse_server = plugins::window_controls_reverse::start_window_controls_reverse_rpc(
         window_controls_runtime.clone(),

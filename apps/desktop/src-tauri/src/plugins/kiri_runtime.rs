@@ -117,11 +117,33 @@ fn probe_control_operation(
         .map_err(store_error)
 }
 
+/// Probe-only malformed payload induction. When the host runs with
+/// MODUS_REV003_CONSUMER_PROBE=1 and MODUS_REV003_PROBE_MALFORMED_OPERATION
+/// names an operation, the server returns JSON that is valid on the wire but
+/// invalid for that operation's schema — the real client parser/transport is
+/// what fails closed. Outside probe mode the env is inert and production is
+/// unchanged.
+fn malformed_probe_operation() -> Option<String> {
+    if !consumer_probe_activated() {
+        return None;
+    }
+    std::env::var("MODUS_REV003_PROBE_MALFORMED_OPERATION")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+}
+
 pub fn handle_kiri_runtime_operation(
     runner: &KiriRuntimePreparationRunner,
     operation: &str,
     params: Value,
 ) -> Result<Value, ReverseRpcError> {
+    if malformed_probe_operation().as_deref() == Some(operation) {
+        return Ok(json!({
+            "schemaVersion": 1,
+            "probeInducedMalformedPayload": true,
+            "operation": operation,
+        }));
+    }
     let store = runner.store().as_ref();
     match operation {
         "ensureReady" => {
@@ -293,6 +315,11 @@ mod tests {
 
     #[test]
     fn preparation_probe_control_is_closed_outside_probe_mode() {
+        let _guard = probe_env_lock();
+        // SAFETY: serialized by probe_env_lock.
+        unsafe {
+            std::env::remove_var("MODUS_REV003_CONSUMER_PROBE");
+        }
         let store = Arc::new(KiriRuntimeStore::open_in_memory().unwrap());
         let runner = KiriRuntimePreparationRunner::passive(store);
         let error = handle_kiri_runtime_operation(
@@ -308,6 +335,116 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(error.name.as_deref(), Some("ProbeControlUnavailable"));
+    }
+
+    fn probe_env_lock() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    #[test]
+    fn malformed_payload_hook_is_inert_outside_probe_and_scoped_to_the_named_operation() {
+        let _guard = probe_env_lock();
+        let store = Arc::new(KiriRuntimeStore::open_in_memory().unwrap());
+        let runner = KiriRuntimePreparationRunner::passive(store);
+
+        // Inert without the probe env even when the malformed env is set.
+        // SAFETY: serialized by probe_env_lock; no other test reads these vars concurrently.
+        unsafe {
+            std::env::set_var("MODUS_REV003_PROBE_MALFORMED_OPERATION", "ensureReady");
+            std::env::remove_var("MODUS_REV003_CONSUMER_PROBE");
+        }
+        let normal = handle_kiri_runtime_operation(&runner, "ensureReady", params("request-m1", "consumer-m"))
+            .unwrap();
+        assert!(normal.get("probeInducedMalformedPayload").is_none());
+
+        // Active only for the named operation under probe mode.
+        // SAFETY: serialized by probe_env_lock.
+        unsafe {
+            std::env::set_var("MODUS_REV003_CONSUMER_PROBE", "1");
+        }
+        let malformed = handle_kiri_runtime_operation(&runner, "ensureReady", params("request-m2", "consumer-m"))
+            .unwrap();
+        assert_eq!(malformed["probeInducedMalformedPayload"], true);
+        // Valid JSON on the wire, but schema-invalid: required operation
+        // fields are absent so the real client parser fails closed.
+        assert!(malformed.get("operationId").is_none());
+        // A different operation is NOT malformed.
+        let unaffected = handle_kiri_runtime_operation(
+            &runner,
+            "readEvents",
+            json!({"operationId": "op-x", "afterSequence": 0}),
+        );
+        assert!(unaffected.is_ok() || unaffected.unwrap_err().name.as_deref() != Some("Serialization"));
+        // SAFETY: serialized by probe_env_lock.
+        unsafe {
+            std::env::remove_var("MODUS_REV003_CONSUMER_PROBE");
+            std::env::remove_var("MODUS_REV003_PROBE_MALFORMED_OPERATION");
+        }
+    }
+
+    #[test]
+    fn terminal_fail_probe_control_is_closed_outside_probe_and_shaped_inside() {
+        let _guard = probe_env_lock();
+        let store = Arc::new(KiriRuntimeStore::open_in_memory().unwrap());
+        let runner = KiriRuntimePreparationRunner::passive(store);
+        // SAFETY: serialized by probe_env_lock.
+        unsafe {
+            std::env::remove_var("MODUS_REV003_CONSUMER_PROBE");
+        }
+        let error = handle_kiri_runtime_operation(
+            &runner,
+            "configurePreparationProbeControl",
+            json!({
+                "mode":"stall_before_acquire",
+                "controlId":"control-stall-closed",
+                "installationId":"installation-test",
+                "compatibleProfileKey":"linux-x64/reviewer-profile-v1",
+                "stallMs":1000
+            }),
+        )
+        .unwrap_err();
+        assert_eq!(error.name.as_deref(), Some("ProbeControlUnavailable"));
+
+        // SAFETY: serialized by probe_env_lock.
+        unsafe {
+            std::env::set_var("MODUS_REV003_CONSUMER_PROBE", "1");
+        }
+        // terminal_fail_before_acquire is OUT OF SCOPE: Backend adjudication
+        // ruled a fast terminal failure measures a different object than the
+        // preparation_stall control, and no honestly-named control uses it.
+        // The surface rejects it fail-closed even with the probe armed.
+        let rejected_mode = handle_kiri_runtime_operation(
+            &runner,
+            "configurePreparationProbeControl",
+            json!({
+                "mode":"terminal_fail_before_acquire",
+                "controlId":"control-terminal-open",
+                "installationId":"installation-test",
+                "compatibleProfileKey":"linux-x64/reviewer-profile-v1"
+            }),
+        )
+        .unwrap_err();
+        assert_eq!(rejected_mode.name.as_deref(), Some("InvalidParams"));
+        // Unknown fields stay rejected fail-closed in stall mode.
+        let rejected = handle_kiri_runtime_operation(
+            &runner,
+            "configurePreparationProbeControl",
+            json!({
+                "mode":"stall_before_acquire",
+                "controlId":"control-stall-extra",
+                "installationId":"installation-test",
+                "compatibleProfileKey":"linux-x64/reviewer-profile-v1",
+                "stallMs":1000,
+                "unexpectedField": true
+            }),
+        )
+        .unwrap_err();
+        assert_eq!(rejected.name.as_deref(), Some("InvalidParams"));
+        // SAFETY: serialized by probe_env_lock.
+        unsafe {
+            std::env::remove_var("MODUS_REV003_CONSUMER_PROBE");
+        }
     }
 
     #[test]

@@ -56,14 +56,14 @@ function now(): string {
   return new Date().toISOString();
 }
 
-function writeAtomicJson(path: string, value: unknown): void {
+export function writeAtomicJson(path: string, value: unknown): void {
   mkdirSync(dirname(path), { recursive: true });
   const temporary = join(dirname(path), `.probe-${process.pid}-${Date.now()}-${Math.random()}.tmp`);
   writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`);
   renameSync(temporary, path);
 }
 
-function assertContained(path: string, root: string): void {
+export function assertContained(path: string, root: string): void {
   const resolved = resolve(path);
   if (resolved !== root && !resolved.startsWith(`${root}/`)) {
     throw new Error(`probe artifact escapes the artifact root: ${resolved}`);
@@ -75,7 +75,7 @@ function assertContained(path: string, root: string): void {
  * model config, runtime config and provenance never use it. Ids are unique
  * per composition execution: plain INSERT fails loudly on collision rather
  * than masking reused stale fixture state. */
-function insertFixtureOrigin(
+export function insertFixtureOrigin(
   workspace: string,
   compositeModelId: string,
   ids: { workspaceId: string; sessionId: string },
@@ -98,7 +98,7 @@ function insertFixtureOrigin(
 
 /** Create a real git workspace with a controlled diff: baseline commit plus
  * one small modified file. Fixture setup only — documentedly disposable. */
-function createControlledGitWorkspace(): {
+export function createControlledGitWorkspace(): {
   workspace: string;
   baselineReference: string;
   changedFile: string;

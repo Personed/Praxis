@@ -127,7 +127,7 @@ export function validateRev003ConsumerConvergenceContract(document) {
       "preparation_blocked",
       "consumer_cancelled",
       "process_crash_and_restart",
-      "preparation_timeout",
+      "preparation_stall",
       "lease_release_observed",
     ],
     "requiredNegativeControls",

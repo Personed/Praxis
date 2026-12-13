@@ -74,7 +74,7 @@ const negativeControlStatuses = Object.freeze({
   preparation_blocked: "expected_fail_closed_observed",
   consumer_cancelled: "expected_cancellation_observed",
   process_crash_and_restart: "expected_recovery_observed",
-  preparation_timeout: "expected_fail_closed_observed",
+  preparation_stall: "expected_stall_pendency_observed",
   lease_release_observed: "expected_lease_release_observed",
 });
 
