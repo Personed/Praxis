@@ -451,12 +451,13 @@ describe("ReviewRunBrowserRunner", () => {
 
   it("confirms overlay suppression/removal through capture events after factual renderer observation", async () => {
     const { captureEvent, deps, runner } = harness();
-    deps.setPanelOverlay = async (_window, _controlId, active) => {
+    deps.setPanelOverlay = async (_window, controlId, active) => {
       captureEvent(
         active ? "panel_suppressed_by_overlay" : "overlay_removed",
         active ? "hidden" : "visible",
         active ? "panel_suppressed_by_overlay" : undefined,
       );
+      return { controlId, active, overlayPresent: active, suppressed: active };
     };
 
     await runner.run({
@@ -905,6 +906,12 @@ describe("ReviewRunBrowserRunner", () => {
               "hidden",
               "panel_suppressed_by_overlay",
             );
+            return {
+              controlId: "overlay-1",
+              active: true,
+              overlayPresent: true,
+              suppressed: true,
+            };
           };
         },
         step: { type: "suppressPanelWithOverlay", controlId: "overlay-1" },
@@ -1156,12 +1163,13 @@ describe("ReviewRunBrowserRunner", () => {
       }
     };
     deps.getWindowState = async () => nativeState;
-    deps.setPanelOverlay = async (_window, _controlId, active) => {
+    deps.setPanelOverlay = async (_window, controlId, active) => {
       captureEvent(
         active ? "panel_suppressed_by_overlay" : "overlay_removed",
         active ? "hidden" : "visible",
         active ? "panel_suppressed_by_overlay" : undefined,
       );
+      return { controlId, active, overlayPresent: active, suppressed: active };
     };
 
     await runner.run({

@@ -43,7 +43,7 @@ export async function setReviewHiddenOverlayActive(input: {
   controlId: string;
   active: boolean;
   timeoutMs?: number;
-}): Promise<void> {
+}): Promise<ReviewHiddenOverlayReport> {
   const timeoutMs = input.timeoutMs ?? 3_000;
   const observed = new Promise<ReviewHiddenOverlayReport>((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -64,5 +64,5 @@ export async function setReviewHiddenOverlayActive(input: {
     controlId: input.controlId,
     active: input.active,
   });
-  await observed;
+  return await observed;
 }

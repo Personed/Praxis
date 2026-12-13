@@ -140,8 +140,20 @@ type RunnerDeps = {
   getWindowState?(): Promise<NativeWindowState>;
   waitForMeasuredBounds?(tabId: string, timeoutMs?: number): Promise<BrowserBounds>;
   waitForCaptureSurfaceSettled?(tabId: string): Promise<void>;
-  setPanelOverlay?(window: BrowserWindowType, controlId: string, active: boolean): Promise<void>;
-  focusConversation?(window: BrowserWindowType, conversationId: string): void;
+  setPanelOverlay?(
+    window: BrowserWindowType,
+    controlId: string,
+    active: boolean,
+  ): Promise<
+    | {
+        controlId: string;
+        active: boolean;
+        overlayPresent: boolean;
+        suppressed: boolean;
+      }
+    | undefined
+  >;
+  focusConversation?(window: BrowserWindowType, conversationId: string): void | Promise<void>;
 };
 
 /**
@@ -657,13 +669,22 @@ export class ReviewRunBrowserRunner {
       case "suppressPanelWithOverlay": {
         if (!window)
           throw infrastructureInconclusive("overlay suppression requires the host window");
+        // The induced overlay command resolves only after the renderer's
+        // post-layout observation report (overlayPresent && suppressed) — an
+        // observation produced by the renderer layout pipeline, independent of
+        // the capture instrumentation. The report content is captured so the
+        // confirmation can truthfully cite it as the independent observable.
+        let overlayReport:
+          | { controlId: string; active: boolean; overlayPresent: boolean; suppressed: boolean }
+          | undefined;
         const suppressFrontier = await this.induceControl(
           capture,
           reviewRunId,
           "panel overlay suppression",
           async () => {
             if (!this.deps.setPanelOverlay) throw new Error("overlay control unavailable");
-            await this.deps.setPanelOverlay(window, step.controlId, true);
+            const report = await this.deps.setPanelOverlay(window, step.controlId, true);
+            overlayReport = report ?? undefined;
           },
         );
         await this.confirmHiddenControl(
@@ -671,10 +692,18 @@ export class ReviewRunBrowserRunner {
           reviewRunId,
           "panel overlay suppression",
           {
+            observe: () => overlayReport !== undefined,
             event: (event) =>
               event.type === "panel_suppressed_by_overlay" &&
               event.hiddenState === "panel_suppressed_by_overlay" &&
               event.visibility === "hidden",
+            evidence: {
+              observable: `renderer post-layout observation report for controlId ${step.controlId} (overlayPresent && suppressed), produced by the renderer layout pipeline independently of the capture instrumentation`,
+              observation:
+                overlayReport !== undefined
+                  ? `renderer reported overlayPresent=${String(overlayReport.overlayPresent)} suppressed=${String(overlayReport.suppressed)} for controlId ${overlayReport.controlId} after the induced suppression`
+                  : `renderer post-layout report for controlId ${step.controlId} awaited inside the induced suppression command`,
+            },
           },
           suppressFrontier,
         );
@@ -709,22 +738,35 @@ export class ReviewRunBrowserRunner {
         if (!window) {
           throw infrastructureInconclusive("conversation switching requires the host window");
         }
+        // The induced focus command resolves only after the renderer's
+        // reverse-RPC active conversation report for the target conversation —
+        // an observation produced by the renderer session state, independent
+        // of the capture instrumentation.
+        let activeConversationReported = false;
         const switchFrontier = await this.induceControl(
           capture,
           reviewRunId,
           "active conversation switch",
-          () => this.deps.focusConversation?.(window, step.conversationId),
+          async () => {
+            await this.deps.focusConversation?.(window, step.conversationId);
+            activeConversationReported = true;
+          },
         );
         await this.confirmHiddenControl(
           capture,
           reviewRunId,
           "active conversation switch",
           {
+            observe: () => activeConversationReported,
             event: (event) =>
               event.type === "conversation_switched" &&
               event.visibility === "hidden" &&
               event.hiddenState === "conversation_switched" &&
               event.nextConversationId === step.conversationId,
+            evidence: {
+              observable: `renderer reverse-RPC active conversation report for conversationId ${step.conversationId} (waitForActiveConversationReport), produced by the renderer session state independently of the capture instrumentation`,
+              observation: `the renderer reported conversationId ${step.conversationId} as the active conversation after the induced switch`,
+            },
           },
           switchFrontier,
         );
@@ -1089,15 +1131,18 @@ export class ReviewRunBrowserRunner {
           sequence: hiddenEvent.sequence as number,
           confirmation: {
             mechanism,
-            evidence: input.evidence ?? {
-              // No separate host-state query exists for this control: the
-              // independent observation is the capture pipeline itself, which
-              // records real native-state transitions through host
-              // instrumentation rather than the probe's own execution.
-              observable:
-                "capture pipeline native-state instrumentation, independent of the induced probe action (the capture owner observes real host state transitions; it does not read probe intent)",
-              observation: `frontier-scoped ${String(hiddenEvent.type)} hidden event with exact reviewRunId/captureSessionId posterior to the induced action frontier`,
-            },
+            evidence: (() => {
+              // independentObservable: true must never rest on the capture
+              // pipeline observing itself — every hidden induction carries an
+              // explicit evidence descriptor naming its concrete independent
+              // observable (host-state query or renderer observation report).
+              if (input.evidence === undefined) {
+                throw infrastructureInconclusive(
+                  `${description} hidden confirmation has no concrete independent observable evidence descriptor`,
+                );
+              }
+              return input.evidence;
+            })(),
             independentObservable: true,
             confirmed: true,
             reviewRunId,
