@@ -513,4 +513,198 @@ describe("ReviewRunCaptureOwner", () => {
     expect(reselected.factualConfirmation).toBeUndefined();
     expect(events.at(-1).type).toBe("capture_stopped");
   });
+  it("bounds finalize when a frame capture never settles and fails closed instead of hanging", async () => {
+    const directory = await captureRoot();
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-hang",
+      captureSessionId: "capture-hang",
+      tabId: "tab-hang",
+      conversationId: "conversation-1",
+      directory,
+      finalizeDrainTimeoutMs: 80,
+      frameSource: {
+        // The pathological run-49030871034 case: capturePage never settles.
+        captureFrame: () => new Promise<Buffer>(() => {}),
+      },
+    });
+    owner.start();
+    // Let the in-flight capture actually begin before stopping: a capture
+    // that never started correctly no-ops after the stop boundary — the
+    // pathological case is a capturePage promise already pending forever.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const startedAt = Date.now();
+    await expect(owner.finalize("cancel_review_run")).rejects.toThrow(/timed out fail-closed/);
+    // The bounded wait caps finalization far below any permanent hang.
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
+
+    // Timeout records capture_failed and writes NON-final artifacts — never
+    // a successful proof manifest.
+    const events = readFileSync(join(directory, "events.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const types = events.map((event) => event.type);
+    expect(types).toContain("capture_stopped");
+    expect(types).toContain("capture_failed");
+    expect(types.indexOf("capture_stopped")).toBeLessThan(types.indexOf("capture_failed"));
+    const failed = events.find((event) => event.type === "capture_failed");
+    expect(failed.detail).toContain("did not settle within 80ms");
+    const manifest = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
+    expect(manifest.finalizedBeforeRemoval).toBe(false);
+
+    // A failed capture can never be proof-finalized afterwards.
+    await expect(owner.finalize("cancel_review_run")).rejects.toThrow(
+      /Cannot finalize failed capture as proof/,
+    );
+  });
+
+  it("prevents any frame write when the hung capture settles after the finalize timeout", async () => {
+    const directory = await captureRoot();
+    let releaseFrame: ((frame: Buffer) => void) | undefined;
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-late",
+      captureSessionId: "capture-late",
+      tabId: "tab-late",
+      conversationId: "conversation-1",
+      directory,
+      finalizeDrainTimeoutMs: 60,
+      frameSource: {
+        captureFrame: () =>
+          new Promise<Buffer>((resolve) => {
+            releaseFrame = resolve;
+          }),
+      },
+    });
+    owner.start();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await expect(owner.finalize("cancel_review_run")).rejects.toThrow(/timed out fail-closed/);
+    const indexBefore = readFileSync(join(directory, "frames", "index.jsonl"), "utf8");
+    const eventsBefore = readFileSync(join(directory, "events.jsonl"), "utf8");
+
+    // The underlying frame is never cancelled — but when it finally settles,
+    // owner state already prevents additional frame writes or event records.
+    releaseFrame?.(Buffer.from("late-frame"));
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(readFileSync(join(directory, "frames", "index.jsonl"), "utf8")).toBe(indexBefore);
+    expect(readFileSync(join(directory, "events.jsonl"), "utf8")).toBe(eventsBefore);
+  });
+
+  it("finalizes exactly when the chain settles within the bound", async () => {
+    const directory = await captureRoot();
+    let frames = 0;
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-bounded-ok",
+      captureSessionId: "capture-bounded-ok",
+      tabId: "tab-bounded-ok",
+      conversationId: "conversation-1",
+      directory,
+      finalizeDrainTimeoutMs: 500,
+      intervalMs: 100,
+      frameSource: {
+        captureFrame: async () => Buffer.from(`frame-${++frames}`),
+      },
+    });
+    owner.start();
+    await new Promise((resolve) => setTimeout(resolve, 130));
+    const result = await owner.finalize("complete_review_run");
+    const manifest = JSON.parse(readFileSync(result.manifestPath, "utf8"));
+    expect(manifest.finalizedBeforeRemoval).toBe(true);
+    expect(manifest.frameCount).toBeGreaterThan(0);
+    const events = readFileSync(join(directory, "events.jsonl"), "utf8");
+    expect(events).not.toContain("capture_failed");
+  });
+
+  it("returns the same in-flight finalization to concurrent finalize callers", async () => {
+    const directory = await captureRoot();
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-concurrent",
+      captureSessionId: "capture-concurrent",
+      tabId: "tab-concurrent",
+      conversationId: "conversation-1",
+      directory,
+      frameSource: { captureFrame: async () => Buffer.from("frame") },
+    });
+    owner.start();
+    const [first, second] = await Promise.all([
+      owner.finalize("complete_review_run"),
+      owner.finalize("complete_review_run"),
+    ]);
+    expect(first.manifestPath).toBe(second.manifestPath);
+  });
+
+  it("fails closed instead of proof when a capture rejects during the finalize drain", async () => {
+    const directory = await captureRoot();
+    let rejectCapture: ((error: Error) => void) | undefined;
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-drain-error",
+      captureSessionId: "capture-drain-error",
+      tabId: "tab-drain-error",
+      conversationId: "conversation-1",
+      directory,
+      finalizeDrainTimeoutMs: 500,
+      frameSource: {
+        captureFrame: () =>
+          new Promise<Buffer>((_resolve, reject) => {
+            rejectCapture = reject;
+          }),
+      },
+    });
+    owner.start();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const finalizing = owner.finalize("complete_review_run");
+    // The capture error happens DURING the drain: it must never convert to proof.
+    rejectCapture?.(new Error("capturePage target crashed"));
+    await expect(finalizing).rejects.toThrow(/fail/i);
+    const manifest = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
+    expect(manifest.finalizedBeforeRemoval).toBe(false);
+    const events = readFileSync(join(directory, "events.jsonl"), "utf8");
+    expect(events).toContain("capture_failed");
+  });
+
+  it("does not duplicate capture_stopped under concurrent finalize calls", async () => {
+    const directory = await captureRoot();
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-no-dup",
+      captureSessionId: "capture-no-dup",
+      tabId: "tab-no-dup",
+      conversationId: "conversation-1",
+      directory,
+      frameSource: { captureFrame: async () => Buffer.from("frame") },
+    });
+    owner.start();
+    await Promise.all([
+      owner.finalize("complete_review_run"),
+      owner.finalize("complete_review_run"),
+      owner.finalize("complete_review_run"),
+    ]);
+    const events = readFileSync(join(directory, "events.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(events.filter((event) => event.type === "capture_stopped")).toHaveLength(1);
+    // A repeat finalize after success returns the existing manifest without new writes.
+    const eventsText = readFileSync(join(directory, "events.jsonl"), "utf8");
+    const again = await owner.finalize("complete_review_run");
+    expect(again.manifestPath).toBe(join(directory, "manifest.json"));
+    expect(readFileSync(join(directory, "events.jsonl"), "utf8")).toBe(eventsText);
+  });
+
+  it("does not wait the full drain bound on the success path", async () => {
+    const directory = await captureRoot();
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-fast",
+      captureSessionId: "capture-fast",
+      tabId: "tab-fast",
+      conversationId: "conversation-1",
+      directory,
+      finalizeDrainTimeoutMs: 5_000,
+      frameSource: { captureFrame: async () => Buffer.from("frame") },
+    });
+    owner.start();
+    const startedAt = Date.now();
+    await owner.finalize("complete_review_run");
+    // Success returns as soon as the chain settles — no artificial wait for
+    // the full timeout bound.
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
+  });
 });

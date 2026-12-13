@@ -78,7 +78,8 @@ export class ReviewRunCaptureOwner {
   private frameSequence = 0;
   private timer: NodeJS.Timeout | undefined;
   private captureChain: Promise<void> = Promise.resolve();
-  private state: "running" | "finalized" | "failed" = "running";
+  private state: "running" | "finalizing" | "finalized" | "failed" = "running";
+  private finalizePromise: Promise<{ manifestPath: string }> | undefined;
   private currentConversationId: string;
 
   constructor(
@@ -90,6 +91,7 @@ export class ReviewRunCaptureOwner {
       directory: string;
       frameSource: FrameSource;
       intervalMs?: number;
+      finalizeDrainTimeoutMs?: number;
     },
   ) {
     requireId(input.reviewRunId, "reviewRunId");
@@ -332,19 +334,80 @@ export class ReviewRunCaptureOwner {
     };
   }
 
+  /**
+   * Bounded finalization: the capture chain drain is capped at
+   * `finalizeDrainTimeoutMs` (default 10s — frames normally settle in
+   * milliseconds at the capture cadence). The state machine transitions
+   * through `finalizing` so a late-settling in-flight frame can never write
+   * after the stop boundary (the scheduleFrameCapture state guards already
+   * require `running`). If the drain does not settle within the bound, the
+   * capture is recorded fail-closed as `capture_failed` with non-final
+   * artifacts — never as a successful proof manifest — and finalize rejects
+   * instead of hanging forever. The underlying frame is never cancelled or
+   * fabricated: owner state already prevents any additional frame writes.
+   */
   async finalize(reason: CaptureStopReason): Promise<{ manifestPath: string }> {
+    if (this.finalizePromise) return this.finalizePromise;
     if (this.state === "finalized")
       return { manifestPath: join(this.input.directory, "manifest.json") };
     if (this.state === "failed") throw new Error("Cannot finalize failed capture as proof");
-    this.state = "finalized";
+    this.finalizePromise = this.finalizeBounded(reason);
+    try {
+      return await this.finalizePromise;
+    } finally {
+      this.finalizePromise = undefined;
+    }
+  }
+
+  private async finalizeBounded(reason: CaptureStopReason): Promise<{ manifestPath: string }> {
+    this.state = "finalizing";
     this.stopTimer();
     this.recordEvent("capture_stopped", this.currentVisibility(), { detail: reason });
-    await this.captureChain.catch(() => undefined);
+    // Generous but finite bound: real webContents.capturePage settles in
+    // milliseconds at the 250ms capture cadence even on loaded CI Linux
+    // runners; 5s is orders of magnitude above the healthy worst case while
+    // still capping the pathological never-settling capture observed in run
+    // 49030871034. Tests override with short bounds.
+    const drainTimeoutMs = Math.max(1, this.input.finalizeDrainTimeoutMs ?? 5_000);
+    let drainTimer: NodeJS.Timeout | undefined;
+    const drainOutcome = await Promise.race([
+      this.captureChain.then(
+        () => "settled" as const,
+        () => "rejected" as const,
+      ),
+      new Promise<"timeout">((resolve) => {
+        drainTimer = setTimeout(() => resolve("timeout"), drainTimeoutMs);
+        drainTimer.unref?.();
+      }),
+    ]);
+    if (drainTimer) clearTimeout(drainTimer);
+    if (drainOutcome === "timeout") {
+      const detail = `capture frame chain did not settle within ${drainTimeoutMs}ms of capture stop`;
+      await this.fail(detail, reason);
+      throw new Error(`Capture finalization timed out fail-closed: ${detail}`);
+    }
+    if (drainOutcome === "rejected") {
+      // A capture-chain rejection during the drain is a factual capture
+      // error: it can never be converted into proof. fail() records
+      // capture_failed and writes non-final artifacts when still finalizing.
+      await this.fail("capture frame chain rejected during finalization drain", reason);
+      throw new Error("Capture finalization failed closed: frame chain rejected during drain");
+    }
+    if (this.state !== "finalizing") {
+      // A capture error recorded fail-closed during the drain — artifacts
+      // are already non-final/factual; never write a proof manifest over them.
+      throw new Error("Capture finalization failed closed: capture error recorded during drain");
+    }
+    this.state = "finalized";
     return { manifestPath: this.writeArtifacts(reason, reason !== "container_removed") };
   }
 
   async fail(reason: string, stopReason: CaptureStopReason = "capture_error"): Promise<void> {
-    if (this.state !== "running") return;
+    // During finalizing the capture is still factual evidence in progress: a
+    // failure must be recorded fail-closed with non-final artifacts rather
+    // than ignored — the finalizing drain observes the state change and never
+    // writes a proof manifest over it.
+    if (this.state !== "running" && this.state !== "finalizing") return;
     this.state = "failed";
     this.stopTimer();
     this.recordEvent("capture_failed", this.currentVisibility(), { detail: reason });
