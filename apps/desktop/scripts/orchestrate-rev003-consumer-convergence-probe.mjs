@@ -478,11 +478,34 @@ export function classifyProofOutcome(input) {
   // preparation_blocked evidence blocks any pass — never proof_failed
   // material, always measurement-infrastructure incompleteness.
   const blockedNorm = executions.preparation_blocked?.readabilityNormalization ?? null;
+  // Strict factual requirements (Backend adjudication): normalization must
+  // have been FACTUALLY permitted (result written + process group terminated
+  // — never normalize a possibly-active measurement object) AND successful,
+  // and the artifact must carry the complete factual record. Any incompleteness
+  // blocks pass — measurement-infrastructure incompleteness, never proof_failed.
+  const requiredNormalizationFields = [
+    "rootPath",
+    "exactCommand",
+    "originalModesSha256",
+    "normalizedAt",
+    "mechanism",
+  ];
+  const missingNormFields =
+    blockedNorm && typeof blockedNorm === "object"
+      ? requiredNormalizationFields.filter(
+          (field) =>
+            blockedNorm[field] === undefined ||
+            blockedNorm[field] === null ||
+            blockedNorm[field] === "",
+        )
+      : requiredNormalizationFields;
   const readabilityChainValid =
     blockedNorm !== null &&
     typeof blockedNorm === "object" &&
     blockedNorm.kind === "rev003-readability-normalization" &&
-    (blockedNorm.normalizationPermitted !== true || blockedNorm.chmodExitStatus === 0);
+    blockedNorm.normalizationPermitted === true &&
+    blockedNorm.chmodExitStatus === 0 &&
+    missingNormFields.length === 0;
 
   if (
     positiveCompleted &&
@@ -503,7 +526,7 @@ export function classifyProofOutcome(input) {
   const gaps = [];
   if (!readabilityChainValid)
     gaps.push(
-      `preparation_blocked readability normalization missing/incomplete/failed (artifact present: ${blockedNorm !== null}, chmodExitStatus: ${blockedNorm?.chmodExitStatus ?? "n/a"}) — evidence not independently revalidatable`,
+      `preparation_blocked readability normalization missing/incomplete/failed/not-permitted (artifact present: ${blockedNorm !== null}, permitted: ${blockedNorm?.normalizationPermitted ?? "n/a"}, chmodExitStatus: ${blockedNorm?.chmodExitStatus ?? "n/a"}, missing fields: ${missingNormFields.join(",") || "none"}) — evidence not independently revalidatable`,
     );
   if (integrityAmbiguous)
     gaps.push(

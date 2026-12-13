@@ -214,11 +214,25 @@ function materializeExecution(input) {
       schemaVersion: 1,
       kind: "rev003-readability-normalization",
       execution: "preparation_blocked",
-      normalizationPermitted: true,
+      rootPath: join(rawRoot, "executions", name, "writable"),
+      exactCommand: "sudo -n chmod -R a+rX <writable>",
+      mechanism: "chmod a+rX alters only ctime/metadata",
+      originalModesSha256: digest64,
+      normalizedAt: "2026-01-01T00:20:00Z",
+      normalizationPermitted: input.normalizationPermitted ?? true,
       chmodExitStatus: input.normalizationChmodExitStatus ?? 0,
       lifecycleResultSeen: true,
       lifecycleTermination: "sigterm_observed",
       bytesContentMtimeNeverAltered: true,
+      ...(input.normalizationOmitFields
+        ? Object.fromEntries(
+            Object.entries({
+              rootPath: undefined,
+              exactCommand: undefined,
+              originalModesSha256: undefined,
+            }).filter(([key]) => input.normalizationOmitFields.includes(key)),
+          )
+        : {}),
     });
   }
   return { artifactRoot, artifactPaths, artifactMeasurements };
@@ -304,6 +318,8 @@ function materializeCompleteRawRoot(rawRoot, options = {}) {
       corruptMeasurement: options.corruptMeasurementControls?.includes(kind) ?? false,
       omitNormalization: options.omitNormalizationControls?.includes(kind) ?? false,
       normalizationChmodExitStatus: options.normalizationChmodExitStatus,
+      normalizationPermitted: options.normalizationPermitted,
+      normalizationOmitFields: options.normalizationOmitFields,
     });
   }
   return rawRoot;
@@ -449,6 +465,26 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
     expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
     expect(outcome.result.inconclusiveOrFailureReason).toContain("readability normalization");
+  });
+
+  it("incomplete normalization artifact (missing exactCommand/originalModesSha256) blocks proof_pass", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      normalizationOmitFields: ["exactCommand", "originalModesSha256"],
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+    expect(outcome.result.inconclusiveOrFailureReason).toContain("missing fields");
+  });
+
+  it("normalizationPermitted false blocks proof_pass even with chmod success", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, { normalizationPermitted: false });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+    expect(outcome.result.inconclusiveOrFailureReason).toContain("not-permitted");
   });
 
   it("missing readability normalization artifact blocks proof_pass", () => {
@@ -900,6 +936,11 @@ describe("classifyProofOutcome — classification matrix", () => {
           kind: "rev003-readability-normalization",
           normalizationPermitted: true,
           chmodExitStatus: 0,
+          rootPath: "/x",
+          exactCommand: "sudo -n chmod -R a+rX /x",
+          originalModesSha256: "abc",
+          normalizedAt: "2026-01-01T00:00:00Z",
+          mechanism: "ctime only",
         };
       }
       if (state.violation === true) {

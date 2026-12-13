@@ -247,20 +247,42 @@ run_preparation_blocked() {
         import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
         import { join } from "node:path";
         const artifactRoot = process.argv[1];
+        const resultPath = process.argv[2];
+        // REAL comparison: sha256/size of every artifact re-measured AFTER
+        // chmod must equal the productive measurement recorded by the
+        // execution result BEFORE termination. Any divergence is factual
+        // corruption evidence — never hidden.
         try {
-          const files = readdirSync(artifactRoot).filter((f) => f.endsWith(".json"));
-          let checked = 0;
-          for (const file of files) {
-            const full = join(artifactRoot, file);
-            if (!statSync(full).isFile()) continue;
-            createHash("sha256").update(readFileSync(full)).digest("hex");
-            checked += 1;
+          const result = JSON.parse(readFileSync(resultPath, "utf8"));
+          const measurements = result.artifactMeasurements ?? {};
+          const entries = Object.entries(measurements);
+          if (entries.length === 0) {
+            console.log("no_productive_measurements");
+          } else {
+            const divergences = [];
+            let verified = 0;
+            for (const [name, measurement] of entries) {
+              const full = join(artifactRoot, name);
+              if (!existsSync(full) || !statSync(full).isFile()) {
+                divergences.push(`${name}:missing_post_chmod`);
+                continue;
+              }
+              const bytes = readFileSync(full);
+              const sha256 = createHash("sha256").update(bytes).digest("hex");
+              if (sha256 !== measurement.sha256 || bytes.length !== measurement.sizeBytes)
+                divergences.push(`${name}:sha256_or_size_diverged`);
+              else verified += 1;
+            }
+            console.log(
+              divergences.length === 0
+                ? `bytes_unchanged_verified:${verified}_of_${entries.length}`
+                : `DIVERGENT:${divergences.join(",")}`,
+            );
           }
-          console.log(`reverified_readable:${checked}`);
         } catch (error) {
           console.log(`reverification_failed:${error instanceof Error ? error.message : String(error)}`);
         }
-      ' "$exec_root/writable/probe-output/artifacts" 2>/dev/null || echo reverification_error)"
+      ' "$exec_root/writable/probe-output/artifacts" "$exec_root/writable/probe-output/result.json" 2>/dev/null || echo reverification_error)"
     fi
   fi
   node --input-type=module -e '
@@ -279,6 +301,7 @@ run_preparation_blocked() {
       originalModesCapturedTo: "original-modes.txt in the execution root",
       chmodExitStatus: Number(process.argv[8]),
       bytesUnchangedChain: process.argv[9],
+      bytesUnchangedChainMeaning: "post-chmod sha256/size re-measurement compared exactly against the productive artifactMeasurements recorded before termination; DIVERGENT entries are factual corruption evidence, and the assembler independently re-verifies canonical artifacts against the same productive measurements",
       bytesContentMtimeNeverAltered: true,
       chmodAltersOnlyCtimeMetadata: true,
       normalizedAt: new Date().toISOString(),
