@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -195,6 +196,58 @@ describe("ci probe script structural pins", () => {
     expect(startCapture).toBeLessThan(aptInstall);
     expect(finishCapture).toBeGreaterThan(aptInstall);
   });
+
+  it("normalizes readability of nobody-owned evidence after termination, never altering contents (B10)", () => {
+    // host-side legitimate collection: chmod a+rX only, after the execution
+    // runner returns, before dedupe/assembly/upload; factual record emitted;
+    // failure recorded honestly rather than hidden.
+    const pbIndex = ciProbeScript.indexOf("execution $name finished runner");
+    const chmodIndex = ciProbeScript.indexOf("sudo -n chmod -R a+rX");
+    const orchIndex = ciProbeScript.indexOf("orchestrate-rev003-consumer-convergence-probe");
+    expect(chmodIndex).toBeGreaterThan(-1);
+    expect(pbIndex).toBeGreaterThan(-1);
+    expect(pbIndex).toBeLessThan(chmodIndex);
+    expect(chmodIndex).toBeLessThan(orchIndex);
+    // readability only — never recursive chown, never content modification
+    expect(ciProbeScript).not.toContain("chown -R");
+    expect(ciProbeScript).toContain("bytesContentMtimeNeverAltered: true");
+    expect(ciProbeScript).toContain("readability-normalization.json");
+  });
+
+  it.skipIf(
+    !(
+      process.platform === "linux" &&
+      spawnSync("sudo", ["-n", "true"], { encoding: "utf8" }).status === 0
+    ),
+  )(
+    "chmod a+rX normalization makes nobody evidence readable without altering sha256 (functional)",
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), "readability-norm-"));
+      try {
+        const inner = join(dir, "writable", "config", "modus", "review-context-artifacts");
+        mkdirSync(inner, { recursive: true });
+        const payload = "dynamic evidence bytes";
+        writeFileSync(join(inner, "artifact.json"), payload);
+        // restrictive modes then nobody ownership — the real execution shape
+        execFileSync("chmod", ["700", inner]);
+        execFileSync("chmod", ["600", join(inner, "artifact.json")]);
+        execFileSync("sudo", ["-n", "chown", "-R", "nobody:nogroup", join(dir, "writable")]);
+        const before = createHash("sha256").update(payload).digest("hex");
+        // the exact normalization the driver applies
+        const rc = spawnSync("sudo", ["-n", "chmod", "-R", "a+rX", join(dir, "writable")], {
+          encoding: "utf8",
+        });
+        expect(rc.status).toBe(0);
+        // host can now read the evidence without elevated privileges
+        const collected = readFileSync(join(inner, "artifact.json"), "utf8");
+        expect(createHash("sha256").update(collected).digest("hex")).toBe(before);
+      } finally {
+        spawnSync("sudo", ["-n", "rm", "-rf", dir], { encoding: "utf8" });
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 
   it("never writes a probe result in the product's name", () => {
     // the script must not contain any path writing result.json directly

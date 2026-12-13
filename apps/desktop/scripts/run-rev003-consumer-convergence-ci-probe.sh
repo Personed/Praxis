@@ -206,6 +206,39 @@ run_preparation_blocked() {
     log "preparation_blocked induction unavailable (infra) — recorded, never a violation"
   fi
   log "execution $name finished runner rc=$rc"
+
+  # B10 — readability normalization for collection, host-side and legitimate:
+  # the nobody execution leaves dynamic/causal evidence owned by nobody with
+  # restrictive modes (700 dirs, 600 files) that neither the runner nor
+  # actions/upload-artifact can read. After FACTUAL termination of the
+  # execution (the runner above has returned) and before dedupe/assembly/
+  # upload, normalize ONLY readability — bytes, mtimes and contents are never
+  # altered. Fail-closed: if normalization is impossible the evidence is
+  # honestly unreadable and the fact is recorded.
+  local norm_rc=0
+  if command -v sudo >/dev/null 2>&1; then
+    sudo -n chmod -R a+rX "$exec_root/writable" 2>>"$exec_root/runner.stderr.log" || norm_rc=$?
+  else
+    norm_rc=127
+  fi
+  node --input-type=module -e '
+    import { writeFileSync } from "node:fs";
+    writeFileSync(process.argv[1], JSON.stringify({
+      schemaVersion: 1,
+      kind: "rev003-readability-normalization",
+      execution: "preparation_blocked",
+      mechanism: "sudo -n chmod -R a+rX on the writable root AFTER factual termination, before dedupe/assembly/upload",
+      bytesContentMtimeNeverAltered: true,
+      chmodExitStatus: Number(process.argv[2]),
+      normalizedAt: new Date().toISOString(),
+      honesty: "readability normalization for evidence collection only; it never modifies file contents, never fabricates evidence, and failure is recorded rather than hidden",
+    }, null, 2) + "\n");
+  ' "$exec_root/readability-normalization.json" "$norm_rc"
+  if (( norm_rc != 0 )); then
+    log "WARNING: readability normalization failed rc=$norm_rc — nobody-owned evidence may be unreadable (infrastructure limitation, recorded factually)"
+  else
+    log "readability normalized for collection (chmod a+rX only, contents untouched)"
+  fi
 }
 run_preparation_blocked
 
