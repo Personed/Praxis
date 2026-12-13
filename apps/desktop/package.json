@@ -29,7 +29,8 @@
     "build:renderer-web": "vite build --config vite.renderer.config.ts",
     "dev:renderer-web": "vite --config vite.renderer.config.ts",
     "dev:tauri": "tauri dev",
-    "build:tauri": "tauri build"
+    "build:tauri": "tauri build",
+    "postbuild:tauri": "node scripts/postprocess-linux-deb-predepends.mjs"
   },
   "devDependencies": {
     "@colbymchenry/codegraph": "^1.1.1",

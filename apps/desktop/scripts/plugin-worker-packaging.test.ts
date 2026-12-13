@@ -137,6 +137,24 @@ describe("Linux worker packaging contract", () => {
     ]) {
       expect(source(workflowPath)).toContain("postprocess-linux-deb-predepends.mjs");
     }
+    // The npm lifecycle integration covers local/official builds that do not
+    // invoke the workflow steps: `npm run build:tauri` auto-runs the
+    // postprocessor, which is a documented no-op when no .deb exists and
+    // idempotent on re-run.
+    const packageJson = JSON.parse(
+      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+    );
+    expect(packageJson.scripts["postbuild:tauri"]).toBe(
+      "node scripts/postprocess-linux-deb-predepends.mjs",
+    );
+    // The packaged Linux probe workflow executes a factual host-minimal apt
+    // transaction: apparmor absent at start, single-transaction install.
+    const probeWorkflow = source("../../../.github/workflows/packaged-security-probe-linux.yml");
+    expect(probeWorkflow).toContain("verify-host-minimal-apt-transaction.sh");
+    const hostMinimal = source("./verify-host-minimal-apt-transaction.sh");
+    expect(hostMinimal).toContain("apt-get purge -y apparmor");
+    expect(hostMinimal).toContain("apt-get install -y");
+    expect(hostMinimal).toContain("FAIL-CLOSED");
     expect(preinst).toContain('-Q "$probe_policy"');
     expect(preinst).toContain("Ubuntu 24.04+");
     expect(preinst).toContain("userns");

@@ -183,4 +183,20 @@ describe("apparmor maintainer scripts factual mediation lifecycle", () => {
     expect(prerm.status).toBe(0);
     expect(parserInvocations(harness)).toContain("-R /etc/apparmor.d/modus");
   });
+
+  it("seams are factually inert without MODUS_APPARMOR_TEST_SEAMS=1: overrides ignored", () => {
+    const harness = makeHarness();
+    writeSysctl(harness, "1");
+    writeParser(harness, { compileProbeRc: 0 });
+    // Remove the unlock flag but keep every override: a non-seam execution
+    // must use the real system paths, never the injected fixtures.
+    delete harness.env.MODUS_APPARMOR_TEST_SEAMS;
+
+    run("preinst", harness);
+    run("postinst", harness);
+    run("prerm", harness, ["purge"]);
+
+    // The fake parser is never invoked: overrides are inert without the flag.
+    expect(parserInvocations(harness)).toBe("");
+  });
 });

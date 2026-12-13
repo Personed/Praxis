@@ -325,8 +325,11 @@ function main() {
   const args = process.argv.slice(2);
   const debs = args.length > 0 ? args : findDebs();
   if (debs.length === 0) {
-    console.error("postprocess-linux-deb-predepends: no .deb found to rewrite");
-    process.exit(1);
+    // No-op by design: this script is wired into `postbuild:tauri`, which runs
+    // on every platform (macOS/Windows builds produce no .deb). Workflow steps
+    // that require a rewritten .deb assert its existence themselves.
+    console.log("postprocess-linux-deb-predepends: no .deb found; nothing to do");
+    return;
   }
   for (const deb of debs) {
     const report = injectPreDepends(deb);
