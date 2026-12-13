@@ -523,6 +523,12 @@ export class ReviewRunBrowserRunner {
               event.type === "native_set_visible_false" &&
               event.hiddenState === "native_set_visible_false" &&
               event.visibility === "hidden",
+            evidence: {
+              observable:
+                "host native view visibility, queried independently of the induced action via isTabVisible(tabId)",
+              observation:
+                "isTabVisible(tabId) observed false — the hosting native view is factually not visible after the induced hide",
+            },
           },
           hideFrontier,
         );
@@ -572,6 +578,12 @@ export class ReviewRunBrowserRunner {
               event.type === "tab_deselected" &&
               event.hiddenState === "tab_deselected" &&
               event.visibility === "hidden",
+            evidence: {
+              observable:
+                "host workspace active tab identity, queried independently of the induced action via getActiveTabId(workspaceId)",
+              observation:
+                "getActiveTabId(workspaceId) observed equal to the control tab id — the scenario tab is factually no longer the active tab after the induced selection",
+            },
           },
           deselectFrontier,
         );
@@ -606,6 +618,12 @@ export class ReviewRunBrowserRunner {
           eventType: "window_minimized",
           hiddenState: "window_minimized",
           visibility: "hidden",
+          evidence: {
+            observable:
+              "host window state, queried independently of the induced action via getWindowState()",
+            observation:
+              "getWindowState() reports minimized === true — the host window is factually minimized after the induced minimize",
+          },
         });
         return;
       case "restoreWindow":
@@ -621,6 +639,12 @@ export class ReviewRunBrowserRunner {
           eventType: "window_hidden",
           hiddenState: "window_hidden",
           visibility: "hidden",
+          evidence: {
+            observable:
+              "host window visibility, queried independently of the induced action via getWindowState()",
+            observation:
+              "getWindowState() reports visible === false — the host window is factually not visible after the induced hide",
+          },
         });
         return;
       case "showWindow":
@@ -795,6 +819,7 @@ export class ReviewRunBrowserRunner {
     input: {
       observe?: () => boolean | Promise<boolean>;
       event: (event: CaptureEvent) => boolean;
+      evidence?: { observable: string; observation: string };
     },
     frontier: number,
   ): Promise<CaptureEvent> {
@@ -804,6 +829,9 @@ export class ReviewRunBrowserRunner {
         reviewRunId,
         captureSessionId: capture.captureSessionId,
         mechanism: description,
+        ...(input.evidence !== undefined
+          ? { observable: input.evidence.observable, observation: input.evidence.observation }
+          : {}),
       });
     }
     let matched: CaptureEvent | undefined;
@@ -965,27 +993,51 @@ export class ReviewRunBrowserRunner {
           typeof event.sequence === "number" && event.sequence > max ? event.sequence : max,
         0,
       );
+      let qualifyingFrames: Array<{
+        sequence: number;
+        videoOffsetMs: number;
+        frame: string;
+      }> = [];
       await waitForFactualObservation(`${step.kind} checkpoint post-paint capture frames`, () => {
-        const qualifying = this.captureEvents(capture).filter((event) => {
+        qualifyingFrames = [];
+        for (const event of this.captureEvents(capture)) {
           if (
             event.reviewRunId !== reviewRunId ||
             event.captureSessionId !== capture.captureSessionId ||
             event.type !== "frame_captured" ||
             event.visibility !== "visible"
           ) {
-            return false;
+            continue;
           }
           if (typeof event.sequence !== "number" || event.sequence <= frontier) {
-            return false;
+            continue;
           }
           if (typeof event.detail !== "string" || !event.detail.startsWith("frames/")) {
-            return false;
+            continue;
           }
           const frameName = event.detail.slice("frames/".length);
           const entry = this.captureFrameIndex(capture).find((row) => row.frame === frameName);
-          return entry !== undefined && typeof entry.videoOffsetMs === "number";
-        });
-        return qualifying.length >= 2;
+          if (entry === undefined || typeof entry.videoOffsetMs !== "number") {
+            continue;
+          }
+          qualifyingFrames.push({
+            sequence: event.sequence,
+            videoOffsetMs: entry.videoOffsetMs as number,
+            frame: frameName,
+          });
+        }
+        return qualifyingFrames.length >= 2;
+      });
+      // Record the exact frame correlations that authorize this checkpoint in
+      // the control trace: both post-frontier visible frames with their real
+      // index videoOffsetMs — the factual basis of the conservative in-flight
+      // invariant documented above.
+      this.trace("checkpoint_frame_correlation", {
+        reviewRunId,
+        captureSessionId: capture.captureSessionId,
+        kind: step.kind,
+        frontierSequence: frontier,
+        frames: qualifyingFrames.slice(0, 2),
       });
     }
     this.deps.checkpoint(reviewRunId, step.kind, step.frameMarker);
@@ -1004,6 +1056,7 @@ export class ReviewRunBrowserRunner {
     input: {
       observe?: () => boolean | Promise<boolean>;
       event: (event: CaptureEvent) => boolean;
+      evidence?: { observable: string; observation: string };
     },
     frontier: number,
   ): Promise<void> {
@@ -1036,10 +1089,14 @@ export class ReviewRunBrowserRunner {
           sequence: hiddenEvent.sequence as number,
           confirmation: {
             mechanism,
-            evidence: {
+            evidence: input.evidence ?? {
+              // No separate host-state query exists for this control: the
+              // independent observation is the capture pipeline itself, which
+              // records real native-state transitions through host
+              // instrumentation rather than the probe's own execution.
               observable:
-                "independent host-state observation correlated with frontier-scoped capture instrumentation",
-              observation: `${description} confirmed factually posterior to the induced action frontier`,
+                "capture pipeline native-state instrumentation, independent of the induced probe action (the capture owner observes real host state transitions; it does not read probe intent)",
+              observation: `frontier-scoped ${String(hiddenEvent.type)} hidden event with exact reviewRunId/captureSessionId posterior to the induced action frontier`,
             },
             independentObservable: true,
             confirmed: true,
@@ -1050,7 +1107,10 @@ export class ReviewRunBrowserRunner {
               sequence: hiddenEvent.sequence,
               videoOffsetMs: hiddenEvent.videoOffsetMs,
               ...(input.observe !== undefined
-                ? { externalObservable: `${description} independent observable` }
+                ? {
+                    externalObservable:
+                      input.evidence?.observable ?? `${description} independent observable`,
+                  }
                 : {}),
             },
           },
@@ -1083,6 +1143,7 @@ export class ReviewRunBrowserRunner {
       eventType: string;
       hiddenState?: string;
       visibility: "hidden" | "visible";
+      evidence?: { observable: string; observation: string };
     },
   ): Promise<void> {
     const frontier = await this.induceControl(capture, reviewRunId, description, async () => {
@@ -1101,6 +1162,7 @@ export class ReviewRunBrowserRunner {
           if (!this.deps.getWindowState) return false;
           return expected.state(await this.deps.getWindowState());
         },
+        ...(expected.evidence !== undefined ? { evidence: expected.evidence } : {}),
         event: (event) =>
           event.type === expected.eventType &&
           event.visibility === expected.visibility &&

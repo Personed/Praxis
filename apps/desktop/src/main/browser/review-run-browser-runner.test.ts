@@ -1128,8 +1128,12 @@ describe("ReviewRunBrowserRunner", () => {
     expect(annotation.confirmation.mechanism).toBe("deselect_hosting_tab_factually");
     expect(annotation.confirmation.independentObservable).toBe(true);
     expect(annotation.confirmation.confirmed).toBe(true);
-    expect(annotation.confirmation.evidence.observable.length).toBeGreaterThan(0);
-    expect(annotation.confirmation.evidence.observation.length).toBeGreaterThan(0);
+    // Evidence is mechanism-specific and names the concrete independent
+    // observable — auditable support for independentObservable: true.
+    expect(annotation.confirmation.evidence.observable).toContain("getActiveTabId(workspaceId)");
+    expect(annotation.confirmation.evidence.observation).toContain("control tab");
+    const external = annotation.confirmation.reference as unknown as Record<string, unknown>;
+    expect(external.externalObservable).toContain("getActiveTabId(workspaceId)");
     expect(annotation.confirmation.reference.eventType).toBe("tab_deselected");
     expect(typeof annotation.confirmation.reference.sequence).toBe("number");
     expect(typeof annotation.confirmation.reference.videoOffsetMs).toBe("number");
@@ -1264,6 +1268,29 @@ describe("ReviewRunBrowserRunner", () => {
         "duringHidden",
         "afterHidden",
       ]);
+      // The trace records the exact correlations of the two visible frames
+      // that authorize each before/after checkpoint.
+      const correlations = lines.filter((line) => line.fact === "checkpoint_frame_correlation");
+      expect(correlations.map((line) => line.kind)).toEqual(["beforeHidden", "afterHidden"]);
+      for (const correlation of correlations) {
+        expect(typeof correlation.frontierSequence).toBe("number");
+        expect(correlation.frames).toHaveLength(2);
+        for (const frame of correlation.frames) {
+          expect(typeof frame.sequence).toBe("number");
+          expect(typeof frame.videoOffsetMs).toBe("number");
+          expect(typeof frame.frame).toBe("string");
+        }
+        // Structurally increasing offsets within each checkpoint pair.
+        expect(correlation.frames[1].videoOffsetMs).toBeGreaterThanOrEqual(
+          correlation.frames[0].videoOffsetMs,
+        );
+      }
+      // Before/after checkpoint frame correlations are posterior to their frontier.
+      for (const correlation of correlations) {
+        for (const frame of correlation.frames) {
+          expect(frame.sequence).toBeGreaterThan(correlation.frontierSequence);
+        }
+      }
     } finally {
       rmSync(traceDir, { recursive: true, force: true });
     }
