@@ -153,7 +153,10 @@ type RunnerDeps = {
       }
     | undefined
   >;
-  focusConversation?(window: BrowserWindowType, conversationId: string): void | Promise<void>;
+  focusConversation?(
+    window: BrowserWindowType,
+    conversationId: string,
+  ): Promise<{ conversationId: string; reportedActive: boolean } | undefined>;
 };
 
 /**
@@ -738,18 +741,27 @@ export class ReviewRunBrowserRunner {
         if (!window) {
           throw infrastructureInconclusive("conversation switching requires the host window");
         }
-        // The induced focus command resolves only after the renderer's
-        // reverse-RPC active conversation report for the target conversation —
-        // an observation produced by the renderer session state, independent
-        // of the capture instrumentation.
-        let activeConversationReported = false;
+        // The induced focus command must return the renderer reverse-RPC
+        // active conversation report token for the target conversation — the
+        // productive composition awaits `waitForActiveConversationReport`
+        // before producing it. A fire-and-forget implementation returns no
+        // token and never confirms: immediate return is not evidence.
+        let activeConversationReport:
+          | { conversationId: string; reportedActive: boolean }
+          | undefined;
         const switchFrontier = await this.induceControl(
           capture,
           reviewRunId,
           "active conversation switch",
           async () => {
-            await this.deps.focusConversation?.(window, step.conversationId);
-            activeConversationReported = true;
+            const report = await this.deps.focusConversation?.(window, step.conversationId);
+            if (
+              report !== undefined &&
+              report.conversationId === step.conversationId &&
+              report.reportedActive === true
+            ) {
+              activeConversationReport = report;
+            }
           },
         );
         await this.confirmHiddenControl(
@@ -757,7 +769,7 @@ export class ReviewRunBrowserRunner {
           reviewRunId,
           "active conversation switch",
           {
-            observe: () => activeConversationReported,
+            observe: () => activeConversationReport !== undefined,
             event: (event) =>
               event.type === "conversation_switched" &&
               event.visibility === "hidden" &&
@@ -1323,8 +1335,14 @@ export function createReviewRunBrowserRunner(input: {
       waitForBrowserTabFirstLoadPaint(tabId, { expectedUrl: REVIEW_MEASUREMENT_SURFACE_URL }),
     setPanelOverlay: (window, controlId, active) =>
       setReviewHiddenOverlayActive({ window, controlId, active }),
-    focusConversation: (window, conversationId) => {
-      window.webContents.send(IPC_CHANNELS.agentFocusSession, conversationId);
+    focusConversation: async (window, conversationId) => {
+      // Await the renderer reverse-RPC report that the target conversation
+      // became active before producing the confirmation token — a
+      // fire-and-forget send alone is not factual evidence of the switch.
+      await reviewRunCaptureRegistry.waitForActiveConversationReport(conversationId, () => {
+        window.webContents.send(IPC_CHANNELS.agentFocusSession, conversationId);
+      });
+      return { conversationId, reportedActive: true };
     },
   });
 }

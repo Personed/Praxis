@@ -473,13 +473,14 @@ describe("ReviewRunBrowserRunner", () => {
 
   it("confirms conversation switch/resume through correlated capture events", async () => {
     const { captureEvent, deps, runner } = harness();
-    deps.focusConversation = (_window, conversationId) => {
+    deps.focusConversation = async (_window, conversationId) => {
       const emitted = captureEvent(
         conversationId === input.conversationId ? "conversation_resumed" : "conversation_switched",
         conversationId === input.conversationId ? "visible" : "hidden",
         conversationId === input.conversationId ? undefined : "conversation_switched",
       );
       if (emitted) emitted.nextConversationId = conversationId;
+      return { conversationId, reportedActive: true };
     };
 
     await runner.run({
@@ -919,13 +920,14 @@ describe("ReviewRunBrowserRunner", () => {
       {
         name: "conversation switch",
         wire: ({ deps, emitCaptureEvent }) => {
-          deps.focusConversation = () => {
+          deps.focusConversation = async () => {
             const emitted = emitCaptureEvent(
               "conversation_switched",
               "hidden",
               "conversation_switched",
             );
             if (emitted) emitted.nextConversationId = "conversation-alt";
+            return { conversationId: "conversation-alt", reportedActive: true };
           };
         },
         step: { type: "switchConversation", conversationId: "conversation-alt" },
@@ -1320,6 +1322,33 @@ describe("ReviewRunBrowserRunner", () => {
       }),
     ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
     expect(events).not.toContain("begin");
+  });
+
+  it("never confirms a conversation switch when focusConversation returns immediately without the reverse-RPC report", async () => {
+    const { captureEvent, deps, events, runner } = harness();
+    // Fire-and-forget composition: emits the capture transition but returns no
+    // reverse-RPC active conversation report token — exactly what a production
+    // wiring without waitForActiveConversationReport would do.
+    deps.focusConversation = async (_window, conversationId) => {
+      const emitted = captureEvent(
+        conversationId === input.conversationId ? "conversation_resumed" : "conversation_switched",
+        conversationId === input.conversationId ? "visible" : "hidden",
+        conversationId === input.conversationId ? undefined : "conversation_switched",
+      );
+      if (emitted) emitted.nextConversationId = conversationId;
+      return undefined;
+    };
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [{ type: "switchConversation", conversationId: "conversation-alt" }],
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(events).not.toContain("checkpoint");
+    expect(events).not.toContain("complete");
   });
 
   it("refuses a non-running ReviewRun before creating browser resources", async () => {
