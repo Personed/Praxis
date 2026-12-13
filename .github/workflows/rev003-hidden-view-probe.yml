@@ -6,7 +6,7 @@ on:
   # docs/super-reviewer/hidden-view-temporal-stability-criteria.md). Scheduler
   # jitter is absorbed by the >=20h gap threshold, not by strict 24h spacing.
   schedule:
-    - cron: "0 6 * * *"
+    - cron: "17 6 * * *"
   workflow_dispatch:
     inputs:
       authorization:

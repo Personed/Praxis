@@ -41,8 +41,18 @@ conta como execução estável ao longo do tempo.
 
 ## Schedule normativo
 
-- Cron exato: `0 6 * * *` — execução agendada diária às 06:00 UTC. Este
+- Cron exato: `17 6 * * *` — execução agendada diária às 06:17 UTC. Este
   documento é a fonte normativa do schedule para fins de contagem.
+- A mudança de 06:00 para 06:17 UTC é puramente operacional: o GitHub
+  documenta risco de atraso ou drop de execuções `schedule` concentradas no
+  topo da hora, e o horário exato não é critério probatório. Nenhum critério
+  probatório muda: apenas runs `schedule` distintos contam; N=6; gaps ≥20h;
+  revalidação independente local de cada artifact; `proof_failed` agendado
+  reinicia a contagem; `infrastructure_inconclusive` nunca conta e é
+  documentado; dispatches manuais permanecem diagnósticos e não contam.
+- Os runs elegíveis passam a ser os scheduled no novo horário a partir da
+  mudança. O primeiro schedule de 06:00 UTC de 2026-12-13 ausente/dropado
+  não conta nem reinicia sequência, porque nenhuma sequência havia começado.
 
 ## Invariantes de schema/artifact e pinning exato
 
