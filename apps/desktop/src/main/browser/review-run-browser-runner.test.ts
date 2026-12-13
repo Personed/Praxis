@@ -1284,6 +1284,27 @@ describe("ReviewRunBrowserRunner", () => {
       expect(order("runner_started")).toBeLessThan(order("capture_started"));
       expect(order("marker_mutated_and_painted")).toBeLessThan(facts.indexOf("checkpoint_emitted"));
       expect(order("control_action_induced")).toBeGreaterThan(order("capture_started"));
+      // fixture_control_ready carries the observed factual document evidence
+      // that satisfied the readiness barrier.
+      const controlReady = lines.find((line) => line.fact === "fixture_control_ready");
+      expect(controlReady).toBeDefined();
+      expect(controlReady.href).toBe("https://example.test/fixture");
+      expect(controlReady.markerControlType).toBe("function");
+      expect(controlReady.markerGetterType).toBe("function");
+      expect(controlReady.canvasCount).toBe(1);
+      expect(controlReady.readyState).toBe("complete");
+      // first_capture_frame_confirmed carries exact frame correlation.
+      const firstFrame = lines.find((line) => line.fact === "first_capture_frame_confirmed");
+      expect(firstFrame).toBeDefined();
+      expect(typeof firstFrame.sequence).toBe("number");
+      expect(typeof firstFrame.videoOffsetMs).toBe("number");
+      expect(firstFrame.frame).toMatch(/^frames\//);
+      expect(facts.indexOf("first_capture_frame_confirmed")).toBeLessThan(
+        facts.indexOf("fixture_navigation_committed"),
+      );
+      expect(facts.indexOf("fixture_control_ready")).toBeLessThan(
+        facts.indexOf("marker_mutated_and_painted"),
+      );
       const hiddenFrame = lines.find((line) => line.fact === "hidden_frame_confirmed");
       expect(hiddenFrame).toMatchObject({
         reviewRunId: scope.runId,

@@ -1138,7 +1138,15 @@ export class ReviewRunBrowserRunner {
     }
     this.fixtureControlReady = true;
     const document: Record<string, unknown> = {};
-    for (const key of ["href", "readyState", "canvasCount", "markerControlType"]) {
+    // Factual document evidence that satisfied the barrier — the observed
+    // facts themselves, not just the expected fixture URL.
+    for (const key of [
+      "href",
+      "readyState",
+      "canvasCount",
+      "markerControlType",
+      "markerGetterType",
+    ]) {
       if (facts?.[key] !== undefined) document[key] = facts[key];
     }
     this.trace("fixture_control_ready", {
