@@ -87,6 +87,24 @@ export class ReviewRunHiddenViewRawFinalizer {
       if (!checkpoints?.[key]) throw new Error(`capture checkpoint ${key} missing`);
     }
 
+    // Artifact identity must be unique per run/attempt/capture, not just per
+    // logical role: review_artifacts.id is a global primary key and byte-
+    // identical frames across scenarios are the common case (same marker
+    // sequence), so role-only refs collide across runs with "unavailable in
+    // the requested scope". The namespace is deterministic from the execution
+    // — no randomness — so a repeated same-run import stays idempotent
+    // through the artifact store's existing conflict path, while distinct
+    // runs/attempts keep independent provenance. Role, path, hash, media type
+    // and measured content are unchanged.
+    const captureSessionId = requireNonEmpty(
+      typeof ownerManifest.captureSessionId === "string"
+        ? (ownerManifest.captureSessionId as string)
+        : undefined,
+      "owner manifest captureSessionId",
+    );
+    const artifactNamespace = `${input.runId}/${input.attemptId}/${captureSessionId}`;
+    const scopedRef = (role: string): string => `${artifactNamespace}/${role}`;
+
     const frameIndexPath = join(captureDirectory, "frames", "index.jsonl");
     const frames = readJsonLines(frameIndexPath);
     if (frames.length < 2) throw new Error("capture frame index must contain at least two frames");
@@ -110,28 +128,28 @@ export class ReviewRunHiddenViewRawFinalizer {
     await add(
       frameIndexPath,
       "frames/index.jsonl",
-      "raw-frame-index",
+      scopedRef("raw-frame-index"),
       "frame-index",
       "application/x-ndjson",
     );
     await add(
       join(captureDirectory, "events.jsonl"),
       "events.jsonl",
-      "raw-event-log",
+      scopedRef("raw-event-log"),
       "event-log",
       "application/x-ndjson",
     );
     await add(
       join(captureDirectory, "manifest.json"),
       "owner-manifest.json",
-      "raw-owner-manifest",
+      scopedRef("raw-owner-manifest"),
       "owner-manifest",
       "application/json",
     );
     await add(
       resolve(this.input.tracePath),
       "trace.jsonl",
-      "raw-cdp-trace",
+      scopedRef("raw-cdp-trace"),
       "trace",
       "application/x-ndjson",
     );
@@ -161,7 +179,7 @@ export class ReviewRunHiddenViewRawFinalizer {
       await add(
         source,
         relativePath,
-        `raw-frame-${String(frame.sequence).padStart(6, "0")}`,
+        scopedRef(`raw-frame-${String(frame.sequence).padStart(6, "0")}`),
         "frame",
         "image/png",
       );
@@ -199,7 +217,7 @@ export class ReviewRunHiddenViewRawFinalizer {
       )}\n`,
     );
     artifacts.push({
-      artifactRef: "raw-production-manifest",
+      artifactRef: scopedRef("raw-production-manifest"),
       kind: "manifest",
       mediaType: "application/json",
       path: "production-manifest.json",
