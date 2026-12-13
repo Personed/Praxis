@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -709,6 +710,48 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     // explicit download/install phase fields exist (null when no factual source)
     expect(positive.phaseFacts).toHaveProperty("downloadMs");
     expect(positive.phaseFacts).toHaveProperty("installMs");
+  });
+
+  it("phaseFacts derive from durable kiri-runtime.sqlite when no result and no artifacts exist", () => {
+    // The exact failure mode of run 49114584746: execution died in timeout
+    // before exporting ANY artifact — the durable sqlite is the only record.
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, { omitPositiveResult: true });
+    // remove the positive artifacts entirely — nothing exported at all
+    const artifactDir = join(
+      rawRoot,
+      "executions",
+      "positive",
+      "writable",
+      "probe-output",
+      "artifacts",
+    );
+    rmSync(artifactDir, { recursive: true, force: true });
+    // durable sqlite with runtime events committed before the death
+    const sqliteDir = join(rawRoot, "executions", "positive", "writable", "data", "modus");
+    mkdirSync(sqliteDir, { recursive: true });
+    const db = new DatabaseSync(join(sqliteDir, "kiri-runtime.sqlite"));
+    db.exec(
+      "create table kiri_runtime_events (event_type text, created_at text, operation_id text, payload_json text)",
+    );
+    const insert = db.prepare("insert into kiri_runtime_events values (?, ?, ?, ?)");
+    insert.run("download.started", "2026-12-13T00:00:01.000Z", "op", "{}");
+    insert.run("download.finished", "2026-12-13T00:00:02.400Z", "op", "{}");
+    insert.run("install.started", "2026-12-13T00:00:02.500Z", "op", "{}");
+    insert.run("install.finished", "2026-12-13T00:00:05.500Z", "op", "{}");
+    insert.run("ensure_ready.started", "2026-12-13T00:00:06.000Z", "op", "{}");
+    insert.run("operation.ready", "2026-12-13T00:00:09.000Z", "op", "{}");
+    db.close();
+
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    const positive = outcome.result.executions.positive;
+    expect(positive.resultSeen).toBe(false);
+    expect(positive.phaseFacts.diagnosticsEventCount).toBe(6);
+    expect(positive.phaseFacts.readinessMs).toBe(3000);
+    expect(positive.phaseFacts.installMs).toBe(3000);
+    expect(positive.phaseFacts.downloadMs).toBe(1400);
+    expect(positive.phaseFacts.diagnosticsPhaseTimeline).not.toBeNull();
   });
 
   it("typed semantic contradiction — artifactVersion divergence — with complete coverage is proof_failed", () => {

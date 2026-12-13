@@ -35,6 +35,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import {
   AssemblyRejection,
@@ -113,48 +114,67 @@ export function derivePhaseTimings(facts) {
     if (Number.isFinite(installSpan) && installSpan >= 0) timings.installMs = installSpan;
   }
 
-  // download phase — factual write span of the largest immutable input
-  // (birth → mtime of the model file inside THIS execution's writable
-  // root). Both timestamps are filesystem facts; the span is the factual
-  // duration of the input materialization write.
+  // download/install phases — the RUNTIME preparation phases (Backend
+  // timeout-arithmetic adjudication), not the package/model facts:
+  // download = materialization of the Kiri artifact inside THIS execution
+  // (config/modus/kiri-artifacts/kiri_*.deb birth→mtime factual write
+  // span; a stalled download is factually visible as a *.partial file),
+  // install = the runtime install stage in the durable event record
+  // (derived below once events are loaded). Absence stays null, never
+  // invented.
   const writableRoot = join(facts.executionRoot ?? "", "writable");
-  const modelCandidates = [];
+  const inputFacts = [];
+  const scanInputFile = (candidate, relBase) => {
+    try {
+      const stat = statSync(candidate);
+      const writeSpanMs = stat.mtimeMs - stat.birthtimeMs;
+      inputFacts.push({
+        path: candidate.replace(`${relBase}/`, ""),
+        sizeBytes: stat.size,
+        birthtime: new Date(stat.birthtimeMs).toISOString(),
+        mtime: new Date(stat.mtimeMs).toISOString(),
+        writeSpanMs: writeSpanMs >= 0 ? writeSpanMs : null,
+        partial: candidate.endsWith(".partial"),
+      });
+      return { size: stat.size, span: writeSpanMs, partial: candidate.endsWith(".partial") };
+    } catch {
+      return null;
+    }
+  };
+  let kiriDebSpan = null;
   try {
-    const modelsDir = join(writableRoot, "config", "modus", "models");
-    if (existsSync(modelsDir)) {
-      for (const entry of readdirSync(modelsDir)) {
-        for (const file of ["model.onnx", "tokenizer.json"]) {
-          const candidate = join(modelsDir, entry, file);
-          if (existsSync(candidate)) modelCandidates.push(candidate);
-        }
+    const kiriArtifactsDir = join(writableRoot, "config", "modus", "kiri-artifacts");
+    if (existsSync(kiriArtifactsDir)) {
+      for (const entry of readdirSync(kiriArtifactsDir)) {
+        if (!entry.includes("kiri")) continue;
+        if (!entry.endsWith(".deb") && !entry.endsWith(".partial")) continue;
+        const measured = scanInputFile(join(kiriArtifactsDir, entry), facts.executionRoot);
+        if (
+          measured !== null &&
+          !measured.partial &&
+          measured.span >= 0 &&
+          (kiriDebSpan === null || measured.size > kiriDebSpan.size)
+        )
+          kiriDebSpan = measured;
       }
     }
   } catch {
     // absence of input facts is recorded as nulls, never invented
   }
-  if (modelCandidates.length > 0) {
-    const inputFacts = [];
-    let largestSpan = null;
-    for (const candidate of modelCandidates) {
-      try {
-        const stat = statSync(candidate);
-        const writeSpanMs = stat.mtimeMs - stat.birthtimeMs;
-        inputFacts.push({
-          path: candidate.replace(`${facts.executionRoot}/`, ""),
-          sizeBytes: stat.size,
-          birthtime: new Date(stat.birthtimeMs).toISOString(),
-          mtime: new Date(stat.mtimeMs).toISOString(),
-          writeSpanMs: writeSpanMs >= 0 ? writeSpanMs : null,
-        });
-        if (writeSpanMs >= 0 && (largestSpan === null || stat.size > largestSpan.size))
-          largestSpan = { size: stat.size, span: writeSpanMs };
-      } catch {
-        // unstatable input — skip, never block
+  try {
+    const modelsDir = join(writableRoot, "config", "modus", "models");
+    if (existsSync(modelsDir)) {
+      for (const entry of readdirSync(modelsDir)) {
+        for (const file of readdirSync(join(modelsDir, entry))) {
+          scanInputFile(join(modelsDir, entry, file), facts.executionRoot);
+        }
       }
     }
-    timings.inputMaterializationFacts = inputFacts;
-    if (largestSpan !== null) timings.downloadMs = largestSpan.span;
+  } catch {
+    // models tree optional — facts only when present
   }
+  if (inputFacts.length > 0) timings.inputMaterializationFacts = inputFacts;
+  if (kiriDebSpan !== null) timings.downloadMs = kiriDebSpan.span;
 
   // readiness/review spans — product-emitted event timestamps. Source
   // priority: (1) artifactPaths from the result when it exists; (2) the
@@ -194,6 +214,54 @@ export function derivePhaseTimings(facts) {
       }
     }
   }
+  // Durable sqlite fallback (Backend timeout-arithmetic adjudication): in
+  // the timeout/no-result failure mode the diagnostics artifacts usually do
+  // not exist at all — the ONLY factual record of what the runtime did is
+  // the durable kiri-runtime.sqlite (events are committed transactionally,
+  // including the WAL tail). Schema facts from the product harnesses:
+  // kiri_runtime_events(event_type, created_at, operation_id, payload_json).
+  if (diagnosticsContent === null) {
+    let sqlitePath = null;
+    for (const candidate of [
+      join(writableRoot, "data", "modus", "kiri-runtime.sqlite"),
+      join(writableRoot, "config", "modus", "kiri-runtime.sqlite"),
+    ]) {
+      if (existsSync(candidate)) {
+        sqlitePath = candidate;
+        break;
+      }
+    }
+    if (sqlitePath !== null) {
+      try {
+        const db = new DatabaseSync(sqlitePath, { readOnly: true });
+        try {
+          const rows = db
+            .prepare("select event_type, created_at from kiri_runtime_events order by rowid")
+            .all();
+          const events = [];
+          for (const row of rows) {
+            const raw = row.created_at;
+            let createdAt = null;
+            if (typeof raw === "number") {
+              // epoch in ms or s — magnitude discriminates factually
+              const ms = raw > 1e12 ? raw : raw > 1e9 ? raw * 1000 : null;
+              if (ms !== null) createdAt = new Date(ms).toISOString();
+            } else if (typeof raw === "string" && Number.isFinite(Date.parse(raw))) {
+              createdAt = new Date(Date.parse(raw)).toISOString();
+            }
+            if (typeof row.event_type === "string" && createdAt !== null)
+              events.push({ type: row.event_type, createdAt });
+          }
+          if (events.length > 0) diagnosticsContent = { events, durableSqliteSource: true };
+        } finally {
+          db.close();
+        }
+      } catch {
+        // unreadable/incompatible sqlite — nulls recorded, never block
+      }
+    }
+  }
+
   if (diagnosticsContent) {
     const events = Array.isArray(diagnosticsContent?.events) ? diagnosticsContent.events : [];
     const timed = events
@@ -212,6 +280,30 @@ export function derivePhaseTimings(facts) {
     if (started && ready) {
       const span = parseMs(ready.createdAt) - parseMs(started.createdAt);
       timings.readinessMs = span >= 0 ? span : null;
+    }
+    // install phase — the runtime install stage events, factually: the span
+    // from the first to the last install-stage event when both exist.
+    const installEvents = timed.filter((event) => event.type.includes("install"));
+    if (installEvents.length > 0) {
+      const installSpan =
+        parseMs(installEvents[installEvents.length - 1].createdAt) -
+        parseMs(installEvents[0].createdAt);
+      if (Number.isFinite(installSpan) && installSpan >= 0) timings.installMs = installSpan;
+    }
+    // download phase — when runtime download events exist they corroborate
+    // the file-fact span; either factual source fills downloadMs, never both
+    // invented.
+    const downloadEvents = timed.filter((event) => event.type.includes("download"));
+    if (downloadEvents.length > 0) {
+      const downloadSpan =
+        parseMs(downloadEvents[downloadEvents.length - 1].createdAt) -
+        parseMs(downloadEvents[0].createdAt);
+      if (
+        Number.isFinite(downloadSpan) &&
+        downloadSpan > 0 &&
+        (timings.downloadMs === null || timings.downloadMs === 0)
+      )
+        timings.downloadMs = downloadSpan;
     }
   }
   let traceContent = null;

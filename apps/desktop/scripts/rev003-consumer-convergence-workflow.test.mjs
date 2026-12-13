@@ -513,6 +513,13 @@ describe("ci probe script structural pins", () => {
           spawnSync("sudo", ["-n", "pkill", "-f", dir], { stdio: "ignore" });
           spawnSync("pkill", "-f", dir, { stdio: "ignore" });
         } catch {}
+        // remove the installed stub package — never pollute the host
+        try {
+          execFileSync("sudo", ["-n", "apt-get", "remove", "-y", "modus-probe-stub"], {
+            stdio: "ignore",
+          });
+          execFileSync("sudo", ["-n", "rm", "-f", "/usr/bin/modus"], { stdio: "ignore" });
+        } catch {}
         try {
           execFileSync("sudo", ["-n", "rm", "-rf", dir], { stdio: "ignore" });
         } catch {
@@ -537,7 +544,7 @@ describe("ci probe script structural pins", () => {
         mkdirSync(join(pkg, "usr", "bin"), { recursive: true });
         writeFileSync(
           join(pkg, "DEBIAN", "control"),
-          "Package: modus\nVersion: 0.0.0-test\nArchitecture: amd64\nMaintainer: test\nDescription: driver trap test stub\n",
+          "Package: modus-probe-stub\nVersion: 0.0.0-test\nArchitecture: amd64\nMaintainer: test\nDescription: driver trap test stub\n",
         );
         writeFileSync(
           join(pkg, "usr", "bin", "modus"),
@@ -555,7 +562,11 @@ describe("ci probe script structural pins", () => {
           "bash",
           [join(__dirname, "run-rev003-consumer-convergence-ci-probe.sh"), outputDir],
           {
-            env: { ...process.env, PATH: `${stubBin}:${process.env.PATH}` },
+            env: {
+              ...process.env,
+              PATH: `${stubBin}:${process.env.PATH}`,
+              REV003_CONSUMER_PROBE_DEB_ROOT: join(dir, "target"),
+            },
             cwd: dir,
             stdio: "ignore",
             detached: false,

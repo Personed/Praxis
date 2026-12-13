@@ -28,11 +28,15 @@ for cmd in setsid xvfb-run dbus-run-session openbox node sudo dpkg-query sha256s
   command -v "$cmd" >/dev/null 2>&1 || preflight_failures+=("missing command: $cmd")
 done
 
-# exactly one real .deb from the factual build output
+# exactly one real .deb from the factual build output. REV003_CONSUMER_PROBE_DEB_ROOT
+# overrides the search root — harness parameter used by functional tests that
+# build a stub package outside the repository tree; never affects production
+# behavior, only where the driver looks for the package to install.
+deb_search_root="${REV003_CONSUMER_PROBE_DEB_ROOT:-$repo_root/target}"
 deb_candidates=()
 while IFS= read -r candidate; do
   deb_candidates+=("$candidate")
-done < <(find "$repo_root/target" -path '*/bundle/deb/*.deb' -type f 2>/dev/null | sort)
+done < <(find "$deb_search_root" -path '*/bundle/deb/*.deb' -type f 2>/dev/null | sort)
 if ((${#deb_candidates[@]} != 1)); then
   preflight_failures+=("expected exactly one .deb under target/*/bundle/deb, found ${#deb_candidates[@]}")
 fi

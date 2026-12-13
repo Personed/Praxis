@@ -109,12 +109,21 @@ if [[ -d "$execution_root/writable/probe-output/artifacts" ]]; then
   done < <(find "$execution_root/writable/probe-output/artifacts" -name "*.json" -type f 2>/dev/null | sort)
 fi
 
-# durable runtime evidence — the sqlite the product maintains inside its
-# writable root. When an execution dies before exporting diagnostics, this
-# is the only durable record of what the runtime actually did; small by
-# construction in probe executions.
-copy_evidence "$execution_root/writable/config/modus/kiri-runtime.sqlite" "durable/kiri-runtime.sqlite"
-copy_evidence "$execution_root/writable/data/modus/kiri-runtime.sqlite" "durable/kiri-runtime.sqlite"
+# durable runtime evidence — every sqlite the product/runtime maintains
+# inside the writable root, INCLUDING WAL/SHM sidecars: on kill/timeout the
+# most recent events live exactly in the WAL. modus.sqlite carries
+# review/provenance/settlement facts when the review dies before exporting
+# its trace. Destinations mirror the factual source path so config/data
+# variants never collide. When an execution dies before exporting
+# diagnostics, these are the only durable records of what happened.
+for sqlite_root in "$execution_root/writable/config/modus" "$execution_root/writable/data/modus"; do
+  if [[ -d "$sqlite_root" ]]; then
+    while IFS= read -r db_file; do
+      rel_name="${db_file#"$execution_root/writable/"}"
+      copy_evidence "$db_file" "durable/$rel_name"
+    done < <(find "$sqlite_root" -maxdepth 1 -name "*.sqlite*" -type f 2>/dev/null | sort)
+  fi
+done
 
 # product target logs — the internal evidence whose loss made run
 # 49114584746 undiagnosable
