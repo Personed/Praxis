@@ -330,6 +330,14 @@ function materializePositiveWithDiagnostics(rawRoot, positiveFiles, options) {
     positiveFiles["consumer-review-trace.json"] = options.positiveOverrides.mutateTrace(
       positiveFiles["consumer-review-trace.json"],
     );
+  if (options.positiveOverrides?.mutateProvenance)
+    positiveFiles["consumer-provenance-export.json"] = options.positiveOverrides.mutateProvenance(
+      positiveFiles["consumer-provenance-export.json"],
+    );
+  if (options.positiveOverrides?.mutateTranscript)
+    positiveFiles["controlled-model-transcript.json"] = options.positiveOverrides.mutateTranscript(
+      positiveFiles["controlled-model-transcript.json"],
+    );
 
   const artifactRoot = join(
     rawRoot,
@@ -353,6 +361,8 @@ function materializePositiveWithDiagnostics(rawRoot, positiveFiles, options) {
       options.positiveOverrides.diagnosticsOperationArtifactVersion;
   if (options.positiveOverrides?.diagnosticsOperationState)
     diagnosticsContent.operation.state = options.positiveOverrides.diagnosticsOperationState;
+  if (options.positiveOverrides?.stripDiagnosticsField)
+    delete diagnosticsContent.operation[options.positiveOverrides.stripDiagnosticsField];
   const diagnosticsFile = writeJson(
     join(artifactRoot, "runtime-diagnostics.jsonl"),
     diagnosticsContent,
@@ -529,6 +539,86 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     const outputDir = join(makeTempDir(), "out");
     const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
     expect(outcome.result.proofOutcome).toBe("proof_failed");
+  });
+
+  it("provenance identifier absent is incomplete — never proof_failed", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      positiveOverrides: {
+        mutateProvenance: (provenance) => {
+          const copy = { ...provenance };
+          delete copy.operationId;
+          return copy;
+        },
+      },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+    expect(outcome.evidencePath).toBeNull();
+  });
+
+  it("controlled transcript fixture invalid is incomplete — never proof_failed", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      positiveOverrides: {
+        mutateTranscript: (transcript) => ({ ...transcript, deterministic: false }),
+      },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+  });
+
+  it("ordering timestamp absent is incomplete — never proof_failed", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      positiveOverrides: {
+        mutateTrace: (trace) => ({
+          ...trace,
+          events: trace.events.map((event) =>
+            event.type === "runtime_ready_observed" ? { ...event, createdAt: undefined } : event,
+          ),
+        }),
+      },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+  });
+
+  it("ordering equality is not inversion — incomplete, never proof_failed", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      positiveOverrides: {
+        mutateTrace: (trace) => ({
+          ...trace,
+          events: trace.events.map((event) =>
+            event.type === "runtime_ready_observed"
+              ? { ...event, createdAt: "2026-12-13T00:00:05.000Z" }
+              : event.type === "review_start_requested"
+                ? { ...event, createdAt: "2026-12-13T00:00:05.000Z" }
+                : event,
+          ),
+        }),
+      },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
+  });
+
+  it("artifactVersion absent in diagnostics is incomplete — never proof_failed", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot, {
+      positiveOverrides: {
+        diagnosticsOperationArtifactVersion: undefined,
+        stripDiagnosticsField: "artifactVersion",
+      },
+    });
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
   });
 
   it("typed semantic contradiction — artifactVersion divergence — with complete coverage is proof_failed", () => {
@@ -934,17 +1024,18 @@ describe("assembly derivation discipline (Backend audit)", () => {
     expect(rejection.reason).toContain("underivable measurement");
   });
 
-  it("artifact×result divergence is a factual contradiction, never a pass", () => {
+  it("artifact×result divergence is outside the adjudicated classes — inconclusive, never proof_failed", () => {
+    // Backend adjudication: control artifact×result divergence is not one of
+    // the five typed semantic contradiction classes — it is a measurement
+    // divergence, hence infrastructure_inconclusive regardless of coverage.
     const rawRoot = makeTempDir();
-    // artifact says canonical stall status but the execution result disagrees
     materializeCompleteRawRoot(rawRoot, {
       controlOutcomes: { preparation_stall: "infrastructure_inconclusive" },
     });
     const outputDir = join(makeTempDir(), "out");
     const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
     expect(outcome.evidencePath).toBeNull();
-    expect(outcome.result.proofOutcome).toBe("proof_failed");
-    expect(outcome.result.inconclusiveOrFailureReason).toContain("canonical contradiction");
+    expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
   });
 
   it("review trace without review_finished completed produces no evidence", () => {

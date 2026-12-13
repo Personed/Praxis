@@ -392,9 +392,23 @@ export function assembleConsumerConvergenceEvidence(manifest) {
   const diagnosticsContent = readCopiedJson("positive-runtime-diagnostics");
   readCopiedJson("positive-lease-release");
 
-  const evidenceErrors = [];
-  const fact = (condition, problem) => {
-    if (!condition) evidenceErrors.push(problem);
+  // Two typed tracks (Backend adjudication, Option B):
+  // - contradictions: POSITIVE factual evidence of a violation — both facts
+  //   compared exist and diverge, or a prohibited fact is positively present —
+  //   restricted to the five adjudicated semantic classes;
+  // - incompleteness: absence, malformed/unparseable fields, invalid
+  //   artifact/schema, assembler-internal inconsistency, broken controlled
+  //   fixture, or any divergence outside the adjudicated classes.
+  // No absence/opacity of an artifact may ever become proof_failed;
+  // proof_failed requires positive evidence of the violation.
+  const contradictions = [];
+  const incompleteness = [];
+  const contra = (condition, problem) => {
+    if (!condition) contradictions.push(problem);
+    return condition === true;
+  };
+  const incomplete = (condition, problem) => {
+    if (!condition) incompleteness.push(problem);
     return condition === true;
   };
 
@@ -403,7 +417,7 @@ export function assembleConsumerConvergenceEvidence(manifest) {
     installEvidence.installExitStatus === 0 &&
     installEvidence.platform?.os === "linux" &&
     installEvidence.platform?.arch === "x64";
-  fact(packagedOk, "packaged install evidence does not show a successful linux/x64 install");
+  incomplete(packagedOk, "packaged install evidence does not show a successful linux/x64 install");
 
   // -- cross-artifact correlation: reviewId/consumerId/operationId must agree
   //    EXACTLY across provenance export, review trace and runtime diagnostics.
@@ -415,23 +429,42 @@ export function assembleConsumerConvergenceEvidence(manifest) {
   const idsComplete = Object.values(provenanceIds).every(
     (value) => typeof value === "string" && value.length > 0,
   );
-  fact(idsComplete, "provenance identifiers incomplete");
+  incomplete(idsComplete, "provenance identifiers absent — correlation not measurable");
+  const traceIdsPresent =
+    typeof reviewTrace.reviewId === "string" &&
+    reviewTrace.reviewId.length > 0 &&
+    typeof reviewTrace.consumerId === "string" &&
+    reviewTrace.consumerId.length > 0 &&
+    typeof reviewTrace.operationId === "string" &&
+    reviewTrace.operationId.length > 0;
+  incomplete(traceIdsPresent, "review trace identifiers absent — correlation not measurable");
   const traceIdMatch =
     reviewTrace.reviewId === provenanceIds.reviewId &&
     reviewTrace.consumerId === provenanceIds.consumerId &&
     reviewTrace.operationId === provenanceIds.operationId;
-  fact(
-    traceIdMatch,
-    "review trace identifiers diverge from provenance — factual correlation contradiction",
-  );
+  if (idsComplete && traceIdsPresent)
+    contra(
+      traceIdMatch,
+      "typed contradiction: review trace identifiers present and divergent from provenance",
+    );
   const diagnosticsOperation = diagnosticsContent.operation ?? {};
+  const diagnosticsIdsPresent =
+    typeof diagnosticsOperation.operationId === "string" &&
+    diagnosticsOperation.operationId.length > 0 &&
+    typeof diagnosticsOperation.consumerId === "string" &&
+    diagnosticsOperation.consumerId.length > 0;
+  incomplete(
+    diagnosticsIdsPresent,
+    "runtime diagnostics operation identifiers absent — correlation not measurable",
+  );
   const diagnosticsIdMatch =
     diagnosticsOperation.operationId === provenanceIds.operationId &&
     diagnosticsOperation.consumerId === provenanceIds.consumerId;
-  fact(
-    diagnosticsIdMatch,
-    "runtime diagnostics operation identifiers diverge from provenance — factual correlation contradiction",
-  );
+  if (idsComplete && diagnosticsIdsPresent)
+    contra(
+      diagnosticsIdMatch,
+      "typed contradiction: runtime diagnostics operation identifiers present and divergent from provenance",
+    );
 
   // -- realReverseRpcBoundary: boundary-facts ONLY in conjunction with
   //    diagnostics/provenance (Backend adjudication). The diagnostics must
@@ -443,19 +476,28 @@ export function assembleConsumerConvergenceEvidence(manifest) {
     boundaryFacts.transport.surface.length > 0 &&
     typeof boundaryFacts.transport?.admissionTransport === "string" &&
     boundaryFacts.transport.admissionTransport.length > 0;
-  fact(boundaryOk, "boundary facts do not show the product transport surface");
+  incomplete(boundaryOk, "boundary facts do not show the product transport surface");
   const diagnosticsEvents = Array.isArray(diagnosticsContent.events)
     ? diagnosticsContent.events
     : [];
   const admissionEvent = diagnosticsEvents.find((event) => event?.type === "ensure_ready.started");
   const readyRuntimeEvent = diagnosticsEvents.find((event) => event?.type === "operation.ready");
-  fact(
+  incomplete(
     admissionEvent !== undefined &&
       admissionEvent?.payload?.consumerId === provenanceIds.consumerId &&
-      readyRuntimeEvent !== undefined &&
-      diagnosticsOperation.state === "ready",
-    "runtime diagnostics do not factually show the reverse-RPC admission/readiness flow for the exact consumer — realReverseRpcBoundary unsupported",
+      readyRuntimeEvent !== undefined,
+    "runtime diagnostics do not factually show the reverse-RPC admission/readiness flow for the exact consumer — incomplete measurement",
   );
+  // (d) terminal non-ready operation with execution consumed is positive
+  // evidence of violation; an absent/malformed state is only incompleteness.
+  if (typeof diagnosticsOperation.state === "string" && diagnosticsOperation.state.length > 0) {
+    contra(
+      diagnosticsOperation.state === "ready",
+      `typed contradiction: operation terminal state ${JSON.stringify(diagnosticsOperation.state)} is not ready with execution consumed`,
+    );
+  } else {
+    incomplete(false, "diagnostics operation state absent or malformed — readiness not measurable");
+  }
 
   // -- productIpcOrUiReviewStart: mechanism derived from the factual trace
   //    payload, never a literal.
@@ -463,20 +505,31 @@ export function assembleConsumerConvergenceEvidence(manifest) {
   const reviewStartEvent = traceEvents.find(
     (event) => typeof event?.type === "string" && event.type.includes("review_start_requested"),
   );
-  fact(
+  incomplete(
     reviewStartEvent !== undefined,
     "review trace does not contain the factual review start event",
   );
   const startSurface = reviewStartEvent?.payload?.surface;
-  fact(
+  incomplete(
     startSurface === "product_ipc" || startSurface === "product_ui",
     `review start surface ${JSON.stringify(startSurface)} is not a product mechanism`,
   );
   const reviewFinishedEvent = traceEvents.find((event) => event?.type === "review_finished");
-  fact(
-    reviewFinishedEvent?.payload?.state === "completed",
-    "review trace does not contain review_finished with state completed — positive completion is not factual",
+  incomplete(
+    reviewFinishedEvent !== undefined,
+    "review trace does not contain the review_finished event — positive completion not measurable",
   );
+  if (reviewFinishedEvent !== undefined) {
+    const finishedState = reviewFinishedEvent?.payload?.state;
+    if (typeof finishedState === "string" && finishedState.length > 0) {
+      contra(
+        finishedState === "completed",
+        `typed contradiction: review_finished state ${JSON.stringify(finishedState)} is not completed in an execution claiming conclusion`,
+      );
+    } else {
+      incomplete(false, "review_finished state absent or malformed — completion not measurable");
+    }
+  }
 
   // -- runtimePreparationReadyBeforeReview: ordering derived from factual
   //    timestamp comparison, never from the provenance boolean alone.
@@ -484,18 +537,24 @@ export function assembleConsumerConvergenceEvidence(manifest) {
   const readyMs = Date.parse(readyObservedEvent?.createdAt ?? "");
   const startMs = Date.parse(reviewStartEvent?.createdAt ?? "");
   const finishMs = Date.parse(reviewFinishedEvent?.createdAt ?? "");
-  fact(
-    Number.isFinite(readyMs) && Number.isFinite(startMs) && readyMs < startMs,
-    "factual ordering runtime_ready_observed before review_start_requested is not established by timestamps",
-  );
-  // Full causal chain (Backend adjudication class b): ready < start < finish,
-  // every link derived from exact artifact timestamps — a violated causal
-  // order is a typed semantic contradiction, never inferred.
-  fact(
-    Number.isFinite(finishMs) && startMs < finishMs,
-    "factual causal ordering review_start_requested before review_finished is violated or not established by timestamps",
-  );
-  fact(
+  // (b) causal chain ready < start < finish. With finite clock resolution an
+  // EQUAL timestamp does not prove a causal violation — only factual inversion
+  // (readyMs > startMs or startMs > finishMs) is typed contradiction. Absent,
+  // non-finite, or merely non-strict timestamps are incompleteness.
+  if (!Number.isFinite(readyMs) || !Number.isFinite(startMs) || !Number.isFinite(finishMs)) {
+    incomplete(false, "ordering timestamps absent or non-finite — causal order not measurable");
+  } else if (readyMs > startMs || startMs > finishMs) {
+    contra(
+      false,
+      `typed contradiction: causal ordering factually inverted (readyMs=${readyMs}, startMs=${startMs}, finishMs=${finishMs})`,
+    );
+  } else {
+    incomplete(
+      readyMs < startMs && startMs < finishMs,
+      "strict causal ordering not established — equal timestamps do not prove order",
+    );
+  }
+  incomplete(
     provenanceExport.runtimeReadyObservedBeforeReviewStart === true,
     "provenance does not factually record runtime ready before review start",
   );
@@ -507,58 +566,77 @@ export function assembleConsumerConvergenceEvidence(manifest) {
     : Array.isArray(transcript.requests)
       ? transcript.requests
       : [];
-  fact(
+  incomplete(
     transcript.deterministic === true && transcriptEntries.length > 0,
-    "controlled model transcript is not deterministic with factual entries",
+    "controlled model transcript is not deterministic with factual entries — fixture/measurement failure",
   );
   const modelIdentity =
     typeof transcript.modelIdentity === "string" && transcript.modelIdentity.length > 0
       ? transcript.modelIdentity
       : null;
-  fact(modelIdentity !== null, "controlled model identity not factual in artifacts");
+  incomplete(modelIdentity !== null, "controlled model identity not factual in artifacts");
 
   // -- noSilentLocalFallback
-  fact(
-    provenanceExport.localExecutionFallbackObserved === false,
-    "local execution fallback was observed — positive evidence impossible",
-  );
-  fact(
+  if (provenanceExport.localExecutionFallbackObserved === true) {
+    contra(
+      false,
+      "typed contradiction: local execution fallback positively observed in provenance",
+    );
+  } else {
+    incomplete(
+      provenanceExport.localExecutionFallbackObserved === false,
+      "provenance localExecutionFallbackObserved absent or not boolean — fallback exclusion not measurable",
+    );
+  }
+  contra(
     !traceEvents.some(
       (event) => typeof event?.type === "string" && event.type.includes("fallback"),
     ),
-    "review trace contains a fallback event — positive evidence impossible",
+    "typed contradiction: review trace contains a positively present fallback event",
   );
 
   // -- (c) typed cross-field consistency: the diagnostics operation must
   //    carry the SAME artifactVersion/artifactDigest/manifestSelected as the
   //    provenance export — divergence is a typed semantic contradiction.
   for (const field of ["artifactVersion", "artifactDigest", "manifestSelected"]) {
-    fact(
-      diagnosticsOperation[field] === provenanceExport[field],
-      `typed contradiction: diagnostics operation.${field} (${JSON.stringify(diagnosticsOperation[field])}) diverges from provenance export (${JSON.stringify(provenanceExport[field])})`,
-    );
+    const diagnosticsValue = diagnosticsOperation[field];
+    const provenanceValue = provenanceExport[field];
+    if (
+      typeof diagnosticsValue === "string" &&
+      diagnosticsValue.length > 0 &&
+      typeof provenanceValue === "string" &&
+      provenanceValue.length > 0
+    ) {
+      contra(
+        diagnosticsValue === provenanceValue,
+        `typed contradiction: diagnostics operation.${field} (${JSON.stringify(diagnosticsValue)}) diverges from provenance export (${JSON.stringify(provenanceValue)})`,
+      );
+    } else {
+      incomplete(
+        false,
+        `cross-field consistency ${field} not measurable — value absent in diagnostics or provenance`,
+      );
+    }
   }
 
   // -- lease release outcome factual in provenance
-  fact(
+  incomplete(
     provenanceExport.leaseCancelOutcome === "release_observed",
     "lease release outcome is not release_observed in provenance",
   );
 
-  if (evidenceErrors.length > 0) reject(evidenceErrors, "canonical_contradiction");
+  if (contradictions.length > 0) reject(contradictions, "canonical_contradiction");
+  if (incompleteness.length > 0) reject(incompleteness, "incomplete");
 
   // ---- provenance section derived ONLY from the positive provenance export
   if (
     typeof provenanceExport.artifactDigest !== "string" ||
     !/^[a-f0-9]{64}$/.test(provenanceExport.artifactDigest)
   )
-    reject(
-      "provenance artifactDigest missing or not a sha256 hex digest",
-      "canonical_contradiction",
-    );
+    reject("provenance artifactDigest missing or not a sha256 hex digest", "incomplete");
   for (const key of ["artifactVersion", "manifestSelected"]) {
     if (typeof provenanceExport[key] !== "string" || provenanceExport[key].length === 0)
-      reject(`provenance ${key} missing`, "canonical_contradiction");
+      reject(`provenance ${key} missing`, "incomplete");
   }
 
   // correlationObserved is DERIVED, never literal: the exact cross-artifact
@@ -566,8 +644,8 @@ export function assembleConsumerConvergenceEvidence(manifest) {
   const correlationObserved = idsComplete && traceIdMatch && diagnosticsIdMatch;
   if (correlationObserved !== true)
     reject(
-      "internal: correlation derivation inconsistent with fact checks",
-      "canonical_contradiction",
+      "internal: correlation derivation inconsistent with fact checks — assembler invariant failure, never product evidence",
+      "incomplete",
     );
 
   const provenance = {
@@ -593,8 +671,8 @@ export function assembleConsumerConvergenceEvidence(manifest) {
     const artifactStatus = controlArtifact.observedStatus ?? controlArtifact.classification;
     if (artifactStatus !== expectedControlStatuses[kind])
       reject(
-        `control ${kind} artifact status ${JSON.stringify(artifactStatus)} does not match canonical ${expectedControlStatuses[kind]} — the artifact factually contradicts the canonical expectation`,
-        "canonical_contradiction",
+        `control ${kind} artifact status ${JSON.stringify(artifactStatus)} does not match canonical ${expectedControlStatuses[kind]} — control measurement did not demonstrate the violation`,
+        "incomplete",
       );
     // Cross-check artifact × execution result: the product result proofOutcome
     // must be exactly `<status>_non_probatory`. Divergence is a factual
@@ -604,7 +682,7 @@ export function assembleConsumerConvergenceEvidence(manifest) {
     if (resultOutcome !== expectedResultOutcome)
       reject(
         `control ${kind} execution result ${JSON.stringify(resultOutcome)} diverges from the artifact-observed canonical status — artifact×result contradiction`,
-        resultOutcome === null ? "incomplete" : "canonical_contradiction",
+        "incomplete",
       );
     // Real product shape: the fact lives inside observedOutcome (object with
     // spread facts) — never in a `facts` key. Fail-closed when absent or
