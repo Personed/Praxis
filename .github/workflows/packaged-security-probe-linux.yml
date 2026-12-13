@@ -88,8 +88,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           set -e
-          deb=$(find apps/desktop/src-tauri/target -path '*bundle/deb/*.deb' | head -n 1)
-          count=$(find apps/desktop/src-tauri/target -path '*bundle/deb/*.deb' | wc -l)
+          deb=$(find target -path '*/bundle/deb/*.deb' -type f | sort | head -n 1)
+          count=$(find target -path '*/bundle/deb/*.deb' -type f | wc -l)
           if [ "$count" != "1" ]; then
             echo "host-minimal: FAIL-CLOSED: expected exactly 1 bundled .deb, found $count" >&2
             exit 1

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Factual host-minimal verification of the packaged .deb transaction.
 #
 # Scenario required by the packaging adjudication: `apparmor` is ABSENT from
@@ -13,7 +13,7 @@
 # the real apt/dpkg transaction against the real bundled .deb.
 #
 # Usage: verify-host-minimal-apt-transaction.sh <path-to.deb> [evidence-dir]
-set -eu
+set -euo pipefail
 
 deb_path="${1:-}"
 evidence_dir="${2:-host-minimal-evidence}"

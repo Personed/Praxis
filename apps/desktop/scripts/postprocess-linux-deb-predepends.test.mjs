@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { injectPreDepends, readAr, writeAr } from "./postprocess-linux-deb-predepends.mjs";
@@ -183,6 +184,39 @@ describe("postprocess-linux-deb-predepends", () => {
     execFileSync("tar", ["-xf", join(extractDir, "control.tar"), "-C", extractDir]);
     const control = readFileSync(join(extractDir, "control"), "utf8");
     expect(control.indexOf("Pre-Depends: apparmor")).toBeLessThan(control.indexOf("Depends:"));
+  });
+
+  it("npm lifecycle resolution: running with cwd=apps/desktop finds debs under <repo-root>/target", () => {
+    // Factually reproduces the `postbuild:tauri` invocation context: npm runs
+    // lifecycle scripts with cwd=apps/desktop, while the Cargo workspace
+    // target directory (and thus the bundled .deb) lives at the repo root.
+    const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+    const fixtureParent = join(repoRoot, "target", `npm-lifecycle-fixture-${process.pid}`);
+    const fixtureRoot = join(fixtureParent, "bundle", "deb");
+    mkdirSync(fixtureRoot, { recursive: true });
+    try {
+      const { debPath } = buildFixtureDeb(fixtureRoot);
+      const scriptPath = fileURLToPath(
+        new URL("./postprocess-linux-deb-predepends.mjs", import.meta.url),
+      );
+      const out = execFileSync(process.execPath, [scriptPath], {
+        cwd: join(repoRoot, "apps", "desktop"),
+        encoding: "utf8",
+      });
+      expect(out).toContain("changed=true");
+
+      // The fixture control now carries Pre-Depends — the rewrite happened
+      // through the repo-root resolution, not a cwd-relative accident.
+      const members = readAr(readFileSync(debPath));
+      const controlTarGz = members.find((m) => m.name === "control.tar.gz").data;
+      const tmp = join(fixtureRoot, "control.tar.gz");
+      writeFileSync(tmp, controlTarGz);
+      const controlTar = execFileSync("gzip", ["-dc", tmp]);
+      rmSync(tmp);
+      expect(controlTar.toString("latin1")).toContain("Pre-Depends: apparmor");
+    } finally {
+      rmSync(fixtureParent, { recursive: true, force: true });
+    }
   });
 });
 

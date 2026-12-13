@@ -36,7 +36,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const AR_MAGIC = Buffer.from("!<arch>\n");
 
@@ -300,7 +301,12 @@ export function injectPreDepends(debPath) {
 }
 
 function findDebs() {
-  const roots = ["target"];
+  // The Cargo workspace target directory lives at the REPOSITORY root, not in
+  // apps/desktop — derive it from this script's fixed location
+  // (apps/desktop/scripts → ../../..) so the npm `postbuild:tauri` lifecycle,
+  // which runs with cwd=apps/desktop, still finds the bundled .deb.
+  const repoRootTarget = fileURLToPath(new URL("../../../target", import.meta.url));
+  const roots = [repoRootTarget, "target"];
   const found = [];
   const walk = (dir) => {
     if (!existsSync(dir)) return;
@@ -318,7 +324,7 @@ function findDebs() {
     }
   };
   for (const root of roots) walk(root);
-  return found;
+  return [...new Set(found.map((path) => resolve(path)))];
 }
 
 function main() {
