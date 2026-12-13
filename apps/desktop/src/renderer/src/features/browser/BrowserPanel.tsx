@@ -513,7 +513,7 @@ function BrowserTabRail({
   );
 }
 
-function BrowserViewport({
+export function BrowserViewport({
   active,
   children,
   leftInset = 0,
@@ -531,6 +531,15 @@ function BrowserViewport({
   // A full-screen DOM overlay (e.g. the image lightbox) is on top: native views
   // paint above the DOM, so the embedded browser must hide until it closes.
   const suppressed = useNativeSurfaceSuppressed();
+  // Mirror the committed suppression state so the visibility cleanup below can
+  // classify causally: React runs the previous effect's cleanup before the new
+  // effect body, so without this the cleanup would emit a generic hide
+  // (classified `native_set_visible_false`) ahead of the causal
+  // `panel_suppressed_by_overlay` hide — and the causal one would then be
+  // deduplicated hidden→hidden. Written during render because the committing
+  // render always precedes its layout-effect cleanups.
+  const suppressedRef = useRef(suppressed);
+  suppressedRef.current = suppressed;
 
   useLayoutEffect(() => {
     const host = hostRef.current;
@@ -607,7 +616,16 @@ function BrowserViewport({
       syncBoundsRef.current = null;
       observer.disconnect();
       window.removeEventListener("resize", syncBounds);
-      void window.modus.browser.hide({ tabId });
+      // Causal classification: if overlay suppression is in force in the
+      // committing render, this teardown IS the entry into suppression — the
+      // hide must carry `panel_suppressed_by_overlay` even here, because this
+      // cleanup runs before the new effect body's own causal hide (and covers
+      // a simultaneous tab switch, which the body would only emit for the new
+      // tab). The body's duplicate is deduplicated hidden→hidden downstream;
+      // a genuine teardown with no overlay keeps the native classification.
+      void window.modus.browser.hide(
+        suppressedRef.current ? { tabId, hiddenState: "panel_suppressed_by_overlay" } : { tabId },
+      );
     };
   }, [active, tabId, suppressed]);
 
