@@ -154,3 +154,125 @@ describe("RemoteWebContents navigation history", () => {
     expect(view.webContents.navigationHistory.canGoForward()).toBe(false);
   });
 });
+
+describe("RemoteWebContents executeJavaScript promise parity", () => {
+  function installEvaluateHarness(
+    view: RemoteWebContentsView,
+    responder: (
+      method: string,
+      params: Record<string, unknown>,
+    ) => Record<string, unknown> | Promise<Record<string, unknown>>,
+  ) {
+    const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+    view.sessionId = "session-1";
+    Object.assign(view as unknown as { connRef: unknown }, {
+      connRef: {
+        isClosed: false,
+        send: (method: string, params: Record<string, unknown> = {}) => {
+          calls.push({ method, params });
+          return Promise.resolve(responder(method, params));
+        },
+      },
+    });
+    return calls;
+  }
+
+  it("passes exactly awaitPromise: true and returnByValue: true to Runtime.evaluate", async () => {
+    const view = new RemoteWebContentsView();
+    const calls = installEvaluateHarness(view, () => ({ result: { value: 1 } }));
+    await view.webContents.executeJavaScript("1");
+    const evaluate = calls.find((call) => call.method === "Runtime.evaluate");
+    expect(evaluate?.params.awaitPromise).toBe(true);
+    expect(evaluate?.params.returnByValue).toBe(true);
+  });
+
+  it("resolves an async evaluation promise with its eventual value", async () => {
+    const view = new RemoteWebContentsView();
+    // CDP with awaitPromise: the browser itself resolves the promise and the
+    // response carries the eventual primitive — the shim must surface it.
+    installEvaluateHarness(view, () => ({ result: { value: 42 } }));
+    await expect(view.webContents.executeJavaScript("(async () => 42)()")).resolves.toBe(42);
+  });
+
+  it("resolves object values from async evaluation factually", async () => {
+    const view = new RemoteWebContentsView();
+    installEvaluateHarness(view, () => ({ result: { value: { href: "https://x.test/" } } }));
+    await expect(view.webContents.executeJavaScript("(async () => location)()")).resolves.toEqual({
+      href: "https://x.test/",
+    });
+  });
+
+  it("rejects factually when the async evaluation rejects", async () => {
+    const view = new RemoteWebContentsView();
+    installEvaluateHarness(view, () => ({
+      result: {},
+      exceptionDetails: {
+        text: "Uncaught (in promise)",
+        exception: { description: "Error: fixture control missing" },
+      },
+    }));
+    await expect(
+      view.webContents.executeJavaScript("(async () => { throw new Error('x'); })()"),
+    ).rejects.toThrow("fixture control missing");
+  });
+
+  it("returns synchronous values unchanged", async () => {
+    const view = new RemoteWebContentsView();
+    installEvaluateHarness(view, () => ({ result: { value: "sync-value" } }));
+    await expect(view.webContents.executeJavaScript("'sync-value'")).resolves.toBe("sync-value");
+  });
+
+  it("rejects factually on synchronous throws instead of swallowing them as undefined", async () => {
+    const view = new RemoteWebContentsView();
+    installEvaluateHarness(view, () => ({
+      exceptionDetails: {
+        text: "Uncaught",
+        exception: { description: "TypeError: Cannot read properties of null" },
+      },
+    }));
+    await expect(view.webContents.executeJavaScript("null.x")).rejects.toThrow(
+      "Cannot read properties of null",
+    );
+  });
+
+  it("falls back to exceptionDetails text when no exception description exists", async () => {
+    const view = new RemoteWebContentsView();
+    installEvaluateHarness(view, () => ({
+      exceptionDetails: { text: "Uncaught SyntaxError: Unexpected token" },
+    }));
+    await expect(view.webContents.executeJavaScript("(((")).rejects.toThrow("SyntaxError");
+  });
+
+  it("applies the same awaitPromise parity in isolated worlds", async () => {
+    const view = new RemoteWebContentsView();
+    const calls = installEvaluateHarness(view, (method) => {
+      if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "frame-1" } } };
+      if (method === "Page.createIsolatedWorld") return { executionContextId: 7 };
+      return { result: { value: "isolated-result" } };
+    });
+    await expect(
+      view.webContents.executeJavaScriptInIsolatedWorld(3, "(async () => 'isolated-result')()"),
+    ).resolves.toBe("isolated-result");
+    const evaluate = calls.find((call) => call.method === "Runtime.evaluate");
+    expect(evaluate?.params.awaitPromise).toBe(true);
+    expect(evaluate?.params.returnByValue).toBe(true);
+    expect(evaluate?.params.contextId).toBe(7);
+  });
+
+  it("rejects isolated-world evaluation failures factually", async () => {
+    const view = new RemoteWebContentsView();
+    installEvaluateHarness(view, (method) => {
+      if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "frame-1" } } };
+      if (method === "Page.createIsolatedWorld") return { executionContextId: 7 };
+      return {
+        exceptionDetails: {
+          text: "Uncaught",
+          exception: { description: "Error: overlay bootstrap failed" },
+        },
+      };
+    });
+    await expect(
+      view.webContents.executeJavaScriptInIsolatedWorld(3, "throw new Error('x')"),
+    ).rejects.toThrow("overlay bootstrap failed");
+  });
+});

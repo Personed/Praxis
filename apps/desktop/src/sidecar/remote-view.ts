@@ -394,11 +394,24 @@ export class RemoteWebContents extends EventEmitter {
     const conn = this.conn();
     const sid = this.view.sessionId;
     if (!conn || !sid) throw new Error("CDP not attached");
-    const result = await conn.send<{ result?: { value?: unknown } }>(
-      "Runtime.evaluate",
-      { expression, returnByValue: true },
-      sid,
-    );
+    // Electron parity: executeJavaScript resolves with the AWAITED evaluation
+    // result — `(async () => 42)()` must resolve as 42, not a serialized
+    // Promise object (which returnByValue cannot even represent). Rejected
+    // promises and synchronous throws surface through exceptionDetails and
+    // must reject factually rather than masquerade as successful `undefined`.
+    const result = await conn.send<{
+      result?: { value?: unknown };
+      exceptionDetails?: {
+        text?: string;
+        exception?: { description?: string };
+      };
+    }>("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sid);
+    if (result.exceptionDetails) {
+      const details = result.exceptionDetails;
+      throw new Error(
+        details.exception?.description ?? details.text ?? "evaluation failed in the remote target",
+      );
+    }
     return result.result?.value;
   }
 
@@ -435,11 +448,25 @@ export class RemoteWebContents extends EventEmitter {
     const list = typeof scripts === "string" ? [{ code: scripts }] : scripts;
     let result: unknown;
     for (const script of list) {
-      const res = await conn.send<{ result?: { value?: unknown } }>(
+      const res = await conn.send<{
+        result?: { value?: unknown };
+        exceptionDetails?: {
+          text?: string;
+          exception?: { description?: string };
+        };
+      }>(
         "Runtime.evaluate",
-        { expression: script.code, contextId, returnByValue: true },
+        { expression: script.code, contextId, returnByValue: true, awaitPromise: true },
         sid,
       );
+      if (res.exceptionDetails) {
+        const details = res.exceptionDetails;
+        throw new Error(
+          details.exception?.description ??
+            details.text ??
+            "isolated-world evaluation failed in the remote target",
+        );
+      }
       result = res.result?.value;
     }
     return result as T;
