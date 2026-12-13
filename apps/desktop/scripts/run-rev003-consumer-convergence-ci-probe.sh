@@ -79,6 +79,34 @@ write_infra_result() {
   ' "$reason" "$output_dir/consumer-convergence-ci-probe-result.json" "$(realpath "$raw_root")"
 }
 
+# ------------------------------------------- external termination trap
+# Backend adjudication: an external kill (step timeout, cancellation) must
+# never again mean zero evidence. The driver installs a TERM/INT trap that
+# evacuates every execution that already exists into host-readable staging
+# and writes an honest PARTIAL infrastructure_inconclusive result before
+# dying — never completing or renaming absent facts. Executions run in
+# background + wait so the trapped signal interrupts the wait builtin
+# immediately (a trap never fires while bash waits on a foreground child).
+current_execution="setup"
+evacuate_all_executions() {
+  local exec_dir
+  for exec_dir in "$raw_root/executions"/*/; do
+    [[ -d "$exec_dir" ]] || continue
+    bash "$script_dir/rev003-evacuate-execution-evidence.sh" \
+      --execution-root "${exec_dir%/}" \
+      --staging-dir "$output_dir/evacuated/$(basename "$exec_dir")" \
+      >>"$probe_log" 2>&1 || true
+  done
+}
+on_external_termination() {
+  trap - TERM INT
+  log "EXTERNAL TERMINATION signal during '$current_execution' — evacuating partial evidence before dying"
+  evacuate_all_executions
+  write_infra_result "external termination during '$current_execution' — partial evidence evacuated to evacuated/ staging; infrastructure_inconclusive honest partial, absent facts never completed or renamed"
+  exit 0
+}
+trap on_external_termination TERM INT
+
 if ((${#preflight_failures[@]})); then
   log "preflight failed: ${preflight_failures[*]}"
   write_infra_result "preflight failed: ${preflight_failures[*]}"
@@ -152,6 +180,7 @@ run_execution() {
   local result_path="$exec_root/writable/probe-output/result.json"
   local artifact_root="$exec_root/writable/probe-output/artifacts"
   log "execution $name (control=${control:-positive}) starting"
+  current_execution="$name"
   set +e
   env \
     MODUS_REV003_CONSUMER_PROBE=1 \
@@ -160,10 +189,19 @@ run_execution() {
     MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT="$artifact_root" \
     "$@" --writable-root "$exec_root/writable" --lifecycle-path "$exec_root/execution-lifecycle.json" -- \
     dbus-run-session -- xvfb-run -a "$openbox_wrapper" "$binary" \
-    >"$exec_root/runner.stdout.log" 2>"$exec_root/runner.stderr.log"
+    >"$exec_root/runner.stdout.log" 2>"$exec_root/runner.stderr.log" &
+  local runner_pid=$!
+  wait "$runner_pid"
   local rc=$?
   set -e
   log "execution $name finished runner rc=$rc (result presence is the only honest signal)"
+  # Incremental preservation: evacuate this execution's factual evidence
+  # into host-readable staging IMMEDIATELY — an external kill at any later
+  # point preserves everything that already finished.
+  bash "$script_dir/rev003-evacuate-execution-evidence.sh" \
+    --execution-root "$exec_root" \
+    --staging-dir "$output_dir/evacuated/$name" \
+    >>"$probe_log" 2>&1 || log "evacuation of $name recorded gaps (see staging manifest)"
 }
 
 # positive composition first
@@ -190,6 +228,7 @@ run_preparation_blocked() {
   # The nobody harness owns user switching; invoke the execution runner's
   # lifecycle by launching the harness chain as the target. The inner display
   # stack runs inside the nobody context factually.
+  current_execution="$name"
   set +e
   env \
     MODUS_REV003_CONSUMER_PROBE=1 \
@@ -199,7 +238,9 @@ run_preparation_blocked() {
     "$exec_runner" --writable-root "$exec_root/writable" --lifecycle-path "$exec_root/execution-lifecycle.json" -- \
     "$nobody_harness" --writable-root "$exec_root/writable" -- \
     dbus-run-session -- xvfb-run -a "$openbox_wrapper" "$binary" \
-    >"$exec_root/runner.stdout.log" 2>"$exec_root/runner.stderr.log"
+    >"$exec_root/runner.stdout.log" 2>"$exec_root/runner.stderr.log" &
+  local runner_pid=$!
+  wait "$runner_pid"
   local rc=$?
   set -e
   if grep -q "target user can sudo\|induction not factual" "$exec_root/runner.stderr.log" 2>/dev/null; then
@@ -207,114 +248,28 @@ run_preparation_blocked() {
   fi
   log "execution $name finished runner rc=$rc"
 
-  # B10 — readability normalization for collection, host-side and legitimate,
-  # conditioned FACTUALLY on the lifecycle: normalize only when the execution
-  # wrote its result AND the process group was verifiably terminated (no
-  # survivors). Normalizing a still-active measurement object is forbidden.
-  local lifecycle_json="$exec_root/execution-lifecycle.json"
-  local lifecycle_result_seen="false"
-  local lifecycle_termination="unknown"
-  if [[ -f "$lifecycle_json" ]]; then
-    lifecycle_result_seen="$(node -e 'try{console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).resultSeen===true)}catch{console.log("false")}' "$lifecycle_json" 2>/dev/null || echo false)"
-    lifecycle_termination="$(node -e 'try{console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).termination??"unknown")}catch{console.log("unknown")}' "$lifecycle_json" 2>/dev/null || echo unknown)"
-  fi
-  local group_terminated="false"
-  [[ "$lifecycle_termination" == "sigterm_observed" || "$lifecycle_termination" == "sigkill_escalated" || "$lifecycle_termination" == "group_already_exited" ]] && group_terminated="true"
-  local normalization_permitted="false"
-  [[ "$lifecycle_result_seen" == "true" && "$group_terminated" == "true" ]] && normalization_permitted="true"
-
-  local norm_rc=0
-  local chmod_command="sudo -n chmod -R a+rX $exec_root/writable"
-  local modes_before=""
-  local reverification="not_run"
-  if [[ "$normalization_permitted" == "true" ]]; then
-    # Capture the ORIGINAL modes factually before any chmod — productive fact
-    # of how the product/nobody execution left its own evidence.
-    modes_before="$(sudo -n find "$exec_root/writable" -printf '%m %u:%g %p\n' 2>/dev/null | sort | sha256sum | cut -d' ' -f1)"
-    sudo -n find "$exec_root/writable" -printf '%m %u:%g %p\n' 2>/dev/null | sort > "$exec_root/original-modes.txt" || true
-    if command -v sudo >/dev/null 2>&1; then
-      sudo -n chmod -R a+rX "$exec_root/writable" 2>>"$exec_root/runner.stderr.log" || norm_rc=$?
-    else
-      norm_rc=127
-    fi
-    # Bytes-unchanged factual chain: re-verify sha256 of every measured
-    # artifact in probe-output AFTER chmod against the product execution
-    # measurement recorded before termination. Any divergence is factual
-    # evidence of corruption — never hidden.
-    if (( norm_rc == 0 )) && [[ -d "$exec_root/writable/probe-output/artifacts" ]]; then
-      reverification="$(node --input-type=module -e '
-        import { createHash } from "node:crypto";
-        import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
-        import { join } from "node:path";
-        const artifactRoot = process.argv[1];
-        const resultPath = process.argv[2];
-        // REAL comparison: sha256/size of every artifact re-measured AFTER
-        // chmod must equal the productive measurement recorded by the
-        // execution result BEFORE termination. Any divergence is factual
-        // corruption evidence — never hidden.
-        try {
-          const result = JSON.parse(readFileSync(resultPath, "utf8"));
-          const measurements = result.artifactMeasurements ?? {};
-          const entries = Object.entries(measurements);
-          if (entries.length === 0) {
-            console.log("no_productive_measurements");
-          } else {
-            const divergences = [];
-            let verified = 0;
-            for (const [name, measurement] of entries) {
-              const full = join(artifactRoot, name);
-              if (!existsSync(full) || !statSync(full).isFile()) {
-                divergences.push(`${name}:missing_post_chmod`);
-                continue;
-              }
-              const bytes = readFileSync(full);
-              const sha256 = createHash("sha256").update(bytes).digest("hex");
-              if (sha256 !== measurement.sha256 || bytes.length !== measurement.sizeBytes)
-                divergences.push(`${name}:sha256_or_size_diverged`);
-              else verified += 1;
-            }
-            console.log(
-              divergences.length === 0
-                ? `bytes_unchanged_verified:${verified}_of_${entries.length}`
-                : `DIVERGENT:${divergences.join(",")}`,
-            );
-          }
-        } catch (error) {
-          console.log(`reverification_failed:${error instanceof Error ? error.message : String(error)}`);
-        }
-      ' "$exec_root/writable/probe-output/artifacts" "$exec_root/writable/probe-output/result.json" 2>/dev/null || echo reverification_error)"
-    fi
-  fi
-  node --input-type=module -e '
-    import { writeFileSync } from "node:fs";
-    writeFileSync(process.argv[1], JSON.stringify({
-      schemaVersion: 1,
-      kind: "rev003-readability-normalization",
-      execution: "preparation_blocked",
-      rootPath: process.argv[2],
-      exactCommand: process.argv[3],
-      mechanism: "chmod a+rX alters only ctime/metadata — NEVER bytes, mtime or content; applied solely after the execution result was written and the process group verifiably terminated",
-      normalizationPermitted: process.argv[4] === "true",
-      lifecycleResultSeen: process.argv[5] === "true",
-      lifecycleTermination: process.argv[6],
-      originalModesSha256: process.argv[7] || null,
-      originalModesCapturedTo: "original-modes.txt in the execution root",
-      chmodExitStatus: Number(process.argv[8]),
-      bytesUnchangedChain: process.argv[9],
-      bytesUnchangedChainMeaning: "post-chmod sha256/size re-measurement compared exactly against the productive artifactMeasurements recorded before termination; DIVERGENT entries are factual corruption evidence, and the assembler independently re-verifies canonical artifacts against the same productive measurements",
-      bytesContentMtimeNeverAltered: true,
-      chmodAltersOnlyCtimeMetadata: true,
-      normalizedAt: new Date().toISOString(),
-      honesty: "readability normalization for evidence collection only; it never modifies file contents, never fabricates evidence, and failure is recorded rather than hidden — chmodExitStatus != 0 or normalizationPermitted false blocks any pass classification downstream",
-    }, null, 2) + "\n");
-  ' "$exec_root/readability-normalization.json" "$exec_root/writable" "$chmod_command" "$normalization_permitted" "$lifecycle_result_seen" "$lifecycle_termination" "$modes_before" "$norm_rc" "$reverification"
+  # Readability normalization — modular standalone unit. Backend catch-22
+  # adjudication: permission depends ONLY on factual group termination,
+  # NEVER on resultSeen; the resultSeen=false case is exactly the one that
+  # most needs readable evidence. Failure is recorded, never silent.
+  set +e
+  bash "$script_dir/rev003-readability-normalize.sh" \
+    --execution-root "$exec_root" \
+    --execution-name "$name" \
+    >>"$probe_log" 2>&1
+  local norm_rc=$?
+  set -e
   if (( norm_rc != 0 )); then
-    log "WARNING: readability normalization failed rc=$norm_rc — nobody-owned evidence unreadable (infrastructure_inconclusive signal, consumed by the orchestrator)"
-  elif [[ "$normalization_permitted" != "true" ]]; then
-    log "readability normalization NOT permitted factually (resultSeen=$lifecycle_result_seen termination=$lifecycle_termination) — evidence stays as produced, recorded"
+    log "WARNING: readability normalization failed rc=$norm_rc — unreadable evidence is an infrastructure_inconclusive signal consumed by the orchestrator"
   else
-    log "readability normalized for collection (chmod a+rX only, ctime/metadata solely)"
+    log "readability normalization evaluated (see readability-normalization.json)"
   fi
+  # incremental preservation AFTER normalization so nobody-owned evidence
+  # is copied directly whenever chmod succeeded
+  bash "$script_dir/rev003-evacuate-execution-evidence.sh" \
+    --execution-root "$exec_root" \
+    --staging-dir "$output_dir/evacuated/$name" \
+    >>"$probe_log" 2>&1 || log "evacuation of $name recorded gaps (see staging manifest)"
 }
 run_preparation_blocked
 
@@ -329,6 +284,7 @@ run_crash_restart() {
   local result_path="$exec_root/writable/probe-output/result.json"
   local artifact_root="$exec_root/writable/probe-output/artifacts"
   log "execution $name starting (two-phase factual crash/restart)"
+  current_execution="$name"
   set +e
   env \
     MODUS_REV003_CONSUMER_PROBE=1 \
@@ -338,14 +294,24 @@ run_crash_restart() {
     MODUS_REV003_CRASH_LIFECYCLE_PATH="$exec_root/crash-lifecycle.json" \
     "$crash_harness" --writable-root "$exec_root/writable" --ready-timeout-ms 120000 -- \
     dbus-run-session -- xvfb-run -a "$openbox_wrapper" "$binary" \
-    >"$exec_root/runner.stdout.log" 2>"$exec_root/runner.stderr.log"
+    >"$exec_root/runner.stdout.log" 2>"$exec_root/runner.stderr.log" &
+  local runner_pid=$!
+  wait "$runner_pid"
   local rc=$?
   set -e
   log "execution $name finished harness rc=$rc"
+  bash "$script_dir/rev003-evacuate-execution-evidence.sh" \
+    --execution-root "$exec_root" \
+    --staging-dir "$output_dir/evacuated/$name" \
+    >>"$probe_log" 2>&1 || log "evacuation of $name recorded gaps (see staging manifest)"
 }
 run_crash_restart
 
 run_execution "lease_release_observed" "lease_release_observed" "$exec_runner"
+
+# final evacuation sweep — idempotent, guarantees staging is complete even
+# if an individual evacuation raced the next execution
+evacuate_all_executions
 
 # ------------------------------------------------- orchestrate and assemble
 log "orchestrating manifest and canonical assembly"

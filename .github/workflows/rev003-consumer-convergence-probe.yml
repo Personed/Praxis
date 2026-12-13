@@ -93,10 +93,39 @@ jobs:
       - name: Postprocess .deb Pre-Depends (apparmor ordering)
         run: node apps/desktop/scripts/postprocess-linux-deb-predepends.mjs
 
+      # Timeout arithmetic (Backend adjudication) — budgets are PER EXECUTION
+      # TYPE, documented explicitly, and the step timeout covers the sum of
+      # HEALTHY budgets plus margin, never the sum of the anti-hang guards:
+      #
+      #   healthy budget per execution type (minutes):
+      #     positive                    20  (cold download ~450MiB inputs + readiness + review; smoke completed in <1min warm)
+      #     bridge_unavailable          10  (negative observation bound 5min + startup)
+      #     malformed_runtime_payload   10
+      #     preparation_blocked          5  (fails fast or violates fast)
+      #     preparation_stall           10
+      #     consumer_cancelled          10
+      #     process_crash_and_restart   40  (two phases; phase-2 bound 30min worst nominal)
+      #     lease_release_observed      20
+      #     -----------------------------------------------------------
+      #     healthy sum                125
+      #     install/download/variance margin  55
+      #     step timeout               180
+      #
+      # The distinction that matters: the 75-minute per-execution runner
+      # bound (and the productive 60-minute runtime wait inside the
+      # composition, which is NEVER shortened or parametrized) remains only
+      # as an external anti-hang guard. Smoke evidence: a healthy execution
+      # completes in minutes, not 76 — an execution hitting the guard is a
+      # failed measurement whose evidence must be diagnosable, not a budget
+      # the step must accommodate. Since this PR the orchestrator records
+      # factual per-execution phase timings (readiness/review spans and the
+      # diagnostics event timeline) so the cause of any long execution is
+      # diagnosable post-mortem, and the driver trap + per-execution
+      # evacuation preserve partial evidence even when the step is killed.
       - name: Execute consumer-convergence probe (8 isolated sequential executions)
         id: execute
         continue-on-error: true
-        timeout-minutes: 300
+        timeout-minutes: 180
         run: |
           set +e
           bash apps/desktop/scripts/run-rev003-consumer-convergence-ci-probe.sh consumer-convergence-probe 2>&1 | tee consumer-convergence-probe/diagnostics/probe-driver.log
@@ -233,7 +262,23 @@ jobs:
         run: |
           mkdir -p probe-fallback-diagnostics
           cp -r consumer-convergence-probe/diagnostics probe-fallback-diagnostics/ 2>/dev/null || true
-          find consumer-convergence-probe -name "*.json" -path "*raw*" -size -1M -exec cp {} probe-fallback-diagnostics/ \; 2>/dev/null || true
+          # Incremental preservation staging: the driver evacuates each
+          # execution's lifecycle/results/logs into host-readable staging
+          # immediately after it finishes, so this directory is the primary
+          # fallback source — always readable, never nobody-owned.
+          cp -r consumer-convergence-probe/evacuated probe-fallback-diagnostics/ 2>/dev/null || true
+          # Byte-accurate small-JSON evacuation: GNU find rounds sizes UP to
+          # whole units, so `-size -1M` never matches a non-empty file under
+          # 1 MiB (a 1-byte file already counts as 1M) — the predicate must
+          # use the byte suffix `c` to be factual. Anti-regression: a small
+          # non-empty JSON must match.
+          probe_tmp="$(mktemp -d)"
+          printf '{}' > "$probe_tmp/nonempty-small.json"
+          if ! find "$probe_tmp" -name "*.json" -size -1048576c | grep -q nonempty-small; then
+            echo "WARNING: byte-accurate find predicate broken on this host" >> probe-fallback-diagnostics/fallback-marker.txt
+          fi
+          rm -rf "$probe_tmp"
+          find consumer-convergence-probe -name "*.json" -path "*raw*" -size -1048576c -exec cp {} probe-fallback-diagnostics/ \; 2>/dev/null || true
           echo "fallback diagnostics collected at $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> probe-fallback-diagnostics/fallback-marker.txt
 
       - name: Upload fallback diagnostics artifact

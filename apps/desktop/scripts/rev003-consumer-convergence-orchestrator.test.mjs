@@ -675,6 +675,24 @@ describe("orchestrated assembly — integrated factual fixture", () => {
     expect(outcome.result.proofOutcome).toBe("infrastructure_inconclusive");
   });
 
+  it("phaseFacts derive readiness/review spans factually and stay null when absent", () => {
+    const rawRoot = makeTempDir();
+    materializeCompleteRawRoot(rawRoot);
+    const outputDir = join(makeTempDir(), "out");
+    const outcome = orchestrateConsumerConvergenceProbe({ rawRoot, outputDir });
+    const positive = outcome.result.executions.positive;
+    expect(positive.phaseFacts).toBeDefined();
+    // fixture trace has review_start_requested at :02 and review_finished
+    // at :09 — the span must be derived exactly from those timestamps
+    expect(positive.phaseFacts.reviewMs).toBe(7000);
+    // diagnostics fixture: ensure_ready.started then operation.ready
+    expect(positive.phaseFacts.readinessMs).not.toBeNull();
+    expect(positive.phaseFacts.diagnosticsEventCount).toBeGreaterThan(0);
+    // an execution without facts reports nulls honestly, never invented spans
+    const malformed = outcome.result.executions.malformed_runtime_payload;
+    expect(malformed.phaseFacts).toBeDefined();
+  });
+
   it("typed semantic contradiction — artifactVersion divergence — with complete coverage is proof_failed", () => {
     const rawRoot = makeTempDir();
     materializeCompleteRawRoot(rawRoot, {

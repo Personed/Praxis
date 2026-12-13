@@ -18,6 +18,11 @@ const ciProbeScriptPath = join(__dirname, "run-rev003-consumer-convergence-ci-pr
 
 const workflow = readFileSync(workflowPath, "utf8");
 const ciProbeScript = readFileSync(ciProbeScriptPath, "utf8");
+const normalizeScript = readFileSync(join(__dirname, "rev003-readability-normalize.sh"), "utf8");
+const evacuateScript = readFileSync(
+  join(__dirname, "rev003-evacuate-execution-evidence.sh"),
+  "utf8",
+);
 
 describe("consumer-convergence workflow structural pins", () => {
   it("is manual-only with the exact authorization input and no schedule", () => {
@@ -200,18 +205,34 @@ describe("ci probe script structural pins", () => {
   it("normalizes readability of nobody-owned evidence after termination, never altering contents (B10)", () => {
     // host-side legitimate collection: chmod a+rX only, after the execution
     // runner returns, before dedupe/assembly/upload; factual record emitted;
-    // failure recorded honestly rather than hidden.
+    // failure recorded honestly rather than hidden. The normalization unit
+    // is modular (rev003-readability-normalize.sh) and the driver invokes
+    // it after preparation_blocked, before orchestration.
     const pbIndex = ciProbeScript.indexOf("execution $name finished runner");
-    const chmodIndex = ciProbeScript.indexOf("sudo -n chmod -R a+rX");
+    const normIndex = ciProbeScript.indexOf("rev003-readability-normalize.sh");
     const orchIndex = ciProbeScript.indexOf("orchestrate-rev003-consumer-convergence-probe");
-    expect(chmodIndex).toBeGreaterThan(-1);
+    expect(normIndex).toBeGreaterThan(-1);
     expect(pbIndex).toBeGreaterThan(-1);
-    expect(pbIndex).toBeLessThan(chmodIndex);
-    expect(chmodIndex).toBeLessThan(orchIndex);
+    expect(pbIndex).toBeLessThan(normIndex);
+    expect(normIndex).toBeLessThan(orchIndex);
     // readability only — never recursive chown, never content modification
-    expect(ciProbeScript).not.toContain("chown -R");
-    expect(ciProbeScript).toContain("bytesContentMtimeNeverAltered: true");
-    expect(ciProbeScript).toContain("readability-normalization.json");
+    expect(normalizeScript).not.toContain("chown -R");
+    expect(normalizeScript).toContain("sudo -n chmod -R a+rX");
+    expect(normalizeScript).toContain("bytesContentMtimeNeverAltered: true");
+    expect(normalizeScript).toContain("readability-normalization.json");
+  });
+
+  it("catch-22 correction: normalization permission depends ONLY on factual group termination, never resultSeen", () => {
+    // Backend adjudication: the resultSeen=false case is exactly the one
+    // that most needs readable evidence — normalization executes after ANY
+    // factual termination of the process group.
+    expect(normalizeScript).toContain(
+      '[[ "$group_terminated" == "true" ]] && normalization_permitted="true"',
+    );
+    // resultSeen is recorded factually but must never gate permission
+    expect(normalizeScript).not.toContain('lifecycle_result_seen" == "true" && "$group_terminated');
+    expect(normalizeScript).toContain("lifecycleResultSeen");
+    expect(normalizeScript).toContain("permissionRule");
   });
 
   it.skipIf(
@@ -271,4 +292,185 @@ describe("ci probe script structural pins", () => {
       ]),
     ).not.toThrow();
   });
+
+  it("byte-accurate find fallback matches small non-empty JSON (GNU find rounds up in whole units)", () => {
+    // factual defect of run 49114584746: `-size -1M` never matches a
+    // non-empty file under 1 MiB because GNU find rounds UP — the fallback
+    // evacuated nothing. The predicate must use the byte suffix `c`.
+    expect(workflow).toContain("-size -1048576c");
+    expect(workflow).not.toContain("-size -1M -exec");
+    // functional verification of the exact predicate shape
+    const dir = mkdtempSync(join(tmpdir(), "find-byte-accurate-"));
+    try {
+      writeFileSync(join(dir, "nonempty-small.json"), "{}");
+      writeFileSync(join(dir, "empty.json"), "");
+      const found = spawnSync("find", [dir, "-name", "*.json", "-size", "-1048576c"], {
+        encoding: "utf8",
+      });
+      expect(found.status).toBe(0);
+      expect(found.stdout).toContain("nonempty-small.json");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("documents per-type healthy budgets and step timeout covers healthy sum + margin, never the guard sum", () => {
+    // Backend timeout arithmetic: healthy execution completes in minutes;
+    // the 75min runner bound is anti-hang guard only. The step timeout must
+    // cover the documented healthy budgets sum + margin — never the sum of
+    // the anti-hang guards (which would exceed any feasible step timeout).
+    expect(workflow).toContain("healthy budget per execution type");
+    for (const name of [
+      "positive",
+      "bridge_unavailable",
+      "malformed_runtime_payload",
+      "preparation_blocked",
+      "preparation_stall",
+      "consumer_cancelled",
+      "process_crash_and_restart",
+      "lease_release_observed",
+    ]) {
+      expect(workflow).toContain(name);
+    }
+    expect(workflow).toContain("anti-hang");
+    expect(workflow).toContain("timeout-minutes: 180");
+    // the productive 60-minute runtime wait is never shortened
+    expect(ciProbeScript).not.toContain("3600000 -");
+  });
+
+  it("external termination trap: driver traps TERM/INT, evacuates partial evidence and writes honest partial result", () => {
+    expect(ciProbeScript).toContain("trap on_external_termination TERM INT");
+    expect(ciProbeScript).toContain("evacuate_all_executions");
+    expect(ciProbeScript).toContain(
+      "infrastructure_inconclusive honest partial, absent facts never completed or renamed",
+    );
+    // executions run in background + wait so a trapped signal interrupts
+    // the wait builtin immediately instead of being deferred behind a
+    // foreground child
+    expect(ciProbeScript).toContain('wait "$runner_pid"');
+    // per-execution evacuation immediately after each execution finishes
+    expect(ciProbeScript).toContain("rev003-evacuate-execution-evidence.sh");
+    expect(ciProbeScript).toContain("$output_dir/evacuated/$name");
+  });
+
+  it("evacuate script copies byte-preserving with read-only sudo fallback and honest missing records", () => {
+    expect(evacuateScript).toContain("sudo -n cat");
+    expect(evacuateScript).toContain("bytePreservingCopyOnly: true");
+    expect(evacuateScript).toContain("_evacuation.json");
+    // target product logs are evacuated — the evidence whose loss made the
+    // run undiagnosable
+    expect(evacuateScript).toContain("writable/logs");
+    expect(evacuateScript).toContain("probe-output/result.json");
+  });
+
+  it.skipIf(process.platform !== "linux")(
+    "evacuation preserves execution evidence byte-exactly including unreadable-via-sudo files (functional)",
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), "evacuate-test-"));
+      try {
+        const execRoot = join(dir, "executions", "positive");
+        mkdirSync(join(execRoot, "writable", "probe-output"), { recursive: true });
+        mkdirSync(join(execRoot, "writable", "logs"), { recursive: true });
+        writeFileSync(
+          join(execRoot, "execution-lifecycle.json"),
+          JSON.stringify({ resultSeen: true }),
+        );
+        writeFileSync(join(execRoot, "runner.stderr.log"), "runner stderr bytes\n");
+        writeFileSync(
+          join(execRoot, "writable", "probe-output", "result.json"),
+          JSON.stringify({ proofOutcome: "x" }),
+        );
+        writeFileSync(
+          join(execRoot, "writable", "logs", "target.stderr.log"),
+          "product internal log\n",
+        );
+        const staging = join(dir, "staging");
+        const run = spawnSync(
+          "bash",
+          [
+            join(__dirname, "rev003-evacuate-execution-evidence.sh"),
+            "--execution-root",
+            execRoot,
+            "--staging-dir",
+            staging,
+          ],
+          { encoding: "utf8" },
+        );
+        expect(run.status).toBe(0);
+        // byte-exact copies in staging
+        expect(readFileSync(join(staging, "runner.stderr.log"), "utf8")).toBe(
+          "runner stderr bytes\n",
+        );
+        expect(readFileSync(join(staging, "logs", "target.stderr.log"), "utf8")).toBe(
+          "product internal log\n",
+        );
+        expect(readFileSync(join(staging, "probe-output", "result.json"), "utf8")).toContain(
+          "proofOutcome",
+        );
+        // honest manifest
+        const manifest = JSON.parse(readFileSync(join(staging, "_evacuation.json"), "utf8"));
+        expect(manifest.copied).toContain("runner.stderr.log");
+        expect(manifest.bytePreservingCopyOnly).toBe(true);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(
+    !(
+      process.platform === "linux" &&
+      spawnSync("sudo", ["-n", "true"], { encoding: "utf8" }).status === 0
+    ),
+  )(
+    "catch-22: normalization runs after group termination even when resultSeen=false, making nobody evidence readable (functional)",
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), "catch22-test-"));
+      try {
+        const execRoot = join(dir, "execution");
+        const inner = join(execRoot, "writable", "runtime", "review-context-artifacts");
+        mkdirSync(inner, { recursive: true });
+        const payload = "evidence the run lost";
+        writeFileSync(join(inner, "artifact.json"), payload);
+        execFileSync("chmod", ["700", inner]);
+        execFileSync("chmod", ["600", join(inner, "artifact.json")]);
+        execFileSync("sudo", ["-n", "chown", "-R", "nobody:nogroup", join(execRoot, "writable")]);
+        // lifecycle of an execution that died BEFORE writing its result —
+        // exactly the case that most needs readable evidence
+        writeFileSync(
+          join(execRoot, "execution-lifecycle.json"),
+          JSON.stringify({ resultSeen: false, termination: "group_already_exited" }),
+        );
+        const before = createHash("sha256").update(payload).digest("hex");
+        const run = spawnSync(
+          "bash",
+          [
+            join(__dirname, "rev003-readability-normalize.sh"),
+            "--execution-root",
+            execRoot,
+            "--execution-name",
+            "preparation_blocked",
+          ],
+          { encoding: "utf8" },
+        );
+        expect(run.status).toBe(0);
+        const record = JSON.parse(
+          readFileSync(join(execRoot, "readability-normalization.json"), "utf8"),
+        );
+        // permission no longer gated on resultSeen
+        expect(record.normalizationPermitted).toBe(true);
+        expect(record.lifecycleResultSeen).toBe(false);
+        expect(record.chmodExitStatus).toBe(0);
+        // evidence now readable to the host user, bytes unchanged
+        const after = createHash("sha256")
+          .update(readFileSync(join(inner, "artifact.json")))
+          .digest("hex");
+        expect(after).toBe(before);
+        expect(record.originalModesSha256).toBeTruthy();
+      } finally {
+        execFileSync("sudo", ["-n", "chmod", "-R", "u+rwX", dir], { stdio: "ignore" });
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });

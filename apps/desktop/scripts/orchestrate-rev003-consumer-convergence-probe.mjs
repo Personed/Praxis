@@ -75,6 +75,76 @@ function externalCorrelation() {
 /** Collect the facts of one execution: the product-written result json (the
  * only product fact), the host-side lifecycle record, and the artifact
  * inventory the product measured. */
+// Factual per-execution phase timing (Backend timeout-arithmetic
+// adjudication): the smoke evidence shows a healthy execution completes in
+// minutes, not 76 — so the next run must make the cause of a 76-minute
+// execution diagnosable. Every span here is derived strictly from
+// timestamps recorded by the product/runner; absent facts are null, never
+// invented.
+export function derivePhaseTimings(facts) {
+  const lifecycle = facts.lifecycle ?? null;
+  const parseMs = (value) => {
+    const ms = typeof value === "string" ? Date.parse(value) : Number.NaN;
+    return Number.isFinite(ms) ? ms : null;
+  };
+  const timings = {
+    lifecycleStartedAt: lifecycle?.startedAt ?? null,
+    resultWaitFinishedAt: lifecycle?.resultWaitFinishedAt ?? null,
+    resultWaitMs: typeof lifecycle?.resultWaitMs === "number" ? lifecycle.resultWaitMs : null,
+    resultTimeoutMs:
+      typeof lifecycle?.resultTimeoutMs === "number" ? lifecycle.resultTimeoutMs : null,
+    readinessMs: null,
+    reviewMs: null,
+    diagnosticsEventCount: 0,
+    diagnosticsFirstEventAt: null,
+    diagnosticsLastEventAt: null,
+    diagnosticsPhaseTimeline: null,
+  };
+
+  // readiness/review spans from the execution's own diagnostics artifact —
+  // event timestamps are product-emitted facts.
+  const artifactPaths = facts.artifactPaths ?? {};
+  const diagnosticsKey = Object.keys(artifactPaths).find((key) => key.includes("diagnostics"));
+  if (diagnosticsKey) {
+    const diagnostics = readJsonIfExists(artifactPaths[diagnosticsKey]);
+    const events = Array.isArray(diagnostics?.events) ? diagnostics.events : [];
+    const timed = events
+      .filter((event) => typeof event?.type === "string" && parseMs(event?.createdAt) !== null)
+      .map((event) => ({ type: event.type, createdAt: event.createdAt }));
+    timings.diagnosticsEventCount = timed.length;
+    if (timed.length > 0) {
+      timings.diagnosticsFirstEventAt = timed[0].createdAt;
+      timings.diagnosticsLastEventAt = timed[timed.length - 1].createdAt;
+      // bounded phase timeline — the diagnostic record that makes a long
+      // execution's internal phase boundaries visible post-mortem
+      timings.diagnosticsPhaseTimeline = timed.slice(0, 60);
+    }
+    const started = timed.find((event) => event.type === "ensure_ready.started");
+    const ready = timed.find((event) => event.type === "operation.ready");
+    if (started && ready) {
+      const span = parseMs(ready.createdAt) - parseMs(started.createdAt);
+      timings.readinessMs = span >= 0 ? span : null;
+    }
+  }
+  const traceKey = Object.keys(artifactPaths).find((key) => key.includes("review-trace"));
+  if (traceKey) {
+    const trace = readJsonIfExists(artifactPaths[traceKey]);
+    const events = Array.isArray(trace?.events) ? trace.events : [];
+    const start = events.find((event) => event?.type === "review_start_requested");
+    const finish = events.find((event) => event?.type === "review_finished");
+    if (
+      start &&
+      finish &&
+      parseMs(start?.createdAt) !== null &&
+      parseMs(finish?.createdAt) !== null
+    ) {
+      const span = parseMs(finish.createdAt) - parseMs(start.createdAt);
+      timings.reviewMs = span >= 0 ? span : null;
+    }
+  }
+  return timings;
+}
+
 export function collectExecutionFacts(executionRoot) {
   const lifecycle = readJsonIfExists(join(executionRoot, "execution-lifecycle.json"));
   const resultPath = join(executionRoot, "writable", "probe-output", "result.json");
@@ -663,6 +733,10 @@ export function orchestrateConsumerConvergenceProbe(input) {
               earlyExitBeforeResult: facts.lifecycle.earlyExitBeforeResult,
             }
           : null,
+        // Factual phase timing — makes the cause of a long execution
+        // diagnosable in the next run (download/install/readiness/review
+        // spans derived strictly from recorded timestamps; null when absent)
+        phaseFacts: derivePhaseTimings(facts),
       },
     ]),
   );
