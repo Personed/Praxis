@@ -20,7 +20,7 @@ test("hidden-view CI workflow is manually authorized, read-only and daily-schedu
   // Daily schedule at a fixed UTC hour; only scheduled runs count toward the
   // temporal stability sequence. Manual dispatch stays diagnostic-only.
   expect(workflow).toContain("schedule:");
-  expect(workflow).toContain('cron: "0 6 * * *"');
+  expect(workflow).toContain('cron: "17 6 * * *"');
   expect(workflow).toContain("contents: read");
   expect(workflow).toContain("actions: read");
   expect(workflow).toContain("timeout-minutes: 90");
@@ -158,7 +158,7 @@ test("hidden-view temporal stability criteria document registers the exact count
     "Não é homologação automática",
     // Normative precision: exact cron, honest pinning (Rust stable is not
     // pinning) and the explicit schema/pinning deviation rule.
-    "0 6 * * *",
+    "17 6 * * *",
     "moving target, não pinning",
     "não entra",
     "mesmo** schema/pinning",
