@@ -7,6 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("electron", () => ({ app: { getPath: () => "/tmp/modus-test" } }));
 
 import {
+  REVIEW_RUNTIME_COMPATIBLE_PROFILE_KEY,
+  REVIEW_RUNTIME_INSTALLATION_ID,
+} from "../main/agent/review-runtime-config";
+import {
   insertPendingReviewRuntimeProvenance,
   markReviewRuntimeLeaseCancelOutcome,
   markReviewRuntimeReady,
@@ -86,9 +90,9 @@ function writeRuntimeDbFixture(
         .run(
           `lease-${leaseSequence++}`,
           lease.consumerId,
-          "kiri-runtime",
+          REVIEW_RUNTIME_INSTALLATION_ID,
           lease.operationId ?? "operation-1",
-          "linux-x64/reviewer-profile-v1",
+          REVIEW_RUNTIME_COMPATIBLE_PROFILE_KEY,
           lease.state,
         );
     }
@@ -202,6 +206,105 @@ function invokeMock(calls: Array<{ channel: string; args?: unknown[] | undefined
 function readArtifact(root: string, name: string): Record<string, unknown> {
   return JSON.parse(readFileSync(join(root, name), "utf8")) as Record<string, unknown>;
 }
+
+describe("productive installation identifier fidelity", () => {
+  it("configures probe hooks with the exact productive installationId/profileKey constants", async () => {
+    seedBase();
+    db.prepare(
+      `insert into review_runs (
+        id, origin_kind, origin_session_id, origin_agent_run_id, origin_message_id,
+        origin_request_event_cursor, workspace_id, mode, provider_id, model_id, effort_id,
+        model_selection_source, environment_profile_id, policy_snapshot_id, created_at
+      ) values ('review-1', 'agent_tool_invocation', 'seed-session', 'agent-run-1', 'message-1', null,
+        'seed-workspace', 'review', 'provider', 'model', 'effort',
+        'origin-session-user-selection', 'environment', 'policy', ?)`,
+    ).run(now());
+    insertPendingReviewRuntimeProvenance(
+      { reviewRunId: "review-1", consumerId: "agent-review:review-1" },
+      db,
+    );
+    // Terminal completion without hook consumption bounds the wait — the
+    // measured object here is the configure input fidelity, not the stall.
+    db.prepare(
+      "insert into review_attempts (id, review_id, sequence, started_at) values ('attempt-fid', 'review-1', 1, ?)",
+    ).run(now());
+    db.prepare(
+      "insert into review_attempt_settlements (attempt_id, state, ended_at) values ('attempt-fid', 'completed', ?)",
+    ).run(now());
+    const captured: Array<Record<string, unknown>> = [];
+    const configure = vi.fn(async (input: Record<string, unknown>) => {
+      captured.push(input);
+      return { mode: "stall_before_acquire", oneShot: true };
+    });
+    const root = artifactRoot();
+    await runConsumerNegativeControlComposition({
+      control: "preparation_stall",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      configureProbeControl: configure as never,
+      readEvents: vi.fn(async () => []) as never,
+      stallMs: 200,
+      timeoutMs: 600,
+    });
+    expect(captured.length).toBe(1);
+    const stallInput = captured[0];
+    expect(stallInput).toBeDefined();
+    // Fidelity by construction: the expectation reads the PRODUCTIVE source
+    // constants — never a fixture-side duplicate — so any drift in either
+    // direction fails this test.
+    expect(stallInput?.installationId).toBe(REVIEW_RUNTIME_INSTALLATION_ID);
+    expect(stallInput?.compatibleProfileKey).toBe(REVIEW_RUNTIME_COMPATIBLE_PROFILE_KEY);
+  });
+
+  it("consumer_cancelled synchronizes with the same productive identifiers", async () => {
+    seedReviewAndSettlement("review-1", "child-1", "cancelled");
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-1",
+        outcome: {
+          outcome: "confirmed_cancelled",
+          consumerId: "agent-review:review-1",
+          operationId: "operation-1",
+          cancelIntentPersisted: true,
+          stopSharedInstallation: false,
+          observedCancellation: true,
+          automaticCleanupReplayAllowed: false,
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
+    const runtimeDbPath = runtimeDbPathFor("fidelity-cancel");
+    const captured: Array<Record<string, unknown>> = [];
+    const configure = vi.fn(async (input: Record<string, unknown>) => {
+      captured.push(input);
+      writeRuntimeDbFixture(runtimeDbPath, {
+        stallEvents: [{ controlId: String(input.controlId) }],
+        leases: [{ consumerId: "agent-review:review-1", state: "active" }],
+      });
+      return {};
+    });
+    const root = artifactRoot();
+    await runConsumerNegativeControlComposition({
+      control: "consumer_cancelled",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      configureProbeControl: configure as never,
+      readEvents: vi.fn(async () => []) as never,
+      runtimeDbPath,
+    });
+    expect(captured.length).toBe(1);
+    const syncInput = captured[0];
+    expect(syncInput?.installationId).toBe(REVIEW_RUNTIME_INSTALLATION_ID);
+    expect(syncInput?.compatibleProfileKey).toBe(REVIEW_RUNTIME_COMPATIBLE_PROFILE_KEY);
+  });
+});
 
 describe("control selection", () => {
   it("parses every canonical control and defaults to positive when unset", () => {

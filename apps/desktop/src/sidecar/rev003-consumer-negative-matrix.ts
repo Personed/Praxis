@@ -7,6 +7,10 @@ import { DatabaseSync } from "node:sqlite";
 
 import { app as electronApp } from "electron";
 
+import {
+  REVIEW_RUNTIME_COMPATIBLE_PROFILE_KEY,
+  REVIEW_RUNTIME_INSTALLATION_ID,
+} from "../main/agent/review-runtime-config";
 import { readReviewRuntimeProvenance } from "../main/agent/review-runtime-provenance-store";
 import { getDatabase } from "../main/db/database";
 import { IPC_CHANNELS } from "../main/ipc/channels";
@@ -259,7 +263,7 @@ async function setupControlExecution(input: {
       args: [
         {
           enabled: true,
-          compatibleProfileKey: "linux-x64/reviewer-profile-v1" as const,
+          compatibleProfileKey: REVIEW_RUNTIME_COMPATIBLE_PROFILE_KEY,
         },
       ],
       timeoutMs: 30_000,
@@ -823,8 +827,12 @@ async function runPreparationStall(
   // plus the shared timeout/stall code path.
   const stallMs = input.stallMs ?? 30_000;
   const controlId = `preparation-stall-${randomUUID()}`;
-  const installationId = "kiri-runtime";
-  const compatibleProfileKey = "linux-x64/reviewer-profile-v1";
+  // Productive identifiers ONLY — the worker consumes probe hooks by exact
+  // installation_id+compatible_profile_key match, so any fixture-side duplicate
+  // would make the real induction never consumable. Importing the productive
+  // constants makes drift impossible by construction.
+  const installationId = REVIEW_RUNTIME_INSTALLATION_ID;
+  const compatibleProfileKey = REVIEW_RUNTIME_COMPATIBLE_PROFILE_KEY;
   const inductionBase: Record<string, unknown> = {
     mechanism:
       "stall_before_acquire probe hook over the real reverse-RPC control surface; the preparation worker stalls NON-terminally before acquisition for a bounded window, then preparation resumes genuinely",
@@ -1508,8 +1516,8 @@ async function runConsumerCancelled(
     await deps.configureProbeControl({
       mode: "stall_before_acquire",
       controlId,
-      installationId: "kiri-runtime",
-      compatibleProfileKey: "linux-x64/reviewer-profile-v1",
+      installationId: REVIEW_RUNTIME_INSTALLATION_ID,
+      compatibleProfileKey: REVIEW_RUNTIME_COMPATIBLE_PROFILE_KEY,
       stallMs,
     });
     syncConfigured = true;

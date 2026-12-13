@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import type { DatabaseSync } from "node:sqlite";
-
+import { REVIEW_RUNTIME_COMPATIBLE_PROFILE_KEY } from "../main/agent/review-runtime-config";
 import { readReviewRuntimeProvenance } from "../main/agent/review-runtime-provenance-store";
 import { getDatabase } from "../main/db/database";
 import { IPC_CHANNELS } from "../main/ipc/channels";
@@ -282,7 +282,7 @@ export async function runConsumerPositiveComposition(input: {
       // 4. Kiri runtime gate exclusively through product IPC.
       const runtimeConfig = {
         enabled: true,
-        compatibleProfileKey: "linux-x64/reviewer-profile-v1" as const,
+        compatibleProfileKey: REVIEW_RUNTIME_COMPATIBLE_PROFILE_KEY,
       };
       await invoke({
         port: input.rpcPort,
