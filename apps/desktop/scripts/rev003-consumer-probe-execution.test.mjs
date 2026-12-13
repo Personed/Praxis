@@ -37,6 +37,131 @@ exec sleep 3600
   return target;
 }
 
+describe("consumer probe execution runner path absoluteness (fail-closed)", () => {
+  // run 49157399949 root cause: relative paths propagated in
+  // MODUS_REV003_CONSUMER_PROBE_RESULT/ARTIFACT_ROOT were resolved by the
+  // packaged product against its install cwd (/usr/lib/Modus) → EACCES.
+  // The runner must reject them before spawning the product, never resolve
+  // silently.
+  it.skipIf(!isLinux)("rejects relative MODUS_REV003_CONSUMER_PROBE_RESULT before spawn", () => {
+    const dir = mkdtempSync(join(tmpdir(), "probe-exec-rel-result-"));
+    try {
+      const target = writeFixture(dir, "never_result");
+      const writableRoot = join(dir, "writable");
+      const result = spawnSync(
+        "bash",
+        [
+          runnerPath,
+          "--writable-root",
+          writableRoot,
+          "--result-timeout-ms",
+          "5000",
+          "--",
+          "bash",
+          target,
+        ],
+        {
+          encoding: "utf8",
+          timeout: 20_000,
+          env: {
+            ...process.env,
+            MODUS_REV003_CONSUMER_PROBE_RESULT: "relative/path/result.json",
+          },
+        },
+      );
+      expect(result.status).toBe(69);
+      expect(result.stderr).toContain("must be absolute");
+      // the product was never spawned — no target output exists
+      expect(existsSync(join(writableRoot, "logs", "target.stdout.log"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(!isLinux)(
+    "rejects relative MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT before spawn",
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), "probe-exec-rel-artifact-"));
+      try {
+        const target = writeFixture(dir, "never_result");
+        const writableRoot = join(dir, "writable");
+        const result = spawnSync(
+          "bash",
+          [
+            runnerPath,
+            "--writable-root",
+            writableRoot,
+            "--result-timeout-ms",
+            "5000",
+            "--",
+            "bash",
+            target,
+          ],
+          {
+            encoding: "utf8",
+            timeout: 20_000,
+            env: {
+              ...process.env,
+              MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT: "artifacts",
+            },
+          },
+        );
+        expect(result.status).toBe(69);
+        expect(result.stderr).toContain("must be absolute");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(!isLinux)(
+    "relative writable-root propagates ABSOLUTE paths to the product environment",
+    () => {
+      // end-to-end propagation chain: even when invoked with a relative
+      // writable root (the original failure mode), the runner absolutizes
+      // and the product receives only absolute paths. Verified factually by
+      // a fixture that records its own environment.
+      const dir = mkdtempSync(join(tmpdir(), "probe-exec-abschain-"));
+      try {
+        const envDump = join(dir, "env-dump.json");
+        const target = join(dir, "env-fixture.sh");
+        writeFileSync(
+          target,
+          `#!/usr/bin/env bash
+printf '%s' "{"result":"$MODUS_REV003_CONSUMER_PROBE_RESULT","artifacts":"$MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT"}" > "${envDump}"
+echo '{"proofOutcome":"fixture"}' > "$MODUS_REV003_CONSUMER_PROBE_RESULT"
+exec sleep 3600
+`,
+        );
+        chmodSync(target, 0o755);
+        const result = spawnSync(
+          "bash",
+          [
+            runnerPath,
+            "--writable-root",
+            "relative-writable-root",
+            "--result-timeout-ms",
+            "10000",
+            "--",
+            "bash",
+            target,
+          ],
+          { encoding: "utf8", timeout: 30_000, cwd: dir },
+        );
+        expect(result.status).toBe(0);
+        const env = JSON.parse(readFileSync(envDump, "utf8"));
+        // the product saw absolute paths — never the relative input
+        expect(env.result.startsWith("/")).toBe(true);
+        expect(env.artifacts.startsWith("/")).toBe(true);
+        expect(env.result).toContain("relative-writable-root");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+        rmSync("relative-writable-root", { recursive: true, force: true });
+      }
+    },
+  );
+});
+
 describe("consumer probe execution runner lifecycle (Linux-only)", () => {
   it.skipIf(!isLinux)(
     "observes the product-emitted result and terminates the process group",

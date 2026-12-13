@@ -154,6 +154,44 @@ describe("ci probe script structural pins", () => {
     }
   });
 
+  it("driver absolutizes a relative output dir before any propagation (run 49157399949 root cause)", () => {
+    const driver = readFileSync(
+      join(__dirname, "run-rev003-consumer-convergence-ci-probe.sh"),
+      "utf8",
+    );
+    // realpath -m applied to output_dir at startup, before any use
+    expect(driver).toContain('output_dir="$(realpath -m "$output_dir")"');
+    expect(driver.indexOf('output_dir="$(realpath -m "$output_dir")"')).toBeLessThan(
+      driver.indexOf('raw_root="$output_dir/raw"'),
+    );
+  });
+
+  it("orphan watchdog covers the step-timeout mode the trap factually cannot (actions/runner mechanism)", () => {
+    const driver = readFileSync(
+      join(__dirname, "run-rev003-consumer-convergence-ci-probe.sh"),
+      "utf8",
+    );
+    // documented factual mechanism — runner signals only the step shell PID
+    expect(driver).toContain("never reaches the driver");
+    // watchdog polls ppid and SIGTERMs the driver when orphaned
+    expect(driver).toContain('ppid="$(ps -o ppid= -p "$driver_pid"');
+    expect(driver).toContain('if [[ "$ppid" == "1" ]]; then');
+    expect(driver).toContain('kill -TERM "$driver_pid"');
+  });
+
+  it("execution runner rejects relative probe output paths fail-closed before spawning the product", () => {
+    const runner = readFileSync(join(__dirname, "run-rev003-consumer-probe-execution.sh"), "utf8");
+    expect(runner).toContain("probe output paths must be absolute");
+    expect(runner).toContain("refusing to spawn product");
+    expect(runner).toContain("exit 69");
+    // validation happens before the setsid spawn
+    expect(runner.indexOf("probe output paths must be absolute")).toBeLessThan(
+      runner.indexOf("setsid env"),
+    );
+    // writable root absolutized for defense in depth
+    expect(runner).toContain('writable_root="$(realpath -m "$writable_root")"');
+  });
+
   it("install-evidence inline JS parses and executes (B1 regression — fatal syntax error killed the driver)", () => {
     // Extract the exact inline node script the driver runs after apt install
     // and execute it against fixture files: a syntax error here aborts the
@@ -659,6 +697,153 @@ describe("ci probe script structural pins", () => {
         expect(existsSync(evacuationManifest)).toBe(true);
         const evacuation = JSON.parse(readFileSync(evacuationManifest, "utf8"));
         expect(evacuation.copied.length).toBeGreaterThan(0);
+      } finally {
+        cleanup();
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "step-shell death orphans the driver — watchdog fires honest partial path with relative output dir (functional, real driver)",
+    { timeout: 120000 },
+    async () => {
+      // The factual actions/runner timeout mechanism (run 49157399949):
+      // the runner signals ONLY the step shell PID — the driver never
+      // receives TERM/INT and its trap cannot fire. Reproduced here: the
+      // driver runs as a child of an intermediate shell (the step-shell
+      // stand-in); killing THAT shell orphans the driver, and the watchdog
+      // must convert the orphaning into the honest-partial path. The output
+      // dir is passed RELATIVE — simultaneously verifying absolutization
+      // end-to-end: evidence must land in the intended root, never in a
+      // cwd-resolved escape.
+      const dir = mkdtempSync(join(tmpdir(), "driver-orphan-test-"));
+      if (existsSync("/usr/bin/modus")) {
+        console.log("skipping orphan test: /usr/bin/modus already present on host");
+        return;
+      }
+      const stubBin = join(dir, "stub-bin");
+      mkdirSync(stubBin, { recursive: true });
+      const cleanup = () => {
+        try {
+          spawnSync("sudo", ["-n", "pkill", "-f", dir], { stdio: "ignore" });
+          spawnSync("pkill", "-f", dir, { stdio: "ignore" });
+        } catch {}
+        try {
+          execFileSync("sudo", ["-n", "apt-get", "remove", "-y", "modus-probe-stub"], {
+            stdio: "ignore",
+          });
+        } catch {}
+        try {
+          execFileSync("sudo", ["-n", "rm", "-rf", dir], { stdio: "ignore" });
+        } catch {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      };
+      try {
+        // PATH stubs — same display-chain bypass as the kill test
+        writeFileSync(join(stubBin, "dbus-run-session"), '#!/usr/bin/env bash\nshift; exec "$@"\n');
+        writeFileSync(join(stubBin, "xvfb-run"), '#!/usr/bin/env bash\nshift 2; exec "$@"\n');
+        writeFileSync(join(stubBin, "openbox"), "#!/usr/bin/env bash\nexit 0\n");
+        chmodSync(join(stubBin, "dbus-run-session"), 0o755);
+        chmodSync(join(stubBin, "xvfb-run"), 0o755);
+        chmodSync(join(stubBin, "openbox"), 0o755);
+
+        const pkg = join(dir, "pkg");
+        mkdirSync(join(pkg, "DEBIAN"), { recursive: true });
+        mkdirSync(join(pkg, "usr", "bin"), { recursive: true });
+        writeFileSync(
+          join(pkg, "DEBIAN", "control"),
+          "Package: modus-probe-stub\nVersion: 0.0.0-test\nArchitecture: amd64\nMaintainer: test\nDescription: driver orphan test stub\n",
+        );
+        writeFileSync(
+          join(pkg, "usr", "bin", "modus"),
+          "#!/usr/bin/env bash\nexec sleep infinity\n",
+        );
+        chmodSync(join(pkg, "usr", "bin", "modus"), 0o755);
+        const debDir = join(dir, "target", "release", "bundle", "deb");
+        mkdirSync(debDir, { recursive: true });
+        execFileSync("dpkg-deb", ["--build", pkg, join(debDir, "modus-probe-stub.deb")]);
+
+        // RELATIVE output dir — the original failure mode of run 49157399949.
+        // cwd is the tmpdir; evidence must land in <dir>/probe-out.
+        const driverOut = join(dir, "driver.stdout.log");
+        const driverErr = join(dir, "driver.stderr.log");
+        const driverOutFd = openSync(driverOut, "w");
+        const driverErrFd = openSync(driverErr, "w");
+        // intermediate shell = step-shell stand-in: it spawns the driver and
+        // then waits. Killing IT (never the driver) reproduces the runner
+        // mechanism factually — the driver receives no signal, only orphaning.
+        const stepShell = spawn(
+          "bash",
+          [
+            "-c",
+            `bash "${join(__dirname, "run-rev003-consumer-convergence-ci-probe.sh")}" probe-out & driver_pid=$!; echo "$driver_pid" > "${join(dir, "driver.pid")}"; wait "$driver_pid"`,
+          ],
+          {
+            env: {
+              ...process.env,
+              PATH: `${stubBin}:${process.env.PATH}`,
+              REV003_CONSUMER_PROBE_DEB_ROOT: join(dir, "target"),
+            },
+            cwd: dir,
+            stdio: ["ignore", driverOutFd, driverErrFd],
+            detached: false,
+          },
+        );
+        const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const outputDir = join(dir, "probe-out");
+        const positiveStdout = join(
+          outputDir,
+          "raw",
+          "executions",
+          "positive",
+          "runner.stdout.log",
+        );
+        const deadline = Date.now() + 60000;
+        let inFlight = false;
+        while (Date.now() < deadline) {
+          if (existsSync(positiveStdout)) {
+            inFlight = true;
+            break;
+          }
+          if (stepShell.exitCode !== null) break;
+          await sleep(500);
+        }
+        // absolutization verified end-to-end: with a RELATIVE output dir the
+        // evidence tree factually materialized in the intended root
+        expect(inFlight).toBe(true);
+
+        // kill ONLY the step shell — the factual runner mechanism
+        stepShell.kill("SIGKILL");
+        // the driver (orphaned) must now self-terminate via watchdog with the
+        // honest partial result — WITHOUT ever receiving a direct signal
+        const resultPath = join(outputDir, "consumer-convergence-ci-probe-result.json");
+        const resultDeadline = Date.now() + 30000;
+        let resultWritten = false;
+        while (Date.now() < resultDeadline) {
+          if (existsSync(resultPath)) {
+            resultWritten = true;
+            break;
+          }
+          await sleep(500);
+        }
+        if (!resultWritten) {
+          const tail = (file) => {
+            try {
+              return readFileSync(file, "utf8").split("\n").slice(-20).join("\n");
+            } catch {
+              return "<unreadable>";
+            }
+          };
+          console.log("=== driver.stdout tail ===\n" + tail(driverOut));
+          console.log("=== driver.stderr tail ===\n" + tail(driverErr));
+        }
+        expect(resultWritten).toBe(true);
+        const partial = JSON.parse(readFileSync(resultPath, "utf8"));
+        expect(partial.proofOutcome).toBe("infrastructure_inconclusive");
+        expect(partial.inconclusiveOrFailureReason).toContain("external termination");
+        const evacuationManifest = join(outputDir, "evacuated", "positive", "_evacuation.json");
+        expect(existsSync(evacuationManifest)).toBe(true);
       } finally {
         cleanup();
       }

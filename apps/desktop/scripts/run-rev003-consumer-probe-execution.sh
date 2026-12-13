@@ -127,8 +127,29 @@ mkdir -p \
   "$writable_root/logs"
 chmod 700 "$writable_root/runtime"
 
+# defense in depth: the writable root itself must be absolute before any
+# path is derived from it — same root cause class as run 49157399949.
+writable_root="$(realpath -m "$writable_root")"
+
 result_path="${MODUS_REV003_CONSUMER_PROBE_RESULT:-$writable_root/probe-output/result.json}"
 artifact_root="${MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT:-$writable_root/probe-output/artifacts}"
+
+# Absoluteness, fail-closed (run 49157399949 root cause): the packaged
+# product resolves these paths against its own install cwd
+# (/usr/lib/Modus) — a RELATIVE path propagated here therefore escapes the
+# intended writable root and hits EACCES inside the product. The runner
+# rejects any relative propagated path before spawning the product, never
+# resolves silently. This is a harness-side invariant; the product's own
+# resolve() is legitimate and unchanged.
+for output_path in "$result_path" "$artifact_root"; do
+  case "$output_path" in
+    /*) ;;
+    *)
+      echo "probe output paths must be absolute (got relative: $output_path) — refusing to spawn product" >&2
+      exit 69
+      ;;
+  esac
+done
 
 # Containment: result/artifact roots must live inside the writable root —
 # required by the nobody harness and by the isolation invariant.

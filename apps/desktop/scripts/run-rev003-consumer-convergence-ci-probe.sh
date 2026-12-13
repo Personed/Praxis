@@ -12,6 +12,22 @@ output_dir="${1:-consumer-convergence-probe}"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/../../.." && pwd)"
 
+# Absolutization (run 49157399949 root cause): the packaged product resolves
+# probe paths against its own install cwd (/usr/lib/Modus) — a relative path
+# propagated in MODUS_REV003_CONSUMER_PROBE_RESULT/ARTIFACT_ROOT therefore
+# escaped the intended root and hit EACCES. The product-side resolve() is
+# legitimate and unchanged; the probe harness must NEVER propagate relative
+# paths. realpath -m canonicalizes without requiring existence.
+mkdir -p "$output_dir"
+output_dir="$(realpath -m "$output_dir")"
+case "$output_dir" in
+  /*) ;;
+  *)
+    echo "fatal: output dir did not absolutize: $output_dir" >&2
+    exit 70
+    ;;
+esac
+
 raw_root="$output_dir/raw"
 evidence_root="$raw_root/evidence"
 diagnostics_dir="$output_dir/diagnostics"
@@ -110,6 +126,35 @@ on_external_termination() {
   exit 0
 }
 trap on_external_termination TERM INT
+
+# --------------------------------------------- orphan watchdog (timeout mode)
+# Factual mechanism, evidenced in actions/runner source @75697f7d (Oracle
+# corroboration for run 49157399949): on step timeout the runner signals
+# ONLY the step shell's own PID (ProcessInvoker.cs — SIGINT, 7.5s grace,
+# then SIGTERM; NixKillProcessTree kills the root PID, never the group).
+# The step shell is the runner-generated wrapper — THIS driver is its child.
+# The signal therefore never reaches the driver: no trap can fire, the
+# driver is orphaned (reparented to PID 1) and later reaped by runner
+# cleanup without ever writing the partial result. The TERM/INT trap above
+# covers direct signals only; it factually CANNOT cover step timeout.
+# Defense in depth probe-side: a watchdog polls its own PPID — when the
+# driver becomes an orphan (ppid 1), the step shell is factually gone and
+# the timeout/kill already happened, so the honest-partial path must run
+# while there is still time before runner cleanup.
+(
+  driver_pid=$PPID
+  while kill -0 "$driver_pid" 2>/dev/null; do
+    sleep 2
+    ppid="$(ps -o ppid= -p "$driver_pid" 2>/dev/null | tr -d ' ')"
+    if [[ "$ppid" == "1" ]]; then
+      # orphaned — the step shell is gone; trigger the same honest-partial
+      # path as a direct signal. SIGTERM to the driver activates its trap.
+      kill -TERM "$driver_pid" 2>/dev/null || true
+      exit 0
+    fi
+  done
+) &
+watchdog_pid=$!
 
 if ((${#preflight_failures[@]})); then
   log "preflight failed: ${preflight_failures[*]}"
