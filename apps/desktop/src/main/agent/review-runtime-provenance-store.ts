@@ -26,17 +26,6 @@ function parseJsonArray(value: string): unknown[] {
   return Array.isArray(parsed) ? parsed : [];
 }
 
-/** Tolerant outcome parse: a malformed lease_cancel_outcome_json must never
- * crash readers/scanners — it is semantically uncertain, so it reads as null
- * (eligible for reconciliation) rather than aborting the whole scan. */
-function parseOutcomeJson(value: string | null): unknown {
-  try {
-    return JSON.parse(value ?? "null");
-  } catch {
-    return null;
-  }
-}
-
 function readRow(row: Record<string, unknown>): ReviewRuntimeProvenanceRow {
   return {
     reviewId: row.review_id as string,
@@ -47,7 +36,7 @@ function readRow(row: Record<string, unknown>): ReviewRuntimeProvenanceRow {
     manifestSelected: (row.manifest_selected as string | null) ?? null,
     runtimeEventRefs: parseJsonArray(row.runtime_event_refs_json as string),
     diagnosticRefs: parseJsonArray(row.diagnostic_refs_json as string),
-    leaseCancelOutcome: parseOutcomeJson((row.lease_cancel_outcome_json as string) ?? null),
+    leaseCancelOutcome: JSON.parse((row.lease_cancel_outcome_json as string) ?? "null"),
     runtimeReadyObservedBeforeReviewStart: row.runtime_ready_observed_before_review_start === 1,
     localExecutionFallbackObserved: row.local_execution_fallback_observed === 1,
     localAnalysisLabel: (row.local_analysis_label as string | null) ?? null,
@@ -153,6 +142,25 @@ function mergeEventRefsDistinct(existing: unknown[], additions: unknown[]): unkn
   return merged;
 }
 
+/** Tolerant refs-only read for the merge path: a malformed refs column must
+ * not block reconciliation — the merge starts from empty and the factual refs
+ * are rewritten, while a malformed OUTCOME column is irrelevant here because
+ * the outcome is being overwritten anyway. The canonical reader stays strict. */
+function readEventRefsTolerant(database: DatabaseSync, reviewRunId: string): unknown[] {
+  const row = database
+    .prepare(
+      "select runtime_event_refs_json as json from agent_review_runtime_provenance where review_id = ?",
+    )
+    .get(reviewRunId) as { json: string } | undefined;
+  if (!row) return [];
+  try {
+    const parsed = JSON.parse(row.json);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Persist the lease cancellation outcome and merge cancellation event refs.
  * Refs are deduplicated by their stable factual journal key — repeated
  * reconciliations (e.g. release_error followed by a later boot) must never
@@ -162,8 +170,10 @@ export function markReviewRuntimeLeaseCancelOutcome(
   db?: DatabaseSync,
 ): void {
   const database = db ?? getDatabase();
-  const current = readReviewRuntimeProvenance(input.reviewRunId, database);
-  const merged = mergeEventRefsDistinct(current?.runtimeEventRefs ?? [], input.runtimeEventRefs);
+  const merged = mergeEventRefsDistinct(
+    readEventRefsTolerant(database, input.reviewRunId),
+    input.runtimeEventRefs,
+  );
   database
     .prepare(
       `update agent_review_runtime_provenance set

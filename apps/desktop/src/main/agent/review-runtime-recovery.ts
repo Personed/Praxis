@@ -48,6 +48,17 @@ export function setReviewRuntimeRecoveryDepsForTests(
   testDepsOverride = deps;
 }
 
+export type ReviewRuntimeRecoveryAnomaly = {
+  reviewId: string;
+  kind:
+    | "persist_failed"
+    | "scan_row_error"
+    | "uncertain_owner"
+    | "scan_deadline_exceeded"
+    | "scan_row_limit";
+  detail: string;
+};
+
 export type ReviewRuntimeRecoveryResult = {
   scanned: number;
   reconciled: number;
@@ -56,7 +67,12 @@ export type ReviewRuntimeRecoveryResult = {
   uncertainOwner: number;
   failed: number;
   residual: number;
+  /** Bounded audit trail of failures/anomalies — populated whenever failed,
+   * uncertainOwner or residual is positive. */
+  anomalies: ReviewRuntimeRecoveryAnomaly[];
 };
+
+const RECOVERY_ANOMALY_LIMIT = 100;
 
 type ProvenanceScanRow = {
   rowId: number;
@@ -121,6 +137,24 @@ function abortAfter(ms: number): AbortSignal {
   return AbortSignal.timeout(ms);
 }
 
+/** Every RPC inside the scan is bounded by BOTH the per-RPC timeout and the
+ * remaining scan deadline — the total boot scan can never exceed it. */
+function boundedSignal(perRpcMs: number, deadlineEpochMs: number): AbortSignal {
+  const remainingMs = Math.max(1, deadlineEpochMs - Date.now());
+  return abortAfter(Math.min(perRpcMs, remainingMs));
+}
+
+/** Factually settled RuntimeManager operation states. Fail-closed whitelist:
+ * only states whose shared-install dimension is resolved allow a vacuous
+ * confirmed to stand. Unknown/new/null states never do. */
+const SETTLED_OPERATION_STATES = new Set([
+  "ready",
+  "failed",
+  "cancelled",
+  "needs_system_action",
+  "reboot_required",
+]);
+
 /**
  * Reconcile one provenance row's lease. Returns true when the row converged
  * to a persisted terminal-or-error outcome, false when persistence failed or
@@ -177,6 +211,7 @@ async function reconcileRow(
   row: ProvenanceScanRow,
   db: DatabaseSync,
   deps: ReviewRuntimeRecoveryDeps,
+  deadlineEpochMs: number,
 ): Promise<"reconciled" | "failed"> {
   let eventsReadError: string | null = null;
 
@@ -188,7 +223,7 @@ async function reconcileRow(
       const events = await deps.readRuntimeEvents(
         row.operationId,
         0,
-        abortAfter(RECOVERY_RPC_TIMEOUT_MS),
+        boundedSignal(RECOVERY_RPC_TIMEOUT_MS, deadlineEpochMs),
       );
       const cancellations = cancellationEvents(events, row.consumerId);
       if (cancellations.length > 0) {
@@ -215,7 +250,10 @@ async function reconcileRow(
   // already have been emitted, so the lease must still be cancelled).
   let outcome: unknown;
   try {
-    outcome = await deps.cancelRuntimeConsumer(row.consumerId, abortAfter(RECOVERY_RPC_TIMEOUT_MS));
+    outcome = await deps.cancelRuntimeConsumer(
+      row.consumerId,
+      boundedSignal(RECOVERY_RPC_TIMEOUT_MS, deadlineEpochMs),
+    );
   } catch (error) {
     return persistOutcome(row, db, {
       outcome: "release_error",
@@ -240,7 +278,7 @@ async function reconcileRow(
         const events = await deps.readRuntimeEvents(
           outcomeOperationId as string,
           0,
-          abortAfter(RECOVERY_RPC_TIMEOUT_MS),
+          boundedSignal(RECOVERY_RPC_TIMEOUT_MS, deadlineEpochMs),
         );
         cancellationRefs = cancellationEvents(events, row.consumerId).map(eventRef);
       } catch {
@@ -257,7 +295,7 @@ async function reconcileRow(
       const events = await deps.readRuntimeEvents(
         outcomeOperationId as string,
         0,
-        abortAfter(RECOVERY_RPC_TIMEOUT_MS),
+        boundedSignal(RECOVERY_RPC_TIMEOUT_MS, deadlineEpochMs),
       );
       const cancellations = cancellationEvents(events, row.consumerId);
       if (cancellations.length > 0) {
@@ -299,14 +337,15 @@ async function reconcileRow(
     try {
       const operation = await deps.getRuntimeOperation(
         outcomeOperationId as string,
-        abortAfter(RECOVERY_RPC_TIMEOUT_MS),
+        boundedSignal(RECOVERY_RPC_TIMEOUT_MS, deadlineEpochMs),
       );
       const state =
         operation !== null && typeof operation.state === "string" ? operation.state : "unknown";
-      if (state !== "cancelling" && state !== "preparing") {
-        // Terminal/settled operation state: no unresolved shared-install
-        // uncertainty — the vacuous confirmed may stand as the factual
-        // outcome, with the read error kept as separate diagnostic.
+      if (SETTLED_OPERATION_STATES.has(state)) {
+        // Explicitly settled operation state (fail-closed whitelist): no
+        // unresolved shared-install uncertainty — the vacuous confirmed may
+        // stand as the factual outcome, with the read error as diagnostic.
+        // null/absent/unknown/new states NEVER pass this gate.
         return persistOutcome(
           row,
           db,
@@ -382,6 +421,7 @@ export async function reconcileReviewRuntimeLeases(input?: {
     uncertainOwner: 0,
     failed: 0,
     residual: 0,
+    anomalies: [],
   };
 
   const scanPage = db.prepare(
@@ -424,14 +464,24 @@ export async function reconcileReviewRuntimeLeases(input?: {
         // Factual doubt: provenance implies an owner row was written first, so
         // its absence is an anomaly — do not guess, do not touch.
         result.uncertainOwner += 1;
+        recordAnomaly(result, {
+          reviewId: row.reviewId,
+          kind: "uncertain_owner",
+          detail: "no owner row for a review with runtime provenance; lease left untouched",
+        });
         continue;
       }
 
-      const outcome = await reconcileRow(row, db, deps);
+      const outcome = await reconcileRow(row, db, deps, deadline);
       if (outcome === "reconciled") {
         result.reconciled += 1;
       } else {
         result.failed += 1;
+        recordAnomaly(result, {
+          reviewId: row.reviewId,
+          kind: "persist_failed",
+          detail: "lease outcome could not be persisted; row stays eligible next boot",
+        });
       }
     }
   }
@@ -441,6 +491,36 @@ export async function reconcileReviewRuntimeLeases(input?: {
     .prepare("select count(*) as count from agent_review_runtime_provenance where rowid > ?")
     .get(after) as { count: number };
   result.residual = remaining.count;
+  if (result.residual > 0) {
+    if (Date.now() >= deadline) {
+      recordAnomaly(result, {
+        reviewId: "*scan*",
+        kind: "scan_deadline_exceeded",
+        detail: `scan deadline ${deadlineMs}ms reached with ${result.residual} residual row(s)`,
+      });
+    } else {
+      recordAnomaly(result, {
+        reviewId: "*scan*",
+        kind: "scan_row_limit",
+        detail: `scan row limit ${maxRows} reached with ${result.residual} residual row(s)`,
+      });
+    }
+  }
   void total;
   return result;
+}
+
+function recordAnomaly(
+  result: ReviewRuntimeRecoveryResult,
+  anomaly: ReviewRuntimeRecoveryAnomaly,
+): void {
+  if (result.anomalies.length < RECOVERY_ANOMALY_LIMIT) {
+    result.anomalies.push({
+      ...anomaly,
+      detail:
+        anomaly.detail.length > RELEASE_ERROR_DETAIL_MAX
+          ? `${anomaly.detail.slice(0, RELEASE_ERROR_DETAIL_MAX)}…`
+          : anomaly.detail,
+    });
+  }
 }

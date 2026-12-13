@@ -39,10 +39,10 @@ function insertReviewRun(runId: string): void {
   ).run(runId, now());
 }
 
-function insertAttemptOwner(runId: string, attemptId: string, pid: number): void {
+function insertAttemptOwner(runId: string, attemptId: string, pid: number, sequence = 1): void {
   db.prepare(
-    "insert into review_attempts (id, review_id, sequence, started_at) values (?, ?, 1, ?)",
-  ).run(attemptId, runId, now());
+    "insert into review_attempts (id, review_id, sequence, started_at) values (?, ?, ?, ?)",
+  ).run(attemptId, runId, sequence, now());
   db.prepare("insert into review_context_attempt_owners (attempt_id, pid) values (?, ?)").run(
     attemptId,
     pid,
@@ -527,5 +527,105 @@ describe("reconcileReviewRuntimeLeases", () => {
       (ref) => (ref as { type?: string }).type === "consumer.cancelled",
     );
     expect(cancelRefs).toHaveLength(1);
+  });
+
+  it("fail-closed: never accepts vacuous confirmed when getOperation is null or state unknown", async () => {
+    for (const [label, operation] of [
+      ["nullop", null],
+      ["unknownstate", { state: "outcome_unknown-ish-future-state" }],
+    ] as const) {
+      insertReviewRun(`run-${label}`);
+      insertAttemptOwner(`run-${label}`, `attempt-${label}`, await deadPid());
+      const consumerId = seedProvenance(`run-${label}`, { operationId: `op-${label}` });
+      const runtimeDeps = deps({
+        readRuntimeEvents: vi.fn(async () => {
+          throw new Error("events endpoint timeout");
+        }),
+        cancelRuntimeConsumer: vi.fn(async () => ({
+          outcome: "confirmed_cancelled" as const,
+          consumerId,
+          cancelIntentPersisted: false,
+          stopSharedInstallation: false,
+          observedCancellation: true,
+          automaticCleanupReplayAllowed: false as const,
+        })),
+        getRuntimeOperation: vi.fn(async () => operation as never),
+      });
+
+      await reconcileReviewRuntimeLeases({ db, deps: runtimeDeps });
+      expect(readReviewRuntimeProvenance(`run-${label}`, db)?.leaseCancelOutcome).toMatchObject({
+        outcome: "reconciliation_uncertain",
+      });
+    }
+  });
+
+  it("does not touch the lease when ANY one of multiple owners is factually alive", async () => {
+    insertReviewRun("run-1");
+    insertAttemptOwner("run-1", "attempt-1", await deadPid());
+    insertAttemptOwner("run-1", "attempt-2", process.pid, 2);
+    seedProvenance("run-1", { operationId: "operation-1" });
+    const runtimeDeps = deps();
+
+    const result = await reconcileReviewRuntimeLeases({ db, deps: runtimeDeps });
+    expect(result.skippedOwnerAlive).toBe(1);
+    expect(runtimeDeps.cancelRuntimeConsumer).not.toHaveBeenCalled();
+    // All owners dead → reconciles normally.
+    db.prepare("update review_context_attempt_owners set pid = ? where pid = ?").run(
+      await deadPid(),
+      process.pid,
+    );
+    const followup = await reconcileReviewRuntimeLeases({ db, deps: deps() });
+    expect(followup.reconciled).toBe(1);
+  });
+
+  it("propagates the scan deadline and never exceeds it even with slow RPCs", async () => {
+    insertReviewRun("run-1");
+    insertAttemptOwner("run-1", "attempt-1", await deadPid());
+    seedProvenance("run-1", { operationId: "operation-1" });
+    const startedAt = Date.now();
+    const seenSignals: (AbortSignal | undefined)[] = [];
+    const deadlineMs = 400;
+    const runtimeDeps = deps({
+      cancelRuntimeConsumer: vi.fn(async (consumerId: string, signal?: AbortSignal) => {
+        seenSignals.push(signal);
+        // Slow RPC honoring the abort signal like a real HTTP call: without
+        // deadline-budget propagation this would drag the scan to 2s; with
+        // it, the signal fires at the scan deadline (~400ms).
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(resolve, 2_000);
+          signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            reject(new Error("aborted"));
+          });
+        });
+        return confirmedOutcome(consumerId);
+      }),
+    });
+
+    const result = await reconcileReviewRuntimeLeases({ db, deps: runtimeDeps, deadlineMs });
+    const elapsed = Date.now() - startedAt;
+    // Dynamic proof of budget propagation: the abort fired near the scan
+    // deadline (400ms) rather than the full 2s RPC duration — the signal is
+    // bounded by the remaining scan budget, not only the per-RPC timeout.
+    expect(elapsed).toBeLessThan(1_500);
+    expect(elapsed).toBeGreaterThanOrEqual(deadlineMs - 100);
+    expect(seenSignals[0]).toBeDefined();
+    // The aborted cancel is persisted as release_error — eligible next boot.
+    expect(result.failed + result.reconciled).toBeGreaterThan(0);
+    void result;
+  });
+
+  it("records auditable anomalies with reviewId/kind/detail for uncertainty", async () => {
+    insertReviewRun("run-no-owner");
+    seedProvenance("run-no-owner", { operationId: "operation-x" });
+
+    const result = await reconcileReviewRuntimeLeases({ db, deps: deps() });
+    expect(result.uncertainOwner).toBe(1);
+    expect(result.anomalies).toContainEqual(
+      expect.objectContaining({
+        reviewId: "run-no-owner",
+        kind: "uncertain_owner",
+      }),
+    );
   });
 });

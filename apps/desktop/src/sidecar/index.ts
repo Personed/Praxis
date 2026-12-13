@@ -130,7 +130,11 @@ async function main(): Promise<void> {
   // boot, and any residual rows stay eligible for the next one.
   try {
     const reconciliation = await reconcileReviewRuntimeLeases();
-    if (reconciliation.failed > 0 || reconciliation.residual > 0) {
+    if (
+      reconciliation.failed > 0 ||
+      reconciliation.residual > 0 ||
+      reconciliation.uncertainOwner > 0
+    ) {
       console.warn(
         "[startup] Runtime lease reconciliation incomplete; rows remain eligible next boot.",
         reconciliation,
