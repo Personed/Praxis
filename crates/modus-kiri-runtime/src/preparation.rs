@@ -23,22 +23,43 @@ pub struct ProbePreparationStall {
     pub installation_id: String,
     pub compatible_profile_key: String,
     pub stall_ms: u64,
+    /// Probe-only terminal mode: instead of a bounded stall that lets
+    /// preparation continue, the worker terminally fails the operation after
+    /// journaling the induction — never performing external mutation. This is
+    /// the adjudicated terminal-stall/falha surface for preparation_timeout:
+    /// it never touches the productive 60-minute client wait, and what the
+    /// control measures is the consumer's real fail-closed behavior when
+    /// preparation never reaches readiness.
+    pub terminal_failure: bool,
 }
 
 impl ProbePreparationStall {
+    fn validate_identity(
+        control_id: &str,
+        installation_id: &str,
+        compatible_profile_key: &str,
+    ) -> Result<(), crate::RuntimeManagerError> {
+        if control_id.trim().is_empty()
+            || installation_id.trim().is_empty()
+            || compatible_profile_key.trim().is_empty()
+        {
+            return Err(crate::RuntimeManagerError::conflict(
+                "probe preparation control requires control, installation and profile identity",
+            ));
+        }
+        Ok(())
+    }
+
     pub fn new(
         control_id: &str,
         installation_id: &str,
         compatible_profile_key: &str,
         stall_ms: u64,
     ) -> Result<Self, crate::RuntimeManagerError> {
-        if control_id.trim().is_empty()
-            || installation_id.trim().is_empty()
-            || compatible_profile_key.trim().is_empty()
-            || !(1..=120_000).contains(&stall_ms)
-        {
+        Self::validate_identity(control_id, installation_id, compatible_profile_key)?;
+        if !(1..=120_000).contains(&stall_ms) {
             return Err(crate::RuntimeManagerError::conflict(
-                "probe preparation stall requires identity, profile and a bounded 1..120000ms duration",
+                "probe preparation stall requires a bounded 1..120000ms duration",
             ));
         }
         Ok(Self {
@@ -46,6 +67,22 @@ impl ProbePreparationStall {
             installation_id: installation_id.to_string(),
             compatible_profile_key: compatible_profile_key.to_string(),
             stall_ms,
+            terminal_failure: false,
+        })
+    }
+
+    pub fn new_terminal_failure(
+        control_id: &str,
+        installation_id: &str,
+        compatible_profile_key: &str,
+    ) -> Result<Self, crate::RuntimeManagerError> {
+        Self::validate_identity(control_id, installation_id, compatible_profile_key)?;
+        Ok(Self {
+            control_id: control_id.to_string(),
+            installation_id: installation_id.to_string(),
+            compatible_profile_key: compatible_profile_key.to_string(),
+            stall_ms: 0,
+            terminal_failure: true,
         })
     }
 }
@@ -199,7 +236,7 @@ impl KiriRuntimePreparationRunner {
             .expect("worker mutex poisoned")
             .insert(key, stall.clone());
         Ok(serde_json::json!({
-            "mode": "stall_before_acquire",
+            "mode": if stall.terminal_failure { "terminal_fail_before_acquire" } else { "stall_before_acquire" },
             "controlId": stall.control_id,
             "installationId": stall.installation_id,
             "compatibleProfileKey": stall.compatible_profile_key,
@@ -295,12 +332,29 @@ impl KiriRuntimePreparationRunner {
                     .remove(&stall_key);
                 if let Some(stall) = probe_stall {
                     let stall_ms = stall.stall_ms;
+                    let terminal_failure = stall.terminal_failure;
                     if let Err(error) = store.record_preparation_stall(
                         &operation_id,
                         &stall.control_id,
                         stall_ms,
+                        terminal_failure,
                     ) {
                         let _ = record_failure(&store, &operation_id, "detect", error);
+                        return;
+                    }
+                    if terminal_failure {
+                        // Probe-only terminal mode: no external mutation is
+                        // ever performed; the operation fails terminally so the
+                        // consumer's productive fail-closed path is what gets
+                        // measured. This is never a shortened productive wait.
+                        let _ = record_failure(
+                            &store,
+                            &operation_id,
+                            "detect",
+                            crate::RuntimeManagerError::conflict(
+                                "probe-induced terminal preparation failure (terminal_fail_before_acquire); no external mutation performed",
+                            ),
+                        );
                         return;
                     }
                     let started = Instant::now();
@@ -547,5 +601,81 @@ mod tests {
             assert!(Instant::now() < deadline, "stall journal event was not persisted");
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn terminal_fail_mode_fails_operation_without_external_mutation() {
+        let store = Arc::new(KiriRuntimeStore::open_in_memory().unwrap());
+        let cache_dir = std::env::temp_dir().join(format!(
+            "kiri-terminal-fail-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let executor = Arc::new(RecordingExecutor {
+            first_call: Mutex::new(None),
+        });
+        let executor_trait: Arc<dyn CommandExecutor> = executor.clone();
+        let runner = KiriRuntimePreparationRunner::test_with_executor(
+            Arc::clone(&store),
+            cache_dir,
+            executor_trait,
+        );
+        let host_platform = host_platform_token();
+        let profile = format!("{host_platform}/reviewer-profile-v1");
+        runner
+            .configure_probe_preparation_stall(
+                ProbePreparationStall::new_terminal_failure(
+                    "control-terminal-fail-test",
+                    "installation-terminal-fail",
+                    &profile,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        let operation = store
+            .ensure_ready(&EnsureReadyRequest {
+                request_id: "request-terminal-fail".into(),
+                consumer_id: "consumer-terminal-fail".into(),
+                installation_id: "installation-terminal-fail".into(),
+                compatible_profile_key: profile,
+                platform: host_platform,
+                artifact_version: String::new(),
+                artifact_digest: String::new(),
+                manifest_selected: String::new(),
+                ownership: "managed".into(),
+            })
+            .unwrap();
+        assert!(runner.spawn_preparation(&operation));
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            let current = store
+                .get_operation(&operation.operation_id)
+                .unwrap()
+                .expect("operation must persist");
+            if current.state == "failed" {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "terminal-failure mode did not settle the operation as failed"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // No external mutation ever ran: the executor was never invoked.
+        assert!(
+            executor.first_call.lock().unwrap().is_none(),
+            "terminal-failure mode performed external mutation before failing"
+        );
+        let events = store.read_events(&operation.operation_id, 0).unwrap();
+        let stall_event = events
+            .iter()
+            .find(|event| event["type"] == "preparation.stall_induced")
+            .expect("terminal failure must be journaled as a probe-induced stall");
+        assert_eq!(stall_event["payload"]["terminalFailure"], true);
+        assert_eq!(stall_event["payload"]["probeControlled"], true);
     }
 }

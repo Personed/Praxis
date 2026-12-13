@@ -834,8 +834,10 @@ impl KiriRuntimeStore {
         operation_id: &str,
         control_id: &str,
         stall_ms: u64,
+        terminal_failure: bool,
     ) -> Result<()> {
-        if control_id.trim().is_empty() || !(1..=120_000).contains(&stall_ms) {
+        if control_id.trim().is_empty() || (!terminal_failure && !(1..=120_000).contains(&stall_ms))
+        {
             return Err(RuntimeManagerError::conflict(
                 "preparation stall journal requires a control id and bounded duration",
             ));
@@ -861,6 +863,7 @@ impl KiriRuntimeStore {
                 "stallMs": stall_ms,
                 "beforeExternalMutation": true,
                 "probeControlled": true,
+                "terminalFailure": terminal_failure,
             }),
         )?;
         update_operation_row(&transaction, &operation)?;

@@ -1,6 +1,10 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-
+import {
+  type ConsumerNegativeControlResult,
+  parseConsumerProbeControlSelection,
+  runConsumerNegativeControlComposition,
+} from "./rev003-consumer-negative-matrix";
 import {
   type ConsumerProbeCompositionResult,
   runConsumerPositiveComposition,
@@ -9,6 +13,7 @@ import {
 const activationEnv = "MODUS_REV003_CONSUMER_PROBE";
 const resultPathEnv = "MODUS_REV003_CONSUMER_PROBE_RESULT";
 const artifactRootEnv = "MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT";
+const controlEnv = "MODUS_REV003_CONSUMER_PROBE_CONTROL";
 
 type ProbeEnv = Record<string, string | undefined>;
 
@@ -56,7 +61,7 @@ export async function runRev003ConsumerProbeEntrypoint(
     rawArtifactRoot: artifactRoot,
     platform: { os: process.platform, arch: process.arch },
     productiveProbeEntrypointBoundary: true,
-    negativeMatrixImplemented: false,
+    negativeMatrixImplemented: true,
     workflowImplemented: false,
     nonProbatory:
       "the negative control matrix and workflow slices are not implemented; this composition cannot produce proof_pass or canonical evidence regardless of positive-path success",
@@ -89,13 +94,37 @@ export async function runRev003ConsumerProbeEntrypoint(
   const endpoint = transport as { rpcPort: number; rpcToken: string };
   const root = artifactRoot as string;
 
-  let composition: ConsumerProbeCompositionResult;
-  try {
-    composition = await runConsumerPositiveComposition({
-      rpcPort: endpoint.rpcPort,
-      rpcToken: endpoint.rpcToken,
-      artifactRoot: root,
+  // Negative control selection is fail-closed: unknown values write an
+  // honest error result instead of silently running the positive path.
+  const selection = parseConsumerProbeControlSelection(env[controlEnv]);
+  if (selection.error !== undefined) {
+    writeAtomicJson(resolve(resultPath), {
+      ...base,
+      proofOutcome: "composition_error",
+      artifactsMeasuredAtExecution: false,
+      consumerProbeExecutionImplemented: true,
+      inconclusiveOrFailureReason: selection.error,
+      claims: { ...base.claims, consumerProbeExecuted: false },
     });
+    return;
+  }
+
+  let composition: ConsumerProbeCompositionResult | ConsumerNegativeControlResult;
+  try {
+    if (selection.control) {
+      composition = await runConsumerNegativeControlComposition({
+        control: selection.control,
+        rpcPort: endpoint.rpcPort,
+        rpcToken: endpoint.rpcToken,
+        artifactRoot: root,
+      });
+    } else {
+      composition = await runConsumerPositiveComposition({
+        rpcPort: endpoint.rpcPort,
+        rpcToken: endpoint.rpcToken,
+        artifactRoot: root,
+      });
+    }
   } catch (error) {
     writeAtomicJson(resolve(resultPath), {
       ...base,
@@ -109,17 +138,21 @@ export async function runRev003ConsumerProbeEntrypoint(
   }
 
   const completed = composition.classification === "positive_composition_completed";
+  const negativeObserved = composition.classification.startsWith("expected_");
   // Honest measurement: true only when EVERY exported artifact was factually
   // measured (sha256/sizeBytes at execution); partial coverage stays false.
   const measured = composition.measurementCoverageComplete === true;
   writeAtomicJson(resolve(resultPath), {
     ...base,
-    // NEVER proof_pass in this slice: positive-only execution is mechanism,
-    // not proof. Even a fully completed positive composition is explicitly
-    // non-probatory until the negative matrix exists.
+    controlKind: selection.control ?? null,
+    // NEVER proof_pass in this slice: composition execution is mechanism,
+    // not proof. Even fully observed controls are explicitly non-probatory
+    // until the workflow/evidence slices exist.
     proofOutcome: completed
       ? "positive_composition_completed_non_probatory"
-      : composition.classification,
+      : negativeObserved
+        ? `${composition.classification}_non_probatory`
+        : composition.classification,
     // Honest measurement: true only when sha256/sizeBytes were factually
     // measured at execution; never asserted without measuring.
     artifactsMeasuredAtExecution: measured,
@@ -130,6 +163,6 @@ export async function runRev003ConsumerProbeEntrypoint(
     consumerId: composition.consumerId ?? null,
     artifactPaths: composition.artifactPaths,
     ...(composition.error !== undefined ? { inconclusiveOrFailureReason: composition.error } : {}),
-    claims: { ...base.claims, consumerProbeExecuted: completed },
+    claims: { ...base.claims, consumerProbeExecuted: completed || negativeObserved },
   });
 }
