@@ -5,6 +5,14 @@ sequência temporal de estabilidade do probe hidden-view REV-003. Eles não
 alteram nenhum critério de prova do validator/oráculo: regulam apenas o que
 conta como execução estável ao longo do tempo.
 
+> Nota de ratificação: as regras finas de inconclusive/drop/manuais/
+> versionamento deste documento estão pré-registradas permanentemente, antes
+> do primeiro passe contável da sequência, no comentário de adjudicação
+> Backend em
+> [Personed/Praxis#1188 (comment 7687609660)](https://github.com/Personed/Praxis/issues/1188#issuecomment-7687609660).
+> Este documento é a sincronização normativa desse pré-registro; em caso de
+> divergência textual, o comentário de pré-registro prevalece até correção.
+
 ## Passe inicial oficial (não contado)
 
 - [Run 49063775987](https://github.com/Personed/Praxis/actions/runs/49063775987),
@@ -21,8 +29,11 @@ conta como execução estável ao longo do tempo.
 1. Apenas runs `schedule` distintos do workflow
    `.github/workflows/rev003-hidden-view-probe.yml` contam. Runs
    `workflow_dispatch` (manuais/diagnósticos) nunca contam — mesmo quando
-   repetidos imediatamente — e não invalidam a sequência; continuam úteis
-   para diagnóstico contínuo.
+   repetidos imediatamente. Durante uma sequência de contagem ativa, runs
+   manuais deste workflow ficam **proibidos**; diagnósticos manuais só são
+   admitidos antes do início da sequência ou após homologação. O efeito de
+   um manual que mesmo assim ocorrer está em "Runs manuais durante a
+   sequência" abaixo.
 2. Cada passo contado exige, cumulativamente:
    - workflow conclusion `success` no run agendado;
    - `proofOutcome: proof_pass` terminal no resultado da sonda;
@@ -89,9 +100,54 @@ conta como execução estável ao longo do tempo.
 - Um `proof_failed` em run agendado **reinicia** a contagem: a sequência
   seguinte recomeça do zero.
 - Um `infrastructure_inconclusive` **nunca conta** como passe e nunca pode
-  preencher lacuna; não necessariamente reinicia a sequência, mas deve ser
-  documentado factualmente com causa e artifacts antes de qualquer decisão
-  de continuidade.
+  preencher lacuna. Ele **não reinicia automaticamente** somente quando a
+  investigação factual separar documentadamente infraestrutura/probe/CI do
+  comportamento de produto. O ônus é da separação: na dúvida, ou quando a
+  separação não puder ser verificada, a sequência **reinicia**. Qualquer
+  evidência comportamental de produto no episódio também **reinicia**. O
+  gap de pelo menos 20h continua medido entre os `finishedAt` dos passes
+  contados adjacentes, atravessando o episódio inconclusive.
+
+## Ausência/drop de run agendado
+
+- Ausência/drop de um run `schedule` não é passe nem `proof_failed` e não
+  reinicia automaticamente; passes contados adjacentes podem continuar a
+  sequência se o gap entre seus `finishedAt` for >= 20h.
+- Condição obrigatória: o drop deve ser investigado factualmente. Se a
+  causa estiver no surface do próprio repositório/workflow — por exemplo
+  regressão de configuração mergeada em `main`, YAML quebrado ou perda de
+  permissões — não é drop neutro de scheduler: deve ser tratado como
+  `infrastructure_inconclusive` sob a regra de reinício acima. Somente drop
+  genuinamente atribuível ao scheduler GitHub, documentado com evidência
+  factual, segue a regra neutra.
+
+## Runs manuais durante a sequência
+
+- Runs manuais deste workflow **nunca contam** como passes da sequência
+  temporal e ficam **proibidos** durante uma sequência de contagem ativa.
+- Se mesmo assim ocorrer um manual em `main` com inputs padrão produzindo
+  `proof_failed` com cadeia de evidência íntegra, esse resultado
+  **invalida/reinicia** a sequência exatamente como um `proof_failed`
+  agendado: evidência positiva de violação não pode ser ignorada pelo
+  mecanismo de dispatch.
+- Manual em outro ref/configuração não padrão, ou com resultado
+  inconclusive, é irrelevante para a sequência, embora deva ser documentado
+  quando ocorrer.
+
+## Versionamento do instrumento de medição durante a sequência
+
+- O instrumento de medição deve permanecer constante dentro de uma série
+  de medição. Os passes devem continuar sendo revalidados com os scripts
+  do SHA inicial da sequência enquanto schema/pinning forem idênticos.
+- Mudança material em validator, oráculo, contrato ou probe hidden-view
+  durante a sequência exige documentação factual e **reinicia** a sequência
+  no novo baseline, mesmo sem mudança formal de schema.
+- Mudanças de produto fora dessas superfícies não invalidam automaticamente
+  a sequência; o SHA exato de cada run contado é registrado.
+- O pinning operacional inicial é o worktree exato
+  `/home/ubuntu/praxis-4411` no SHA
+  `4411e06a6a56281f75657758816fc8f5f0834f2d`, já usado para o diagnóstico
+  manual pré-sequência.
 
 ## Limite epistêmico
 
