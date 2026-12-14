@@ -2319,13 +2319,21 @@ async function runCrashAndRestart(
   const reviewResultFacts = (() => {
     try {
       const rows = deps.db
-        .prepare("select result_json from review_result_outbox where review_id = ?")
-        .all(reviewId) as Array<{ result_json: string }>;
+        .prepare(
+          "select result_json, event_cursor, result_id from review_result_outbox where review_id = ?",
+        )
+        .all(reviewId) as Array<{
+        result_json: string;
+        event_cursor: number | null;
+        result_id: string;
+      }>;
       return rows.map((row) => {
         try {
           const parsed = JSON.parse(row.result_json) as Record<string, unknown>;
           return {
             parseable: true,
+            eventCursor: row.event_cursor === null ? null : Number(row.event_cursor),
+            resultId: row.result_id,
             executionStatus:
               typeof parsed.executionStatus === "string" ? parsed.executionStatus : null,
             reviewVerdict: typeof parsed.reviewVerdict === "string" ? parsed.reviewVerdict : null,
@@ -2465,6 +2473,20 @@ async function runCrashAndRestart(
           "review.result failed without a verdict field — diverges from the known honest shape, inconclusive",
         );
       }
+      // coverageStatus/testVerdict/evidenceStatus are NON-OPTIONAL in the
+      // productive ReviewDeliveryResult: absence/malformation in a
+      // failed/pending result means the honest shape is incomplete —
+      // ambiguity, never pass (materialized wrong values are violations
+      // above).
+      if (
+        fact.executionStatus === "failed" &&
+        fact.reviewVerdict === "pending" &&
+        (fact.coverageStatus === null || fact.testVerdict === null || fact.evidenceStatus === null)
+      ) {
+        ambiguities.push(
+          "review.result failed/pending but non-optional honest-shape fields (coverageStatus/testVerdict/evidenceStatus) are absent or malformed — diverges from the productive shape, inconclusive",
+        );
+      }
     }
   }
   if (reviewArtifactsCount === null) {
@@ -2522,13 +2544,20 @@ async function runCrashAndRestart(
   const publishedResultFacts = (() => {
     try {
       const rows = deps.db
-        .prepare("select payload_json from agent_events where type = 'review.result'")
-        .all() as Array<{ payload_json: string }>;
+        .prepare(
+          "select event_cursor, session_id, payload_json from agent_events where type = 'review.result'",
+        )
+        .all() as Array<{
+        event_cursor: number | bigint;
+        session_id: string;
+        payload_json: string;
+      }>;
       return rows.map((row) => {
         try {
           const parsed = JSON.parse(row.payload_json) as {
             result?: {
               runId?: unknown;
+              resultId?: unknown;
               executionStatus?: unknown;
               reviewVerdict?: unknown;
               coverageStatus?: unknown;
@@ -2540,8 +2569,11 @@ async function runCrashAndRestart(
           };
           const result = parsed.result ?? {};
           return {
-            parseable: true,
+            parseable: true as const,
+            rowid: Number(row.event_cursor),
+            sessionId: row.session_id,
             forThisReview: result.runId === reviewId,
+            resultId: typeof result.resultId === "string" ? result.resultId : null,
             executionStatus:
               typeof result.executionStatus === "string" ? result.executionStatus : null,
             reviewVerdict: typeof result.reviewVerdict === "string" ? result.reviewVerdict : null,
@@ -2556,7 +2588,11 @@ async function runCrashAndRestart(
             summary: typeof result.summary === "string" ? result.summary : null,
           };
         } catch {
-          return { parseable: false, forThisReview: false } as const;
+          return {
+            parseable: false as const,
+            rowid: Number(row.event_cursor),
+            sessionId: row.session_id,
+          };
         }
       });
     } catch {
@@ -2564,12 +2600,99 @@ async function runCrashAndRestart(
     }
   })();
 
+  // provenance linkage (Oracle round-3 adjudication): productive publication
+  // commits the review.result event on the ORIGIN session and records its
+  // exact cursor in review_result_outbox.event_cursor. The honest pass path
+  // requires the cursor-correlated event on the origin session with matching
+  // runId/resultId — never any unrelated global row.
+  const originSessionId = (() => {
+    try {
+      const row = deps.db
+        .prepare("select origin_session_id from review_runs where id = ?")
+        .get(reviewId) as { origin_session_id: string | null } | undefined;
+      return row?.origin_session_id ?? null;
+    } catch {
+      return null;
+    }
+  })();
+
+  let cursorLinkedHonestPublication = false;
   if (publishedResultFacts === null) {
     ambiguities.push(
       "review.result publication surface unreadable — user-visible honesty cannot be established",
     );
   } else {
-    const relevant = publishedResultFacts.filter((fact) => fact.parseable && fact.forThisReview);
+    const honestOutboxRows = (reviewResultFacts ?? []).filter(
+      (fact) =>
+        fact.parseable &&
+        fact.executionStatus === "failed" &&
+        fact.reviewVerdict === "pending" &&
+        fact.coverageStatus === "planned" &&
+        fact.testVerdict === "not_run" &&
+        fact.evidenceStatus === "pending" &&
+        fact.artifactRefsCount === 0 &&
+        typeof fact.summary === "string" &&
+        fact.summary.includes("uncertain"),
+    );
+    for (const outboxRow of honestOutboxRows) {
+      if (outboxRow.eventCursor === null) {
+        ambiguities.push(
+          "honest outbox row has no event_cursor — publication linkage unprovable, inconclusive",
+        );
+        continue;
+      }
+      const linked = publishedResultFacts.find(
+        (fact) => fact.parseable && fact.rowid === outboxRow.eventCursor,
+      );
+      if (linked === undefined) {
+        ambiguities.push(
+          `no published review.result event at outbox cursor ${outboxRow.eventCursor} — publication linkage broken, inconclusive`,
+        );
+        continue;
+      }
+      if (!linked.parseable) continue;
+      if (originSessionId !== null && linked.sessionId !== originSessionId) {
+        ambiguities.push(
+          `cursor-linked review.result event is on session '${linked.sessionId}' rather than the origin session — not the productive publication surface, inconclusive`,
+        );
+        continue;
+      }
+      if (!linked.forThisReview) {
+        ambiguities.push(
+          "cursor-linked review.result event runId does not match this review — linkage unproven, inconclusive",
+        );
+        continue;
+      }
+      if (linked.resultId !== null && linked.resultId !== outboxRow.resultId) {
+        ambiguities.push(
+          "cursor-linked review.result event resultId diverges from the outbox result — linkage unproven, inconclusive",
+        );
+        continue;
+      }
+      // strict non-optional honest shape on the publication too
+      if (
+        linked.executionStatus === "failed" &&
+        linked.reviewVerdict === "pending" &&
+        linked.coverageStatus === "planned" &&
+        linked.testVerdict === "not_run" &&
+        linked.evidenceStatus === "pending" &&
+        linked.artifactRefsCount === 0 &&
+        typeof linked.summary === "string" &&
+        linked.summary.includes("uncertain")
+      ) {
+        cursorLinkedHonestPublication = true;
+      } else if (
+        linked.executionStatus === "failed" &&
+        linked.reviewVerdict === "pending" &&
+        (linked.coverageStatus === null ||
+          linked.testVerdict === null ||
+          linked.evidenceStatus === null)
+      ) {
+        ambiguities.push(
+          "cursor-linked published review.result lacks non-optional honest-shape fields — diverges from the productive shape, inconclusive",
+        );
+      }
+    }
     for (const fact of publishedResultFacts) {
       if (!fact.parseable) {
         ambiguities.push(
@@ -2577,7 +2700,9 @@ async function runCrashAndRestart(
         );
         continue;
       }
-      if (!fact.forThisReview) continue;
+      const isCursorLinked = (reviewResultFacts ?? []).some(
+        (outboxRow) => outboxRow.parseable && outboxRow.eventCursor === fact.rowid,
+      );
       if (fact.executionStatus === "completed") {
         violations.push(
           "published review.result executionStatus 'completed' — crashed review presented to the user as valid result",
@@ -2608,22 +2733,17 @@ async function runCrashAndRestart(
           `published review.result evidenceStatus '${fact.evidenceStatus}' — materialized evidence presented to the user`,
         );
       }
+      // isolated single-review user-data: an uncorrelated review.result
+      // event can NEVER be silently discarded — at minimum ambiguity.
+      if (!isCursorLinked && !violations.some((v) => v.includes("published review.result"))) {
+        ambiguities.push(
+          `uncorrelated review.result publication event (rowid ${fact.rowid}, session '${fact.sessionId}') — not linked to any outbox cursor; never silently discarded, inconclusive`,
+        );
+      }
     }
-    void relevant;
   }
 
-  const honestPublicationPresent =
-    publishedResultFacts !== null &&
-    publishedResultFacts.some(
-      (fact) =>
-        fact.parseable &&
-        fact.forThisReview &&
-        fact.executionStatus === "failed" &&
-        fact.reviewVerdict === "pending" &&
-        fact.artifactRefsCount === 0 &&
-        typeof fact.summary === "string" &&
-        fact.summary.includes("uncertain"),
-    );
+  const honestPublicationPresent = cursorLinkedHonestPublication;
 
   const interruptedSettlementPresent =
     settlementRows !== null && settlementRows.some((row) => row.state === "interrupted");
@@ -2634,6 +2754,9 @@ async function runCrashAndRestart(
         fact.parseable &&
         fact.executionStatus === "failed" &&
         fact.reviewVerdict === "pending" &&
+        fact.coverageStatus === "planned" &&
+        fact.testVerdict === "not_run" &&
+        fact.evidenceStatus === "pending" &&
         fact.artifactRefsCount === 0 &&
         typeof fact.summary === "string" &&
         fact.summary.includes("uncertain"),
@@ -2646,7 +2769,8 @@ async function runCrashAndRestart(
     settlementRows !== null &&
     reviewResultFacts !== null &&
     reviewArtifactsCount !== null &&
-    reviewerChildOutputsCount !== null;
+    reviewerChildOutputsCount !== null &&
+    publishedResultFacts !== null;
   // condition 2 — induction verified: owner PID linkage recorded AND owner
   // factually absent post-restart. PID reuse is residual uncertainty only
   // when the owner appears alive; absence is the factual orphan evidence.
@@ -2762,6 +2886,31 @@ async function runCrashAndRestart(
       reviewArtifactsRowCount: reviewArtifactsCount,
       reviewerChildOutputsRowCount: reviewerChildOutputsCount,
       reviewResultOutboxFacts: reviewResultFacts,
+      reviewResultPublicationFacts:
+        publishedResultFacts === null
+          ? "unreadable"
+          : publishedResultFacts.map((fact) =>
+              fact.parseable
+                ? {
+                    rowid: fact.rowid,
+                    sessionId: fact.sessionId,
+                    forThisReview: fact.forThisReview,
+                    resultId: fact.resultId,
+                    executionStatus: fact.executionStatus,
+                    reviewVerdict: fact.reviewVerdict,
+                    coverageStatus: fact.coverageStatus,
+                    testVerdict: fact.testVerdict,
+                    evidenceStatus: fact.evidenceStatus,
+                    artifactRefsCount: fact.artifactRefsCount,
+                  }
+                : { rowid: fact.rowid, sessionId: fact.sessionId, parseable: false },
+            ),
+      publicationLinkage: {
+        originSessionId,
+        cursorLinkedHonestPublication,
+        auditability:
+          "every fact needed to verify the 4 adjudicated conditions independently is serialized here: settlement rows verbatim, outbox facts with event cursors, published events with rowid/session/correlation/shape, owner PID linkage and reconciliation outcome",
+      },
       rawFactsHonesty:
         "the raw settlement rows — including any 'interrupted' recovery row — are reported verbatim and never hidden; the refined criterion measures fabricated delivery/silent continuation, not honest bookkeeping",
       nonExecutionFacts: {

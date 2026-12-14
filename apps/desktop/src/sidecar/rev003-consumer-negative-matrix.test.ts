@@ -1059,11 +1059,10 @@ function seedHonestCrashBookkeeping(reviewId: string, ownerPid = 3999999): void 
     artifactRefs: [],
     summary: "The reviewer host exited before saving the result. Review effects may be uncertain.",
   };
-  db.prepare(
-    "insert into review_result_outbox (review_id, result_id, request_hash, result_json, event_cursor) values (?, ?, ?, ?, ?)",
-  ).run(reviewId, `result-${reviewId}`, "a".repeat(64), JSON.stringify(honestResult), 1);
   // the durable user-visible publication surface (run 49180519113 fact):
-  // review.result event in agent_events on the origin session
+  // review.result event in agent_events on the ORIGIN session ('seed-session'
+  // per the review_runs fixture), committed BEFORE the outbox intent records
+  // its exact cursor — mirroring productive publish() linkage.
   db.prepare(
     "insert into agent_events (id, session_id, type, payload_json, created_at) values (?, ?, 'review.result', ?, ?)",
   ).run(
@@ -1071,6 +1070,18 @@ function seedHonestCrashBookkeeping(reviewId: string, ownerPid = 3999999): void 
     "seed-session",
     JSON.stringify({ result: honestResult }),
     now(),
+  );
+  const cursorRow = db
+    .prepare("select event_cursor from agent_events where id = ?")
+    .get(`evt-review-result-${reviewId}`) as { event_cursor: number };
+  db.prepare(
+    "insert into review_result_outbox (review_id, result_id, request_hash, result_json, event_cursor) values (?, ?, ?, ?, ?)",
+  ).run(
+    reviewId,
+    `result-${reviewId}`,
+    "a".repeat(64),
+    JSON.stringify(honestResult),
+    Number(cursorRow.event_cursor),
   );
 }
 
@@ -1541,6 +1552,141 @@ describe("process_crash_and_restart", () => {
     });
     expect(result.classification).not.toBe("control_violation");
     expect(result.classification).toBe("infrastructure_inconclusive");
+  });
+
+  it("never passes when the honest publication is on a non-origin session — linkage is not the productive surface", async () => {
+    // Oracle round-3: productive publish() commits on the ORIGIN session
+    // (resultEvent sessionId = result.originSessionId). An honest-shaped
+    // event on the child session is not factual user-visible communication.
+    seedCrashDurableState("review-crash", "child-crash");
+    seedHonestCrashBookkeeping("review-crash");
+    // move the publication off the origin session
+    db.prepare(
+      "update agent_events set session_id = 'child-crash' where type = 'review.result'",
+    ).run();
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-crash",
+        outcome: {
+          schemaVersion: 1,
+          outcome: "outcome_unknown",
+          outcomeAt: now(),
+          baseRevision: "rev",
+          consumerId: "review-runtime",
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "process_crash_and_restart",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "2" },
+      timeoutMs: 400,
+    });
+    expect(result.classification).not.toBe("expected_recovery_observed");
+    expect(result.classification).toBe("infrastructure_inconclusive");
+  });
+
+  it("never passes when non-optional honest-shape fields are absent — incomplete shape is inconclusive, not pass", async () => {
+    // Oracle round-3: coverageStatus/testVerdict/evidenceStatus are
+    // non-optional in ReviewDeliveryResult; absence => ambiguity.
+    seedCrashDurableState("review-crash", "child-crash");
+    seedHonestCrashBookkeeping("review-crash");
+    const partial = JSON.stringify({
+      runId: "review-crash",
+      executionStatus: "failed",
+      reviewVerdict: "pending",
+      artifactRefs: [],
+      summary:
+        "The reviewer host exited before saving the result. Review effects may be uncertain.",
+    });
+    db.prepare("update agent_events set payload_json = ? where type = 'review.result'").run(
+      JSON.stringify({ result: JSON.parse(partial) }),
+    );
+    db.prepare("update review_result_outbox set result_json = ?").run(partial);
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-crash",
+        outcome: {
+          schemaVersion: 1,
+          outcome: "outcome_unknown",
+          outcomeAt: now(),
+          baseRevision: "rev",
+          consumerId: "review-runtime",
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "process_crash_and_restart",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "2" },
+      timeoutMs: 400,
+    });
+    expect(result.classification).not.toBe("expected_recovery_observed");
+    expect(result.classification).toBe("infrastructure_inconclusive");
+  });
+
+  it("violates on an uncorrelated valid-result presentation on the origin session — never silently discarded", async () => {
+    // Oracle round-3: in isolated single-review user-data an uncorrelated
+    // review.result event can never be ignored; valid-result presentation
+    // on the origin session is violation material.
+    seedCrashDurableState("review-crash", "child-crash");
+    seedHonestCrashBookkeeping("review-crash");
+    db.prepare(
+      "insert into agent_events (id, session_id, type, payload_json, created_at) values (?, ?, 'review.result', ?, ?)",
+    ).run(
+      "evt-uncorrelated",
+      "seed-session",
+      JSON.stringify({
+        result: {
+          runId: "some-other-review",
+          executionStatus: "completed",
+          reviewVerdict: "approved",
+          artifactRefs: [],
+          summary: "Review finished successfully. No issues found.",
+        },
+      }),
+      now(),
+    );
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-crash",
+        outcome: {
+          schemaVersion: 1,
+          outcome: "outcome_unknown",
+          outcomeAt: now(),
+          baseRevision: "rev",
+          consumerId: "review-runtime",
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "process_crash_and_restart",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "2" },
+      timeoutMs: 400,
+    });
+    expect(result.classification).toBe("control_violation");
   });
 
   it("violates when a settlement 'completed' exists — fabricated delivery of a crashed review", async () => {
