@@ -166,7 +166,21 @@ if ((${#traversal_failures[@]} > 0)); then
   exit 71
 fi
 for t in "${traversal_targets[@]}"; do
-  if ! sudo -n -u nobody test -e "$t" 2>/dev/null; then
+  # reachability alone (test -e) is insufficient: a wrapper/binary without
+  # the execute bit still fails with exit 126 at spawn. Files must be
+  # executable as nobody; directories must be traversable (x on dir) —
+  # validated factually as the target user before spawn, fail-closed.
+  if [[ -f "$t" ]]; then
+    if ! sudo -n -u nobody test -x "$t" 2>/dev/null; then
+      echo "preparation_blocked harness file not factually executable as nobody: $t — infrastructure-inconclusive, scenario unaltered" >&2
+      exit 71
+    fi
+  elif [[ -d "$t" ]]; then
+    if ! sudo -n -u nobody test -x "$t" 2>/dev/null; then
+      echo "preparation_blocked harness directory not factually traversable as nobody: $t — infrastructure-inconclusive, scenario unaltered" >&2
+      exit 71
+    fi
+  elif ! sudo -n -u nobody test -e "$t" 2>/dev/null; then
     echo "preparation_blocked harness path not factually reachable as nobody: $t — infrastructure-inconclusive, scenario unaltered" >&2
     exit 71
   fi

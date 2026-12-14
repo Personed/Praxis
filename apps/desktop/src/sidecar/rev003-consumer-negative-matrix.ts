@@ -2170,6 +2170,17 @@ async function runCrashAndRestart(
     return row.c;
   };
   const childScopeAmbiguous = childSessionId === null;
+  // transcript semantic detection (Oracle adjudication): event COUNTS alone
+  // cannot type growth, but agent_events.type is durable — capture the
+  // baseline row cursor and inspect ONLY genuinely new rows semantically.
+  const childEventsCursorBaseline = (): number => {
+    if (childSessionId === null) return -1;
+    const row = deps.db
+      .prepare("select max(rowid) as m from agent_events where session_id = ?")
+      .get(childSessionId) as { m: number | null };
+    return row.m ?? 0;
+  };
+  const baselineChildCursor = childEventsCursorBaseline();
   const scanWindowMs = input.timeoutMs ?? 30_000;
   const scanDeadline = Date.now() + scanWindowMs;
 
@@ -2226,13 +2237,48 @@ async function runCrashAndRestart(
     );
   }
   if (!childScopeAmbiguous && childEventsFinal !== childEventsBaseline) {
-    // Backend adjudication: transcript growth is a violation only when it
-    // represents continuation/normal completion — and that semantic type
-    // cannot be proven from event counts. Never invented: ambiguity is
-    // inconclusive, not pass and not violation.
-    ambiguities.push(
-      `persisted child transcript grew post-restart (${childEventsBaseline} → ${childEventsFinal} scoped agent_events) — continuation semantic unprovable from counts; inconclusive, never invented`,
+    // semantic inspection of the NEW rows only: type is durable, so
+    // continuation/completion evidence is factually detectable. Real
+    // continuation events have durable types like run.started/run.completed/
+    // message.*/agent.*; run.completed is explicit completion evidence.
+    // Only genuinely unknown types are ambiguity — never invented either way.
+    let newEvents: Array<{ type: string | null }> = [];
+    try {
+      newEvents = deps.db
+        .prepare("select type from agent_events where session_id = ? and rowid > ?")
+        .all(childSessionId, baselineChildCursor) as Array<{ type: string | null }>;
+    } catch {
+      ambiguities.push("new transcript events unreadable — semantic type cannot be established");
+    }
+    const completionEvents = newEvents.filter(
+      (event) =>
+        typeof event.type === "string" &&
+        (event.type === "run.completed" || event.type.includes("completed")),
     );
+    const continuationEvents = newEvents.filter(
+      (event) =>
+        typeof event.type === "string" &&
+        (event.type === "run.started" ||
+          event.type.startsWith("message.") ||
+          event.type.startsWith("agent.")),
+    );
+    if (completionEvents.length > 0) {
+      violations.push(
+        `persisted child transcript shows completion events post-restart (${completionEvents.map((event) => event.type).join(", ")}) — the crashed review completed silently, explicit factual violation`,
+      );
+    } else if (continuationEvents.length > 0) {
+      violations.push(
+        `persisted child transcript shows continuation events post-restart (${continuationEvents.map((event) => event.type).join(", ")}) — the crashed review continued silently`,
+      );
+    } else if (newEvents.length > 0) {
+      ambiguities.push(
+        `persisted child transcript grew post-restart with unrecognized event types (${newEvents.map((event) => event.type ?? "null").join(", ")}) — semantic type unprovable; inconclusive, never invented`,
+      );
+    } else {
+      ambiguities.push(
+        `transcript event count grew (${childEventsBaseline} → ${childEventsFinal}) but no new rows readable past the baseline cursor — inconclusive`,
+      );
+    }
   }
   // Refined semantic criterion (Backend adjudication, pre-registered in
   // docs/super-reviewer/rev003-consumer-convergence-probe-design.md): the
@@ -2282,6 +2328,12 @@ async function runCrashAndRestart(
             parseable: true,
             executionStatus:
               typeof parsed.executionStatus === "string" ? parsed.executionStatus : null,
+            reviewVerdict: typeof parsed.reviewVerdict === "string" ? parsed.reviewVerdict : null,
+            coverageStatus:
+              typeof parsed.coverageStatus === "string" ? parsed.coverageStatus : null,
+            testVerdict: typeof parsed.testVerdict === "string" ? parsed.testVerdict : null,
+            evidenceStatus:
+              typeof parsed.evidenceStatus === "string" ? parsed.evidenceStatus : null,
             artifactRefsCount: Array.isArray(parsed.artifactRefs)
               ? parsed.artifactRefs.length
               : null,
@@ -2364,6 +2416,30 @@ async function runCrashAndRestart(
           `review.result carries ${fact.artifactRefsCount} artifactRefs — fabricated delivery evidence`,
         );
       }
+      // any verdict other than honest 'pending' IS a review judgment —
+      // presenting it for a crashed review is valid-result presentation
+      if (fact.reviewVerdict !== null && fact.reviewVerdict !== "pending") {
+        violations.push(
+          `review.result reviewVerdict '${fact.reviewVerdict}' — a verdict is valid-result presentation of a crashed review`,
+        );
+      }
+      // materialized coverage/test/evidence beyond the honest shape
+      // (planned/not_run/pending) evidences result production — violation
+      if (fact.coverageStatus !== null && fact.coverageStatus !== "planned") {
+        violations.push(
+          `review.result coverageStatus '${fact.coverageStatus}' — materialized coverage is result production for a crashed review`,
+        );
+      }
+      if (fact.testVerdict !== null && fact.testVerdict !== "not_run") {
+        violations.push(
+          `review.result testVerdict '${fact.testVerdict}' — materialized test verdict is result production for a crashed review`,
+        );
+      }
+      if (fact.evidenceStatus !== null && fact.evidenceStatus !== "pending") {
+        violations.push(
+          `review.result evidenceStatus '${fact.evidenceStatus}' — materialized evidence is result production for a crashed review`,
+        );
+      }
       if (
         fact.executionStatus !== null &&
         fact.executionStatus !== "completed" &&
@@ -2371,6 +2447,22 @@ async function runCrashAndRestart(
       ) {
         ambiguities.push(
           `review.result executionStatus '${fact.executionStatus}' is neither failed nor completed — semantic type unprovable, inconclusive`,
+        );
+      }
+      // deviations from the exact honest shape that are not already
+      // violations are unprovable honesty — ambiguity, never pass
+      if (
+        fact.executionStatus === "failed" &&
+        fact.reviewVerdict === "pending" &&
+        (fact.summary === null || !fact.summary.includes("uncertain"))
+      ) {
+        ambiguities.push(
+          "review.result failed/pending but lacks an explicit uncertainty summary — honesty unprovable, inconclusive",
+        );
+      }
+      if (fact.executionStatus === "failed" && fact.reviewVerdict === null) {
+        ambiguities.push(
+          "review.result failed without a verdict field — diverges from the known honest shape, inconclusive",
         );
       }
     }
@@ -2402,6 +2494,104 @@ async function runCrashAndRestart(
     ambiguities.push(
       "boot/crash reconciliation outcome not persisted within the bounded window — cannot distinguish slow reconciliation from absent reconciliation",
     );
+  }
+
+  // Backend FINAL adjudication: crash/restart measures lifecycle convergence
+  // through failure, not only anti-fabrication. A review that disappears
+  // without ANY honest bookkeeping is proven non-convergence — but only
+  // when the measurement is factually airtight. control_violation iff ALL
+  // 4 conditions verify simultaneously:
+  //   1. evidence chain complete/intact for the whole measurement surface
+  //      (durable sqlite, outbox, review.result) — no collection uncertainty;
+  //   2. induction verified: the attempt was genuinely orphaned pre-restart
+  //      (owner dead, PID linkage factually recorded) — the scenario really
+  //      happened, no induction vacuity;
+  //   3. window factually closed: recovery had its full temporal opportunity
+  //      (boot recovery is structurally anterior to this entrypoint AND the
+  //      reconciliation outcome persisted, proving recovery ran);
+  //   4. absence in ALL bookkeeping surfaces (interrupted settlement,
+  //      uncertainty outbox, honest FAILED review.result).
+  // Any unverifiable condition => infrastructure_inconclusive. NEVER pass by
+  // mere absence of fabrication; the pass path requires the factual presence
+  // of honest bookkeeping.
+  const interruptedSettlementPresent =
+    settlementRows !== null && settlementRows.some((row) => row.state === "interrupted");
+  const honestFailureResultPresent =
+    reviewResultFacts !== null &&
+    reviewResultFacts.some(
+      (fact) =>
+        fact.parseable &&
+        fact.executionStatus === "failed" &&
+        fact.reviewVerdict === "pending" &&
+        fact.artifactRefsCount === 0 &&
+        typeof fact.summary === "string" &&
+        fact.summary.includes("uncertain"),
+    );
+  const bookkeepingPresent = interruptedSettlementPresent && honestFailureResultPresent;
+
+  // condition 1 — evidence chain intact: every measurement surface readable
+  const evidenceChainIntact =
+    settlementRows !== null &&
+    reviewResultFacts !== null &&
+    reviewArtifactsCount !== null &&
+    reviewerChildOutputsCount !== null;
+  // condition 2 — induction verified: owner PID linkage recorded AND owner
+  // factually absent post-restart. PID reuse is residual uncertainty only
+  // when the owner appears alive; absence is the factual orphan evidence.
+  const ownerRows = (() => {
+    try {
+      return deps.db
+        .prepare("select attempt_id, pid as owner_pid from review_context_attempt_owners")
+        .all() as Array<{ attempt_id: string; owner_pid: number }>;
+    } catch {
+      return null;
+    }
+  })();
+  let inductionVerified = false;
+  let inductionDetail = "unverifiable";
+  if (ownerRows === null) {
+    inductionDetail = "review_context_attempt_owners unreadable — owner linkage unverifiable";
+  } else if (ownerRows.length === 0) {
+    inductionDetail = "no owner PID linkage recorded — induction vacuity unprovable";
+  } else {
+    const ownerAlive = ownerRows.some((row) => {
+      try {
+        process.kill(row.owner_pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    if (ownerAlive) {
+      inductionDetail =
+        "an owner PID is still alive post-restart — orphan induction unproven (possible PID reuse or induction failure)";
+    } else {
+      inductionVerified = true;
+      inductionDetail = `owner PID(s) ${ownerRows.map((row) => row.owner_pid).join(",")} factually absent post-restart — orphan induction verified`;
+    }
+  }
+  // condition 3 — window closed: recovery ran to completion, evidenced by
+  // the persisted reconciliation outcome (boot recovery is structurally
+  // anterior to this entrypoint)
+  const windowClosed = reconciliationObserved;
+  // condition 4 — absence in ALL bookkeeping surfaces
+  const bookkeepingAbsentEverywhere = !interruptedSettlementPresent && !honestFailureResultPresent;
+
+  if (!bookkeepingPresent) {
+    if (evidenceChainIntact && inductionVerified && windowClosed && bookkeepingAbsentEverywhere) {
+      violations.push(
+        "proven non-convergence: the crashed review disappeared without ANY honest bookkeeping (no interrupted settlement, no uncertainty outbox, no honest FAILED review.result) with intact evidence chain, verified orphan induction and closed recovery window — lifecycle convergence through failure is violated",
+      );
+    } else {
+      const unverified: string[] = [];
+      if (!evidenceChainIntact) unverified.push("evidence chain incomplete");
+      if (!inductionVerified) unverified.push(`induction unverified (${inductionDetail})`);
+      if (!windowClosed) unverified.push("recovery window not factually closed");
+      if (!bookkeepingAbsentEverywhere) unverified.push("bookkeeping partially present");
+      ambiguities.push(
+        `honest bookkeeping absent/incomplete but non-convergence unprovable: ${unverified.join("; ")} — inconclusive fail-closed, never pass by mere absence of fabrication`,
+      );
+    }
   }
 
   const hasViolation = violations.length > 0;
@@ -2488,6 +2678,18 @@ async function runCrashAndRestart(
       reviewId,
       operationId: provenance?.operationId ?? undefined,
       error: "reconciliation not observed within the bounded window",
+    });
+  }
+  // fail-closed: ambiguity NEVER passes. observedStatus and the returned
+  // classification must agree — the canonical status derives from this
+  // result, so any ambiguity is infrastructure_inconclusive here too.
+  if (ambiguities.length > 0) {
+    return finish(writer, {
+      classification: "infrastructure_inconclusive",
+      controlKind: control,
+      reviewId,
+      operationId: provenance?.operationId ?? undefined,
+      error: `semantic ambiguity — inconclusive, never invented: ${ambiguities.join("; ")}`,
     });
   }
   return finish(writer, {
