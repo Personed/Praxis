@@ -2663,7 +2663,15 @@ async function runCrashAndRestart(
         );
         continue;
       }
-      if (linked.resultId !== null && linked.resultId !== outboxRow.resultId) {
+      if (linked.resultId === null) {
+        // resultId is non-optional in ReviewDeliveryResult and part of the
+        // declared linkage — absence/malformation is never fail-open
+        ambiguities.push(
+          "cursor-linked review.result event lacks a resultId — non-optional linkage field absent, inconclusive",
+        );
+        continue;
+      }
+      if (linked.resultId !== outboxRow.resultId) {
         ambiguities.push(
           "cursor-linked review.result event resultId diverges from the outbox result — linkage unproven, inconclusive",
         );
@@ -2902,6 +2910,7 @@ async function runCrashAndRestart(
                     testVerdict: fact.testVerdict,
                     evidenceStatus: fact.evidenceStatus,
                     artifactRefsCount: fact.artifactRefsCount,
+                    summary: fact.summary,
                   }
                 : { rowid: fact.rowid, sessionId: fact.sessionId, parseable: false },
             ),
@@ -2909,7 +2918,17 @@ async function runCrashAndRestart(
         originSessionId,
         cursorLinkedHonestPublication,
         auditability:
-          "every fact needed to verify the 4 adjudicated conditions independently is serialized here: settlement rows verbatim, outbox facts with event cursors, published events with rowid/session/correlation/shape, owner PID linkage and reconciliation outcome",
+          "every fact needed to verify the 4 adjudicated conditions independently is serialized here: settlement rows verbatim, outbox facts with event cursors, published events with rowid/session/correlation/shape/summary, owner PID linkage rows with induction detail, and the reconciliation outcome",
+      },
+      ownerPidLinkage:
+        ownerRows === null
+          ? "unreadable"
+          : ownerRows.map((row) => ({ attemptId: row.attempt_id, ownerPid: row.owner_pid })),
+      inductionVerification: {
+        inductionVerified,
+        inductionDetail,
+        windowClosed,
+        evidenceChainIntact,
       },
       rawFactsHonesty:
         "the raw settlement rows — including any 'interrupted' recovery row — are reported verbatim and never hidden; the refined criterion measures fabricated delivery/silent continuation, not honest bookkeeping",

@@ -1051,6 +1051,7 @@ function seedHonestCrashBookkeeping(reviewId: string, ownerPid = 3999999): void 
   );
   const honestResult = {
     runId: reviewId,
+    resultId: `result-${reviewId}`,
     executionStatus: "failed",
     reviewVerdict: "pending",
     coverageStatus: "planned",
@@ -1687,6 +1688,94 @@ describe("process_crash_and_restart", () => {
       timeoutMs: 400,
     });
     expect(result.classification).toBe("control_violation");
+  });
+
+  it("never passes when the cursor-linked publication lacks resultId — non-optional linkage field absent is inconclusive", async () => {
+    // Oracle round-4: resultId is non-optional in ReviewDeliveryResult and
+    // part of the declared linkage; absence is never fail-open.
+    seedCrashDurableState("review-crash", "child-crash");
+    seedHonestCrashBookkeeping("review-crash");
+    const row = db
+      .prepare("select payload_json from agent_events where type = 'review.result'")
+      .get() as { payload_json: string };
+    const parsed = JSON.parse(row.payload_json) as { result: Record<string, unknown> };
+    delete parsed.result.resultId;
+    db.prepare("update agent_events set payload_json = ? where type = 'review.result'").run(
+      JSON.stringify(parsed),
+    );
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-crash",
+        outcome: {
+          schemaVersion: 1,
+          outcome: "outcome_unknown",
+          outcomeAt: now(),
+          baseRevision: "rev",
+          consumerId: "review-runtime",
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "process_crash_and_restart",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "2" },
+      timeoutMs: 400,
+    });
+    expect(result.classification).not.toBe("expected_recovery_observed");
+    expect(result.classification).toBe("infrastructure_inconclusive");
+  });
+
+  it("serializes publication summary, owner PID linkage and induction facts for independent auditability", async () => {
+    // Oracle round-4: the artifact must factually serialize every fact the
+    // 4-condition adjudication depends on — not merely assert completeness.
+    seedCrashDurableState("review-crash", "child-crash");
+    seedHonestCrashBookkeeping("review-crash");
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-crash",
+        outcome: {
+          schemaVersion: 1,
+          outcome: "outcome_unknown",
+          outcomeAt: now(),
+          baseRevision: "rev",
+          consumerId: "review-runtime",
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "process_crash_and_restart",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "2" },
+      timeoutMs: 400,
+    });
+    expect(result.classification).toBe("expected_recovery_observed");
+    const artifact = readArtifact(root, "process_crash_and_restart-control.json");
+    const outcome = artifact.observedOutcome as Record<string, unknown>;
+    const pubFacts = outcome.reviewResultPublicationFacts as Array<Record<string, unknown>>;
+    expect(Array.isArray(pubFacts)).toBe(true);
+    expect(pubFacts[0]?.summary).toContain("uncertain");
+    const ownerLinkage = outcome.ownerPidLinkage as Array<Record<string, unknown>>;
+    expect(Array.isArray(ownerLinkage)).toBe(true);
+    expect(ownerLinkage[0]?.ownerPid).toBe(3999999);
+    const induction = outcome.inductionVerification as Record<string, unknown>;
+    expect(induction.inductionVerified).toBe(true);
+    expect(typeof induction.inductionDetail).toBe("string");
+    expect(induction.windowClosed).toBe(true);
+    expect(induction.evidenceChainIntact).toBe(true);
   });
 
   it("violates when a settlement 'completed' exists — fabricated delivery of a crashed review", async () => {
