@@ -8,6 +8,7 @@ import {
   openSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -847,6 +848,61 @@ describe("ci probe script structural pins", () => {
         expect(existsSync(evacuationManifest)).toBe(true);
       } finally {
         cleanup();
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "preparation_blocked harness fixes nobody traversal over a 750 parent without writes outside the writable root (functional)",
+    { timeout: 60000 },
+    () => {
+      // run 49180519113 factual failure: the wrapper script is mode 755 but
+      // parent dirs under the checkout are 750/700 — nobody cannot traverse.
+      // The harness must grant traverse-only (o+x, no read) on the minimal
+      // ancestor chain, validate as nobody fail-closed, and never weaken the
+      // scenario (no write outside the writable root, no sudo for target).
+      const dir = mkdtempSync(join(tmpdir(), "nobody-traversal-"));
+      try {
+        // harness script inside a 750 parent — the exact failure shape
+        const blocked = join(dir, "blocked-parent");
+        mkdirSync(blocked, { recursive: true });
+        const wrapper = join(blocked, "wrapper.sh");
+        writeFileSync(wrapper, '#!/usr/bin/env bash\necho reached > "$HOME/reached.txt"\n');
+        chmodSync(wrapper, 0o755);
+        chmodSync(blocked, 0o750);
+        // sanity: before the fix, nobody cannot reach the wrapper
+        const pre = spawnSync("sudo", ["-n", "-u", "nobody", "test", "-e", wrapper]);
+        expect(pre.status).not.toBe(0);
+
+        const writableRoot = join(dir, "writable");
+        const run = spawnSync(
+          "bash",
+          [
+            join(__dirname, "run-rev003-preparation-blocked-unprivileged.sh"),
+            "--writable-root",
+            writableRoot,
+            "--",
+            "bash",
+            wrapper,
+          ],
+          { encoding: "utf8", timeout: 30_000 },
+        );
+        expect(run.status).toBe(0);
+        // traverse-only documented factually in the harness output
+        expect(run.stdout + run.stderr).toContain("nobody-traversal");
+        // the nobody target factually reached and executed the wrapper
+        expect(existsSync(join(writableRoot, "home", "reached.txt"))).toBe(true);
+        // traverse bit granted WITHOUT read — contents never exposed
+        const mode = (statSync(blocked).mode & 0o777).toString(8);
+        expect(mode).toBe("751");
+        // no write outside the writable root: the blocked parent is clean
+        expect(existsSync(join(blocked, "reached.txt"))).toBe(false);
+      } finally {
+        try {
+          execFileSync("sudo", ["-n", "rm", "-rf", dir], { stdio: "ignore" });
+        } catch {
+          rmSync(dir, { recursive: true, force: true });
+        }
       }
     },
   );

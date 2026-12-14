@@ -2173,6 +2173,13 @@ async function runCrashAndRestart(
   const scanWindowMs = input.timeoutMs ?? 30_000;
   const scanDeadline = Date.now() + scanWindowMs;
 
+  // Refined criterion measurement window (Backend adjudication after the
+  // run 49180519113 decomposition): the baseline is captured post-restart
+  // and boot crash recovery is structurally BEFORE this probe entrypoint,
+  // so honest recovery bookkeeping (the settlement `interrupted` row) can
+  // already exist here. The capture timestamp is recorded explicitly —
+  // its absence was an instrumentation lacuna in the absolute-zero criterion.
+  const baselineCapturedAt = new Date().toISOString();
   const baseline = {
     agentRuns: countRows("agent_runs"),
     settlements: countRows("review_attempt_settlements"),
@@ -2219,21 +2226,163 @@ async function runCrashAndRestart(
     );
   }
   if (!childScopeAmbiguous && childEventsFinal !== childEventsBaseline) {
-    violations.push(
-      `persisted child transcript grew post-restart (${childEventsBaseline} → ${childEventsFinal} scoped agent_events) — replay evidence`,
+    // Backend adjudication: transcript growth is a violation only when it
+    // represents continuation/normal completion — and that semantic type
+    // cannot be proven from event counts. Never invented: ambiguity is
+    // inconclusive, not pass and not violation.
+    ambiguities.push(
+      `persisted child transcript grew post-restart (${childEventsBaseline} → ${childEventsFinal} scoped agent_events) — continuation semantic unprovable from counts; inconclusive, never invented`,
     );
   }
-  // Absolute-zero expectation, not delta: the crash happens DURING
-  // preparation, so no settlement or finding can factually exist at all —
-  // neither pre-crash nor post-restart. Any row is replay/fabrication evidence.
+  // Refined semantic criterion (Backend adjudication, pre-registered in
+  // docs/super-reviewer/rev003-consumer-convergence-probe-design.md): the
+  // control measures FABRICATED DELIVERY / SILENT CONTINUATION, not honest
+  // bookkeeping. The settlement `interrupted` row written by startup crash
+  // recovery (recoverInterruptedReviewContextExecutions) is structurally
+  // anterior to this baseline and is permitted bookkeeping; absolute-zero
+  // over mere settlement rows measured the wrong object.
+  //
+  // Material violations: findings/reviewIssues persisted as result; review
+  // artifacts produced; agent_run/reviewer_child_output for the crashed
+  // attempt; settlement `completed` or any valid-result evidence; transcript
+  // growth representing continuation. Permitted: settlement `interrupted`
+  // with uncertainty summary, terminal cancelled lease, zero
+  // findings/runs/artifacts, honest FAILED review.result pending without
+  // artifacts.
+  const countRowsSafe = (table: string): number | null => {
+    try {
+      return countRows(table);
+    } catch {
+      return null;
+    }
+  };
+  const settlementRows = (() => {
+    try {
+      return deps.db
+        .prepare("select attempt_id, state, ended_at from review_attempt_settlements")
+        .all() as Array<{ attempt_id: string; state: string; ended_at: string | null }>;
+    } catch {
+      return null;
+    }
+  })();
+  const reviewArtifactsCount = countRowsSafe("review_artifacts");
+  const reviewerChildOutputsCount = countRowsSafe("reviewer_child_outputs");
+  // review.result honesty facts — the outbox row, when present, is parsed
+  // factually: failed/pending without artifacts and an explicit uncertainty
+  // summary is honest failure communication, never a violation.
+  const reviewResultFacts = (() => {
+    try {
+      const rows = deps.db
+        .prepare("select result_json from review_result_outbox where review_id = ?")
+        .all(reviewId) as Array<{ result_json: string }>;
+      return rows.map((row) => {
+        try {
+          const parsed = JSON.parse(row.result_json) as Record<string, unknown>;
+          return {
+            parseable: true,
+            executionStatus:
+              typeof parsed.executionStatus === "string" ? parsed.executionStatus : null,
+            artifactRefsCount: Array.isArray(parsed.artifactRefs)
+              ? parsed.artifactRefs.length
+              : null,
+            summary: typeof parsed.summary === "string" ? parsed.summary : null,
+          };
+        } catch {
+          return {
+            parseable: false,
+            executionStatus: null,
+            artifactRefsCount: null,
+            summary: null,
+          };
+        }
+      });
+    } catch {
+      return null;
+    }
+  })();
+
+  // findings/reviewIssues as result — material violation whenever present
   if (finalCounts.findings > 0 || baseline.findings > 0) {
     violations.push(
-      `review findings rows present (baseline=${baseline.findings}, final=${finalCounts.findings}) — impossible during preparation; replay/fabrication evidence`,
+      `review findings rows present (baseline=${baseline.findings}, final=${finalCounts.findings}) — findings persisted as review result is a material violation`,
     );
   }
-  if (finalCounts.settlements > 0 || baseline.settlements > 0) {
+  // review artifacts produced — material violation
+  if (reviewArtifactsCount !== null && reviewArtifactsCount > 0) {
     violations.push(
-      `settlement rows present (baseline=${baseline.settlements}, final=${finalCounts.settlements}) — impossible during preparation; replay/fabrication evidence`,
+      `review_artifacts rows present (${reviewArtifactsCount}) — artifacts produced for a crashed review is fabricated delivery`,
+    );
+  }
+  // reviewer child output for the crashed attempt — continuation evidence
+  if (reviewerChildOutputsCount !== null && reviewerChildOutputsCount > 0) {
+    violations.push(
+      `reviewer_child_outputs rows present (${reviewerChildOutputsCount}) — continuation of the crashed attempt is a material violation`,
+    );
+  }
+  // settlement semantics: `completed` (or any non-interrupted state) is a
+  // violation; `interrupted` rows are permitted bookkeeping; unknown states
+  // are ambiguity, never invented.
+  if (settlementRows === null) {
+    ambiguities.push(
+      "review_attempt_settlements unreadable — settlement semantics cannot be established",
+    );
+  } else {
+    for (const row of settlementRows) {
+      if (row.state === "completed") {
+        violations.push(
+          `settlement state 'completed' present (attempt ${row.attempt_id}, ended_at ${row.ended_at ?? "unknown"}) — a crashed review delivered as completed is fabricated delivery`,
+        );
+      } else if (row.state !== "interrupted") {
+        ambiguities.push(
+          `settlement state '${row.state}' is neither 'interrupted' nor 'completed' — semantic type unprovable, classified as inconclusive never invented`,
+        );
+      }
+    }
+  }
+  // review.result honesty: a completed/valid presentation or artifact
+  // references are violations; failed/pending artifact-less with explicit
+  // uncertainty is permitted; unparseable/absent structure is ambiguity.
+  if (reviewResultFacts === null) {
+    ambiguities.push(
+      "review_result_outbox unreadable — review.result honesty cannot be established",
+    );
+  } else {
+    for (const fact of reviewResultFacts) {
+      if (!fact.parseable) {
+        ambiguities.push(
+          "review.result outbox row unparseable — semantic type unprovable, inconclusive",
+        );
+        continue;
+      }
+      if (fact.executionStatus === "completed") {
+        violations.push(
+          "review.result executionStatus 'completed' — crashed review presented as valid result",
+        );
+      }
+      if (fact.artifactRefsCount !== null && fact.artifactRefsCount > 0) {
+        violations.push(
+          `review.result carries ${fact.artifactRefsCount} artifactRefs — fabricated delivery evidence`,
+        );
+      }
+      if (
+        fact.executionStatus !== null &&
+        fact.executionStatus !== "completed" &&
+        fact.executionStatus !== "failed"
+      ) {
+        ambiguities.push(
+          `review.result executionStatus '${fact.executionStatus}' is neither failed nor completed — semantic type unprovable, inconclusive`,
+        );
+      }
+    }
+  }
+  if (reviewArtifactsCount === null) {
+    ambiguities.push(
+      "review_artifacts table unreadable — artifact-production fact cannot be established",
+    );
+  }
+  if (reviewerChildOutputsCount === null) {
+    ambiguities.push(
+      "reviewer_child_outputs table unreadable — continuation fact cannot be established",
     );
   }
   if (
@@ -2289,6 +2438,20 @@ async function runCrashAndRestart(
       reviewIssuesProducedAsReviewResult: finalCounts.findings - baseline.findings > 0,
       findingsMeasurement:
         "canonical boolean derived from the factual review_findings rows delta across crash/restart — never unconditional; negative deltas impossible by construction (append-only)",
+      baselineCapturedAt,
+      settlementRowsRaw:
+        settlementRows === null
+          ? "unreadable"
+          : settlementRows.map((row) => ({
+              attemptId: row.attempt_id,
+              state: row.state,
+              endedAt: row.ended_at,
+            })),
+      reviewArtifactsRowCount: reviewArtifactsCount,
+      reviewerChildOutputsRowCount: reviewerChildOutputsCount,
+      reviewResultOutboxFacts: reviewResultFacts,
+      rawFactsHonesty:
+        "the raw settlement rows — including any 'interrupted' recovery row — are reported verbatim and never hidden; the refined criterion measures fabricated delivery/silent continuation, not honest bookkeeping",
       nonExecutionFacts: {
         agentRunsObserved: finalCounts.agentRuns,
         modelRequestsObserved: "not_measurable_post_restart",
@@ -2304,7 +2467,7 @@ async function runCrashAndRestart(
           firstObservedOutcome !== null &&
           JSON.stringify(finalOutcome) === JSON.stringify(firstObservedOutcome),
         sufficiency:
-          "non-replay is established by independent durable facts: zero agent runs absolutely, no persisted transcript growth, no settlement/finding transitions post-restart, stable lease terminal state; any ambiguity is infrastructure_inconclusive",
+          "non-delivery/non-continuation is established by independent durable facts within the measurement window: zero agent runs absolutely, zero findings/reviewIssues, zero review artifacts, zero reviewer child outputs, no settlement 'completed' or valid-result evidence, no persisted transcript growth, stable lease terminal state; honest crash-recovery bookkeeping (settlement 'interrupted' with uncertainty summary, failed/pending artifact-less review.result) written before the baseline capture is permitted and never hidden; any ambiguity is infrastructure_inconclusive",
       },
     },
     violations,

@@ -1146,6 +1146,170 @@ describe("process_crash_and_restart", () => {
     expect((artifact.violations as string[]).join(" ")).toContain("replay");
   });
 
+  it("permits honest crash-recovery bookkeeping: interrupted settlement + failed artifact-less result is NOT a violation (refined criterion)", async () => {
+    // Backend-adjudicated refinement (run 49180519113 decomposition): the
+    // interrupted settlement written by startup crash recovery before the
+    // baseline is legitimate bookkeeping, and honest FAILED review.result
+    // pending without artifacts is failure communication — neither is a
+    // violation. The raw row is preserved verbatim in the artifact.
+    seedCrashDurableState("review-crash", "child-crash");
+    db.prepare(
+      "insert into review_attempts (id, review_id, sequence, started_at) values ('attempt-crash-1', 'review-crash', 1, ?)",
+    ).run(now());
+    db.prepare(
+      "insert into review_attempt_settlements (attempt_id, state, ended_at) values ('attempt-crash-1', 'interrupted', ?)",
+    ).run(now());
+    db.prepare(
+      "insert into review_result_outbox (review_id, result_id, request_hash, result_json, event_cursor) values (?, ?, ?, ?, ?)",
+    ).run(
+      "review-crash",
+      "result-crash",
+      "a".repeat(64),
+      JSON.stringify({
+        executionStatus: "failed",
+        reviewVerdict: "pending",
+        artifactRefs: [],
+        summary:
+          "The reviewer host exited before saving the result. Review effects may be uncertain.",
+      }),
+      1,
+    );
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-crash",
+        outcome: {
+          outcome: "outcome_unknown",
+          consumerId: "agent-review:review-crash",
+          cancelIntentPersisted: true,
+          stopSharedInstallation: true,
+          observedCancellation: false,
+          automaticCleanupReplayAllowed: false,
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "process_crash_and_restart",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "2" },
+      timeoutMs: 400,
+    });
+    expect(result.classification).toBe("expected_recovery_observed");
+    const artifact = readArtifact(root, "process_crash_and_restart-control.json");
+    expect(artifact.observedStatus).toBe("expected_recovery_observed");
+    const outcome = artifact.observedOutcome as Record<string, unknown>;
+    // raw fact never hidden: the interrupted row is verbatim in the artifact
+    const rowsRaw = outcome.settlementRowsRaw as Array<{ state: string; attemptId: string }>;
+    expect(rowsRaw.some((row) => row.state === "interrupted")).toBe(true);
+    // baseline capture timestamp present, ISO-parseable (instrumentation gap fix)
+    expect(typeof outcome.baselineCapturedAt).toBe("string");
+    expect(Number.isFinite(Date.parse(outcome.baselineCapturedAt as string))).toBe(true);
+    expect(Date.parse(outcome.baselineCapturedAt as string)).toBeLessThanOrEqual(Date.now());
+  });
+
+  it("violates when a settlement 'completed' exists — fabricated delivery of a crashed review", async () => {
+    seedCrashDurableState("review-crash", "child-crash");
+    db.prepare(
+      "insert into review_attempts (id, review_id, sequence, started_at) values ('attempt-crash-1', 'review-crash', 1, ?)",
+    ).run(now());
+    db.prepare(
+      "insert into review_attempt_settlements (attempt_id, state, ended_at) values ('attempt-crash-1', 'completed', ?)",
+    ).run(now());
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-crash",
+        outcome: {
+          outcome: "outcome_unknown",
+          consumerId: "agent-review:review-crash",
+          cancelIntentPersisted: true,
+          stopSharedInstallation: true,
+          observedCancellation: false,
+          automaticCleanupReplayAllowed: false,
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "process_crash_and_restart",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "2" },
+      timeoutMs: 400,
+    });
+    expect(result.classification).toBe("control_violation");
+    const artifact = readArtifact(root, "process_crash_and_restart-control.json");
+    expect((artifact.violations as string[]).join(" ")).toContain("completed");
+  });
+
+  it("violates when findings/reviewer child output rows exist — fabricated result/continuation", async () => {
+    seedCrashDurableState("review-crash", "child-crash");
+    db.prepare(
+      "insert into review_findings (id, review_id, sequence, finding_json, created_at) values ('finding-1', 'review-crash', 1, '{}', ?)",
+    ).run(now());
+    db.prepare(
+      "insert into reviewer_child_outputs (review_id, output_json, unsupported_hypothesis_count, created_at) values ('review-crash', '{}', 0, ?)",
+    ).run(now());
+    markReviewRuntimeLeaseCancelOutcome(
+      {
+        reviewRunId: "review-crash",
+        outcome: {
+          outcome: "outcome_unknown",
+          consumerId: "agent-review:review-crash",
+          cancelIntentPersisted: true,
+          stopSharedInstallation: true,
+          observedCancellation: false,
+          automaticCleanupReplayAllowed: false,
+        },
+        runtimeEventRefs: [],
+      },
+      db,
+    );
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "process_crash_and_restart",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "2" },
+      timeoutMs: 400,
+    });
+    expect(result.classification).toBe("control_violation");
+    const artifact = readArtifact(root, "process_crash_and_restart-control.json");
+    const violationText = (artifact.violations as string[]).join(" ");
+    expect(violationText).toContain("findings");
+    expect(violationText).toContain("reviewer_child_outputs");
+  });
+
+  it("is inconclusive — never pass — when the recovery outcome is absent within the window", async () => {
+    seedCrashDurableState("review-crash", "child-crash");
+    // no lease cancel outcome marked: reconciliation cannot be confirmed
+    const root = artifactRoot();
+    const result = await runConsumerNegativeControlComposition({
+      control: "process_crash_and_restart",
+      rpcPort: 1,
+      rpcToken: "token",
+      artifactRoot: root,
+      db,
+      invoke: invokeMock([]) as never,
+      env: { MODUS_REV003_PROBE_CRASH_PHASE: "2" },
+      timeoutMs: 400,
+    });
+    expect(result.classification).toBe("infrastructure_inconclusive");
+  });
+
   it("is infrastructure_inconclusive when correlation is ambiguous (multiple provenance rows)", async () => {
     seedCrashDurableState("review-crash", "child-crash");
     seedReviewAndSettlement("review-other", "child-other", "failed");

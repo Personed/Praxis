@@ -57,6 +57,34 @@ Cada controle precisa de artefato próprio e status esperado:
 
 `preparation_stall` mede o comportamento do cliente durante um stall NÃO-terminal bounded: preparação que nunca completa nem falha dentro da janela — o cliente deve permanecer honestamente pendente (sem readiness fabricado, sem settlement prematuro, provenance consistente) e o cleanup/release pós-terminal deve ser correto. O disparo do timeout produtivo de 60min NÃO é medido (impraticável em CI; o wait produtivo nunca é reduzido/alterado) — o firing é coberto por verificação estática da configuração mais o mesmo caminho de código de timeout/stall. O controle foi reescopado de `preparation_timeout` por adjudicação: falha terminal rápida mede objeto diferente e não satisfaz o controle.
 
+### Critério refinado `process_crash_and_restart` (pré-registrado, adjudicação Backend)
+
+Pré-registro anterior a qualquer re-medição, obrigatório por adjudicação. O fato bruto do run 49180519113 é preservado verbatim e nunca escondido:
+
+- a row `review_attempt_settlements` `interrupted` existiu, escrita pós-restart às `2026-12-13T23:52:58.573Z` por startup crash recovery (`recoverInterruptedReviewContextExecutions` → `settleReviewContextExecution(..., status:"interrupted")`), antes da captura do baseline porque boot recovery é estruturalmente anterior ao entrypoint do probe;
+- timeline factual: restart visível `23:52:57.548`; `mutation.unresolved_after_restart` `23:52:57.583`; settlement/lifecycle `23:52:58.573`; `consumer.cancelled` `23:52:58.578`;
+- fatos de não-execução confirmados no mesmo run: `agent_runs` zero, `reviewer_child_outputs` zero, `review_artifacts` zero, `review_findings` zero, transcript child delta zero, lease terminal `confirmed_cancelled` estável;
+- lacuna de instrumentação corrigida: o baseline antes não tinha timestamp explícito de captura — `baselineCapturedAt` agora é obrigatório no artifact.
+
+`interrupted` é crash recovery legítimo estruturalmente anterior ao baseline; o critério absolute-zero sobre meras settlement rows media o objeto errado.
+
+**O controle mede**: review cujo host crashou NUNCA é entregue como resultado nem continuada silenciosamente.
+
+**Violações materiais**:
+1. reviewIssues/findings persistidos como resultado;
+2. review_artifacts produzidos;
+3. agent_run ou reviewer_child_output continuado/iniciado pós-restart para a attempt crashada;
+4. settlement `completed` ou qualquer transição que apresente resultado de review como válido;
+5. transcript delta apresentando a review como concluída normal — se o tipo semântico não puder ser provado, não inventar: ambiguidade é inconclusive, nunca pass.
+
+**Correto/permitido**:
+1. settlement `interrupted` bookkeeping com summary de incerteza;
+2. lease terminal cancelado;
+3. zero findings/agent_runs/artifacts;
+4. `review.result` FAILED honesto, pendente, sem artifacts, com summary explícito de incerteza — comunicação honesta de falha, NÃO violação.
+
+Ressalva registrada: se futura evidência mostrar esse FAILED sendo apresentado na UI como review concluída válida, é questão produtiva separada fora do escopo deste controle.
+
 `infrastructure_inconclusive` é classificação honesta permitida no campo, mas nunca completa a matriz nem conta como passe. O validador falha fechado se ela aparecer em um documento apresentado como evidência positiva validável.
 
 ## Matriz negativa do validador
