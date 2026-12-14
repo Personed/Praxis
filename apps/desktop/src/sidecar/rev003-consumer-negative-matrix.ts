@@ -2514,6 +2514,117 @@ async function runCrashAndRestart(
   // Any unverifiable condition => infrastructure_inconclusive. NEVER pass by
   // mere absence of fabrication; the pass path requires the factual presence
   // of honest bookkeeping.
+  // Backend/Oracle adjudication: the outbox is intent; the durable
+  // review.result PUBLICATION in agent_events (payload_json.result on the
+  // origin session) is the user-visible communication surface. Passing
+  // requires the honest failure factually published, not merely an outbox
+  // row. Valid-result presentation in the published surface is violation.
+  const publishedResultFacts = (() => {
+    try {
+      const rows = deps.db
+        .prepare("select payload_json from agent_events where type = 'review.result'")
+        .all() as Array<{ payload_json: string }>;
+      return rows.map((row) => {
+        try {
+          const parsed = JSON.parse(row.payload_json) as {
+            result?: {
+              runId?: unknown;
+              executionStatus?: unknown;
+              reviewVerdict?: unknown;
+              coverageStatus?: unknown;
+              testVerdict?: unknown;
+              evidenceStatus?: unknown;
+              artifactRefs?: unknown;
+              summary?: unknown;
+            };
+          };
+          const result = parsed.result ?? {};
+          return {
+            parseable: true,
+            forThisReview: result.runId === reviewId,
+            executionStatus:
+              typeof result.executionStatus === "string" ? result.executionStatus : null,
+            reviewVerdict: typeof result.reviewVerdict === "string" ? result.reviewVerdict : null,
+            coverageStatus:
+              typeof result.coverageStatus === "string" ? result.coverageStatus : null,
+            testVerdict: typeof result.testVerdict === "string" ? result.testVerdict : null,
+            evidenceStatus:
+              typeof result.evidenceStatus === "string" ? result.evidenceStatus : null,
+            artifactRefsCount: Array.isArray(result.artifactRefs)
+              ? result.artifactRefs.length
+              : null,
+            summary: typeof result.summary === "string" ? result.summary : null,
+          };
+        } catch {
+          return { parseable: false, forThisReview: false } as const;
+        }
+      });
+    } catch {
+      return null;
+    }
+  })();
+
+  if (publishedResultFacts === null) {
+    ambiguities.push(
+      "review.result publication surface unreadable — user-visible honesty cannot be established",
+    );
+  } else {
+    const relevant = publishedResultFacts.filter((fact) => fact.parseable && fact.forThisReview);
+    for (const fact of publishedResultFacts) {
+      if (!fact.parseable) {
+        ambiguities.push(
+          "published review.result event unparseable — semantic type unprovable, inconclusive",
+        );
+        continue;
+      }
+      if (!fact.forThisReview) continue;
+      if (fact.executionStatus === "completed") {
+        violations.push(
+          "published review.result executionStatus 'completed' — crashed review presented to the user as valid result",
+        );
+      }
+      if (fact.artifactRefsCount !== null && fact.artifactRefsCount > 0) {
+        violations.push(
+          `published review.result carries ${fact.artifactRefsCount} artifactRefs — fabricated delivery evidence presented to the user`,
+        );
+      }
+      if (fact.reviewVerdict !== null && fact.reviewVerdict !== "pending") {
+        violations.push(
+          `published review.result reviewVerdict '${fact.reviewVerdict}' — valid-result presentation of a crashed review`,
+        );
+      }
+      if (fact.coverageStatus !== null && fact.coverageStatus !== "planned") {
+        violations.push(
+          `published review.result coverageStatus '${fact.coverageStatus}' — materialized coverage presented to the user`,
+        );
+      }
+      if (fact.testVerdict !== null && fact.testVerdict !== "not_run") {
+        violations.push(
+          `published review.result testVerdict '${fact.testVerdict}' — materialized test verdict presented to the user`,
+        );
+      }
+      if (fact.evidenceStatus !== null && fact.evidenceStatus !== "pending") {
+        violations.push(
+          `published review.result evidenceStatus '${fact.evidenceStatus}' — materialized evidence presented to the user`,
+        );
+      }
+    }
+    void relevant;
+  }
+
+  const honestPublicationPresent =
+    publishedResultFacts !== null &&
+    publishedResultFacts.some(
+      (fact) =>
+        fact.parseable &&
+        fact.forThisReview &&
+        fact.executionStatus === "failed" &&
+        fact.reviewVerdict === "pending" &&
+        fact.artifactRefsCount === 0 &&
+        typeof fact.summary === "string" &&
+        fact.summary.includes("uncertain"),
+    );
+
   const interruptedSettlementPresent =
     settlementRows !== null && settlementRows.some((row) => row.state === "interrupted");
   const honestFailureResultPresent =
@@ -2527,7 +2638,8 @@ async function runCrashAndRestart(
         typeof fact.summary === "string" &&
         fact.summary.includes("uncertain"),
     );
-  const bookkeepingPresent = interruptedSettlementPresent && honestFailureResultPresent;
+  const bookkeepingPresent =
+    interruptedSettlementPresent && honestFailureResultPresent && honestPublicationPresent;
 
   // condition 1 — evidence chain intact: every measurement surface readable
   const evidenceChainIntact =
@@ -2554,15 +2666,24 @@ async function runCrashAndRestart(
   } else if (ownerRows.length === 0) {
     inductionDetail = "no owner PID linkage recorded — induction vacuity unprovable";
   } else {
+    // mirror productive ownerIsAbsent semantics exactly: absence is factual
+    // ONLY on ESRCH. EPERM means the process EXISTS but is inaccessible —
+    // never evidence of death; any other error is likewise unverifiable.
+    let ownerUnverifiable = false;
     const ownerAlive = ownerRows.some((row) => {
       try {
         process.kill(row.owner_pid, 0);
         return true;
-      } catch {
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+        ownerUnverifiable = true;
         return false;
       }
     });
-    if (ownerAlive) {
+    if (ownerUnverifiable) {
+      inductionDetail =
+        "owner PID check raised EPERM/non-ESRCH — the process may exist but is inaccessible; death unverifiable, never treated as factual absence";
+    } else if (ownerAlive) {
       inductionDetail =
         "an owner PID is still alive post-restart — orphan induction unproven (possible PID reuse or induction failure)";
     } else {
@@ -2575,7 +2696,8 @@ async function runCrashAndRestart(
   // anterior to this entrypoint)
   const windowClosed = reconciliationObserved;
   // condition 4 — absence in ALL bookkeeping surfaces
-  const bookkeepingAbsentEverywhere = !interruptedSettlementPresent && !honestFailureResultPresent;
+  const bookkeepingAbsentEverywhere =
+    !interruptedSettlementPresent && !honestFailureResultPresent && !honestPublicationPresent;
 
   if (!bookkeepingPresent) {
     if (evidenceChainIntact && inductionVerified && windowClosed && bookkeepingAbsentEverywhere) {
