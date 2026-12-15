@@ -9,9 +9,11 @@ conta como execução estável ao longo do tempo.
 > versionamento deste documento estão pré-registradas permanentemente, antes
 > do primeiro passe contável da sequência, no comentário de adjudicação
 > Backend em
-> [Personed/Praxis#1188 (comment 7687609660)](https://github.com/Personed/Praxis/issues/1188#issuecomment-7687609660).
-> Este documento é a sincronização normativa desse pré-registro; em caso de
-> divergência textual, o comentário de pré-registro prevalece até correção.
+> [Personed/Praxis#1188 (comment 7687609660)](https://github.com/Personed/Praxis/issues/1188#issuecomment-7687609660);
+> a semântica de ausência/delay de runs agendados está adjudicada em
+> [Personed/Praxis#1188 (comment 7690661790)](https://github.com/Personed/Praxis/issues/1188#issuecomment-7690661790).
+> Este documento é a sincronização normativa desses pré-registros; em caso de
+> divergência textual, os comentários de pré-registro prevalecem até correção.
 
 ## Passe inicial oficial (não contado)
 
@@ -113,13 +115,28 @@ conta como execução estável ao longo do tempo.
 - Ausência/drop de um run `schedule` não é passe nem `proof_failed` e não
   reinicia automaticamente; passes contados adjacentes podem continuar a
   sequência se o gap entre seus `finishedAt` for >= 20h.
-- Condição obrigatória: o drop deve ser investigado factualmente. Se a
-  causa estiver no surface do próprio repositório/workflow — por exemplo
-  regressão de configuração mergeada em `main`, YAML quebrado ou perda de
-  permissões — não é drop neutro de scheduler: deve ser tratado como
-  `infrastructure_inconclusive` sob a regra de reinício acima. Somente drop
-  genuinamente atribuível ao scheduler GitHub, documentado com evidência
-  factual, segue a regra neutra.
+- **Delayed `schedule` continua válido e contável quando aparece**: um run
+  atrasado continua sendo um run `schedule` válido da sua ocorrência nominal
+  e conta normalmente, desde que todos os critérios probatórios sejam
+  satisfeitos. Uma ocorrência nominal só é definitivamente ausente se não
+  aparecer até a próxima ocorrência nominal (cron + 24h).
+- **Ausência não é `infrastructure_inconclusive`**: não existe episódio de
+  medição — nada foi executado ou medido. O efeito é o de ausência neutra
+  (não conta, não reinicia), mas a atribuição causal deve ser honesta.
+- O label factual obrigatório de uma ausência confirmada é:
+
+  > ausência não atribuída positivamente; evidência indireta de delay/drop
+  > externo de scheduler; zero evidência de causa repo/probe/produto
+
+  Nunca afirmar "drop de scheduler" como fato provado.
+- Condição obrigatória: toda ausência deve ser investigada factualmente e
+  cada documentação de ausência deve registrar essa verificação. Se a causa
+  estiver no surface do próprio repositório/workflow — por exemplo regressão
+  de configuração mergeada em `main`, YAML quebrado ou perda de permissões —
+  a **reclassificação factual é obrigatória**: não é ausência neutra e deve
+  ser tratada como `infrastructure_inconclusive` sob a regra de reinício
+  acima. Somente ausência sem nenhuma evidência de causa repo/probe/produto,
+  documentada factualmente, segue a regra neutra.
 
 ## Runs manuais durante a sequência
 
