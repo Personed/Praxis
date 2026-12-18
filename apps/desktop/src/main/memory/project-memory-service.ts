@@ -53,7 +53,7 @@ export type ProjectMemorySessionSummary = {
   claim: string;
 };
 
-export type ProjectMemoryRetrievalChannel = "exact-evidence" | "fts" | "recency";
+export type ProjectMemoryRetrievalChannel = "exact-evidence" | "fts" | "semantic" | "recency";
 export const PROJECT_MEMORY_RETRIEVAL_CHANNEL: unique symbol = Symbol(
   "project-memory-retrieval-channel",
 );
@@ -935,17 +935,11 @@ function planningEvidenceForMemory(
     .map(({ evidence_rowid: _rowId, ...row }) => row);
 }
 
-/** Bounded, settings/scope-filtered active-memory feed for local Context Planner scoring. */
-export function getProjectMemoriesForPlanning(
-  input: Pick<ProjectMemoryRetrievalInput, "workspaceId" | "inbox"> & {
-    query?: string;
-    contextPaths?: string[];
-    changedPaths?: string[];
-    contextSymbols?: string[];
-    git?: { head?: string };
-  },
-): ProjectMemoryRecord[] {
-  const db = getDatabase();
+export type PlanningScope = Pick<ProjectMemoryRetrievalInput, "workspaceId" | "inbox"> & {
+  git?: { head?: string };
+};
+
+export function planningScope(input: PlanningScope) {
   const workspaceId = input.workspaceId;
   const inbox = input.inbox || !workspaceId || workspaceId === CHATS_WORKSPACE_ID;
   const now = Date.now();
@@ -971,6 +965,21 @@ export function getProjectMemoriesForPlanning(
     workspaceId ?? "",
     workspaceId ?? "",
   ];
+  return { scopeAndSettingsSql, scopeParams, head, now };
+}
+
+/** Bounded, settings/scope-filtered active-memory feed for local Context Planner scoring. */
+export function getProjectMemoriesForPlanning(
+  input: PlanningScope & {
+    query?: string;
+    contextPaths?: string[];
+    changedPaths?: string[];
+    contextSymbols?: string[];
+    semanticId?: string;
+  },
+): ProjectMemoryRecord[] {
+  const db = getDatabase();
+  const { scopeAndSettingsSql, scopeParams, head, now } = planningScope(input);
   // SQL removes expired and uncheckable facts before ranking. Ancestry is a host
   // decision, so refill each channel from a bounded, deterministically ordered tail.
   const validity = new Map<string, boolean>();
@@ -1065,8 +1074,21 @@ export function getProjectMemoriesForPlanning(
           textLimit,
         )
       : [];
-  const afterText = Math.max(0, remaining - textRows.length);
+  let afterText = Math.max(0, remaining - textRows.length);
   const recentExcludedIds = [...excludedIds, ...textRows.map((row) => row.id)];
+  // One semantic hit can replace a recent record, never exact or full-text evidence.
+  const semanticRows =
+    input.semanticId && afterText > 0 && !recentExcludedIds.includes(input.semanticId)
+      ? eligibleRows(
+          `select r.* from project_memory_records r
+         join project_memory_vectors v on v.memory_id = r.id
+         where ${scopeAndSettingsSql} and r.id = ? and (r.valid_revision is null or r.valid_revision = ?)`,
+          [...scopeParams, input.semanticId, head ?? ""],
+          1,
+        )
+      : [];
+  recentExcludedIds.push(...semanticRows.map((row) => row.id));
+  afterText -= semanticRows.length;
   const excludeSql =
     recentExcludedIds.length > 0
       ? `and r.id not in (${recentExcludedIds.map(() => "?").join(",")})`
@@ -1083,6 +1105,7 @@ export function getProjectMemoriesForPlanning(
   const rows: Array<{ row: RecordRow; channel: ProjectMemoryRetrievalChannel }> = [
     ...exactRows.map((row) => ({ row, channel: "exact-evidence" as const })),
     ...textRows.map((row) => ({ row, channel: "fts" as const })),
+    ...semanticRows.map((row) => ({ row, channel: "semantic" as const })),
     ...recentRows.map((row) => ({ row, channel: "recency" as const })),
   ];
   return rows.map(({ row, channel }) =>

@@ -15,6 +15,7 @@ import {
   type ProjectMemoryRetrievalInput,
   projectMemoryRetrievalChannel,
 } from "../memory/project-memory-service";
+import { semanticMemoryForTurn } from "../memory/semantic-memory";
 
 export type ContextCandidate = {
   id: string;
@@ -162,6 +163,10 @@ function scoreCandidate(
   let score = Number.isFinite(candidate.score) ? candidate.score : 0;
   const reasons: string[] = [];
   const local = LOCAL_MEMORY_ORIGIN in candidate ? (candidate as LocalCandidate) : undefined;
+  if (local?.retrievalChannel === "semantic") {
+    score += 36;
+    reasons.push("local-semantic-match");
+  }
   const category = local?.category;
   const verification = local?.verification;
   if (category) {
@@ -400,9 +405,14 @@ async function rankedCandidates(
   input: ContextPlannerInput,
   sources: ContextCandidateSource[],
 ): Promise<RankedCandidate[]> {
+  const [semanticId, optional] = await Promise.all([
+    semanticMemoryForTurn(input).catch(() => undefined),
+    Promise.all(sources.map((source) => retrieveOptionalSource(source, input))),
+  ]);
   let local: ProjectMemoryRecord[] = [];
   try {
     local = getProjectMemoriesForPlanning({
+      ...(semanticId ? { semanticId } : {}),
       ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
       inbox: input.inbox,
       query: input.query,
@@ -414,9 +424,6 @@ async function rankedCandidates(
   } catch {
     // SQLite and optional context sources are best-effort; empty memory is safe.
   }
-  const optional = await Promise.all(
-    sources.map((source) => retrieveOptionalSource(source, input)),
-  );
   const localCandidates = local.map(localCandidate);
   const candidates = [...localCandidates, ...optional.flat()];
   return dedupeRanked(candidates, input, Date.now());

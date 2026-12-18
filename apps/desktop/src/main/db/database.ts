@@ -901,6 +901,19 @@ export function migrateDatabase(db: DatabaseSync): void {
   addColumn(db, "harness_failure_blacklist", "revision", "text");
   addColumn(db, "project_memory_records", "valid_revision", "text");
   addColumn(db, "project_memory_records", "valid_until", "text");
+  db.exec(`
+    create table if not exists project_memory_vectors (
+      memory_id text primary key references project_memory_records(id) on delete cascade,
+      model_key text not null,
+      title_vector blob not null,
+      claim_vector blob not null
+    );
+    create trigger if not exists invalidate_project_memory_vectors
+    after update of title, claim, scope, workspace_id, status, valid_revision, valid_until on project_memory_records
+    begin
+      delete from project_memory_vectors where memory_id = old.id;
+    end;
+  `);
   migrateReviewLedger(db);
   migrateReviewRuntimeProvenance(db);
   db.exec(`create index if not exists idx_review_runtime_pending

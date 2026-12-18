@@ -266,6 +266,34 @@ const CATALOG = [
 ];
 
 describe("model process with the disk cache", () => {
+  it("embeds bounded memory batches without polluting either tool cache", async () => {
+    const dir = tempDir();
+    const first = worker(dir);
+    const loaded = await first.send({ type: "load", dir: "/models", cacheDir: dir });
+    expect(loaded).toMatchObject({ memoryEmbedding: true });
+    const req = { type: "memory", texts: ["query", "claim"], query: false };
+    const reply = await first.send(req);
+    expect(reply).toMatchObject({
+      type: "memory",
+      vectors: [expect.any(Array), expect.any(Array)],
+    });
+    expect(await first.send({ ...req, query: true })).toMatchObject({ type: "error" });
+    expect(await first.send({ ...req, texts: Array(5).fill("overflow") })).toMatchObject({
+      type: "error",
+    });
+    expect(await first.send({ ...req, texts: ["a".repeat(2049)] })).toMatchObject({
+      type: "error",
+    });
+    expect(first.docsEmbedded()).toEqual(req.texts);
+    expect(
+      await first.send({ type: "warm", docs: [{ name: "tool", doc: "claim" }] }),
+    ).toMatchObject({ embeddedDocs: 1 });
+    const second = worker(dir);
+    expect(await second.send({ type: "load", dir: "/models", cacheDir: dir })).toMatchObject({
+      cachedDocs: 1,
+    });
+  });
+
   it("app reopen / new process: unchanged tools are not recomputed and the first select is ready", async () => {
     const dir = tempDir();
     const first = worker(dir);

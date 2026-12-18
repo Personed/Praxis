@@ -59,6 +59,48 @@ const docs = [{ name: "a", doc: "a: A." }];
 const selectInput = { query: "q", docs, k: 1, budgetMs: 50 };
 
 describe("ToolFilterHost (fake process)", () => {
+  it("only dispatches memory to an already loaded, compatible worker", async () => {
+    const proc = fakeProcess(okAnswer);
+    const host = new ToolFilterHost({ spawn: () => proc });
+    expect(host.memoryReady()).toBe(false);
+    await host.load("/models");
+    expect(host.memoryReady()).toBe(false);
+    expect(proc.posted.map((m) => m.type)).toEqual(["load"]);
+    host.release();
+  });
+
+  it("defers memory while the tool catalog is warming or selecting", async () => {
+    const proc = fakeProcess((m) =>
+      m.type === "load"
+        ? { type: "ok", id: m.id, rssBytes: 1, memoryEmbedding: true }
+        : okAnswer(m),
+    );
+    const host = new ToolFilterHost({ spawn: () => proc });
+    await host.load("/models");
+    const warming = host.warm(docs);
+    expect(host.memoryReady()).toBe(false);
+    await warming;
+    const selection = host.select(selectInput);
+    expect(host.memoryReady()).toBe(false);
+    await selection;
+    expect(host.memoryReady()).toBe(true);
+    host.release();
+  });
+
+  it("does not accept non-finite or mismatched memory vectors", async () => {
+    const proc = fakeProcess((m) =>
+      m.type === "memory"
+        ? { type: "memory", id: m.id, vectors: [[Number.NaN]] }
+        : { type: "ok", id: m.id, rssBytes: 1, memoryEmbedding: true },
+    );
+    const host = new ToolFilterHost({ spawn: () => proc });
+    await host.load("/models");
+    expect(host.memoryReady()).toBe(true);
+    await expect(host.embedMemory(["title"], false)).rejects.toThrow();
+    host.release();
+    expect(host.memoryReady()).toBe(false);
+  });
+
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -289,6 +331,15 @@ describe.skipIf(process.platform === "win32")("ToolFilterHost (real forked worke
         { name: "terminal_run", doc: "terminal_run: Run a command in a terminal." },
         { name: "todo_write", doc: "todo_write: Write a todo list." },
       ];
+      expect(host.memoryReady()).toBe(true);
+      const [query] = await host.embedMemory(["When do we purge the scratch directory?"], true);
+      const [related, unrelated] = await host.embedMemory(
+        ["Temporary storage cleanup", "Workspace review ownership"],
+        false,
+      );
+      const { cosine } = await import("./embedder");
+      if (!query || !related || !unrelated) throw new Error("Missing memory embedding");
+      expect(cosine(query, related)).toBeGreaterThan(cosine(query, unrelated));
       await host.warm(pool);
       const reply = await host.select({
         query: "search the web for electron",
