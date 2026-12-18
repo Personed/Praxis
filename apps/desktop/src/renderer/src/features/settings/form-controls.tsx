@@ -164,6 +164,7 @@ export function SwitchControl({
  * and fades in place when motion is reduced.
  */
 export function SettingsSegmented<T extends string>({
+  themePreview = false,
   disabled = false,
   label,
   onChange,
@@ -173,6 +174,7 @@ export function SettingsSegmented<T extends string>({
   disabled?: boolean;
   label: string;
   onChange(value: T): void;
+  themePreview?: boolean;
   options: ReadonlyArray<{ value: T; label: string; title?: string; icon?: ReactNode }>;
   value: T;
 }) {
@@ -180,6 +182,7 @@ export function SettingsSegmented<T extends string>({
   const reduced = useReducedMotion() ?? false;
   return (
     <fieldset
+      data-theme-choices={themePreview || undefined}
       aria-label={label}
       className={cn(
         "flex min-w-0 items-center gap-0.5 rounded-lg bg-chip p-0.5",
@@ -201,6 +204,9 @@ export function SettingsSegmented<T extends string>({
             title={option.title}
             type="button"
           >
+            {themePreview ? (
+              <span aria-hidden className="theme-preview" data-scheme={option.value} />
+            ) : null}
             {active ? (
               <m.span
                 aria-hidden

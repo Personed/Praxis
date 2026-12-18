@@ -1,0 +1,242 @@
+:root[data-ui="new"] :is(.agent-dialog, .desktop-assist-dialog).popup-chrome {
+  background: var(--color-surface);
+  border: 1px solid var(--color-hairline);
+  border-radius: 21px;
+  box-shadow:
+    0 32px 110px #03050970,
+    inset 0 1px 0 #ffffff0d;
+}
+:root[data-ui="new"] .agent-dialog {
+  width: min(715px, 88vw);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+:root[data-ui="new"] .agent-dialog form {
+  position: relative;
+  display: grid;
+  grid-template-columns: 223px minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+}
+:root[data-ui="new"] .agent-dialog .agent-heading {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  font: 650 23px var(--font-display);
+  letter-spacing: -0.7px;
+  margin: 0;
+  padding: 21px 25px;
+  color: var(--color-fg);
+  border-bottom: 1px solid var(--color-hairline);
+}
+:root[data-ui="new"] .agent-dialog .agent-preview {
+  height: 100%;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse at center, var(--color-selected), transparent 72%),
+    radial-gradient(circle, var(--color-hairline) 0.9px, transparent 0.95px) 0 0 / 15px 15px,
+    var(--color-panel);
+  border-right: 1px solid var(--color-hairline);
+  flex-direction: column;
+  gap: 37px;
+}
+:root[data-ui="new"] .agent-dialog .agent-preview:after {
+  content: attr(data-caption);
+  text-transform: uppercase;
+  font: 500 10.5px var(--font-mono);
+  letter-spacing: 1.7px;
+  color: var(--color-fg-subtle);
+}
+:root[data-ui="new"] .agent-dialog [data-avatar-preview] {
+  scale: 1.55;
+}
+:root[data-ui="new"] .agent-dialog .scroll-thin {
+  max-height: 68vh;
+  gap: 16px;
+  padding: 19px 25px;
+}
+:root[data-ui="new"] .agent-dialog .scroll-thin input,
+:root[data-ui="new"] .agent-dialog .scroll-thin textarea,
+:root[data-ui="new"] .agent-dialog .scroll-thin [data-agent-model] {
+  background: var(--color-code-bg);
+  border: 1px solid var(--color-hairline);
+  border-radius: 9px;
+  font-size: 13px;
+}
+:root[data-ui="new"] .agent-dialog .scroll-thin textarea {
+  min-height: 104px;
+  line-height: 1.6;
+  padding: 10px 11px;
+}
+:root[data-ui="new"] .agent-dialog .scroll-thin .text-2xs {
+  font-weight: 540;
+  color: var(--color-fg-muted);
+  font-size: 12px;
+}
+:root[data-ui="new"] .agent-dialog form [role="radiogroup"] {
+  row-gap: 9px;
+  column-gap: 7px;
+}
+:root[data-ui="new"] .agent-dialog .agent-actions {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 15px 24px;
+  border-top: 1px solid var(--color-hairline);
+}
+:root[data-ui="new"] .agent-dialog .agent-actions button {
+  padding-inline: 19px;
+  border-radius: 8px;
+  height: 36px;
+  font-size: 13px;
+  font-weight: 590;
+}
+:root[data-ui="new"] .desktop-assist-dialog {
+  width: min(622px, 86vw);
+  padding: 12px;
+  gap: 3px;
+}
+:root[data-ui="new"] .desktop-assist-dialog h2 {
+  font: 640 21px var(--font-display);
+  letter-spacing: -0.56px;
+  color: var(--color-fg);
+  gap: 12px;
+}
+:root[data-ui="new"] .desktop-assist-dialog h2 svg {
+  color: var(--accent-text);
+  height: 21px;
+  width: 21px;
+  stroke-width: 1.7;
+}
+:root[data-ui="new"] .desktop-assist-dialog > p {
+  font: 450 12px var(--font-mono);
+  padding-left: 33px;
+  margin-top: 2px;
+  margin-bottom: 18px;
+  color: var(--color-fg-subtle);
+}
+:root[data-ui="new"] .desktop-assist-dialog .desktop-assist-query {
+  background: var(--color-canvas);
+  border-color: color-mix(in srgb, var(--accent-text) 60%, var(--color-hairline));
+  height: 55px;
+  padding: 0 14px;
+  border-radius: 13px;
+  margin-inline: 16px;
+}
+:root[data-ui="new"] .desktop-assist-dialog .desktop-assist-query input {
+  font-size: 15px;
+}
+:root[data-ui="new"] .desktop-assist-dialog .desktop-assist-options {
+  font-size: 12px;
+  color: var(--color-fg-subtle);
+  padding: 16px 17px 7px;
+}
+:root[data-ui="new"] .desktop-assist-dialog .scroll-thin {
+  max-height: 310px;
+  padding-inline: 11px;
+}
+:root[data-ui="new"] .desktop-assist-dialog .scroll-thin button {
+  padding: 10px 11px;
+  font-size: 14px;
+  gap: 15px;
+  min-height: 49px;
+}
+:root[data-ui="new"] .desktop-assist-dialog .scroll-thin button:is(:hover, :focus-visible) {
+  background: var(--color-selected);
+}
+:root[data-ui="new"] .desktop-assist-dialog .scroll-thin button > span:first-child {
+  width: 28px;
+  height: 28px;
+  font: 500 12px var(--font-mono);
+  background: var(--color-hairline-soft);
+  color: var(--color-fg-muted);
+  border: 1px solid var(--color-hairline);
+  border-radius: 7px;
+}
+:root[data-ui="new"]
+  .desktop-assist-dialog
+  .scroll-thin
+  button:is(:hover, :focus-visible)
+  span:first-child {
+  color: var(--accent-text);
+}
+:root[data-ui="new"] .desktop-assist-dialog .desktop-assist-confirmation {
+  border: 0;
+  border-radius: 11px;
+  background: var(--color-hairline-soft);
+  padding: 15px 13px;
+  margin: 3px 9px 7px;
+  color: var(--color-fg-muted);
+  font-size: 12.5px;
+}
+:root[data-ui="new"] .desktop-assist-dialog .desktop-assist-confirmation > span:before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-text);
+  margin: 0 10px 1px 2px;
+}
+
+:root[data-ui="new"] .agent-dialog form > [role="alert"],
+:root[data-ui="new"] .agent-dialog form > [role="status"],
+:root[data-ui="new"] .agent-dialog form > .agent-actions {
+  grid-column: 1 / -1;
+}
+:root[data-ui="new"] .agent-dialog form > .scroll-thin {
+  min-width: 0;
+}
+:root[data-ui="new"] .agent-dialog form > div:not(.agent-preview, .scroll-thin) {
+  grid-column: 1 / -1;
+}
+:root[data-ui="new"] .agent-dialog .agent-actions {
+  flex-wrap: wrap;
+}
+:root[data-ui="new"] .agent-dialog .agent-actions button[type="submit"]:enabled {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+:root[data-ui="new"] .desktop-assist-scrim,
+:root[data-ui="new"] .agent-scrim {
+  background: rgb(3 5 10 / 0.57);
+}
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  :root[data-ui="new"] .desktop-assist-scrim,
+  :root[data-ui="new"] .agent-scrim {
+    backdrop-filter: blur(11px) saturate(0.75);
+  }
+}
+@media (max-width: 765px), (max-height: 620px) {
+  :root[data-ui="new"] .agent-dialog {
+    width: min(520px, 94vw);
+  }
+  :root[data-ui="new"] .agent-dialog form {
+    display: flex;
+    flex-direction: column;
+  }
+  :root[data-ui="new"] .agent-dialog .agent-heading {
+    padding: 14px 19px;
+    font-size: 19px;
+  }
+  :root[data-ui="new"] .agent-dialog .agent-preview {
+    height: 92px;
+    flex-shrink: 0;
+    border: 0;
+    padding: 7px;
+  }
+  :root[data-ui="new"] .agent-dialog .agent-preview:after {
+    display: none;
+  }
+  :root[data-ui="new"] .agent-dialog [data-avatar-preview] {
+    scale: 1;
+  }
+  :root[data-ui="new"] .agent-dialog form > .scroll-thin {
+    padding: 15px;
+    max-height: none;
+    overflow-y: visible;
+  }
+  :root[data-ui="new"] .agent-dialog .agent-actions {
+    padding: 12px 15px;
+  }
+}

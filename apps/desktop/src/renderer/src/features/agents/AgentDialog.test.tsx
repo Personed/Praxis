@@ -259,7 +259,7 @@ describe("AgentDialog", () => {
     expect(modelTrigger(dialog).textContent).toBe("Choose a model");
   });
 
-  it("has no visible title, Role field or Regenerate; the pickers have no descriptions", () => {
+  it("shows the title without a Role field or Regenerate; the pickers have no descriptions", () => {
     const { dialog } = renderDialog();
     for (const name of ["Name", "Instructions", /What should it help with/]) {
       expect(field(dialog, name)).toBeTruthy();
@@ -270,7 +270,9 @@ describe("AgentDialog", () => {
     expect(within(dialog).queryByRole("button", { name: /Regenerate/ })).toBeNull();
     expect(within(dialog).queryByTestId("agent-work-types")).toBeNull();
     // The title is kept for assistive tech only.
-    expect(within(dialog).getByText("New agent").className).toContain("sr-only");
+    expect(within(dialog).getByRole("heading", { name: "New agent" }).className).toContain(
+      "agent-heading",
+    );
     expect(modelTrigger(dialog).dataset.value).toBe("m-2");
     expect(within(picker(dialog, "Face")).getAllByRole("radio")).toHaveLength(8);
     expect(within(picker(dialog, "Shape")).getAllByRole("radio")).toHaveLength(10);
@@ -1074,7 +1076,9 @@ describe("AgentDialog profile mode", () => {
     const user = userEvent.setup();
     const { dialog, create } = renderProfileDialog();
     // Kept for assistive tech, not shown.
-    expect(within(dialog).getByText("New Agent").className).toContain("sr-only");
+    expect(within(dialog).getByRole("heading", { name: "New Agent" }).className).toContain(
+      "agent-heading",
+    );
     await user.type(field(dialog, "Name"), "Solo");
     await user.type(field(dialog, "Instructions"), "Write.");
     await user.click(within(dialog).getByRole("button", { name: "Create" }));

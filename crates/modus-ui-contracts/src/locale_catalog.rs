@@ -1548,17 +1548,17 @@ pub fn resolve_appearance(
 
 pub fn solid_window_background(effective_theme: &str) -> &'static str {
     if effective_theme == "light" {
-        "#f3f1ec"
+        "#fbfbfc"
     } else {
-        "#1f1e1c"
+        "#0e1014"
     }
 }
 
 pub fn window_symbol_color(effective_theme: &str) -> &'static str {
     if effective_theme == "light" {
-        "#1f1e1c"
+        "#1b1d23"
     } else {
-        "#f3f1ec"
+        "#f4f4f5"
     }
 }
 

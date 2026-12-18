@@ -9,6 +9,13 @@ import { type GroupRoomLocale, resolveGroupRoomLocale } from "./group-room-local
 import { lookupCatalogText } from "./i18n-catalog";
 
 export const SHELL_TEXT_EN = {
+  "shell.pinned": "Pinned",
+  "shell.pinDrop": "Drop here to pin",
+  "shell.routines": "Routines",
+  "shell.preferences": "Preferences",
+  "shell.models": "Models",
+  "agent.preview": "Preview",
+  "automation.everyDay": "Every day",
   "shell.projects": "Projects",
   "shell.projectActions": "Project actions",
   "shell.openWorkspace": "Open workspace",
@@ -214,6 +221,13 @@ export const SHELL_TEXT_EN = {
 export type ShellTextKey = keyof typeof SHELL_TEXT_EN;
 
 export const SHELL_TEXT_PT: Record<ShellTextKey, string> = {
+  "shell.pinned": "Fixadas",
+  "shell.pinDrop": "Solte aqui para fixar",
+  "shell.routines": "Rotinas",
+  "shell.preferences": "Preferências",
+  "shell.models": "Modelos",
+  "agent.preview": "Prévia",
+  "automation.everyDay": "Todo dia",
   "shell.projects": "Projetos",
   "shell.projectActions": "Ações do projeto",
   "shell.openWorkspace": "Abrir projeto",
@@ -415,6 +429,13 @@ export const SHELL_TEXT_PT: Record<ShellTextKey, string> = {
 };
 
 export const SHELL_TEXT_ZH: Record<ShellTextKey, string> = {
+  "shell.pinned": "已置顶",
+  "shell.pinDrop": "拖放到此处以置顶",
+  "shell.routines": "例行任务",
+  "shell.preferences": "偏好设置",
+  "shell.models": "模型",
+  "agent.preview": "预览",
+  "automation.everyDay": "每天",
   "shell.projects": "项目",
   "shell.projectActions": "项目操作",
   "shell.openWorkspace": "打开工作区",

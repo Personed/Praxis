@@ -1,0 +1,59 @@
+name: Horizonte
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/horizonte.yml"
+      - "apps/desktop/src/renderer/**"
+      - "apps/desktop/src/shared/appearance.ts"
+      - "apps/desktop/src/shared/color-palette.ts"
+      - "apps/desktop/src/shared/shell-text.ts"
+      - "apps/desktop/src/shared/settings-text/**"
+      - "apps/desktop/vite.renderer.config.ts"
+      - "apps/desktop/package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+jobs:
+  renderer:
+    name: Horizonte · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+          cache: npm
+      - run: npm ci
+      - name: Test desktop interactions and color contrast
+        working-directory: apps/desktop
+        run: >-
+          npx vitest run --root ../.. --maxWorkers=2 --testTimeout=20000
+          apps/desktop/src/renderer/src/features/home/
+          apps/desktop/src/renderer/src/features/composer/HomeComposer.test.tsx
+          apps/desktop/src/renderer/src/features/composer/modelChipFirstLaunch.test.tsx
+          apps/desktop/src/renderer/src/features/desktop-assist/DesktopAssistDialog.test.tsx
+          apps/desktop/src/renderer/src/features/automations/AutomationsPage.test.tsx
+          apps/desktop/src/renderer/src/features/agents/AgentDialog.test.tsx
+          apps/desktop/src/renderer/src/features/settings/appearance.test.tsx
+          apps/desktop/src/renderer/src/features/settings/model-provider.test.tsx
+          apps/desktop/src/renderer/src/components/shell/AppSidebar.test.tsx
+          apps/desktop/src/renderer/src/components/shell/shellLayout.contract.test.tsx
+          apps/desktop/src/renderer/src/styles/tokensNew.test.ts
+          apps/desktop/src/renderer/src/styles/mixedLabels.test.ts
+          apps/desktop/src/shared/colorPalette.contract.test.ts
+          apps/desktop/src/shared/appearanceCommand.contract.test.ts
+      - name: Bundle the webview with local fonts
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npm run build:renderer-web --workspace @modus/desktop

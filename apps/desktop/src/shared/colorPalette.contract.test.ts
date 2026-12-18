@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { COLOR_PALETTE } from "./color-palette";
+import { COLOR_PALETTE, HORIZONTE } from "./color-palette";
 
 type Case = {
   family: keyof typeof COLOR_PALETTE;
@@ -27,7 +27,7 @@ describe("color palette shared contract", () => {
     }
   });
 
-  it("uses the canonical scales for the new-look semantic tokens", () => {
+  it("keeps the Horizonte renderer palette aligned with the native shell", () => {
     const css = readFileSync(
       join(__dirname, "../renderer/src/styles/tokens-new.css"),
       "utf8",
@@ -38,17 +38,14 @@ describe("color palette shared contract", () => {
     );
     const light = css.slice(css.indexOf(':root[data-ui="new"][data-theme="light"]'));
 
-    expect(token(dark, "--color-canvas")).toBe(COLOR_PALETTE.graphite[900]);
-    expect(token(dark, "--color-panel")).toBe(COLOR_PALETTE.paper[900]);
-    expect(token(dark, "--color-surface")).toBe("#292825");
-    expect(token(dark, "--color-elevated")).toBe(COLOR_PALETTE.paper[900]);
-    expect(token(dark, "--color-fg")).toBe(COLOR_PALETTE.paper[50]);
-    expect(token(dark, "--color-accent")).toBe(COLOR_PALETTE.coral[500]);
-
-    expect(token(light, "--color-canvas")).toBe(COLOR_PALETTE.paper[50]);
-    expect(token(light, "--color-panel")).toBe(COLOR_PALETTE.paper[100]);
-    expect(token(light, "--color-surface")).toBe(COLOR_PALETTE.graphite[50]);
-    expect(token(light, "--color-fg")).toBe(COLOR_PALETTE.graphite[900]);
-    expect(token(light, "--color-link")).toBe(COLOR_PALETTE.coral[600]);
+    for (const [cssBlock, theme] of [
+      [dark, HORIZONTE.dark],
+      [light, HORIZONTE.light],
+    ] as const) {
+      for (const [name, color] of Object.entries(theme)) {
+        expect(token(cssBlock, `--color-${name}`)).toBe(color);
+      }
+      expect(token(cssBlock, "--color-elevated")).toBe(theme.surface);
+    }
   });
 });

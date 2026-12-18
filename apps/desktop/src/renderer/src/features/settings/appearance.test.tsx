@@ -38,6 +38,17 @@ function stubAppearance(overrides: Partial<AppearanceState> = {}) {
 }
 
 describe("Appearance settings", () => {
+  it("renders a decorative preview inside each existing theme button only", () => {
+    stubAppearance();
+    const { container } = render(<AppearanceSettingsPanel />);
+    expect(container.querySelectorAll(".theme-preview")).toHaveLength(3);
+    for (const name of ["System", "Light", "Dark"]) {
+      const button = screen.getByRole("button", { name });
+      const preview = button.querySelector('[aria-hidden="true"][data-scheme]');
+      expect(preview?.getAttribute("data-scheme")).toBe(name.toLowerCase());
+    }
+  });
+
   it("offers a System theme option alongside the explicit palettes", () => {
     const markup = renderToStaticMarkup(<AppearanceSettingsPanel />);
 

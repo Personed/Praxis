@@ -40,3 +40,23 @@ export const COLOR_PALETTE = {
 
 export type ColorPaletteFamily = keyof typeof COLOR_PALETTE;
 export type ColorPaletteStep = keyof (typeof COLOR_PALETTE)["paper"];
+
+/** Horizonte window and webview colors. Keep the shared illustration scales independent. */
+export const HORIZONTE = {
+  dark: {
+    canvas: "#0e1014",
+    panel: "#12151a",
+    surface: "#181c22",
+    fg: "#f4f4f5",
+    accent: "#ff7041",
+    link: "#ff8259",
+  },
+  light: {
+    canvas: "#fbfbfc",
+    panel: "#f1f2f5",
+    surface: "#ffffff",
+    fg: "#1b1d23",
+    accent: "#f86737",
+    link: "#b13b13",
+  },
+} as const;

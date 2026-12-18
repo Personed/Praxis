@@ -164,40 +164,40 @@ describe("new look tokens: values", () => {
     ];
     const table = (theme: Theme) => Object.fromEntries(names.map((n) => [n, raw(theme, n)]));
     expect(table("dark")).toEqual({
-      "--color-canvas": "#1F1E1C",
-      "--color-panel": "#252420",
-      "--color-surface": "#292825",
-      "--color-elevated": "#252420",
-      "--color-fg": "#F3F1EC",
-      "--color-fg-muted": "#D9D7D2",
-      "--color-fg-subtle": "#BFBDB9",
-      "--color-fg-faint": "#888681",
-      "--color-accent": "#E2664B",
-      "--color-accent-hover": "#EC7E65",
-      "--color-accent-active": "#FFA28C",
-      "--color-focus-ring": "#EC7E65",
-      "--color-link": "#FFA28C",
-      "--color-success": "#34C38F",
-      "--color-danger": "#F06A6A",
+      "--color-canvas": "#0E1014",
+      "--color-panel": "#12151A",
+      "--color-surface": "#181C22",
+      "--color-elevated": "#181C22",
+      "--color-fg": "#F4F4F5",
+      "--color-fg-muted": "#C3C7D0",
+      "--color-fg-subtle": "#979EAC",
+      "--color-fg-faint": "#868C9B",
+      "--color-accent": "#FF7041",
+      "--color-accent-hover": "#FF8259",
+      "--color-accent-active": "#FFAF8A",
+      "--color-focus-ring": "#FF8259",
+      "--color-link": "#FF8259",
+      "--color-success": "#6DD9AC",
+      "--color-danger": "#FF887D",
       "--status-warning": "#F2B84B",
       "--color-dialog-warning": "#F2B84B",
     });
     expect(table("light")).toEqual({
-      "--color-canvas": "#F3F1EC",
-      "--color-panel": "#EDEBE6",
-      "--color-surface": "#F8F7F4",
-      "--color-elevated": "#F8F7F4",
-      "--color-fg": "#1F1E1C",
-      "--color-fg-muted": "#3B3A38",
-      "--color-fg-subtle": "#535250",
-      "--color-fg-faint": "#6D6C69",
-      "--color-accent": "#E2664B",
-      "--color-accent-hover": "#EC7E65",
-      "--color-accent-active": "#FFA28C",
-      "--color-focus-ring": "#B1432C",
-      "--color-link": "#B1432C",
-      "--color-success": "#138A5E",
-      "--color-danger": "#D23B3B",
+      "--color-canvas": "#FBFBFC",
+      "--color-panel": "#F1F2F5",
+      "--color-surface": "#FFFFFF",
+      "--color-elevated": "#FFFFFF",
+      "--color-fg": "#1B1D23",
+      "--color-fg-muted": "#484F5E",
+      "--color-fg-subtle": "#565E6D",
+      "--color-fg-faint": "#6C7584",
+      "--color-accent": "#F86737",
+      "--color-accent-hover": "#FF8259",
+      "--color-accent-active": "#FFAF8A",
+      "--color-focus-ring": "#B13B13",
+      "--color-link": "#B13B13",
+      "--color-success": "#127955",
+      "--color-danger": "#BB4338",
       "--status-warning": "#A76500",
       "--color-dialog-warning": "#8A5300",
     });
@@ -229,11 +229,11 @@ describe("new look tokens: values", () => {
     expect(light).not.toMatch(/--glass-alpha-/);
   });
 
-  it("(b) one accent: Coral 500, shared by send and Build, with readable dark-on-coral text", () => {
+  it("(b) one orange fill per theme for send and Build, with readable dark text", () => {
     for (const theme of THEMES) {
-      expect(raw(theme, "--color-accent"), `${theme} accent is Coral 500`).toBe("#E2664B");
+      expect(raw(theme, "--color-accent")).toBe(theme === "dark" ? "#FF7041" : "#F86737");
       expect(raw(theme, "--color-build")).toBe(raw(theme, "--color-accent"));
-      expect(color(theme, "--color-on-accent")).toEqual([0x1f, 0x1e, 0x1c]);
+      expect(color(theme, "--color-on-accent")).toEqual([0x17, 0x14, 0x14]);
       for (const name of ["--color-accent", "--color-focus-ring", "--color-link"]) {
         const [r, g, b] = color(theme, name);
         expect(r, `${theme} ${name} is coral`).toBeGreaterThan(Math.max(g, b));
@@ -543,8 +543,8 @@ describe("new look tokens: opacity floor over any desktop (v0.1.11)", () => {
       ),
     ).toBeLessThan(2.9);
     expect(
-      ratio("dark", "--color-fg-faint", surfaces("dark", 0.82, 0.86).overlay, [WHITE]),
-    ).toBeLessThan(3);
+      ratio("dark", "--color-fg-subtle", surfaces("dark", 0.82, 0.86).overlay, [WHITE]),
+    ).toBeLessThan(4.5);
     // Tight: one point less on either tier fails somewhere.
     const fails = (c: number, o: number) =>
       THEMES.some((theme) =>

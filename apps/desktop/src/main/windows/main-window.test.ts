@@ -160,7 +160,7 @@ describe("main window renderer target and redirects", () => {
       roundedCorners: true,
       backgroundMaterial: "mica",
       titleBarStyle: "hidden",
-      titleBarOverlay: { color: "#00000000", symbolColor: "#1f1e1c", height: 36 },
+      titleBarOverlay: { color: "#00000000", symbolColor: "#1b1d23", height: 36 },
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
   });

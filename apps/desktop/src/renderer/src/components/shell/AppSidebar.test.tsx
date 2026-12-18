@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { domMax, LazyMotion } from "motion/react";
 import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
@@ -149,8 +149,8 @@ describe("AppSidebar", () => {
     expect(screen.getByTestId("context-sidebar").textContent).toContain("Chat list");
   });
 
-  it("reserves 284px pinned and 92px unpinned, so hover never reflows main", () => {
-    expect(appSidebarReservedWidth(true)).toBe(284);
+  it("reserves 278px pinned and 92px unpinned, so hover never reflows main", () => {
+    expect(appSidebarReservedWidth(true)).toBe(278);
     expect(appSidebarReservedWidth(false)).toBe(92);
     renderSidebar({ pinned: false });
     expect(screen.getByTestId("app-sidebar").style.width).toBe("92px");

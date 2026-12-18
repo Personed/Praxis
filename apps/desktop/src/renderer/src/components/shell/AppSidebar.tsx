@@ -5,20 +5,14 @@ import { cn } from "../../lib/cn";
 import { useShellText } from "../../lib/shellText";
 import { ICON, ICON_STROKE } from "../../lib/uiDensity";
 import { ModusBot } from "../ui/ModusBot";
-import {
-  NAV_RAIL_COLLAPSED_WIDTH,
-  NAV_RAIL_EXPANDED_WIDTH,
-  NavRail,
-  NavRailReveal,
-  useNavRail,
-} from "../ui/NavRail";
+import { NAV_RAIL_COLLAPSED_WIDTH, NavRail, NavRailReveal, useNavRail } from "../ui/NavRail";
 import type { PrimaryDestination } from "./navigation-state";
 import { useSidebarRefraction } from "./useSidebarRefraction";
 
 export type AppSidebarProps = {
   active: PrimaryDestination;
   onNavigate(destination: PrimaryDestination): void;
-  /** Pinned = always 260px and in the layout; unpinned = 68px rail that expands on hover. */
+  /** Pinned = always 278px and in the layout; unpinned = 68px rail that expands on hover. */
   pinned: boolean;
   onPinnedChange(pinned: boolean): void;
   onNewMessage(): void;
@@ -56,13 +50,13 @@ export function writeSidebarPinned(pinned: boolean): void {
   }
 }
 
-/** Width the layout reserves for the floating sidebar plus its 12px gutters. */
+/** Only the floating rail has 12px gutters. Hovering does not reflow main. */
 export function appSidebarReservedWidth(pinned: boolean): number {
-  return (pinned ? NAV_RAIL_EXPANDED_WIDTH : NAV_RAIL_COLLAPSED_WIDTH) + 24;
+  return pinned ? 278 : NAV_RAIL_COLLAPSED_WIDTH + 24;
 }
 
 /**
- * The single left sidebar: one navigation rail (68px icons, 260px expanded)
+ * The single left sidebar: one navigation rail (68px icons, 278px pinned)
  * holding the primary actions, the contextual list and Settings.
  */
 export function AppSidebar({
@@ -85,6 +79,7 @@ export function AppSidebar({
       ref={slotRef}
       className="app-sidebar-slot relative h-full shrink-0"
       data-destination={active}
+      data-traffic-lights={trafficLightClearance || undefined}
       data-pinned={pinned ? "true" : "false"}
       data-shell-layer="app-sidebar"
       data-testid="app-sidebar"
@@ -154,7 +149,7 @@ function Brand({
 }) {
   const { expanded, motion } = useNavRail();
   return (
-    <div className="flex h-8 shrink-0 items-center" data-testid="app-rail-brand">
+    <div className="flex h-8 shrink-0 items-center" data-testid="app-rail-brand" data-rail-brand="">
       <button
         aria-expanded={expanded}
         aria-label={pinLabel}

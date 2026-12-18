@@ -569,6 +569,7 @@ export function SettingsPanel({
 
       <main
         className="settings-content surface-main scroll-thin min-h-0 min-w-0 flex-1 overflow-y-auto"
+        data-settings-page={activeSection}
         ref={contentScrollRef}
       >
         <ContentTransition

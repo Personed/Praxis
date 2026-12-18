@@ -120,7 +120,6 @@ import { reportRendererStartup } from "./startup-report";
  * this is always reserved — the chat can't be crushed to an unreadable sliver.
  */
 const MAIN_MIN_WIDTH = 480;
-const WORKSPACE_GUTTER = 8;
 const loadChatPane = () => import("../features/agent/ChatPane");
 const loadInspector = () => import("../features/inspector/Inspector");
 const loadSettingsPanel = () => import("../features/settings/SettingsPanel");
@@ -1127,7 +1126,7 @@ export function App() {
 
   // Each panel may grow only until the OTHER panel + main's reserved floor are
   // accounted for. Until the row is measured, allow the panels' own caps.
-  // sidebarOpen = pinned open (300px, in the layout); unpinned = 60px hover rail.
+  // Pinned navigation is flush with main. Hover expansion overlays the workspace.
   // A pinned sidebar that would crush main falls back to the rail.
   const showInspectorForRoute = primaryNavigation.active === "direct-messages" && hasSession;
   const inspectorRequested = showInspectorForRoute && inspectorOpen;
@@ -1136,23 +1135,20 @@ export function App() {
     layoutWidth >=
       appSidebarReservedWidth(true) +
         MAIN_MIN_WIDTH +
-        WORKSPACE_GUTTER * 3 +
-        (inspectorRequested ? INSPECTOR_MIN_WIDTH + WORKSPACE_GUTTER : 0);
+        (inspectorRequested ? INSPECTOR_MIN_WIDTH : 0);
   const responsiveSidebarOpen = sidebarOpen && sidebarFits;
   const sidebarSpace = appSidebarReservedWidth(responsiveSidebarOpen);
   const inspectorSpace = inspectorRequested ? inspectorWidth : 0;
-  const workspaceChrome = WORKSPACE_GUTTER * (inspectorSpace > 0 ? 4 : 3);
-  const mainSpace = MAIN_MIN_WIDTH + workspaceChrome;
   const inspectorFits =
-    layoutWidth === 0 || layoutWidth >= sidebarSpace + inspectorWidth + mainSpace;
+    layoutWidth === 0 || layoutWidth >= sidebarSpace + inspectorWidth + MAIN_MIN_WIDTH;
   const responsiveInspectorOpen = showInspectorForRoute && inspectorOpen && inspectorFits;
   const sidebarMaxWidth =
     layoutWidth > 0
-      ? Math.max(SIDEBAR_MIN_WIDTH, layoutWidth - inspectorSpace - mainSpace)
+      ? Math.max(SIDEBAR_MIN_WIDTH, layoutWidth - inspectorSpace - MAIN_MIN_WIDTH)
       : Number.POSITIVE_INFINITY;
   const inspectorMaxWidth =
     layoutWidth > 0
-      ? Math.max(INSPECTOR_MIN_WIDTH, layoutWidth - sidebarSpace - mainSpace)
+      ? Math.max(INSPECTOR_MIN_WIDTH, layoutWidth - sidebarSpace - MAIN_MIN_WIDTH)
       : Number.POSITIVE_INFINITY;
 
   // When the window (or the other panel) shrinks, pull an over-wide panel back
@@ -1235,7 +1231,14 @@ export function App() {
         <NativeSurfaceProvider>
           <ReviewHiddenOverlayController />
           <ImageViewerProvider>
-            <AppShell className="app-root" glassMode={nativeGlass ? "native" : "solid"}>
+            <AppShell
+              className={cn(
+                "app-root",
+                isTauriShell && "with-window-controls",
+                isMac && "with-traffic-lights",
+              )}
+              glassMode={nativeGlass ? "native" : "solid"}
+            >
               {isTauriShell ? <WindowControls /> : null}
               {/* Settings keeps a dedicated drag row. Conversation chrome uses the
                   main toolbar as the drag row so there is no empty band above the
@@ -1248,12 +1251,6 @@ export function App() {
                     isHomeStage && "home-stage-app-layout",
                   )}
                   ref={layoutRowRef}
-                  style={{
-                    gap: isHomeStage ? 0 : WORKSPACE_GUTTER,
-                    paddingTop: 0,
-                    paddingRight: isHomeStage ? 0 : WORKSPACE_GUTTER,
-                    paddingBottom: isHomeStage ? 0 : WORKSPACE_GUTTER,
-                  }}
                 >
                   {/* Kept mounted across navigation; the backdrop stops while hidden. */}
                   <div className="home-stage-layer" hidden={!isHomeStage}>
@@ -1454,7 +1451,7 @@ export function App() {
                           {visibleSession ? (
                             <div
                               className={cn(
-                                "pointer-events-none absolute inset-y-0 flex items-center justify-center",
+                                "session-heading pointer-events-none absolute inset-y-0 flex items-center justify-center",
                                 isTauriShell && !responsiveInspectorOpen
                                   ? topBarTier === "lg"
                                     ? "left-12 right-[334px]"
@@ -1621,15 +1618,12 @@ export function App() {
                               key="hero"
                               transition={swapTransition(tween("fast"), reduceMotion)}
                             >
-                              <div
-                                className="home-stage-composer pointer-events-auto relative z-10"
-                                data-home-composer
-                              >
-                                <div className="home-intro mb-5 flex flex-col items-center gap-2">
+                              <div className="home-toolbar">
+                                <div className="home-wordmark" aria-hidden="true">
                                   <ModusBot className="size-14" motionScale={0.45} />
-                                  <h1 className="text-center text-2xl font-semibold tracking-tight text-fg">
-                                    {homeText("shell.homeTitle")}
-                                  </h1>
+                                  Praxis
+                                </div>
+                                <div className="home-project-controls pointer-events-auto app-no-drag">
                                   <WorkspaceMenu
                                     activeWorkspace={activeWorkspace}
                                     workspaces={workspaces}
@@ -1637,6 +1631,19 @@ export function App() {
                                     onOpenFolder={() => void openWorkspace()}
                                     triggerClassName="app-no-drag flex h-7 min-w-0 max-w-[240px] items-center gap-1.5 rounded-md px-2 text-sm text-fg-muted transition-colors hover:bg-hover hover:text-fg"
                                   />
+                                  <HeroEnvironmentTray
+                                    branch={branch}
+                                    cwd={activeCwd}
+                                    onError={setSessionCreateError}
+                                  />
+                                </div>
+                              </div>
+                              <div
+                                className="home-stage-composer pointer-events-auto relative z-10"
+                                data-home-composer
+                              >
+                                <div className="home-intro mb-5 flex flex-col items-center gap-2">
+                                  <HomeHeading title={homeText("shell.homeTitle")} />
                                 </div>
                                 <HomeComposer
                                   canSubmit={canCreateSession}
@@ -1644,15 +1651,6 @@ export function App() {
                                   cwd={activeWorkspace?.rootPath}
                                   draft={heroDraft}
                                   onDraftChange={setHeroDraft}
-                                  footer={
-                                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                      <HeroEnvironmentTray
-                                        branch={branch}
-                                        cwd={activeCwd}
-                                        onError={setSessionCreateError}
-                                      />
-                                    </div>
-                                  }
                                   defaultModelId={model}
                                   heroModel={heroModel}
                                   onHeroModelChange={setHeroModel}
@@ -1888,5 +1886,16 @@ function WorkspaceMenu({
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
+  );
+}
+
+// Keep the translated heading intact for assistive technology and scripts without spaces.
+function HomeHeading({ title }: { title: string }) {
+  const split = title.lastIndexOf(" ") + 1;
+  return (
+    <h1 aria-label={title}>
+      {title.slice(0, split)}
+      <em>{title.slice(split)}</em>
+    </h1>
   );
 }

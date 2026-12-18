@@ -253,6 +253,7 @@
   "settings.customProvider.modelHeadersDescription": "Substitui ou estende os cabeçalhos do provedor para este modelo.",
   "settings.customProvider.modelHeadersEmpty": "Nenhum cabeçalho específico do modelo.",
   "settings.customProvider.modelHeadersTitle": "Cabeçalhos do modelo",
+  "settings.providerUi.singleModel": "1 modelo",
   "settings.providerUi.customBadge": "personalizado",
   "settings.providerUi.unofficial": "Não oficial",
   "settings.providerUi.pricingUnknown": "preço desconhecido",

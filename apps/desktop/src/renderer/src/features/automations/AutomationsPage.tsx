@@ -21,7 +21,7 @@ import type { AgentInfo, ModelInfo, WorkspaceInfo } from "../../../../shared/con
 import { SelectControl } from "../../components/ui/SelectControl";
 import { cn } from "../../lib/cn";
 import { useShellText } from "../../lib/shellText";
-import { usePortuguese } from "../../lib/uiLocale";
+import { usePortuguese, useUiLocale } from "../../lib/uiLocale";
 import { ContextModules } from "../contextual/ContextModules";
 
 type AutomationApi = ModusApi["automations"];
@@ -65,6 +65,7 @@ export function AutomationsPage({
 }) {
   const t = useShellText();
   const pt = usePortuguese();
+  const locale = useUiLocale();
   const [screen, setScreen] = useState<Screen>({ kind: "list" });
   const [definitions, setDefinitions] = useState<AutomationDefinition[]>([]);
   const [history, setHistory] = useState<AutomationHistoryState | null>(null);
@@ -436,6 +437,10 @@ export function AutomationsPage({
     );
   }
 
+  const commonZone = definitions.every((row) => row.timeZone === definitions[0]?.timeZone)
+    ? definitions[0]?.timeZone
+    : undefined;
+
   return (
     <PageFrame
       actions={
@@ -444,7 +449,13 @@ export function AutomationsPage({
         </button>
       }
       title={t("automation.title")}
-      subtitle={t("automation.subtitle")}
+      sectionLabel={`Praxis     /     ${t("shell.routines")}`}
+      subtitle={
+        <>
+          {t("automation.subtitle")}
+          {commonZone ? <span className="automation-zone">{commonZone}</span> : null}
+        </>
+      }
     >
       {error ? <InlineError>{error}</InlineError> : null}
       {loading ? (
@@ -454,33 +465,50 @@ export function AutomationsPage({
           <p className="text-sm text-fg-muted">{t("automation.empty")}</p>
         </div>
       ) : (
-        <ul className="-mx-3 flex flex-col gap-1">
-          {definitions.map((definition) => (
-            <li key={definition.id}>
-              <button
-                className="flex w-full min-w-0 items-center gap-3 rounded-lg px-3 py-4 text-left outline-none transition-colors hover:bg-hover/40 focus-visible:ring-2 focus-visible:ring-focus-ring/35"
-                onClick={() => setScreen({ kind: "detail", id: definition.id })}
-                type="button"
-              >
-                <span
-                  className={cn(
-                    "size-1.5 shrink-0 rounded-full",
-                    definition.enabled ? "bg-accent" : "bg-fg-muted/40",
-                  )}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-fg">
-                    {definition.name}
+        <ul className="automation-list">
+          {definitions.map((definition) => {
+            const { time, repeat } = scheduleDisplay(
+              definition.schedule,
+              definition.timeZone,
+              t,
+              locale,
+            );
+            const workspace = workspaceName(workspaces, definition.workspaceId);
+            const agent = agentName(agents, definition.agentId);
+            return (
+              <li key={definition.id}>
+                <button
+                  className="flex w-full min-w-0 items-center text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring/35"
+                  data-active={definition.enabled}
+                  onClick={() => setScreen({ kind: "detail", id: definition.id })}
+                  type="button"
+                >
+                  <span className="automation-clock">
+                    {time}
+                    <small>{repeat}</small>
                   </span>
-                  <span className="mt-1 block truncate text-xs text-fg-muted">
-                    {describeSchedule(definition.schedule, definition.timeZone)} ·{" "}
+                  <span className="automation-data min-w-0 flex-1">
+                    <span className="block truncate" title={definition.name}>
+                      {definition.name}
+                    </span>
+                    <span
+                      className="block truncate"
+                      title={[workspace, agent, definition.timeZone].join(" / ")}
+                    >
+                      {workspace}
+                      {"   /   "}
+                      {agent}
+                      {commonZone ? null : `   /   ${definition.timeZone}`}
+                    </span>
+                  </span>
+                  <span className="automation-state">
                     {definition.enabled ? t("automation.enabled") : t("automation.paused")}
                   </span>
-                </span>
-                <IconChevronRight aria-hidden size={16} className="shrink-0 text-fg-muted" />
-              </button>
-            </li>
-          ))}
+                  <IconChevronRight aria-hidden size={16} className="shrink-0 text-fg-muted" />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </PageFrame>
@@ -492,6 +520,7 @@ function PageFrame({
   back,
   backLabel,
   children,
+  sectionLabel,
   subtitle,
   title,
   t,
@@ -500,12 +529,16 @@ function PageFrame({
   back?: () => void;
   backLabel?: string;
   children: React.ReactNode;
-  subtitle?: string;
+  sectionLabel?: string;
+  subtitle?: React.ReactNode;
   title: string;
   t?: ReturnType<typeof useShellText>;
 }) {
   return (
-    <main className="scroll-thin min-h-0 flex-1 overflow-y-auto px-6 py-7 sm:px-10">
+    <main
+      data-automation-overview={sectionLabel ? true : undefined}
+      className="scroll-thin min-h-0 flex-1 overflow-y-auto px-6 py-7 sm:px-10"
+    >
       <div className="mx-auto w-full max-w-3xl">
         <header className="mb-6 flex min-h-9 items-start justify-between gap-3">
           <div className="min-w-0">
@@ -518,7 +551,9 @@ function PageFrame({
                 <IconArrowLeft size={14} /> {backLabel ?? t?.("automation.back")}
               </button>
             ) : null}
-            <h1 className="text-lg font-medium text-fg">{title}</h1>
+            <h1 data-section-label={sectionLabel} className="text-lg font-medium text-fg">
+              {title}
+            </h1>
             {subtitle ? <p className="mt-1 text-sm text-fg-muted">{subtitle}</p> : null}
           </div>
           {actions}
@@ -833,6 +868,38 @@ function workspaceName(workspaces: WorkspaceInfo[], id: string): string {
 
 function agentName(agents: AgentInfo[], id: string | null): string {
   return id ? (agents.find((agent) => agent.id === id)?.name ?? "—") : "Praxis";
+}
+
+function scheduleDisplay(
+  schedule: AutomationSchedule,
+  timeZone: string,
+  t: ReturnType<typeof useShellText>,
+  locale: string | undefined,
+) {
+  if (schedule.kind === "once") {
+    try {
+      const date = new Date(schedule.at);
+      return {
+        time: date.toLocaleTimeString(locale, {
+          timeZone,
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23",
+        }),
+        repeat: date.toLocaleDateString(locale, { timeZone, dateStyle: "short" }),
+      };
+    } catch {
+      // An older installation may not know the schedule's IANA zone.
+      return { time: t("automation.once"), repeat: schedule.at };
+    }
+  }
+  const repeat =
+    schedule.kind === "daily"
+      ? t("automation.everyDay")
+      : schedule.daysOfWeek
+          .map((day) => t(`automation.weekday.${day}` as Parameters<typeof t>[0]))
+          .join(", ");
+  return { time: schedule.localTime, repeat };
 }
 
 function describeSchedule(schedule: AutomationSchedule, timeZone: string): string {

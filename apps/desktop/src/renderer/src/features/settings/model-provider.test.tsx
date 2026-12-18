@@ -202,6 +202,20 @@ function renderInterstitial(opts: {
   };
 }
 
+describe("Horizonte provider cards", () => {
+  it.each([
+    [0, "0 models"],
+    [1, "1 model"],
+    [55, "55 models"],
+  ] as const)("shows the actual count of %i models without dropping provider details", (modelCount, label) => {
+    const row = commandcodeProvider({ modelCount });
+    const html = renderRow(row);
+    expect(html).toContain(`class="provider-count">${label}</span>`);
+    expect(html).toContain("API key");
+    expect(html).toContain("pricing unknown");
+  });
+});
+
 describe("Command Code catalog copy", () => {
   it("states model count, API-key method, and pricing availability before connection", () => {
     const row = commandcodeProvider();
