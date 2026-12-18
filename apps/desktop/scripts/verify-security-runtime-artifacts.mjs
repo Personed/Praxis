@@ -9,13 +9,9 @@ import { join } from "node:path";
 
 const dir = process.argv[2] ?? "packaged-security-probe/diagnostics";
 const variants = ["baseline", "no-unsafe-eval", "no-localhost-wildcard"];
-const terminalTypes = new Set([
-  "doom-game-ready",
-  "doom-ready-indirect",
-  "doom-error",
-  "doom-timeout",
-  "doom-activation-error",
-]);
+const expectedPolicy = JSON.parse(
+  readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8"),
+).app.security.csp;
 
 function fail(message) {
   console.error(`security runtime artifact gate failed: ${message}`);
@@ -54,7 +50,6 @@ for (const variant of variants) {
     rendererMeasured: true,
     sidecarWebSocketMeasured: true,
     variantApplied: true,
-    doomMeasured: true,
     probeComplete: true,
     measurementComplete: true,
   })) {
@@ -88,25 +83,14 @@ for (const variant of variants) {
       }
     });
   const types = new Set(events.map((event) => event.type));
-  for (const type of ["probe-init", "csp-effective", "doom-csp-effective", "probe-complete"]) {
+  for (const type of ["probe-init", "csp-effective", "probe-complete"]) {
     if (!types.has(type)) fail(`${label}: events artifact missing ${type}`);
   }
-  const cspVariantApplied = (policyValue, doom) => {
-    const policy = String(policyValue ?? "");
-    const hasUnsafeEval = policy.includes("'unsafe-eval'");
-    const hasWsLocalhost = policy.includes("ws://localhost:*");
-    const hasHttpLocalhost = policy.includes("http://localhost:*");
-    const loopbackRemoved = doom ? !hasWsLocalhost : !hasWsLocalhost && !hasHttpLocalhost;
-    if (variant === "no-unsafe-eval") return !hasUnsafeEval && loopbackRemoved;
-    return hasUnsafeEval && loopbackRemoved;
-  };
   const mainEffective = events.find((event) => event.type === "csp-effective")?.details ?? {};
-  const doomEffective = events.find((event) => event.type === "doom-csp-effective")?.details ?? {};
   if (
     mainEffective.present !== true ||
-    doomEffective.present !== true ||
-    !cspVariantApplied(mainEffective.policy, false) ||
-    !cspVariantApplied(doomEffective.policy, true)
+    typeof mainEffective.policy !== "string" ||
+    mainEffective.policy !== expectedPolicy
   ) {
     fail(`${label}: effective CSP does not prove requested variant ${variant}`);
   }
@@ -125,35 +109,32 @@ for (const variant of variants) {
   ) {
     fail(`${label}: events artifact missing sidecar websocket outcome`);
   }
-  if (![...terminalTypes].some((type) => types.has(type))) {
-    fail(`${label}: events artifact missing Doom terminal outcome`);
+  if (
+    !types.has("renderer-boot") ||
+    types.has("renderer-boot-timeout") ||
+    !types.has("sidecar-websocket-open") ||
+    evidence.rendererBoot !== true ||
+    evidence.sidecarWebSocketOpen !== true
+  ) {
+    fail(
+      `${label}: production renderer/websocket did not positively boot without localhost wildcard`,
+    );
   }
-  if (variant === "baseline" || variant === "no-localhost-wildcard") {
-    if (evidence.rendererBoot !== true || evidence.sidecarWebSocketOpen !== true) {
-      fail(
-        `${label}: production renderer/websocket did not positively boot without localhost wildcard`,
-      );
-    }
-    if (
-      evidence.cspViolations?.some?.((violation) =>
-        String(violation?.effectiveDirective ?? "").includes("connect-src"),
-      )
-    ) {
-      fail(`${label}: connect-src violation recorded without localhost wildcard`);
-    }
-    if (
-      evidence.doomSupport?.offscreenCanvas === true &&
-      evidence.doomSupport?.jspi === true &&
-      evidence.doomGameReady !== true
-    ) {
-      fail(`${label}: supported Doom runtime did not reach game-ready`);
-    }
+  if (
+    evidence.cspViolations?.some?.((v) =>
+      String(v?.effectiveDirective ?? "").includes("connect-src"),
+    ) ||
+    events.some(
+      (event) =>
+        event.type === "csp-violation" &&
+        String(event.details?.effectiveDirective ?? "").includes("connect-src"),
+    )
+  ) {
+    fail(`${label}: connect-src violation recorded without localhost wildcard`);
   }
   console.log(
-    `security-runtime-artifact=${variant} events=${events.length} renderer=${String(evidence.rendererBoot)} wsOpen=${String(evidence.sidecarWebSocketOpen)} doom=${String(evidence.doomTerminalState)} gameReady=${String(evidence.doomGameReady)}`,
+    `security-runtime-artifact=${variant} events=${events.length} renderer=${String(evidence.rendererBoot)} wsOpen=${String(evidence.sidecarWebSocketOpen)}`,
   );
 }
 
-console.log(
-  "security runtime artifact gate passed: renderer, websocket, CSP violations and Doom outcomes retained",
-);
+console.log("security runtime artifact gate passed: renderer, websocket and CSP evidence retained");

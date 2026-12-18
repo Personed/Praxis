@@ -13,7 +13,7 @@ const PROBE_TEXT = "modus-packaged-security-probe-v1";
 
 const EXPECTED_CSP_DIRECTIVES: Record<string, string[]> = {
   "default-src": ["'self'"],
-  "script-src": ["'self'", "'unsafe-eval'"],
+  "script-src": ["'self'"],
   "style-src": ["'self'", "'unsafe-inline'"],
   "connect-src": [
     "'self'",
@@ -23,7 +23,7 @@ const EXPECTED_CSP_DIRECTIVES: Record<string, string[]> = {
     "ws://127.0.0.1:*",
   ],
   "worker-src": ["'self'", "blob:"],
-  "frame-src": ["modus-game://home", "'self'"],
+  "frame-src": ["'self'"],
   "img-src": ["'self'", "data:", "blob:", "https:"],
   "font-src": ["'self'", "data:"],
   "object-src": ["'none'"],
@@ -51,12 +51,7 @@ export type SecurityRuntimeEvidence = {
   sidecarWebSocketMeasured: boolean;
   cspViolations: Record<string, unknown>[];
   effectiveCsp: Record<string, unknown>;
-  doomEffectiveCsp: Record<string, unknown>;
   variantApplied: boolean;
-  doomSupport: Record<string, unknown>;
-  doomGameReady: boolean;
-  doomTerminalState: string;
-  doomMeasured: boolean;
   probeComplete: boolean;
   measurementComplete: boolean;
   requiredSignalsMissing: string[];
@@ -93,14 +88,6 @@ export function summarizeSecurityRuntimeEvents(
     .filter((event) => event.type === "csp-violation")
     .slice(0, 10)
     .map((event) => detailObject(event.details));
-  const terminalTypes = [
-    "doom-game-ready",
-    "doom-ready-indirect",
-    "doom-error",
-    "doom-timeout",
-    "doom-activation-error",
-  ];
-  const doomTerminalState = terminalTypes.find((type) => types.has(type)) ?? "missing";
   const sidecarWebSocketErrorCount = events.filter(
     (event) => event.type === "sidecar-websocket-error",
   ).length;
@@ -113,23 +100,11 @@ export function summarizeSecurityRuntimeEvents(
       String(detailObject(event.details).effectiveDirective ?? "").includes("connect-src"),
   );
   const effectiveCsp = detailsByType("csp-effective");
-  const doomEffectiveCsp = detailsByType("doom-csp-effective");
-  const variant = options.variant ?? "baseline";
-  const cspVariantApplied = (policyValue: unknown, doom: boolean) => {
-    const policy = String(policyValue ?? "");
-    if (!policy) return false;
-    const hasUnsafeEval = policy.includes("'unsafe-eval'");
-    const hasWsLocalhost = policy.includes("ws://localhost:*");
-    const hasHttpLocalhost = policy.includes("http://localhost:*");
-    const loopbackRemoved = doom ? !hasWsLocalhost : !hasWsLocalhost && !hasHttpLocalhost;
-    if (variant === "no-unsafe-eval") return !hasUnsafeEval && loopbackRemoved;
-    return hasUnsafeEval && loopbackRemoved;
-  };
+  // All three launch modes must now enforce the same strict production policy.
   const variantApplied =
     effectiveCsp.present === true &&
-    doomEffectiveCsp.present === true &&
-    cspVariantApplied(effectiveCsp.policy, false) &&
-    cspVariantApplied(doomEffectiveCsp.policy, true);
+    typeof effectiveCsp.policy === "string" &&
+    evaluateCspContent(effectiveCsp.policy).valid;
   const rendererMeasured = types.has("renderer-boot") || types.has("renderer-boot-timeout");
   const sidecarWebSocketMeasured =
     types.has("sidecar-websocket-open") ||
@@ -139,11 +114,9 @@ export function summarizeSecurityRuntimeEvents(
   const requiredSignalsMissing = [
     types.has("probe-init") ? undefined : "probe-init",
     types.has("csp-effective") ? undefined : "csp-effective",
-    types.has("doom-csp-effective") ? undefined : "doom-csp-effective",
     variantApplied ? undefined : "csp-variant-application",
     rendererMeasured ? undefined : "renderer-boot-outcome",
     sidecarWebSocketMeasured ? undefined : "sidecar-websocket-outcome",
-    doomTerminalState === "missing" ? "doom-terminal" : undefined,
     types.has("probe-complete") ? undefined : "probe-complete",
   ].filter((value): value is string => Boolean(value));
   return {
@@ -160,12 +133,7 @@ export function summarizeSecurityRuntimeEvents(
     sidecarWebSocketMeasured,
     cspViolations: violations,
     effectiveCsp,
-    doomEffectiveCsp,
     variantApplied,
-    doomSupport: detailsByType("doom-support"),
-    doomGameReady: types.has("doom-game-ready"),
-    doomTerminalState,
-    doomMeasured: doomTerminalState !== "missing",
     probeComplete: types.has("probe-complete"),
     measurementComplete: requiredSignalsMissing.length === 0,
     requiredSignalsMissing,
@@ -189,7 +157,8 @@ async function waitForSecurityRuntimeEvidence(eventsPath: string, variant: strin
       variant,
       eventsPathPresent: existsSync(eventsPath),
     });
-    if (summary.probeComplete) return summary;
+    // Individual HTTP requests can arrive out of order.
+    if (summary.measurementComplete) return summary;
     await sleep(250);
   }
   return summary;
@@ -233,6 +202,10 @@ export function evaluatePackagedCsp(html: string): CspEvaluation {
   const tag = html.match(/<meta\s+[^>]*http-equiv=["']Content-Security-Policy["'][^>]*>/i)?.[0];
   const contentMatch = tag?.match(/content\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
   const content = contentMatch?.[1] ?? contentMatch?.[2];
+  return evaluateCspContent(content);
+}
+
+function evaluateCspContent(content: string | undefined): CspEvaluation {
   if (!content) {
     return {
       present: false,
@@ -343,12 +316,12 @@ export async function runPackagedSecurityProbe(log: (line: string) => void = con
         scriptSrcUnsafeEval: {
           decision: "measured-by-runtime-probe",
           evidence:
-            "runtimeEvidence records baseline and no-unsafe-eval renderer/CSP/Doom outcomes; the unsafe-eval decision remains measurement-only",
+            "The packaged and effective renderer policies require self-hosted scripts without unsafe-eval.",
         },
         connectSrcLoopback: {
           decision: "measured-by-runtime-probe",
           evidence:
-            "runtimeEvidence records renderer boot, sidecar WebSocket, CSP violation and Doom outcomes with localhost wildcard sources removed from the production CSP",
+            "runtimeEvidence records renderer boot, sidecar WebSocket and CSP violation outcomes with localhost wildcard sources removed from the production CSP",
         },
       },
       runtimeEvidence,

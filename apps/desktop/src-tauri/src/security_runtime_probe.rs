@@ -55,20 +55,9 @@ fn valid_event(body: &str) -> bool {
     "renderer-boot-timeout",
     "csp-violation",
     "csp-effective",
-    "doom-csp-effective",
     "sidecar-websocket-open",
     "sidecar-websocket-error",
     "sidecar-websocket-close",
-    "doom-frame-started",
-    "doom-support",
-    "doom-activation-dispatched",
-    "doom-activation-error",
-    "doom-state",
-    "doom-game-ready",
-    "doom-ready-indirect",
-    "doom-runtime-error",
-    "doom-error",
-    "doom-timeout",
     "probe-complete",
   ];
   if body.len() > EVENT_BODY_LIMIT || body.contains("token=") {
@@ -138,7 +127,8 @@ mod tests {
     assert!(PROBE_SCRIPT.contains("csp-effective"));
     assert!(PROBE_SCRIPT.contains("sidecar-websocket-open"));
     assert!(PROBE_SCRIPT.contains("new Proxy(NativeWebSocket"));
-    assert!(PROBE_SCRIPT.contains("doom-game-ready"));
+    assert!(PROBE_SCRIPT.contains("renderer-and-sidecar"));
+    assert!(!PROBE_SCRIPT.contains("createElement"));
     assert!(PROBE_SCRIPT.contains("probe-complete"));
   }
 

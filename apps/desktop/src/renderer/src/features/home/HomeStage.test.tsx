@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 describe("home stage", () => {
-  it("replaces the DOOM game with a decorative backdrop and keeps navigation", () => {
+  it("renders the decorative backdrop and keeps navigation", () => {
     const onToggleSidebar = vi.fn();
     render(<HomeStage sidebarOpen={false} onToggleSidebar={onToggleSidebar} />);
 
