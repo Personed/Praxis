@@ -319,10 +319,7 @@
           "ui": {
             "version": 1,
             "surface": "chat",
-            "blocks": [
-              "tests",
-              "changes"
-            ]
+            "blocks": ["tests", "changes"]
           }
         }
       ]
