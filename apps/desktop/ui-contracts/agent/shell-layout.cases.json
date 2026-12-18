@@ -2,12 +2,12 @@
   "version": 1,
   "cases": [
     {
-      "name": "pinned sidebar reserves 284px",
+      "name": "pinned sidebar reserves 278px",
       "operation": "reservedWidth",
       "input": {
         "pinned": true
       },
-      "expected": 284
+      "expected": 278
     },
     {
       "name": "unpinned sidebar reserves 92px",

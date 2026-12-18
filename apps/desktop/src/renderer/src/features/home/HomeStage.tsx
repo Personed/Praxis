@@ -58,7 +58,12 @@ export function HomeStage({
   const theme = useBackdropTheme();
   return (
     <div className="home-stage" data-testid="home-stage">
-      <HomeAsciiBackdrop active={active} reducedMotion={reducedMotion} theme={theme} />
+      <HomeAsciiBackdrop
+        active={active}
+        sidebarOpen={sidebarOpen}
+        reducedMotion={reducedMotion}
+        theme={theme}
+      />
       <div className="home-stage-drag app-drag" aria-hidden="true" data-tauri-drag-region />
       <button
         type="button"

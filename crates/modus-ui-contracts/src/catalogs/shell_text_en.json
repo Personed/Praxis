@@ -1,4 +1,11 @@
 {
+  "shell.pinned": "Pinned",
+  "shell.pinDrop": "Drop here to pin",
+  "shell.routines": "Routines",
+  "shell.preferences": "Preferences",
+  "shell.models": "Models",
+  "agent.preview": "Preview",
+  "automation.everyDay": "Every day",
   "shell.projects": "Projects",
   "shell.projectActions": "Project actions",
   "shell.openWorkspace": "Open workspace",

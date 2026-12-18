@@ -456,10 +456,9 @@ export function AgentDialog(props: AgentDialogProps) {
         void submit();
       }}
     >
-      {/* No visible title: the live avatar leads; the title stays for assistive tech. */}
       {surface === "dialog" ? (
         <>
-          <Dialog.Title className="sr-only">{title}</Dialog.Title>
+          <Dialog.Title className="agent-heading">{title}</Dialog.Title>
           {subtitle ? (
             <Dialog.Description className="sr-only">{subtitle}</Dialog.Description>
           ) : null}
@@ -467,7 +466,10 @@ export function AgentDialog(props: AgentDialogProps) {
       ) : (
         <h2 className="sr-only">{title}</h2>
       )}
-      <div className="relative flex items-center justify-center px-5 pt-6 pb-2">
+      <div
+        className="agent-preview relative flex items-center justify-center px-5 pt-6 pb-2"
+        data-caption={surface === "dialog" ? t("agent.preview") : undefined}
+      >
         {surface === "plain" ? (
           <button
             aria-label={t("agent.back")}
@@ -486,6 +488,7 @@ export function AgentDialog(props: AgentDialogProps) {
         <m.div
           animate={{ opacity: 1, scale: 1 }}
           data-testid="agent-dialog-preview"
+          data-avatar-preview=""
           initial={
             changed ? (reduceMotion ? { opacity: 0.4 } : { opacity: 0.6, scale: 0.86 }) : false
           }
@@ -657,7 +660,7 @@ export function AgentDialog(props: AgentDialogProps) {
         </div>
       ) : null}
 
-      <div className="mt-2 flex items-center justify-end gap-2 px-5 pt-3 pb-5">
+      <div className="agent-actions mt-2 flex items-center justify-end gap-2 px-5 pt-3 pb-5">
         {target?.footerNote ? (
           <span
             className="text-fg-faint text-xs tabular-nums"
@@ -701,7 +704,7 @@ export function AgentDialog(props: AgentDialogProps) {
     <Dialog.Root onOpenChange={onOpenChange} open={open}>
       <Dialog.Portal>
         <Dialog.Backdrop
-          className="dialog-scrim fixed inset-0 z-50"
+          className="agent-scrim dialog-scrim fixed inset-0 z-50"
           data-testid="agent-dialog-backdrop"
           render={
             <m.div
@@ -715,7 +718,7 @@ export function AgentDialog(props: AgentDialogProps) {
         <Dialog.Popup
           className={cn(
             "-translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 w-[min(500px,calc(100vw-2rem))]",
-            "origin-center overflow-hidden popup-chrome surface-dialog outline-none",
+            "agent-dialog origin-center overflow-hidden popup-chrome surface-dialog outline-none",
           )}
           initialFocus={nameRef}
           render={

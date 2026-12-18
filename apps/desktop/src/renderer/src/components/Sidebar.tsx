@@ -463,7 +463,7 @@ export function Sidebar({
       )}
     >
       {draggedId && pinnedSessions.length === 0 ? (
-        <div className="px-2 py-2 text-fg-muted text-xs">Drop here to pin</div>
+        <div className="px-2 py-2 text-fg-muted text-xs">{t("shell.pinDrop")}</div>
       ) : null}
       {section === "direct-messages" && pinnedSessions.length > 0 && (
         <>
@@ -473,7 +473,7 @@ export function Sidebar({
           >
             <span className="inline-flex items-center gap-1.5">
               <IconPin aria-hidden size={14} stroke={SB_STROKE} />
-              Pinned
+              {t("shell.pinned")}
             </span>
           </SectionHeader>
 
@@ -578,7 +578,7 @@ export function Sidebar({
           {...(fadeBottom ? { "data-fade-bottom": "" } : {})}
           ref={scrollFadeRef}
         >
-          <div className="mb-2 flex h-8 items-center gap-2 rounded-lg border border-hairline bg-elevated/70 px-2 text-fg-muted focus-within:border-focus-ring/45">
+          <div className="sidebar-search mb-2 flex h-8 items-center gap-2 rounded-lg border border-hairline bg-elevated/70 px-2 text-fg-muted focus-within:border-focus-ring/45">
             <IconSearch aria-hidden className="shrink-0" size={14} stroke={1.7} />
             <input
               aria-label={t("shell.sidebar.search")}
@@ -674,13 +674,14 @@ export function Sidebar({
                   preset="default"
                 >
                   <AnimatePresence initial={false}>
-                    {visibleProjectWorkspaces.map((workspace) => (
+                    {visibleProjectWorkspaces.map((workspace, index) => (
                       <m.div
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: motionOffset(-4, reduceMotion) }}
                         initial={{ opacity: 0, y: motionOffset(4, reduceMotion) }}
                         key={workspace.id}
                         data-workspace-drop={workspace.id}
+                        data-folder-accent={index % 3}
                         className={cn(
                           "rounded-md",
                           dropTarget?.dataset.workspaceDrop === workspace.id && "bg-hover",

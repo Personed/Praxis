@@ -1,4 +1,11 @@
 {
+  "shell.pinned": "已置顶",
+  "shell.pinDrop": "拖放到此处以置顶",
+  "shell.routines": "例行任务",
+  "shell.preferences": "偏好设置",
+  "shell.models": "模型",
+  "agent.preview": "预览",
+  "automation.everyDay": "每天",
   "shell.projects": "项目",
   "shell.projectActions": "项目操作",
   "shell.openWorkspace": "打开工作区",

@@ -20,7 +20,7 @@ import { describe, expect, it } from "vitest";
 /** "label or secondary text" bucket (#263). */
 const ANCHORS: Record<string, string[]> = {
   "../app/App.tsx": [">{workspace.rootPath}</span>"],
-  "../components/Sidebar.tsx": [">Drop here to pin</div>"],
+  "../components/Sidebar.tsx": ['>{t("shell.pinDrop")}</div>'],
   "../features/agent/RetryStatusBar.tsx": [">{`retrying"],
   "../features/agent/SearchToolCard.tsx": [">{result.source}</span>"],
   "../features/agent/Timeline.tsx": [

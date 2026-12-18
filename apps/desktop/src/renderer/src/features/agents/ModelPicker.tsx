@@ -159,6 +159,7 @@ export function ModelPicker({
         }
         aria-description={description}
         data-testid="model-picker-trigger"
+        data-agent-model=""
         data-value={value}
         disabled={disabled}
       >

@@ -68,6 +68,7 @@ export function SessionTitlePopover({
           open && "bg-active",
         )}
         data-testid="session-title-trigger"
+        data-session-title=""
         data-width-tier={tier}
         // The project folds into the tooltip below lg (as in the group header).
         title={tier === "lg" || !project ? session.title : `${session.title} · ${project}`}

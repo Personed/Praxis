@@ -183,7 +183,7 @@ fn pinned_sidebar_reserves_the_expanded_width_with_list_and_labels() {
     assert!(html.contains("class=\"app-sidebar-slot relative h-full shrink-0\""));
     assert!(html.contains("data-destination=\"direct-messages\""));
     assert!(html.contains("data-testid=\"app-sidebar\""));
-    assert!(html.contains("style=\"width: 284px;\""));
+    assert!(html.contains("style=\"width: 278px;\""));
     assert!(html.contains(
         "class=\"nav-rail app-context-sidebar flex h-full flex-col app-sidebar-rail justify-between gap-3 px-2 pb-2 pt-3\""
     ));

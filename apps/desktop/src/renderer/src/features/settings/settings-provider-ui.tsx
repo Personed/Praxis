@@ -90,6 +90,7 @@ export function ProviderRow({
   return (
     <m.button
       aria-current={active ? "true" : undefined}
+      data-provider-status={status}
       className={cn(
         "group grid min-h-11 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-md px-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring/50",
         active ? "bg-selected text-fg" : "text-fg-muted hover:bg-hover hover:text-fg",
@@ -111,8 +112,13 @@ export function ProviderRow({
             <UnofficialProviderMark>{t("settings.providerUi.unofficial")}</UnofficialProviderMark>
           ) : null}
         </span>
+        <span className="provider-count">
+          {provider.modelCount === 1
+            ? t("settings.providerUi.singleModel")
+            : t("settings.providerUi.summaryModelCount", { models: provider.modelCount })}
+        </span>
       </span>
-      <span className="flex items-center gap-2">
+      <span className="provider-status flex items-center gap-2">
         <ProviderStatusPill status={status} />
         <IconChevronRight
           className={cn(

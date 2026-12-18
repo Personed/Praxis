@@ -1,5 +1,6 @@
 /** Shared provider / connection UI (settings-provider-ui). */
 export const PROVIDER_UI_TEXT_EN = {
+  "settings.providerUi.singleModel": "1 model",
   "settings.providerUi.customBadge": "custom",
   "settings.providerUi.unofficial": "Unofficial",
   "settings.providerUi.pricingUnknown": "pricing unknown",
@@ -77,6 +78,7 @@ export const PROVIDER_UI_TEXT_EN = {
 } as const;
 
 export const PROVIDER_UI_TEXT_PT: Record<keyof typeof PROVIDER_UI_TEXT_EN, string> = {
+  "settings.providerUi.singleModel": "1 modelo",
   "settings.providerUi.customBadge": "personalizado",
   "settings.providerUi.unofficial": "Não oficial",
   "settings.providerUi.pricingUnknown": "preço desconhecido",

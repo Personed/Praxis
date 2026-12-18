@@ -40,13 +40,14 @@ describe("first-launch model chip", () => {
     expect(ring).toContain("outline-offset: 3px");
   });
 
-  it("light warning text clears 4.5:1 on the chip; the base danger token did not", () => {
+  it("the light warning and the Horizonte danger token both clear 4.5:1 on the chip", () => {
     const light = block(':root:not([data-theme="dark"]) .model-chip-warning');
     const fg = light.match(/--color-danger:\s*(#[0-9a-f]{6})/)?.[1] ?? "";
     for (const bg of LIGHT_CHIP_BGS) expect(ratio(fg, bg), `on ${bg}`).toBeGreaterThanOrEqual(4.5);
-    const base = tokensNew.match(/--color-danger:\s*#d23b3b/)?.[0];
-    expect(base, "light base token unchanged").toBeTruthy();
-    expect(ratio("#d23b3b", "#f7f7f7")).toBeLessThan(4.5);
+    const palette = tokensNew.slice(tokensNew.indexOf(':root[data-ui="new"][data-theme="light"]'));
+    const base = palette.match(/--color-danger:\s*(#[0-9a-f]{6})/)?.[1] ?? "";
+    for (const bg of LIGHT_CHIP_BGS)
+      expect(ratio(base, bg), `on ${bg}`).toBeGreaterThanOrEqual(4.5);
   });
 
   it("the warning-tone trigger carries both hooks", () => {

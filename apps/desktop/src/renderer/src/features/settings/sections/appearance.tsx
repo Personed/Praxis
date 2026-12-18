@@ -43,6 +43,7 @@ export function AppearanceSettingsPanel() {
                   if (next !== themeValue) setTheme(next);
                 }}
                 options={themeOptions}
+                themePreview
                 value={themeValue}
               />
             }
@@ -149,6 +150,7 @@ const TRANSPARENCY_OPTIONS: ReadonlyArray<SegmentOption<TransparencyPreference>>
 ];
 
 function Segmented<T extends string>({
+  themePreview = false,
   value,
   onChange,
   options,
@@ -158,12 +160,14 @@ function Segmented<T extends string>({
   value: T;
   onChange: (value: T) => void;
   options: ReadonlyArray<SegmentOption<T>>;
+  themePreview?: boolean;
   label: string;
   disabled?: boolean;
 }) {
   const t = useSettingsText();
   return (
     <SettingsSegmented
+      themePreview={themePreview}
       disabled={disabled}
       label={label}
       onChange={onChange}

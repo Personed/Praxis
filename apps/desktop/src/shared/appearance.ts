@@ -1,3 +1,4 @@
+import { HORIZONTE } from "./color-palette";
 import type { WindowAppearance } from "./window-appearance";
 
 /**
@@ -117,14 +118,14 @@ export const NEW_LOOK_SOLID_WINDOW_BACKGROUND: Record<
   Exclude<EffectiveTheme, "dark-plus">,
   string
 > = {
-  dark: "#1f1e1c",
-  light: "#f3f1ec",
+  dark: HORIZONTE.dark.canvas,
+  light: HORIZONTE.light.canvas,
 };
 
 /** Window-control glyph colour in the new look (mirrors --color-fg in tokens-new.css). */
 export const NEW_LOOK_WINDOW_SYMBOL_COLOR: Record<Exclude<EffectiveTheme, "dark-plus">, string> = {
-  dark: "#f3f1ec",
-  light: "#1f1e1c",
+  dark: HORIZONTE.dark.fg,
+  light: HORIZONTE.light.fg,
 };
 
 /** Solid window colour for a resolved appearance (look-aware). */

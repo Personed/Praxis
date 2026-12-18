@@ -2,6 +2,7 @@ import { m, useReducedMotion, type Variants } from "motion/react";
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { motionPreset, reducedFade, tween } from "../../lib/motion";
+import { useShellText } from "../../lib/shellText";
 
 /**
  * The Settings layout every page is built from. Minimal by rule (Gabriel,
@@ -47,15 +48,23 @@ export function SettingsNotice({
 }
 
 export function SettingsPageHeader({
+  models = false,
   actions,
   title,
 }: {
   actions?: ReactNode | undefined;
+  models?: boolean;
   title: string;
 }) {
+  const t = useShellText();
   return (
     <header className="flex flex-wrap items-center justify-between gap-4 pb-1">
-      <h2 className="min-w-0 text-base font-medium text-fg">{title}</h2>
+      <h2
+        data-section-label={`${t("shell.settings")}     /     ${t(models ? "shell.models" : "shell.preferences")}`}
+        className="min-w-0 text-base font-medium text-fg"
+      >
+        {title}
+      </h2>
       {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
     </header>
   );

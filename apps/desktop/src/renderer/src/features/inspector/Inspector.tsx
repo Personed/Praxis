@@ -185,6 +185,7 @@ function InspectorPanel({
   return (
     <section
       aria-label={label}
+      data-inspector-panel={label.toLowerCase()}
       className={cn(INSPECTOR_TAB_PANEL_CLASS, className)}
       hidden={!active}
     >

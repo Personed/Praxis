@@ -146,9 +146,9 @@ export function DesktopAssistDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/45" />
+        <Dialog.Backdrop className="desktop-assist-scrim fixed inset-0 z-50 bg-black/45" />
         <Dialog.Popup
-          className="-translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 flex max-h-[min(94vh,640px)] w-[min(520px,calc(100vw-2rem))] flex-col overflow-y-auto popup-chrome text-sm text-fg outline-none"
+          className="desktop-assist-dialog -translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 flex max-h-[min(94vh,640px)] w-[min(520px,calc(100vw-2rem))] flex-col overflow-y-auto popup-chrome text-sm text-fg outline-none"
           initialFocus={search}
         >
           <div className="flex items-center justify-between gap-2 px-4 pt-3">
@@ -196,7 +196,7 @@ export function DesktopAssistDialog({
           ) : snapshot ? (
             snapshot.items.length ? (
               <>
-                <div className="mx-3 flex shrink-0 items-center gap-2 rounded-xl border border-border bg-hover/40 px-2.5 py-1.5 focus-within:border-focus-ring">
+                <div className="desktop-assist-query mx-3 flex shrink-0 items-center gap-2 rounded-xl border border-border bg-hover/40 px-2.5 py-1.5 focus-within:border-focus-ring">
                   <input
                     className="min-w-0 flex-1 bg-transparent px-1 py-1 text-sm text-fg outline-none placeholder:text-fg-subtle"
                     placeholder={inspecting ? t.query : t.search}
@@ -231,7 +231,7 @@ export function DesktopAssistDialog({
                   </p>
                 ) : null}
                 {inspecting ? (
-                  <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-1.5 text-xs text-fg-muted">
+                  <div className="desktop-assist-options flex items-center justify-between gap-2 px-4 pt-3 pb-1.5 text-xs text-fg-muted">
                     <span>{t.controls}</span>
                     {canAsk && !sharing ? (
                       <button
@@ -303,7 +303,7 @@ export function DesktopAssistDialog({
                     </div>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between gap-2 border-border border-t px-4 py-3 text-xs text-fg-muted">
+                  <div className="desktop-assist-confirmation flex items-center justify-between gap-2 border-border border-t px-4 py-3 text-xs text-fg-muted">
                     <span>{recording ? t.voice : inspecting ? t.review : t.privacy}</span>
                     {recording ? (
                       <button className={button} type="button" onClick={dictation.cancel}>

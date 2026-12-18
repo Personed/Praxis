@@ -1,0 +1,60 @@
+@import "./horizonte-home.css";
+@import "./horizonte-workspace.css";
+@import "./horizonte-settings.css";
+@import "./horizonte-dialogs.css";
+
+/* The native glass tiers continue to come from app.css and tokens-new.css. */
+:root[data-ui="new"] {
+  --font-display: "Manrope Variable", var(--font-sans);
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --horizon-emphasis: #ffaf8a;
+  --horizon-shadow: 0 20px 56px -20px rgb(0 0 0 / 0.55);
+  --horizon-radius: 17px;
+}
+:root[data-ui="new"][data-theme="light"] {
+  --horizon-emphasis: #b23d0e;
+  --horizon-shadow: 0 18px 40px -18px rgb(45 47 55 / 0.16);
+}
+/* The rail has its own classic palette. In Horizonte it uses the panel scale. */
+:root[data-ui="new"] .app-sidebar-slot {
+  --color-panel: inherit;
+  --sidebar-line: var(--color-hairline);
+  --sidebar-accent: var(--accent-text);
+  --color-fg: inherit;
+  --color-fg-muted: inherit;
+  --color-fg-subtle: inherit;
+  --color-accent: inherit;
+  --color-focus-ring: inherit;
+  --color-focus-ring-soft: inherit;
+  --accent-text: inherit;
+  --surface-sidebar: var(--color-panel);
+}
+:root[data-ui="new"] .text-accent {
+  color: var(--accent-text);
+}
+:root[data-ui="new"] .app-root {
+  text-rendering: optimizeLegibility;
+}
+
+/* Inherit palette roles from the workspace instead of the inspector's legacy local theme. */
+:root[data-ui="new"] :is(.inspector-surface, .inspector-tool-menu) {
+  --color-canvas: inherit;
+  --color-panel: inherit;
+  --color-surface: inherit;
+  --color-elevated: inherit;
+  --color-code-bg: inherit;
+  --color-hairline: inherit;
+  --color-hairline-strong: inherit;
+  --color-accent: inherit;
+  --color-focus-ring: inherit;
+  --color-focus-ring-soft: inherit;
+  --color-link: inherit;
+  --color-selected: inherit;
+  --inspector-background: var(--color-panel);
+  --inspector-raised: var(--color-surface);
+  --inspector-foreground: var(--color-fg);
+  --inspector-muted: var(--color-fg-muted);
+  --inspector-line: var(--color-hairline);
+  --inspector-accent: var(--accent-text);
+  --inspector-selection: var(--color-selected);
+}

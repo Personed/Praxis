@@ -151,6 +151,7 @@ export function ModelProviderSettingsPanel({
   return (
     <>
       <SettingsPageHeader
+        models
         actions={
           <>
             <Tooltip content={t("settings.providers.refreshProviders")}>
@@ -237,7 +238,7 @@ export function ModelProviderSettingsPanel({
         />
       ) : null}
 
-      <div className="grid gap-5">
+      <div className="catalog-grid grid gap-5">
         <ProviderCatalog
           connected={connected}
           currentProvider={currentProvider}
@@ -322,7 +323,7 @@ function ProviderCatalog({
   const visibleCount = visibleConnected.length + visiblePopular.length;
 
   return (
-    <section className="min-w-0">
+    <section className="provider-catalog min-w-0">
       <h3 className="mb-3 text-sm font-medium text-fg">{t("settings.providers.catalogTitle")}</h3>
 
       <div className="overflow-hidden settings-group">

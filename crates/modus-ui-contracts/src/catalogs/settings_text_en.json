@@ -253,6 +253,7 @@
   "settings.customProvider.modelHeadersDescription": "Override or extend the provider headers for this model.",
   "settings.customProvider.modelHeadersEmpty": "No model-specific headers.",
   "settings.customProvider.modelHeadersTitle": "Model headers",
+  "settings.providerUi.singleModel": "1 model",
   "settings.providerUi.customBadge": "custom",
   "settings.providerUi.unofficial": "Unofficial",
   "settings.providerUi.pricingUnknown": "pricing unknown",

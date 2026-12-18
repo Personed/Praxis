@@ -119,6 +119,37 @@ function setup(definitions: AutomationDefinition[] = []) {
 }
 
 describe("AutomationsPage", () => {
+  it("shows the workspace, agent, local time and status with one shared zone", async () => {
+    setup([definition()]);
+    const item = await screen.findByRole("button", { name: /Daily summary/ });
+    expect(item.textContent).toContain("09:00");
+    expect(item.textContent).toMatch(/Dayz\s+\/\s+Praxis/);
+    expect(item.textContent).toContain("Every day");
+    expect(item.dataset.active).toBe("true");
+    expect(screen.getByText("America/Sao_Paulo").closest("header")).not.toBeNull();
+    fireEvent.click(item);
+    await screen.findByText("Recent runs");
+  });
+  it("retains per-row zones and formats one-off instants in their own zone", async () => {
+    setup([
+      definition({ schedule: { kind: "once", at: "2026-10-19T12:00:00Z" } }),
+      definition({
+        id: "second",
+        name: "Maintenance",
+        timeZone: "UTC",
+        enabled: false,
+        schedule: { kind: "weekly", daysOfWeek: [1, 5], localTime: "17:30" },
+      }),
+    ]);
+    const once = await screen.findByRole("button", { name: /Daily summary/ });
+    expect(once.textContent).toContain("09:00");
+    expect(once.textContent).toContain("America/Sao_Paulo");
+    const weekly = screen.getByRole("button", { name: /Maintenance/ });
+    expect(weekly.textContent).toContain("UTC");
+    expect(weekly.textContent).toContain("Mon, Fri");
+    expect(weekly.textContent).toContain("Paused");
+  });
+
   it("creates from the minimal editor with a pinned user model and Project", async () => {
     const { api } = setup();
     await screen.findByText("No automations yet.");

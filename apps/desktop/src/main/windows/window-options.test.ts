@@ -59,19 +59,19 @@ describe("windowChromeOptionsFor", () => {
     expect(
       windowChromeOptionsFor(host, { glass: true, effectiveTheme: "dark", look: "new" }),
     ).toMatchObject({
-      titleBarOverlay: { color: "#00000000", symbolColor: "#f3f1ec", height: 36 },
+      titleBarOverlay: { color: "#00000000", symbolColor: "#f4f4f5", height: 36 },
     });
     expect(
       windowChromeOptionsFor(host, { glass: true, effectiveTheme: "light", look: "new" }),
     ).toMatchObject({
-      titleBarOverlay: { color: "#00000000", symbolColor: "#1f1e1c", height: 36 },
+      titleBarOverlay: { color: "#00000000", symbolColor: "#1b1d23", height: 36 },
     });
     expect(
       windowChromeOptionsFor(host, { glass: false, effectiveTheme: "light", look: "new" }),
     ).toMatchObject({
-      backgroundColor: "#f3f1ec",
+      backgroundColor: "#fbfbfc",
       backgroundMaterial: "none",
-      titleBarOverlay: { color: "#f3f1ec", symbolColor: "#1f1e1c", height: 36 },
+      titleBarOverlay: { color: "#fbfbfc", symbolColor: "#1b1d23", height: 36 },
       transparent: false,
       roundedCorners: true,
     });
@@ -97,7 +97,7 @@ describe("windowChromeOptionsFor", () => {
       thickFrame: true,
       titleBarStyle: "hidden",
       titleBarOverlay: { height: 36 },
-      backgroundColor: "#1f1e1c",
+      backgroundColor: "#0e1014",
       backgroundMaterial: "none",
       roundedCorners: true,
       transparent: false,

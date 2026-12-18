@@ -1,5 +1,5 @@
 /*
- * New look (redesign Phase 1, PLAN.md §1–2). Plain CSS, loaded after app.css.
+ * Horizonte. Plain CSS, loaded after app.css.
  *
  * Every rule is scoped to :root[data-ui="new"], so the classic look
  * (data-ui="classic", the default) computes exactly what it did before. The
@@ -22,26 +22,26 @@
 :root[data-ui="new"] {
   color-scheme: dark;
 
-  /* Surfaces: warm Graphite dark tiers; copy uses the Paper scale. */
-  --color-canvas: #1f1e1c;
-  --color-panel: #252420;
-  --color-surface: #292825;
-  --color-elevated: #252420;
-  --color-code-bg: #1f1e1c;
+  /* Surfaces: cool graphite tiers with neutral text. */
+  --color-canvas: #0e1014;
+  --color-panel: #12151a;
+  --color-surface: #181c22;
+  --color-elevated: #181c22;
+  --color-code-bg: #0f1217;
 
-  /* Text. fg and faint are a touch lighter than the concept (#e7ebf1 / #7a8494).
+  /* Text.
      faint is for auxiliary/disabled text only, never text needed to use the app. */
-  --color-fg: #f3f1ec;
-  --color-fg-muted: #d9d7d2;
-  --color-fg-subtle: #bfbdb9;
-  --color-fg-faint: #888681;
-  --color-fg-placeholder: #bfbdb9; /* composer placeholder, >= 4.5:1 on the composer */
-  --color-icon: #edebe6;
-  --color-icon-muted: #bfbdb9;
+  --color-fg: #f4f4f5;
+  --color-fg-muted: #c3c7d0;
+  --color-fg-subtle: #979eac;
+  --color-fg-faint: #868c9b;
+  --color-fg-placeholder: #979eac; /* composer placeholder, >= 4.5:1 on the composer */
+  --color-icon: #c3c7d0;
+  --color-icon-muted: #979eac;
 
   /* Borders */
-  --color-hairline: rgba(255, 255, 255, 0.07);
-  --color-hairline-soft: rgba(255, 255, 255, 0.05);
+  --color-hairline: rgb(213 225 255 / 11.5%);
+  --color-hairline-soft: rgb(220 229 255 / 6.5%);
   --color-hairline-strong: rgba(255, 255, 255, 0.1);
   --color-popup-border: rgba(255, 255, 255, 0.1);
   --color-composer-border: rgba(255, 255, 255, 0.12);
@@ -50,26 +50,25 @@
   /* States */
   --color-hover: rgba(255, 255, 255, 0.05);
   --color-active: rgba(255, 255, 255, 0.08);
-  --color-selected: rgba(226, 102, 75, 0.18);
+  --color-selected: rgb(255 123 77 / 12%);
   --color-chip-faint: rgba(255, 255, 255, 0.04);
   --color-chip: rgba(255, 255, 255, 0.06);
   --color-chip-strong: rgba(255, 255, 255, 0.09);
 
-  /* One accent: Coral 500 replaces the prior purple send, Build blue and focus ring.
-     Graphite 900 text keeps the coral fill readable in both themes. */
-  --color-accent: #e2664b;
-  --color-accent-hover: #ec7e65;
-  --color-accent-active: #ffa28c;
-  --color-on-accent: #1f1e1c;
-  --color-build: #e2664b;
-  --color-build-hover: #ec7e65;
-  --color-build-fg: #1f1e1c;
-  --color-focus-ring: #ec7e65;
+  /* Use orange for controls, and a separate contrast-adjusted ink for links. */
+  --color-accent: #ff7041;
+  --color-accent-hover: #ff8259;
+  --color-accent-active: #ffaf8a;
+  --color-on-accent: #171414;
+  --color-build: #ff7041;
+  --color-build-hover: #ff8259;
+  --color-build-fg: #171414;
+  --color-focus-ring: #ff8259;
   --color-focus-ring-soft: #ffa28c;
   --color-selection: rgba(226, 102, 75, 0.38);
-  --color-link: #ffa28c;
+  --color-link: #ff8259;
   --color-link-hover: #fec9bd;
-  --accent-text: #ffa28c;
+  --accent-text: #ff8259;
   /* Model picker: check mark derived from the accent (>= 4.5:1 on the popup and the
      highlighted row), and a keyboard-highlight fill strong enough to track. */
   --color-accent-check: color-mix(in srgb, var(--color-accent) 40%, white);
@@ -78,8 +77,8 @@
   --accent-edge: rgba(255, 162, 140, 0.3);
 
   /* Status */
-  --color-success: #34c38f;
-  --color-danger: #f06a6a;
+  --color-success: #6dd9ac;
+  --color-danger: #ff887d;
   --status-warning: #f2b84b;
   /* Group / agent dialog caution text: notices and the lead crown (>= 4.5:1, tokensNew.test.ts). */
   --color-dialog-warning: #f2b84b;
@@ -106,9 +105,7 @@
 
   /* The glass can sit over any wallpaper, including one of opposite brightness
      (white behind dark, black behind light). The no-OS-material contrast gate requires
-     fg, muted and subtle >= 4.5:1, and faint >= 3:1. Its first passing alpha values are
-     chrome 84% and overlay 89%; tokensNew.test.ts verifies that lowering either by one
-     point fails. */
+     fg, muted and subtle >= 4.5:1, and faint >= 3:1. The contrast tests cover both extremes of wallpaper luminance. */
   --glass-alpha-chrome: 89%;
   --glass-alpha-overlay: 89%;
   --glass-blur: 24px;
@@ -126,22 +123,22 @@
 :root[data-ui="new"][data-theme="light"] {
   color-scheme: light;
 
-  --color-canvas: #f3f1ec;
-  --color-panel: #edebe6;
-  --color-surface: #f8f7f4;
-  --color-elevated: #f8f7f4;
-  --color-code-bg: #f8f7f4;
+  --color-canvas: #fbfbfc;
+  --color-panel: #f1f2f5;
+  --color-surface: #ffffff;
+  --color-elevated: #ffffff;
+  --color-code-bg: #f2f3f7;
 
-  --color-fg: #1f1e1c;
-  --color-fg-muted: #3b3a38;
-  --color-fg-subtle: #535250;
-  --color-fg-faint: #6d6c69;
-  --color-fg-placeholder: #6d6c69; /* composer placeholder, >= 4.5:1 on the composer */
-  --color-icon: #1f1e1c;
-  --color-icon-muted: #535250;
+  --color-fg: #1b1d23;
+  --color-fg-muted: #484f5e;
+  --color-fg-subtle: #565e6d;
+  --color-fg-faint: #6c7584;
+  --color-fg-placeholder: #616979; /* composer placeholder, >= 4.5:1 on the composer */
+  --color-icon: #484f5e;
+  --color-icon-muted: #616979;
 
-  --color-hairline: rgba(16, 24, 40, 0.07);
-  --color-hairline-soft: rgba(16, 24, 40, 0.05);
+  --color-hairline: rgb(35 41 55 / 11%);
+  --color-hairline-soft: rgb(35 41 55 / 4%);
   --color-hairline-strong: rgba(16, 24, 40, 0.1);
   --color-popup-border: rgba(16, 24, 40, 0.08);
   --color-composer-border: rgba(16, 24, 40, 0.12);
@@ -149,29 +146,29 @@
 
   --color-hover: rgba(16, 24, 40, 0.04);
   --color-active: rgba(16, 24, 40, 0.07);
-  --color-selected: rgba(226, 102, 75, 0.12);
+  --color-selected: rgb(255 97 29 / 11%);
   --color-chip-faint: rgba(16, 24, 40, 0.035);
   --color-chip: rgba(16, 24, 40, 0.055);
   --color-chip-strong: rgba(16, 24, 40, 0.09);
 
-  --color-accent: #e2664b;
-  --color-accent-hover: #ec7e65;
-  --color-accent-active: #ffa28c;
-  --color-build: #e2664b;
-  --color-build-hover: #ec7e65;
-  --color-focus-ring: #b1432c;
+  --color-accent: #f86737;
+  --color-accent-hover: #ff8259;
+  --color-accent-active: #ffaf8a;
+  --color-build: #f86737;
+  --color-build-hover: #ff8259;
+  --color-focus-ring: #b13b13;
   --color-focus-ring-soft: #ec7e65;
   --color-selection: rgba(226, 102, 75, 0.18);
-  --color-link: #b1432c;
+  --color-link: #b13b13;
   --color-link-hover: #802e1a;
-  --accent-text: #b1432c;
+  --accent-text: #b13b13;
   --color-accent-check: var(--color-accent);
   --color-picker-highlight: color-mix(in srgb, var(--color-fg) 10%, transparent);
   --accent-soft: rgba(226, 102, 75, 0.12);
   --accent-edge: rgba(226, 102, 75, 0.24);
 
-  --color-success: #138a5e;
-  --color-danger: #d23b3b;
+  --color-success: #127955;
+  --color-danger: #bb4338;
   --status-warning: #a76500;
   --color-dialog-warning: #8a5300;
 

@@ -4,6 +4,9 @@ import "./tauri/modus-shim";
  * Noto Sans SC Variable: owned CJK face — same optical contract on every machine, not YaHei lottery. */
 import "@fontsource-variable/inter/opsz.css";
 import "@fontsource-variable/noto-sans-sc";
+import "@fontsource-variable/manrope";
+import "@fontsource-variable/newsreader/standard-italic.css";
+import "@fontsource-variable/jetbrains-mono";
 import { MotionConfig } from "motion/react";
 import { StrictMode, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -14,6 +17,7 @@ import { initTheme } from "./lib/theme";
 import { initUiLanguage } from "./lib/uiLanguage";
 import "./styles/app.css";
 import "./styles/tokens-new.css";
+import "./styles/horizonte.css";
 
 const rootElement = document.getElementById("root");
 

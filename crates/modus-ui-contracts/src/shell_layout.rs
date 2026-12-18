@@ -14,10 +14,10 @@ pub const NAV_RAIL_COMPACT_QUERY: &str = "(max-width: 640px)";
 /// Storage key of the saved sidebar pin choice (`SIDEBAR_PINNED_KEY`).
 pub const SIDEBAR_PINNED_KEY: &str = "modus.sidebar.pinned";
 
-/// Width the layout reserves for the floating sidebar plus its 12px gutters; an unpinned rail never reflows main.
+/// Pinned navigation is flush with main. Only the floating rail has 12px gutters.
 pub fn app_sidebar_reserved_width(pinned: bool) -> u32 {
     if pinned {
-        NAV_RAIL_EXPANDED_WIDTH + 24
+        278
     } else {
         NAV_RAIL_COLLAPSED_WIDTH + 24
     }

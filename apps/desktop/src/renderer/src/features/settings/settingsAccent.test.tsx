@@ -9,7 +9,7 @@ const source = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf
 
 afterEach(cleanup);
 
-describe("Settings accent (Coral 500)", () => {
+describe("Settings accent (Horizonte)", () => {
   it("the switch fills with the accent token when on and rings with the focus token", () => {
     render(<SwitchControl ariaLabel="Remember" checked onCheckedChange={() => {}} />);
     const root = screen.getByRole("switch", { name: "Remember" });
@@ -43,9 +43,9 @@ describe("Settings accent (Coral 500)", () => {
     }
   });
 
-  it("the accent token is Coral 500 in both new-look themes", () => {
+  it("the orange control fill follows the theme", () => {
     const css = source("../../styles/tokens-new.css");
-    const matches = css.match(/--color-accent: #e2664b;/g) ?? [];
-    expect(matches.length).toBe(2);
+    expect(css).toContain("--color-accent: #ff7041;");
+    expect(css).toContain("--color-accent: #f86737;");
   });
 });
