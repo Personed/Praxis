@@ -276,6 +276,45 @@ struct Outcome {
   git_event: Value,
 }
 
+// A completed model turn is not enough when the verifier rejected the work.
+// Check the latest run's own events, including rows written by older versions.
+fn delivery_allows_apply(connection: &rusqlite::Connection, child: &str) -> PluginResult<bool> {
+  let (completed, delivery, qa): (bool, Option<String>, Option<String>) = connection
+    .query_row(
+      "with latest as (
+         select id, status from agent_runs where session_id = ?1
+         order by started_at desc, rowid desc limit 1
+       )
+       select coalesce((select status from latest) = 'completed', 0)
+         and not exists(select 1 from agent_runs where session_id = ?1 and status in ('running','blocked')),
+         (select json_extract(payload_json, '$.delivery') from agent_events
+          where session_id = ?1 and run_id = (select id from latest) and type = 'run.completed'
+          order by rowid desc limit 1),
+         (select json_extract(payload_json, '$.result') from agent_events
+          where session_id = ?1 and run_id = (select id from latest) and type = 'harness.qa'
+          order by rowid desc limit 1)",
+      [child],
+      |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )
+    .map_err(|error| PluginError::execution(format!("Could not verify subagent completion: {error}")))?;
+  if !completed {
+    return Ok(false);
+  }
+  if let Some(raw) = delivery {
+    let value = serde_json::from_str::<Value>(&raw).unwrap_or(Value::Null);
+    let untracked = text(&value, "status") == "unverified"
+      && value["reasonCodes"] == serde_json::json!(["no_tracked_requirements"]);
+    if text(&value, "status") != "accepted" && !untracked {
+      return Ok(false);
+    }
+  }
+  if let Some(raw) = qa {
+    let value = serde_json::from_str::<Value>(&raw).unwrap_or(Value::Null);
+    return Ok(value["required"] == false || (value["required"] == true && text(&value, "status") == "passed"));
+  }
+  Ok(true)
+}
+
 fn run_action_in(connection: &rusqlite::Connection, action: Action, input: Option<&Value>) -> PluginResult<Outcome> {
   // A legacy cleanup by id alone must never erase a partial checkout. An
   // explicit discard is bound to the confirmed session and branch.
@@ -332,16 +371,7 @@ fn run_action_in(connection: &rusqlite::Connection, action: Action, input: Optio
     if worktree_status(&worktree) != "ready" || !matches!(text(&child, "status"), "idle" | "completed") {
       return Err(PluginError::execution("Only a successfully completed subagent worktree can be applied."));
     }
-    let completed: bool = connection
-      .query_row(
-        "select coalesce((select status from agent_runs where session_id = ?1
-           order by started_at desc, rowid desc limit 1) = 'completed', 0)
-           and not exists(select 1 from agent_runs where session_id = ?1 and status in ('running','blocked'))",
-        [&id],
-        |row| row.get(0),
-      )
-      .map_err(|error| PluginError::execution(format!("Could not verify subagent completion: {error}")))?;
-    if !completed {
+    if !delivery_allows_apply(connection, &id)? {
       return Err(PluginError::execution("Only a successfully completed subagent worktree can be applied."));
     }
   }

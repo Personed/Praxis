@@ -75,7 +75,9 @@ fn database(parent_cwd: &str, worktree_path: &str, status: &str) -> rusqlite::Co
     )
     .unwrap();
   connection.execute_batch(
-    "create table agent_runs (id text, session_id text, status text, started_at text);
+    "alter table agent_events add column run_id generated always as
+       (case when json_valid(payload_json) then json_extract(payload_json, '$.runId') end) virtual;
+     create table agent_runs (id text, session_id text, status text, started_at text);
      insert into agent_runs values ('run-1', 'child', 'completed', 'now');"
   ).unwrap();
   connection
@@ -311,4 +313,24 @@ fn partial_checkout_requires_explicit_matching_confirmation_and_a_stopped_child(
   assert!(!worktree.exists());
   assert_eq!(std::fs::read_to_string(repo.join("a.txt")).unwrap(), "base\n");
   let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[test]
+fn a_completed_turn_never_overrides_failed_qa_or_declined_delivery() {
+  let connection = database("/nowhere", "/nowhere/.modus/worktrees/child", "ready");
+  let record = |id: &str, kind: &str, payload: Value| {
+    connection.execute(
+      "insert into agent_events (id, session_id, type, payload_json, created_at) values (?1,'child',?2,?3,'now')",
+      rusqlite::params![id, kind, payload.to_string()],
+    ).unwrap();
+  };
+  record("1", "harness.qa", json!({"runId":"older", "result":{"required":true,"status":"failed"}}));
+  assert!(delivery_allows_apply(&connection, "child").unwrap());
+  record("2", "run.completed", json!({"runId":"run-1","delivery":{"status":"verification_failed"}}));
+  assert!(!delivery_allows_apply(&connection, "child").unwrap());
+  record("3", "run.completed", json!({"runId":"run-1","delivery":{"status":"accepted"}}));
+  record("4", "harness.qa", json!({"runId":"run-1","result":{"required":true,"status":"failed"}}));
+  assert!(!delivery_allows_apply(&connection, "child").unwrap());
+  record("5", "harness.qa", json!({"runId":"run-1","result":{"required":true,"status":"passed"}}));
+  assert!(delivery_allows_apply(&connection, "child").unwrap());
 }
