@@ -58,8 +58,7 @@ function Buttons($window) {
             if ($c.IsPassword -or $c.ControlType -eq [System.Windows.Automation.ControlType]::Edit) { continue }
             if ($c.ControlType -eq $button) {
                 if ($c.IsEnabled -and !$c.IsOffscreen -and (Clean $c.Name)) {
-                    $pattern = $null
-                    if ($element.TryGetCurrentPattern($invoke, [ref]$pattern)) {
+                    if ($element.GetCurrentPropertyValue([System.Windows.Automation.AutomationElement]::IsInvokePatternAvailableProperty)) {
                         [PSCustomObject]@{
                             label = $c.Name
                             id = "$(Identity $element):$($c.ProcessId):$($c.AutomationId):$($c.BoundingRectangle)"

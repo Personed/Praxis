@@ -39,8 +39,10 @@ def choose(records):
 
 
 def call(ref, method, args=None, interface=ACCESS):
-    result = bus.call_sync(*ref, interface, method, args, None,
-                           Gio.DBusCallFlags.NO_AUTO_START, 250, None)
+    # On a fresh graphical session the registry is D-Bus activated on first use.
+    flags = Gio.DBusCallFlags.NONE if ref == ROOT else Gio.DBusCallFlags.NO_AUTO_START
+    result = bus.call_sync(*ref, interface, method, args, None, flags,
+                           2000 if ref == ROOT else 250, None)
     return result.unpack()[0]
 
 
