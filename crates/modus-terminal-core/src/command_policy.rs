@@ -21,12 +21,18 @@ const CONTROLLED_SCRIPTS: [&str; 4] = ["test", "typecheck", "lint", "build"];
 fn valid_workspace(name: &str) -> bool {
     fn component(s: &str) -> bool {
         let mut bytes = s.bytes();
-        bytes.next().is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-            && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-'))
+        bytes
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            && bytes.all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+            })
     }
     name.len() <= 214
         && match name.strip_prefix('@') {
-            Some(scoped) => scoped.split_once('/').is_some_and(|(scope, package)| component(scope) && component(package)),
+            Some(scoped) => scoped
+                .split_once('/')
+                .is_some_and(|(scope, package)| component(scope) && component(package)),
             None => component(name),
         }
 }
