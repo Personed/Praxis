@@ -35,7 +35,7 @@ Open a project, choose a model, and describe what you want to build. Praxis brin
 
 Download
 
-Get the latest release →
+[Get the latest release →](https://github.com/Personed/Praxis/releases/latest)
 
 **v1 is supported on Linux x86_64 only.** No other operating system or architecture
 combination is a supported or announced v1 target. The release pipeline mechanically

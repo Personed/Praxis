@@ -8,6 +8,6 @@ Security fixes are prioritized for the latest published release. Please update t
 
 Please do not publish exploit details, credentials, or sensitive user data in a public issue.
 
-Use GitHub's private vulnerability reporting for this repository if it is available: https://github.com/Stoltembergg/modus/security/advisories/new. If private reporting is unavailable, contact the repository owner privately through GitHub at https://github.com/Stoltembergg and ask for a secure reporting channel. Include the affected Modus version, impact, reproduction steps, and a way to follow up.
+Use GitHub's private vulnerability reporting for this repository if it is available: https://github.com/Personed/Praxis/security/advisories/new. If private reporting is unavailable, contact the repository owner privately through GitHub at https://github.com/Personed and ask for a secure reporting channel. Include the affected Praxis version, impact, reproduction steps, and a way to follow up.
 
 Do not include API keys, access tokens, private source code, or personal workspace data in a report.
