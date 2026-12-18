@@ -32,6 +32,8 @@ export const GENERAL_TEXT_EN = {
   "settings.general.modeAutoDesc": "Only ask for high-risk actions like deletes and git pushes.",
   "settings.general.modeFullAccess": "Full access",
   "settings.general.modeFullAccessDesc": "Never ask. Unrestricted access to your files.",
+  "settings.general.prepareReviewRuntime": "Prepare Kiri before code reviews",
+  "settings.general.reviewRuntimeError": "Could not load or save the Kiri preference.",
   "settings.general.askMissingTargetTitle": "Ask before acting when the target is missing",
   "settings.general.askMissingTargetDesc":
     'In Build mode, asks one question when a request like "Fix it" doesn\'t say what to change. Off: the agent proceeds directly. Destructive actions are always confirmed.',
@@ -73,6 +75,8 @@ export const GENERAL_TEXT_PT: Record<keyof typeof GENERAL_TEXT_EN, string> = {
     "Perguntar apenas para ações de alto risco, como exclusões e git push.",
   "settings.general.modeFullAccess": "Acesso total",
   "settings.general.modeFullAccessDesc": "Nunca perguntar. Acesso irrestrito aos seus arquivos.",
+  "settings.general.prepareReviewRuntime": "Preparar o Kiri antes de revisar o código",
+  "settings.general.reviewRuntimeError": "Não foi possível ler ou salvar a preferência do Kiri.",
   "settings.general.askMissingTargetTitle":
     "Perguntar antes de agir quando não estiver claro o que alterar",
   "settings.general.askMissingTargetDesc":

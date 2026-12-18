@@ -51,3 +51,36 @@ export type ReviewDeliveryResult = ReviewAssessment & {
   artifactImportFailures?: ReviewArtifactImportFailure[];
   persistedAt: string;
 };
+
+/** Read-only, scoped to an already delivered result. Never returns storage paths, tool arguments or RPC diagnostics. */
+export type ReviewInspectionRequest = Pick<
+  ReviewDeliveryResult,
+  "runId" | "resultId" | "originSessionId" | "originAgentRunId"
+>;
+
+export type ReviewInspection = {
+  runtime: {
+    prepared: boolean;
+    localFallback: boolean;
+    release: "confirmed" | "unknown" | "pending";
+  } | null;
+  reason: string | null;
+  commands: Array<{
+    sequence: number;
+    tool: string;
+    state: string;
+    exitCode: number | null;
+    attemptId: string;
+  }>;
+  tests: Array<{
+    sequence: number;
+    framework: string;
+    status: string;
+    origin: string;
+    phase: "before" | "after";
+    snapshot: string;
+    testId: string;
+  }>;
+  artifacts: Array<{ id: string; sha256: string; bytes: number }>;
+  truncated: boolean;
+};

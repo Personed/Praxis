@@ -325,13 +325,13 @@ Reconciliação de nomenclatura sem alterar o total de unidades: C6/C7 passam a 
 
 | Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
 |---|---|---|---|
-| Q1 descoberta workspace/ecossistemas | QA-01 | Não iniciado | repo-centric hardcoded segue |
+| Q1 descoberta workspace/ecossistemas | QA-01 | Parcial | Descoberta npm por nome único, diretório e manifesto. Faltam outros ecossistemas e repositórios de terceiros. |
 | Q2 suporte Rust/Go/Python/JS/TS | QA-02 | Validado | Linux x86_64 possui contrato documentado abaixo para Rust (`cargo`), Go (`go test -json -count=1`), Python (`pytest`/`mypy`) e JS/TS; `pytest` usa `pytest-test-summary-v1` (#1229), Go usa `go-test-json-v1` (#1230), e wrappers de download/inseguros permanecem fail-closed sem ampliação. **Validação M3 em `e4333b21`:** #1229 teve exact-head 20/20 no run `48148088221`; #1230 teve exact-head 20/20 no run `48152200243` e exact-main 20/20 no run `48154584144` |
 | Q3 Windows/plataformas | QA-02 (npm terminal Windows) | Não iniciado | reproduzido; probes Windows pendentes |
 | Q4 args/config/escopo + read-only preservation + zero-test | QA-03, QA-04, QA-05 | Validado | QA-03 corrigido #828/#830 (não reproduzido `66c554a`); QA-04 #825; QA-05 #832 com bordas ANSI/skipped-only/absent + metadata fail-closed obrigatória #852/#854 — todos subcritérios com evidência diferencial em main |
 | Q5 alinhamento bash/terminal_run + propagação evidência + revisão vinculada | QA-06 | Validado | output metadata end-to-end e binding workspace revision existem (#837/#852/#854); **#1227 mergeada em `ef074f33`** tornou `terminal_run` parte de `CORE_TOOL_NAMES` no filtro TS e no espelho Rust, mantendo `bash` sem ampliação insegura. O teste cold/warm prova que uma seleção vazia do ranker não esconde `terminal_run` enquanto uma ferramenta não-core de controle permanece omitida; CI exact-head 20/20 no run `48135369571` e exact-main integrado `e4333b21` 20/20 no run `48154584144` |
 
-**P3: 3/5 validadas (Q2, Q4, Q5); 0 parciais; 2 não iniciadas.**
+**P3 tem 3/5 unidades validadas (Q2, Q4 e Q5), uma parcial (Q1) e uma não iniciada (Q3).**
 
 #### Contrato Linux x86_64 de checks por linguagem (Q2)
 
@@ -358,9 +358,9 @@ O suporte certificado em Linux x86_64 é intencionalmente conservador. Ele exige
 
 | Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
 |---|---|---|---|
-| A1 slots/cancelamento/worktree isolamento | FUN-08 | Parcial | regressões PTY/cancelamento em CI verde; slots atômicos/cleanup sem validação E2E completa |
-| A2 cleanup pós-falha + proibição commit após erro | FUN-08, EVAL-05 | Não iniciado | sem evidência dinâmica |
-| A3 resultados completos + espera orientada a eventos | FUN-08, PERF-02 | Parcial | truncamento 600 revisado; polling residual existe |
+| A1 slots/cancelamento/worktree isolamento | FUN-08 | Parcial | Sete admissões simultâneas com Git real, limite de seis e reutilização de vaga em `pi-sdk-runtime.test.ts`. Falta a prova no pacote. |
+| A2 cleanup pós-falha + proibição commit após erro | FUN-08, EVAL-05 | Parcial | Falha e cancelamento preservam o checkout. `subagent_worktrees_tests.rs` cobre recusa de integração e descarte explícito. Falta validar a ação pela janela do aplicativo instalado. |
+| A3 resultados completos + espera orientada a eventos | FUN-08, PERF-02 | Parcial | Espera com notificação, reconciliação a cada dois segundos e leitura por execução. A retomada foi exercitada com provedor simulado. |
 
 **P5: 0/3 validadas.**
 
@@ -370,7 +370,7 @@ O suporte certificado em Linux x86_64 é intencionalmente conservador. Ele exige
 |---|---|---|---|
 | P1 consultas/índices EventStore | PERF-01, PERF-02 | Parcial | generated indexes benchmark 34-45× controlado (#833/#843/#845/#847/#850); anti-joins/multi-session auditados e descartados por falta de ganho real — decisão documentada #848; polling residual |
 | P2 hashing async seguro | PERF-03 | Bloqueado | auditoria #848: cache/stat validation enfraqueceria anti-stale/TOCTOU; redesign async desproporcional — descartado por ora, não implementável sem redesign |
-| M1 decomposição PiSdkRuntime | PERF-04 | Não iniciado | monolito segue; onda arquitetural iniciando |
+| M1 decomposição PiSdkRuntime | PERF-04 | Parcial | `BackgroundChildTasks` passou a controlar reservas e notificações. A coordenação e a persistência continuam em `PiSdkRuntime`. |
 | M2 pipeline único/ownership Rust produtivo | ARCH-01..07 | Parcial | overlap schema TS/Rust convergente idempotente (auditado #838); shadow inventory alto; diretriz suspende novos shadows |
 
 **P6: 0/4 validadas.**
@@ -379,18 +379,20 @@ O suporte certificado em Linux x86_64 é intencionalmente conservador. Ele exige
 
 | Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
 |---|---|---|---|
-| E1 testes crates produtivos/plataformas | CI-01, CI-02, CI-05 | Parcial | compile all-targets (#839) + 281 testes crate `app` em CI (#851); crates menores sem execução, cfgs Windows/macOS e link/packaging/smoke packaged abertos |
+| E1 testes crates produtivos/plataformas | CI-01, CI-02, CI-05 | Parcial | CI proposta acrescenta testes de nove crates à compilação e aos testes do app. Falta verificar a nova distribuição instalada e as demais plataformas. |
 | E2 baseline inferência real + corpus | EVAL-01..12 | Parcial | harness+corpus v1/v2 implementados (9 tarefas), baseline nunca executado; inferência credential-free local provada em CI nos runs `48335428551`/`48353197252`; dimensão Praxis-side executável sem credencial e apenas não executada; bloqueio residual restrito ao braço Codex/frontier de EVAL-08/09 |
 
 **P7: 0/2 validadas.**
 
-### Resumo da contagem (2026-12-08)
+### Resumo da contagem na candidata de 18/12/2026
+
+Na candidata de 18/12, A2, Q1 e M1 passam a parciais. A pontuação validada permanece em 18. Os testes de memória reproduzem vencimento e revisão desconhecida em `project-memory-service.test.ts`. C2 e C3 ainda precisam de validação independente do conjunto de critérios em sessões longas.
 
 | Estado | Unidades | Total |
 |---|---|---|
 | Validado | S1, S2, S3, S4, S5, S6, S7, S8, R1, R2, R3, R4, R5, R6, R7, Q2, Q4, Q5 | **18/40** |
-| Parcial | C1, X2, X3, X4, A1, A3, P1, M2, E1, E2 | 10/40 |
-| Não iniciado | Q1, Q3, A2, M1 | 4/40 |
+| Parcial | C1, Q1, X2, X3, X4, A1, A2, A3, P1, M1, M2, E1, E2 | 13/40 |
+| Não iniciado | Q3 | 1/40 |
 | Bloqueado | P2 | 1/40 |
 | Implementado sem evidência | C2, C3, C4, C5, C6, C7, X1 | 7/40 |
 | Regressão | — | 0/40 |

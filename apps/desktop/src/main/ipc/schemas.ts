@@ -778,6 +778,15 @@ export const reviewStartSchema = z
   })
   .strict();
 
+export const reviewInspectionSchema = z
+  .object({
+    originSessionId: nonEmptyString,
+    originAgentRunId: nonEmptyString.nullable(),
+    runId: nonEmptyString,
+    resultId: nonEmptyString,
+  })
+  .strict();
+
 export const reviewRuntimeConfigSchema = z
   .object({
     enabled: z.boolean(),

@@ -144,9 +144,12 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     fn idle_host() -> std::path::PathBuf {
+        // Parallel tests must not rewrite a script another PTY is executing.
+        static NEXT_SCRIPT: AtomicU64 = AtomicU64::new(0);
         let path = std::env::temp_dir().join(format!(
-            "modus-reverse-terminal-host-{}.sh",
-            std::process::id()
+            "modus-reverse-terminal-host-{}-{}.sh",
+            std::process::id(),
+            NEXT_SCRIPT.fetch_add(1, Ordering::Relaxed)
         ));
         fs::write(
             &path,

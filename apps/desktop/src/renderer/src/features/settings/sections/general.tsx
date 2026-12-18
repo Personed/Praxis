@@ -4,6 +4,7 @@ import { AdaptiveAutoSpawnSetting } from "../AdaptiveAutoSpawnSetting";
 import { ApprovalModeSettings } from "../ApprovalModeSettings";
 import { AskMissingTargetSetting } from "../AskMissingTargetSetting";
 import { LanguageSetting } from "../LanguageSetting";
+import { ReviewRuntimeSetting } from "../ReviewRuntimeSetting";
 import { SettingsList, SettingsPageHeader } from "../settings-layout";
 import { ToolFilterSetting } from "../ToolFilterSetting";
 
@@ -23,6 +24,7 @@ export function GeneralSettingsPanel({
       <SettingsList>
         <AskMissingTargetSetting />
         <AdaptiveAutoSpawnSetting />
+        <ReviewRuntimeSetting />
         <ToolFilterSetting />
       </SettingsList>
     </>

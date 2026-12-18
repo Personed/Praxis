@@ -1,25 +1,25 @@
-# Contributing to Modus
+# Contributing to Praxis
 
-Thanks for taking the time to improve Modus. Bug reports, focused fixes, and practical feature proposals are welcome.
+Thanks for taking the time to improve Praxis. Bug reports, focused fixes, and practical feature proposals are welcome.
 
 ## Before opening an issue
 
-- Search existing [issues](https://github.com/Stoltembergg/modus/issues) and [discussions](https://github.com/Stoltembergg/modus/discussions) to avoid duplicates.
-- For a bug report, include your operating system, Modus version, steps to reproduce, expected behavior, actual behavior, and relevant logs or screenshots. Remove API keys, tokens, and private project data before sharing logs.
+- Search existing [issues](https://github.com/Personed/Praxis/issues) and [discussions](https://github.com/Personed/Praxis/discussions) to avoid duplicates.
+- For a bug report, include your operating system, Praxis version, steps to reproduce, expected behavior, actual behavior, and relevant logs or screenshots. Remove API keys, tokens, and private project data before sharing logs.
 - For a feature request, explain the user problem and the workflow you want to improve. A proposed implementation is optional.
 
 ## Development setup
 
 Requirements:
 
-- Node.js `>= 22.19.0`
+- Node.js `>= 22.22.3`
 - npm
 - Recent stable Rust + Cargo (edition 2024)
 - Git
 
 ```bash
-git clone https://github.com/Stoltembergg/modus.git
-cd modus
+git clone https://github.com/Personed/Praxis.git
+cd Praxis
 npm install
 npm run dev
 ```

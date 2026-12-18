@@ -140,6 +140,7 @@ export const IPC_CHANNELS = {
   gitEvent: "git:event",
   reviewStart: "review:start",
   reviewList: "review:list",
+  reviewInspectResult: "review:inspect-result",
   reviewGetRuntimeConfig: "review:get-runtime-config",
   reviewSetRuntimeConfig: "review:set-runtime-config",
   checkpointList: "checkpoint:list",
