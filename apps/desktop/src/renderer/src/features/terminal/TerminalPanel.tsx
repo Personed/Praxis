@@ -1,3 +1,4 @@
+import { usePortuguese } from "../../lib/uiLocale";
 import "@xterm/xterm/css/xterm.css";
 import {
   IconEraser,
@@ -23,6 +24,8 @@ import {
   MOTION_EASE,
   panelWidthMotion,
 } from "../../lib/motion";
+import { useWidthTier } from "../../lib/useWidthTier";
+import { ContextModules } from "../contextual/ContextModules";
 import { terminalResizeDimensions } from "./terminalResize";
 
 /** "C:\\WINDOWS\\system32\\cmd.exe" → "cmd", "/bin/bash" → "bash". */
@@ -316,7 +319,7 @@ function TerminalView({
 
   return (
     <div
-      className={cn("modus-terminal-host absolute inset-x-3 top-2 bottom-2", !active && "hidden")}
+      className={cn("modus-terminal-host absolute inset-x-2 top-2 bottom-2", !active && "hidden")}
       ref={hostRef}
     />
   );
@@ -505,42 +508,74 @@ export function TerminalPanel({
     );
   }, [visibleKey]);
 
+  const [panelRef, tier] = useWidthTier<HTMLElement>({ md: 600, lg: 800 });
+  const compact = tier === "sm";
+  const pt = usePortuguese();
   const activeTab = visibleTabs.find((item) => item.id === activeId) ?? null;
   const hasWorkspace = Boolean(workspaceId && cwd);
   const agentOwnsActive = activeTab?.origin === "agent" && activeTab.status !== "exited";
 
   return (
-    <section className="flex h-full min-h-0 flex-col">
+    <section className="flex h-full min-h-0 min-w-0 flex-col" ref={panelRef}>
       <div className="toolbar-row flex shrink-0 items-center justify-end gap-1 border-hairline border-b pr-1.5 pl-3">
+        {compact && hasWorkspace ? (
+          <div className="scroll-thin flex min-w-0 flex-1 gap-1 overflow-x-auto py-1">
+            {visibleTabs.map((tab, index) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={tab.id === activeId}
+                className="flex h-7 max-w-40 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-fg-muted hover:bg-hover aria-pressed:bg-active aria-pressed:text-fg"
+                title={tabLabel(tab)}
+                onClick={() => setActiveId(tab.id)}
+              >
+                {tab.origin === "agent" ? <IconLock size={13} className="shrink-0" /> : null}
+                <span className="truncate">
+                  {index + 1} · {tabLabel(tab)}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <TerminalAction
             disabled={!activeTab || activeTab.status === "exited"}
-            label="Clear terminal"
+            label={pt ? "Limpar terminal" : "Clear terminal"}
             onClick={clearActive}
           >
             <IconEraser size={18} stroke={1.7} />
           </TerminalAction>
           <TerminalAction
             disabled={!activeTab}
-            label="Kill terminal"
+            label={pt ? "Encerrar terminal" : "Kill terminal"}
             onClick={() => activeId && closeTab(activeId)}
           >
             <IconTrash size={18} stroke={1.7} />
           </TerminalAction>
           <TerminalAction
             disabled={!hasWorkspace}
-            label="New terminal"
+            label={pt ? "Novo terminal" : "New terminal"}
             onClick={() => void spawn()}
           >
             <IconPlus size={18} stroke={1.7} />
           </TerminalAction>
-          <TerminalAction
-            active={sidebarOpen}
-            label={sidebarOpen ? "Hide terminal list" : "Show terminal list"}
-            onClick={() => setSidebarOpen((open) => !open)}
-          >
-            <IconTerminal2 size={18} stroke={1.7} />
-          </TerminalAction>
+          {compact ? null : (
+            <TerminalAction
+              active={sidebarOpen}
+              label={
+                pt
+                  ? sidebarOpen
+                    ? "Ocultar terminais"
+                    : "Mostrar terminais"
+                  : sidebarOpen
+                    ? "Hide terminal list"
+                    : "Show terminal list"
+              }
+              onClick={() => setSidebarOpen((open) => !open)}
+            >
+              <IconTerminal2 size={18} stroke={1.7} />
+            </TerminalAction>
+          )}
         </div>
       </div>
 
@@ -548,6 +583,8 @@ export function TerminalPanel({
         <div className="flex min-h-0 flex-1">
           <m.div
             className="shrink-0 overflow-hidden border-hairline border-r"
+            hidden={compact}
+            inert={compact || !sidebarOpen}
             style={{ width: sidebarW }}
           >
             <m.div
@@ -557,11 +594,12 @@ export function TerminalPanel({
             >
               <div className="flex h-10 shrink-0 items-center gap-2 px-2 text-fg-muted text-sm">
                 <span className="min-w-0 flex-1 truncate">
-                  {visibleTabs.length} {visibleTabs.length === 1 ? "Terminal" : "Terminals"}
+                  {visibleTabs.length}{" "}
+                  {visibleTabs.length === 1 ? "Terminal" : pt ? "terminais" : "Terminals"}
                 </span>
                 <TerminalAction
                   disabled={!hasWorkspace}
-                  label="New terminal"
+                  label={pt ? "Novo terminal" : "New terminal"}
                   onClick={() => void spawn()}
                 >
                   <IconPlus size={18} stroke={1.7} />
@@ -579,17 +617,49 @@ export function TerminalPanel({
                     />
                   ))
                 ) : (
-                  <div className="px-3 py-2 text-fg-muted text-xs">No terminals</div>
+                  <div className="px-3 py-2 text-fg-muted text-xs">
+                    {pt ? "Nenhum terminal" : "No terminals"}
+                  </div>
                 )}
               </div>
             </m.div>
           </m.div>
 
-          <div className="relative flex min-h-0 flex-1 flex-col bg-canvas">
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
+            {activeTab?.status === "exited" &&
+            activeTab.exitCode !== undefined &&
+            activeTab.exitCode !== 0 ? (
+              <div className="shrink-0 p-2">
+                <ContextModules
+                  surface="terminal"
+                  scope={activeTab.workspaceId}
+                  items={[
+                    {
+                      id: "exit",
+                      title: pt ? "Processo encerrado com erro" : "Process exited with an error",
+                      icon: <IconTerminal2 size={16} />,
+                      body: (
+                        <span className="font-mono text-danger">
+                          {pt ? "Código de saída" : "Exit code"} {activeTab.exitCode}
+                        </span>
+                      ),
+                      source:
+                        activeTab.origin === "agent"
+                          ? pt
+                            ? "Terminal do agente"
+                            : "Agent terminal"
+                          : shellLabel(activeTab.shell),
+                    },
+                  ]}
+                />
+              </div>
+            ) : null}
             {agentOwnsActive ? (
               <div className="flex shrink-0 items-center gap-1.5 border-hairline-soft border-b bg-accent-soft/40 px-3 py-1 text-2xs text-fg-muted">
                 <IconLock className="shrink-0 text-accent" size={12} stroke={1.8} />
-                Agent is using this terminal — read-only
+                {pt
+                  ? "Terminal em uso pelo agente · somente leitura"
+                  : "Agent is using this terminal — read-only"}
               </div>
             ) : null}
             <div className="relative min-h-0 flex-1">
@@ -604,7 +674,9 @@ export function TerminalPanel({
               ))}
               {visibleTabs.length === 0 ? (
                 <div className="flex h-full items-center justify-center px-6 text-center text-sm text-fg-muted">
-                  No active terminals. Press + to start one.
+                  {pt
+                    ? "Use + para abrir um terminal."
+                    : "No active terminals. Press + to start one."}
                 </div>
               ) : null}
             </div>
@@ -612,7 +684,9 @@ export function TerminalPanel({
         </div>
       ) : (
         <EmptyState
-          hint="Open a workspace to use the terminal."
+          hint={
+            pt ? "Abra um projeto para usar o terminal." : "Open a workspace to use the terminal."
+          }
           icon={<IconTerminal2 size={22} stroke={1.4} />}
         />
       )}
@@ -631,6 +705,7 @@ function TerminalTabRow({
   onSelect(): void;
   onClose(): void;
 }) {
+  const pt = usePortuguese();
   const exited = tab.status === "exited";
   return (
     <div
@@ -650,12 +725,12 @@ function TerminalTabRow({
         <span className="min-w-0 flex-1 truncate">{tabLabel(tab)}</span>
         {tab.origin === "agent" ? (
           <span className="shrink-0 rounded bg-accent-soft px-1 py-px font-medium text-2xs text-accent">
-            Agent
+            {pt ? "Agente" : "Agent"}
           </span>
         ) : null}
       </button>
       <button
-        aria-label="Close terminal"
+        aria-label={pt ? "Fechar terminal" : "Close terminal"}
         className="flex size-5 shrink-0 items-center justify-center rounded-md text-fg-muted opacity-0 transition-opacity hover:bg-hover hover:text-fg group-hover:opacity-100 focus-visible:opacity-100"
         onClick={onClose}
         type="button"

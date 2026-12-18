@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { WorkingChangeStats } from "../../../../../shared/contracts";
+import { usePortuguese } from "../../../lib/uiLocale";
 import { ComposerRail, ComposerRailReviewButton } from "../../composer/ComposerRail";
 import { ChangeFileList } from "./ChangeStats";
 
@@ -17,13 +18,14 @@ export function ChangesStrip({
   onReview(): void;
   onOpenFile?: ((path: string) => void) | undefined;
 }) {
+  const pt = usePortuguese();
   const [expanded, setExpanded] = useState(false);
 
   if (stats.fileCount === 0) {
     return null;
   }
 
-  const label = `${stats.fileCount} ${stats.fileCount === 1 ? "File" : "Files"}`;
+  const label = `${stats.fileCount} ${pt ? (stats.fileCount === 1 ? "arquivo" : "arquivos") : stats.fileCount === 1 ? "File" : "Files"}`;
 
   return (
     <ComposerRail

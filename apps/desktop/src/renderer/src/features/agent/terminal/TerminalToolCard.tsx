@@ -3,6 +3,7 @@ import { memo, useMemo, useState } from "react";
 import { CollapsibleMotion } from "../../../components/ui/CollapsibleMotion";
 import { WorkingText } from "../../../components/ui/WorkingText";
 import { cn } from "../../../lib/cn";
+import { useShellText } from "../../../lib/shellText";
 import { parseTerminalOutput } from "./parseTerminal";
 
 type TerminalToolCardProps = {
@@ -30,6 +31,7 @@ export const TerminalToolCard = memo(
     isError = false,
     isComplete = false,
   }: TerminalToolCardProps) {
+    const t = useShellText();
     const [open, setOpen] = useState(false);
     const parsed = useMemo(() => parseTerminalOutput(name, args, output), [name, args, output]);
 
@@ -44,16 +46,16 @@ export const TerminalToolCard = memo(
     const command = parsed.command ?? "command";
     // Footer only on failure: success and in-progress need no status line.
     const panelStatus = isError
-      ? "Failed"
+      ? t("shell.commandError")
       : exitCode && exitCode !== "0"
-        ? `Exit code ${exitCode}`
+        ? t("shell.exitCode", { code: exitCode })
         : undefined;
 
     const summary = running
-      ? `Running ${command}`
+      ? t("shell.commandRunning", { command })
       : isError
-        ? `Command failed ${command}`
-        : `Ran ${command}`;
+        ? t("shell.commandFailed", { command })
+        : t("shell.commandComplete", { command });
 
     return (
       <div className="min-w-0 text-sm">

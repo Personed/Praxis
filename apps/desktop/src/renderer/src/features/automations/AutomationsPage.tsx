@@ -2,6 +2,7 @@ import {
   IconArrowLeft,
   IconCheck,
   IconChevronRight,
+  IconHistory,
   IconPlayerPlay,
   IconPlayerStop,
   IconPlus,
@@ -20,6 +21,8 @@ import type { AgentInfo, ModelInfo, WorkspaceInfo } from "../../../../shared/con
 import { SelectControl } from "../../components/ui/SelectControl";
 import { cn } from "../../lib/cn";
 import { useShellText } from "../../lib/shellText";
+import { usePortuguese } from "../../lib/uiLocale";
+import { ContextModules } from "../contextual/ContextModules";
 
 type AutomationApi = ModusApi["automations"];
 type Screen = { kind: "list" } | { kind: "detail"; id: string } | { kind: "editor"; id?: string };
@@ -61,6 +64,7 @@ export function AutomationsPage({
   onOpenConversation(sessionId: string): void;
 }) {
   const t = useShellText();
+  const pt = usePortuguese();
   const [screen, setScreen] = useState<Screen>({ kind: "list" });
   const [definitions, setDefinitions] = useState<AutomationDefinition[]>([]);
   const [history, setHistory] = useState<AutomationHistoryState | null>(null);
@@ -192,6 +196,18 @@ export function AutomationsPage({
 
   if (screen.kind === "detail" && selected) {
     const selectedHistory = history?.automationId === selected.id ? history : undefined;
+    const settled =
+      selectedHistory?.entries
+        .filter(
+          (entry) =>
+            entry.automationId === selected.id &&
+            (entry.status === "failed" || entry.status === "completed"),
+        )
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)) ?? [];
+    const latest = settled[0];
+    const previous = settled.find(
+      (entry) => entry.id !== latest?.id && entry.status === "completed",
+    );
     const activeExecution = selectedHistory?.entries.find((entry) => isActive(entry.status));
     const isConfirmingDelete = confirmingDeleteId === selected.id;
     const isDeleting = deletingId === selected.id;
@@ -328,6 +344,54 @@ export function AutomationsPage({
           </dl>
         </section>
         <section className="mt-6">
+          {latest?.status === "failed" && previous && !selectedHistory?.loading ? (
+            <div className="mb-4">
+              <ContextModules
+                surface="automations"
+                scope={selected.workspaceId}
+                items={[
+                  {
+                    id: "history",
+                    icon: <IconHistory size={16} />,
+                    title: pt
+                      ? "Falha recente e último sucesso"
+                      : "Recent failure and last success",
+                    source: pt
+                      ? "Histórico da automação · versão da configuração"
+                      : "Automation history · configuration revision",
+                    body: (
+                      <div className="grid gap-1">
+                        {[latest, previous].map((entry) => (
+                          <div key={entry.id} className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={entry.status === "failed" ? "text-danger" : "text-success"}
+                            >
+                              {statusLabel(entry.status, t)}
+                            </span>
+                            <span>
+                              {formatDate(entry.startedAt ?? entry.createdAt)} · v
+                              {entry.automationRevision}
+                            </span>
+                            {entry.sessionId ? (
+                              <button
+                                className="ml-auto rounded-md bg-chip px-2 py-1 hover:bg-hover"
+                                onClick={() => {
+                                  if (entry.sessionId) onOpenConversation(entry.sessionId);
+                                }}
+                                type="button"
+                              >
+                                {t("automation.openConversation")}
+                              </button>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+          ) : null}
           <h3 className="mb-2 text-sm font-medium text-fg">{t("automation.history")}</h3>
           {!selectedHistory || selectedHistory.loading ? (
             <p className="py-3 text-sm text-fg-muted">…</p>

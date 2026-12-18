@@ -59,7 +59,7 @@ const ANCHORS: Record<string, string[]> = {
     ">Connection</span>",
     ">{source.detail}</span>",
   ],
-  "../features/terminal/TerminalPanel.tsx": [">No terminals</div>"],
+  "../features/terminal/TerminalPanel.tsx": ['{pt ? "Nenhum terminal" : "No terminals"}'],
 };
 
 /** "description / helper" and "empty / loading" buckets, plus the SubagentRow task line. */

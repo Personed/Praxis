@@ -64,7 +64,7 @@ export function SessionTitlePopover({
         className={cn(
           "app-no-drag flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-normal text-fg-muted transition-colors hover:bg-hover hover:text-fg-muted",
           // L3c: shrinks (min-w-0) with the bar; the full title is in the tooltip.
-          "max-w-44",
+          tier === "sm" ? "max-w-44" : "max-w-72",
           open && "bg-active",
         )}
         data-testid="session-title-trigger"

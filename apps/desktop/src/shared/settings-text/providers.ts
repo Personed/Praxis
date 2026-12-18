@@ -2,6 +2,9 @@
 export const PROVIDERS_TEXT_EN = {
   "settings.providers.title": "Model & Provider",
   "settings.providers.refreshProviders": "Refresh providers",
+  "settings.providers.contextComparison": "Context window",
+  "settings.providers.contextSource": "Enabled model catalog · tokens",
+  "settings.providers.activeDefault": "Default",
   "settings.providers.connectCustomProvider": "Connect custom provider",
   "settings.providers.catalogTitle": "Providers",
   "settings.providers.catalogDescription":
@@ -130,6 +133,9 @@ export const PROVIDERS_TEXT_EN = {
 export const PROVIDERS_TEXT_PT: Record<keyof typeof PROVIDERS_TEXT_EN, string> = {
   "settings.providers.title": "Modelo e provedor",
   "settings.providers.refreshProviders": "Atualizar provedores",
+  "settings.providers.contextComparison": "Janela de contexto",
+  "settings.providers.contextSource": "Catálogo de modelos ativos · tokens",
+  "settings.providers.activeDefault": "Padrão",
   "settings.providers.connectCustomProvider": "Conectar provedor personalizado",
   "settings.providers.catalogTitle": "Provedores",
   "settings.providers.catalogDescription":

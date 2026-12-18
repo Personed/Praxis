@@ -40,6 +40,8 @@ import {
   panelWidthMotion,
 } from "../../lib/motion";
 import { beginResizeGesture, endResizeGesture } from "../../lib/resizeGesture";
+import { useWidthTier } from "../../lib/useWidthTier";
+import { ContextModules } from "../contextual/ContextModules";
 import { MarkdownExcerptPreview } from "../preview/MarkdownExcerptPreview";
 import { PreviewHost } from "../preview/PreviewHost";
 import { materialIconForEntry } from "./fileIcons";
@@ -84,6 +86,7 @@ import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
  */
 
 type FilesPanelProps = {
+  workspaceId?: string | undefined;
   cwd: string | undefined;
   onAddToChat?: ((item: ContextItem) => void) | undefined;
   /** Absolute or workspace-relative path to open (from chat file chips). */
@@ -106,6 +109,7 @@ function errorText(error: unknown): string {
 const TREE_TRANSITION = { duration: MOTION_DURATION.emphasized, ease: MOTION_EASE.gentle };
 
 export function FilesPanel({
+  workspaceId,
   cwd,
   onAddToChat,
   revealPath,
@@ -114,6 +118,8 @@ export function FilesPanel({
   locale,
 }: FilesPanelProps) {
   const t = useFilesText(locale);
+  const [panelRef, tier] = useWidthTier<HTMLDivElement>({ md: 600, lg: 800 });
+  const compact = tier === "sm";
   // Read at reveal time (the reveal effect is keyed on the path only).
   const revealLineRef = useRef(revealLine);
   revealLineRef.current = revealLine;
@@ -600,10 +606,22 @@ export function FilesPanel({
   const listState = fileTreeListState(cwd, rows.length, visibleRows.length);
 
   const selectedPath = selectedFile?.path;
+  const companion = useMemo(() => {
+    if (!selectedPath || !workspaceId) return undefined;
+    const base = selectedPath.replace(/\.(test|spec)(?=\.[^./\\]+$)/, "");
+    const candidates =
+      base === selectedPath
+        ? [".test", ".spec"].map((suffix) => base.replace(/(\.[^./\\]+)$/, `${suffix}$1`))
+        : [base];
+    return rows.find(
+      ({ entry }) =>
+        entry.kind === "file" && entry.path !== selectedPath && candidates.includes(entry.path),
+    )?.entry;
+  }, [selectedPath, rows, workspaceId]);
   const viewerNote = selectedFile?.truncated ? t("files.previewTruncated") : undefined;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 min-w-0 flex-col" ref={panelRef}>
       <div className="toolbar-row flex shrink-0 items-center gap-2 border-hairline border-b pr-1.5 pl-3">
         <FileBreadcrumb cwd={cwd} dirty={dirty} file={selectedFile} t={t} />
         {viewerNote ? <span className="shrink-0 text-2xs text-fg-muted">{viewerNote}</span> : null}
@@ -631,10 +649,19 @@ export function FilesPanel({
         </Tooltip>
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className={cn("flex min-h-0 flex-1", compact && "flex-col")}>
         <m.div
-          className="shrink-0 overflow-hidden border-hairline border-r"
-          style={{ width: treeW }}
+          inert={!treeOpen}
+          hidden={compact && !treeOpen}
+          className={cn(
+            "shrink-0 overflow-hidden border-hairline",
+            compact ? "border-b" : "border-r",
+          )}
+          style={
+            compact
+              ? { width: "100%", height: selectedFile || fileError ? "30%" : "100%" }
+              : { width: treeW }
+          }
         >
           <m.div
             className="flex h-full min-h-0 flex-col"
@@ -684,7 +711,7 @@ export function FilesPanel({
           </m.div>
         </m.div>
 
-        {treeOpen ? (
+        {treeOpen && !compact ? (
           <button
             aria-label={t("files.resizeTree")}
             className="-ml-px relative z-10 w-1 shrink-0 cursor-col-resize transition-colors hover:bg-chip-strong data-[resizing]:bg-fg-faint"
@@ -707,6 +734,31 @@ export function FilesPanel({
             >
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-fg-muted/70" />
               {t("files.keptDraftNotice")}
+            </div>
+          ) : null}
+          {workspaceId && selectedFile && !fileError && companion ? (
+            <div className="shrink-0 px-2 py-1.5">
+              <ContextModules
+                scope={workspaceId}
+                surface="files"
+                items={[
+                  {
+                    id: "location",
+                    title: t("files.related"),
+                    icon: <IconFileText size={16} />,
+                    source: t("files.matchedName"),
+                    body: (
+                      <button
+                        type="button"
+                        className="block w-full truncate text-left font-mono hover:underline"
+                        onClick={() => openFile(companion)}
+                      >
+                        {companion.name}
+                      </button>
+                    ),
+                  },
+                ]}
+              />
             </div>
           ) : null}
           <FileViewer

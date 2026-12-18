@@ -21,7 +21,9 @@
 }
 .home-ascii-backdrop {
   position: absolute;
-  inset: 0;
+  inset: 0 0 auto;
+  height: clamp(140px, 38vh, 440px);
+  mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
   overflow: hidden;
 }
 .home-ascii-canvas {
@@ -135,10 +137,14 @@
   min-width: 0;
   width: min(100%, 760px);
   align-self: center;
-  padding: 16px 20px 18px;
+  padding: 16px 20px clamp(18px, 14vh, 164px);
   background: transparent;
 }
 @media (max-height: 560px) {
+  .home-intro > :is(svg, h1),
+  .home-resume {
+    display: none;
+  }
   .home-stage {
     min-height: 0;
   }

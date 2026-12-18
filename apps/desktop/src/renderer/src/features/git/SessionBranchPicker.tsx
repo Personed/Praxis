@@ -127,6 +127,7 @@ export function SessionBranchPicker({
           className={cn(
             MODEL_CHIP_BASE,
             MODEL_CHIP_INTERACTIVE,
+            "max-w-full",
             missing ? MODEL_CHIP_WARNING : MODEL_CHIP_TONE,
             tier === "sm" && "px-1.5",
           )}

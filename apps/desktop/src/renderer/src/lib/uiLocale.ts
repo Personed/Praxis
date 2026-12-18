@@ -23,3 +23,7 @@ function subscribe(onChange: () => void): () => void {
 export function useUiLocale(): string | undefined {
   return useSyncExternalStore(subscribe, readUiLocale, readUiLocale);
 }
+
+export function usePortuguese() {
+  return useUiLocale()?.toLowerCase().startsWith("pt") ?? false;
+}

@@ -661,7 +661,7 @@ export function Sidebar({
                     else setProjectsExpanded((expanded) => !expanded);
                   }}
                   action={
-                    <IconButton label="Open workspace" onClick={onOpenWorkspace}>
+                    <IconButton label={t("shell.openWorkspace")} onClick={onOpenWorkspace}>
                       <IconPlus aria-hidden size={SB_ACTION} stroke={SB_ACTION_STROKE} />
                     </IconButton>
                   }
@@ -966,6 +966,7 @@ function WorkspaceItem({
   const [expanded, setExpanded] = useState(true);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [archivedSessions, setArchivedSessions] = useState<AgentSessionInfo[] | undefined>();
+  const t = useShellText();
   const [showAllSessions, setShowAllSessions] = useState(false);
 
   const previewLimit = 2;
@@ -1058,12 +1059,12 @@ function WorkspaceItem({
         ))}
         {canToggleSessions ? (
           <button
-            className={cn(SB_SESSION, "text-fg-faint hover:text-fg-subtle")}
+            className={cn(SB_SESSION, "text-fg-muted hover:text-fg")}
             onClick={() => setShowAllSessions((value) => !value)}
             type="button"
           >
             <span aria-hidden className={SB_RAIL} />
-            {showAllSessions ? "See less" : "See more"}
+            {t(showAllSessions ? "shell.seeLess" : "shell.seeMore")}
           </button>
         ) : null}
         <CollapsibleMotion open={archivedOpen} preset="default">
@@ -1496,6 +1497,7 @@ function ProjectRow({
   groupNames: readonly string[];
   title?: string;
 }) {
+  const t = useShellText();
   const FolderIcon = expanded ? IconFolderOpen : IconFolder;
   const label = typeof children === "string" ? children : "";
 
@@ -1559,7 +1561,7 @@ function ProjectRow({
             )}
           >
             {trigger}
-            <IconButton label="New session" onClick={onCreate}>
+            <IconButton label={t("shell.newSession")} onClick={onCreate}>
               <IconEdit size={SB_ACTION} stroke={SB_ACTION_STROKE} />
             </IconButton>
           </span>
@@ -1711,11 +1713,12 @@ function ProjectActions({
 }) {
   const [open, setOpen] = useState(false);
   useHoldNavRail(open);
+  const t = useShellText();
   const [confirmDeleteChats, setConfirmDeleteChats] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const trigger = (
     <Menu.Trigger
-      aria-label="Project actions"
+      aria-label={t("shell.projectActions")}
       className="flex size-6 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-active hover:text-fg-muted data-popup-open:bg-active data-popup-open:text-fg-muted"
       onClick={(event) => event.stopPropagation()}
     >

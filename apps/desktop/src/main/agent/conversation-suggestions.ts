@@ -1,3 +1,4 @@
+import { parseLayout } from "../../shared/contextual-ui";
 import type { AgentEvent, ConversationSuggestion } from "../../shared/contracts";
 
 /**
@@ -21,6 +22,7 @@ const MAX_PROMPT_CHARS = 500;
 export const CONVERSATION_SUGGESTIONS_SYSTEM_PROMPT = [
   "You suggest the user's next prompts in an ongoing AI coding conversation.",
   'Reply with ONLY a JSON array of 2 to 4 objects: [{"label": string, "prompt": string}]. No prose or code fences.',
+  'Only on the FIRST object you may add "ui":{"version":1,"surface":"chat","blocks":["tests","changes"]}. Choose one or two distinct IDs in priority order from tests (test results), changes (files edited), plan (current plan), only when relevant. No other fields or data in ui.',
   "Each suggestion must follow naturally from the latest assistant response and the user's goal.",
   '"label" is a short chip label (at most 56 characters). "prompt" is the complete first-person user message to insert into the composer.',
   "Do not repeat instructions the user already gave, do not claim facts not present in the transcript, and do not include questions about using this app.",
@@ -96,7 +98,9 @@ export function parseConversationSuggestions(text: string): ConversationSuggesti
     const cleanPrompt = prompt.trim().slice(0, MAX_PROMPT_CHARS).trim();
     if (!cleanLabel || !cleanPrompt || seen.has(cleanPrompt)) return undefined;
     seen.add(cleanPrompt);
+    const ui = suggestions.length === 0 && "ui" in item ? parseLayout("chat", item.ui) : undefined;
     suggestions.push({
+      ...(ui ? { ui } : {}),
       id: `suggestion-${suggestions.length + 1}`,
       label: cleanLabel,
       prompt: cleanPrompt,

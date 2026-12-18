@@ -39,7 +39,7 @@ export function ConversationMessage({
         ) : null}
         <Bubble
           align={align}
-          variant={align === "end" ? "default" : "muted"}
+          variant={align === "end" ? "secondary" : "muted"}
           className="w-full max-w-full"
         >
           <BubbleContent {...bubbleProps} className="w-full overflow-visible">
