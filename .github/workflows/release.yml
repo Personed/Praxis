@@ -3,16 +3,19 @@ name: release
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: "Repair only the current .deb.sig using the original successful release run ID"
+        type: string
+        required: true
 
 permissions:
   contents: write
 
-env:
-  TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-  TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-
 jobs:
   build:
+    if: github.event_name == 'push'
     name: build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -72,6 +75,8 @@ jobs:
       - name: Tauri build
         run: npm --workspace @modus/desktop exec -- tauri build
         env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           MODUS_REA_RUST_TARGET: ${{ matrix.rust_target }}
 
       - name: Inject Pre-Depends apparmor into bundled .deb
@@ -118,6 +123,15 @@ jobs:
           codesign -dv --verbose=4 "$app" 2>&1 || true
           codesign --verify --deep --strict --verbose=2 "$app"
 
+      - name: Sign and verify the final Debian package
+        if: runner.os == 'Linux'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          shopt -s nullglob
+          node apps/desktop/scripts/release/sign-linux-deb.mjs target/{,*/}release/bundle/deb/*.deb
+
       - name: Upload bundles
         uses: actions/upload-artifact@v4
         with:
@@ -148,6 +162,7 @@ jobs:
           if-no-files-found: warn
 
   release:
+    if: github.event_name == 'push'
     name: publish release
     needs: build
     runs-on: ubuntu-latest
@@ -174,6 +189,61 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release create "${{ github.ref_name }}" dist/release-assets/* \
-            --title "Modus ${{ github.ref_name }}" \
+            --title "Praxis ${{ github.ref_name }}" \
             --generate-notes \
             --repo "$GH_REPO"
+
+  repair-deb-signature:
+    name: Verify original Linux bundle and refresh its Debian signature
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    concurrency: repair-deb-signature
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Match the published package and signature to a successful tag build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.source_run }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          tag="v$version"
+          file="Modus_${version}_amd64.deb"
+          repo="repos/$GITHUB_REPOSITORY"
+          sha=$(gh api "$repo/commits/$tag" --jq .sha)
+          gh api "$repo/actions/runs/$RUN_ID" | jq -e --arg sha "$sha" --arg tag "$tag" '
+            .event == "push" and .conclusion == "success" and .head_sha == $sha and
+            .head_branch == $tag and .path == ".github/workflows/release.yml"'
+          gh run download "$RUN_ID" --name bundles-linux-x64 --dir original
+          gh release download "$tag" --pattern "$file" --pattern "$file.sig" --dir published
+          original=$(find original -type f -name "$file")
+          cmp "$original" "published/$file"
+          cmp "$original.sig" "published/$file.sig"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "DEB=$file" >> "$GITHUB_ENV"
+      - run: npm ci --ignore-scripts
+      - name: Sign the unchanged Debian package
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node apps/desktop/scripts/release/sign-linux-deb.mjs "published/$DEB" --repair-stale
+      - name: Replace only the detached signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --pattern "$DEB.sig" --dir current
+          cmp "$(find original -type f -name "$DEB.sig")" "current/$DEB.sig"
+          cmp "$(find original -type f -name "$DEB")" "published/$DEB"
+          gh release upload "$TAG" "published/$DEB.sig" --clobber
