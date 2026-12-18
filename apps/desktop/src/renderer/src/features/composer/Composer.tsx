@@ -2,6 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import {
   IconChevronDown,
+  IconDeviceDesktop,
   IconDots,
   IconHammer,
   IconListCheck,
@@ -40,6 +41,8 @@ import { useShellText } from "../../lib/shellText";
 import { ICON, ICON_STROKE } from "../../lib/uiDensity";
 import { formatUiNumber, useUiIntlLocale } from "../../lib/uiIntl";
 import { useWidthTier } from "../../lib/useWidthTier";
+import { DesktopAssistDialog } from "../desktop-assist/DesktopAssistDialog";
+import { useDesktopText } from "../desktop-assist/text";
 import { DictationButton } from "../dictation/DictationButton";
 import { DictationDune } from "../dictation/DictationDune";
 import { dictationInsertion } from "../dictation/dictationModel";
@@ -252,6 +255,18 @@ export function Composer({
     value: textBeforeCaret,
     workspaceId,
   });
+  const [desktopOpen, setDesktopOpen] = useState(false);
+  const desktopText = useDesktopText();
+  const desktopAvailable =
+    !isInlineEdit &&
+    typeof window !== "undefined" &&
+    Boolean(window.modus?.desktopAssist) &&
+    ["linux", "darwin", "win32"].includes(window.modus?.app?.platform ?? "");
+  const showDesktop = () => {
+    if (dictationOpen) dictation.cancel();
+    setDesktopOpen(true);
+  };
+  const desktopIcon = <IconDeviceDesktop size={16} stroke={ICON_STROKE.sm} />;
   const usagePercent = contextUsagePercent(contextUsage);
   const usageLabel =
     usagePercent === undefined ? "" : ` (${formatUsagePercent(usagePercent)} full)`;
@@ -268,6 +283,16 @@ export function Composer({
         },
       ]
     : [];
+  if (desktopAvailable) {
+    slashActions.push({
+      kind: "action",
+      key: "action:desktop",
+      name: "desktop",
+      description: desktopText.title,
+      leading: desktopIcon,
+      run: async () => showDesktop(),
+    });
+  }
   const slash = useComposerSlash({ actions: slashActions, cwd, value: textBeforeCaret });
 
   // Portalled popup menus no longer live inside the editor's DOM subtree, so a
@@ -715,7 +740,21 @@ export function Composer({
                 />
               ) : null
             }
-            sources={toolbarOverflow ? [] : ATTACHMENT_SOURCES}
+            sources={
+              toolbarOverflow
+                ? []
+                : desktopAvailable
+                  ? [
+                      ...ATTACHMENT_SOURCES,
+                      {
+                        key: "desktop",
+                        name: desktopText.title,
+                        icon: desktopIcon,
+                        action: showDesktop,
+                      },
+                    ]
+                  : ATTACHMENT_SOURCES
+            }
             onAttach={() => {
               fileInputRef.current?.click();
               return undefined;
@@ -743,6 +782,11 @@ export function Composer({
                         >
                           Attach files
                         </MenuRow>
+                        {desktopAvailable ? (
+                          <MenuRow icon={desktopIcon} onClick={showDesktop}>
+                            {desktopText.title}
+                          </MenuRow>
+                        ) : null}
                       </Menu.Popup>
                     </Menu.Positioner>
                   </Menu.Portal>
@@ -827,6 +871,9 @@ export function Composer({
           </div>
         ) : null}
       </div>
+      {desktopOpen && desktopAvailable ? (
+        <DesktopAssistDialog model={currentModel} onClose={() => setDesktopOpen(false)} />
+      ) : null}
     </div>
   );
 }

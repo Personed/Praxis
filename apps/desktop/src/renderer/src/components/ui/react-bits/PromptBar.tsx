@@ -41,6 +41,7 @@ export interface PromptBarSource {
   description?: string;
   icon?: ReactNode | IconSvgElement;
   attach?: boolean;
+  action?(): void;
 }
 
 export interface PromptBarCommand {
@@ -115,6 +116,7 @@ type Row = {
   tag?: string;
   icon?: ReactNode | IconSvgElement;
   attach?: boolean;
+  action?(): void;
 };
 type Token = { kind: "at" | "slash"; query: string; start: number };
 type Spark = {
@@ -580,6 +582,11 @@ const PromptBar: React.FC<PromptBarProps> = ({
       return;
     }
     const head = token ? draft.slice(0, token.start) : draft;
+    if (row.action) {
+      closeMenus();
+      row.action();
+      return;
+    }
     if (row.attach) {
       setDraft(head);
       Promise.resolve(latest.current.onAttach?.()).then((files) => {

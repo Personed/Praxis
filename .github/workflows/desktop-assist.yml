@@ -1,0 +1,43 @@
+name: Desktop Assist
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/desktop-assist.yml"
+      - "apps/desktop/scripts/desktop-assist/**"
+      - "apps/desktop/src/main/desktop-assist/**"
+      - "apps/desktop/src/renderer/src/features/desktop-assist/**"
+      - "apps/desktop/src/shared/desktop-assist.ts"
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Desktop Assist · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 7
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Exercise a private GTK window and native confirmation
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth dbus-x11 at-spi2-core python3-gi gir1.2-gtk-3.0
+          timeout 45s xvfb-run -a dbus-run-session -- /usr/bin/python3 -I apps/desktop/scripts/desktop-assist/gtk_fixture.py
+      - name: Invoke a private WinForms button via UI Automation
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./apps/desktop/scripts/desktop-assist/windows_fixture.ps1
+      - name: Compile JXA and check the permission declarations without requesting accessibility access
+        if: runner.os == 'macOS'
+        run: |
+          plutil -lint apps/desktop/src-tauri/Info.plist apps/desktop/src-tauri/Entitlements.plist
+          osacompile -l JavaScript -o "$RUNNER_TEMP/desktop.scpt" apps/desktop/src/main/desktop-assist/macos.jxa

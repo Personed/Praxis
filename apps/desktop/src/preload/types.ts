@@ -110,6 +110,7 @@ import type {
   WorkspaceAgentsState,
   WorkspaceInfo,
 } from "../shared/contracts";
+import type { DesktopAssistReply, DesktopAssistRequest } from "../shared/desktop-assist";
 import type { StartupMetricInput } from "../shared/startup";
 import type { ToolFilterApi } from "../shared/tool-filter";
 import type { UiLanguagePreference, UiLanguageState } from "../shared/ui-language";
@@ -163,6 +164,7 @@ export type ReviewHiddenOverlayReport = {
 };
 
 export type ModusApi = {
+  desktopAssist(request: DesktopAssistRequest): Promise<DesktopAssistReply>;
   app: {
     /** Host OS platform (`darwin` | `win32` | `linux` …). Sync — set at preload time. */
     platform: string;
