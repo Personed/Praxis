@@ -8,14 +8,21 @@ on:
       source_run:
         description: "Repair only the current .deb.sig using the original successful release run ID"
         type: string
-        required: true
+        required: false
+      release_tag:
+        description: "Publish an existing version tag. Select that tag as the ref and repeat its name here. Leave source_run empty."
+        type: string
+        required: false
 
 permissions:
   contents: write
 
 jobs:
   build:
-    if: github.event_name == 'push'
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v') &&
+      inputs.release_tag == github.ref_name && !inputs.source_run)
     name: build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -42,6 +49,15 @@ jobs:
         with:
           node-version: 24
           cache: npm
+
+      - name: Match the selected tag to the desktop version
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          [[ "$GITHUB_REF_NAME" == "v$version" && "$RELEASE_TAG" == "$GITHUB_REF_NAME" ]]
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -162,7 +178,10 @@ jobs:
           if-no-files-found: warn
 
   release:
-    if: github.event_name == 'push'
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v') &&
+      inputs.release_tag == github.ref_name && !inputs.source_run)
     name: publish release
     needs: build
     runs-on: ubuntu-latest
@@ -175,10 +194,10 @@ jobs:
           path: dist
 
       - name: Generate latest.json updater manifest
-        run: node apps/desktop/scripts/release/latest-json.mjs dist "${{ github.ref_name }}"
+        run: node apps/desktop/scripts/release/latest-json.mjs dist "$GITHUB_REF_NAME"
 
       - name: Generate electron-updater compatibility metadata
-        run: node apps/desktop/scripts/release/electron-updater-bridge.mjs dist/release-assets "${{ github.ref_name }}"
+        run: node apps/desktop/scripts/release/electron-updater-bridge.mjs dist/release-assets "$GITHUB_REF_NAME"
 
       - name: List staged assets
         run: ls -lh dist/release-assets/
@@ -188,14 +207,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "${{ github.ref_name }}" dist/release-assets/* \
-            --title "Praxis ${{ github.ref_name }}" \
+          gh release create "$GITHUB_REF_NAME" dist/release-assets/* \
+            --title "Praxis $GITHUB_REF_NAME" \
+            --verify-tag \
             --generate-notes \
             --repo "$GH_REPO"
 
   repair-deb-signature:
     name: Verify original Linux bundle and refresh its Debian signature
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.source_run && !inputs.release_tag
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -223,7 +245,8 @@ jobs:
           repo="repos/$GITHUB_REPOSITORY"
           sha=$(gh api "$repo/commits/$tag" --jq .sha)
           gh api "$repo/actions/runs/$RUN_ID" | jq -e --arg sha "$sha" --arg tag "$tag" '
-            .event == "push" and .conclusion == "success" and .head_sha == $sha and
+            (.event == "push" or .event == "workflow_dispatch") and
+            .conclusion == "success" and .head_sha == $sha and
             .head_branch == $tag and .path == ".github/workflows/release.yml"'
           gh run download "$RUN_ID" --name bundles-linux-x64 --dir original
           gh release download "$tag" --pattern "$file" --pattern "$file.sig" --dir published
