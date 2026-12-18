@@ -693,7 +693,7 @@ function registerOfflineRepeatGuardTool(name: string, execute: ToolDefinition["e
   });
 }
 
-function insertWorkspace(workspaceId: string): void {
+function insertWorkspace(workspaceId: string, root = cwd): void {
   const now = new Date().toISOString();
   getDatabase()
     .prepare(
@@ -701,7 +701,7 @@ function insertWorkspace(workspaceId: string): void {
        values (?, ?, ?, ?, ?, ?)
        on conflict(id) do nothing`,
     )
-    .run(workspaceId, cwd, "repo", 1, now, now);
+    .run(workspaceId, root, "repo", 1, now, now);
 }
 
 function insertSession(
@@ -5895,6 +5895,73 @@ describe("PiSdkRuntime", () => {
     ).toBe("candidate");
   });
 
+  it.each([
+    "file",
+    "symbol",
+  ] as const)("recalls a decision by a typed %s reference outside the recent window, once per prompt", async (kind) => {
+    const sessionId = `recall-${crypto.randomUUID()}`;
+    const workspaceId = `workspace-${crypto.randomUUID()}`;
+    insertSession(sessionId, workspaceId, join(userData, "missing.jsonl"));
+    const other = `workspace-${crypto.randomUUID()}`;
+    insertWorkspace(other, join(userData, other));
+    const db = getDatabase();
+    const put = db.prepare(`insert into project_memory_records
+      (id,scope,workspace_id,category,title,claim,status,verification,created_at,updated_at,dedupe_key)
+      values (?,'project',?,'decision',?,?,'active','agent_observed',?,?,?)`);
+    const link = db.prepare(
+      "insert into project_memory_evidence(id,memory_id,kind,path,symbol) values (?,?,?,?,?)",
+    );
+    const now = new Date().toISOString();
+    const old = "2023-01-01T00:00:00Z";
+    const currentId = `retention-current-${kind}`;
+    const otherId = `retention-other-${kind}`;
+    put.run(
+      currentId,
+      workspaceId,
+      "Retenção de recibos",
+      "Guardar por noventa dias",
+      old,
+      old,
+      currentId,
+    );
+    put.run(otherId, other, "Retenção de recibos", "Guardar por dois dias", now, now, otherId);
+    const path = kind === "file" ? "src/billing.ts" : null;
+    const symbol = kind === "symbol" ? "purgeInvoices" : null;
+    link.run(`proof-${currentId}`, currentId, kind, path, symbol);
+    link.run(`proof-${otherId}`, otherId, kind, path, symbol);
+    for (let index = 0; index < 180; index++) {
+      const id = `noise-${kind}-${index}`;
+      put.run(id, workspaceId, "Telemetria", `Lote ${index}`, now, now, id);
+    }
+    const runtime = new PiSdkRuntime();
+    const offline = await createOfflinePiToolSessions();
+    try {
+      offline.requestToolSequence([]);
+      await runtime.prompt(createWindowStub(), {
+        sessionId,
+        context: [],
+        message: `Em \`${path ?? "purgeInvoices()"}\`, até quando mantemos os comprovantes digitais?`,
+      });
+      const session = offline.sessionAt();
+      const sent = JSON.stringify(
+        offline
+          .contextsFor(session)
+          .at(-1)
+          ?.findLast((m) => m.role === "user"),
+      );
+      expect(sent.split(`memory:${currentId}`)).toHaveLength(2);
+      expect(sent).toContain("Guardar por noventa dias");
+      expect(sent).not.toContain("retention-other");
+      expect(offline.systemPromptsFor(session).join(" ")).not.toContain("retention-current");
+    } finally {
+      await runtime.releaseRuntime(sessionId);
+      db.prepare("delete from project_memory_records where workspace_id in (?,?)").run(
+        workspaceId,
+        other,
+      );
+    }
+  });
+
   it("injects one cited untrusted active-memory block before user text, never into system prompts", async () => {
     const sessionId = `session-${crypto.randomUUID()}`;
     const workspaceId = `workspace-${crypto.randomUUID()}`;
@@ -6099,7 +6166,8 @@ describe("PiSdkRuntime", () => {
     await new PiSdkRuntime().prompt(createWindowStub(), {
       context: [{ type: "file", path: sourcePath }],
       delivery: "normal",
-      message: "inspect this cache",
+      message:
+        "inspect this cache with ./src/cache.ts, src/util.ts and lib\\test.ts; ignore ../other.ts /tmp/abs.ts https://example.org/f.ts",
       sessionId,
       userMessageId: "git-context-user",
     });
@@ -6108,8 +6176,8 @@ describe("PiSdkRuntime", () => {
       expect.objectContaining({
         workspaceId,
         sessionId,
-        query: "inspect this cache",
-        contextPaths: ["src/cache.ts"],
+        query: expect.stringContaining("inspect this cache"),
+        contextPaths: ["src/cache.ts", "src/util.ts", "lib/test.ts"],
         git: {
           branch: "feature/linked-worktree",
           head: "abc1234",

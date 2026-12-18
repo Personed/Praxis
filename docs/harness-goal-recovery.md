@@ -2,6 +2,10 @@
 
 O objetivo ativo pertence à sessão. A autorização para executar ferramentas pertence ao turno. Um pedido novo do usuário tem prioridade. A lista de tarefas de um turno anterior não dispara uma continuação por conta própria.
 
+## Como a memória é recuperada
+
+Uma referência como `src/billing.ts` ou uma função como `purgeInvoices()` escrita entre crases pode recuperar uma decisão antiga vinculada a essa evidência. O planejador e a recuperação adaptativa recebem as mesmas pistas. A extração examina até 8.000 caracteres do pedido e prioriza os anexos no limite de 32 caminhos e 32 símbolos. Não abre arquivos, não chama funções e mantém os filtros de projeto, validade e revisão. Uma paráfrase sem termos em comum nem referência concreta ainda pode perder a decisão.
+
 ## Quando o objetivo pode ser concluído
 
 1. O agente principal consulta `get_goal` para recuperar os critérios, exclusões e condições de parada. O lembrete no prompt só informa a existência do objetivo e o número de critérios. Os textos persistidos não viram instruções automáticas.

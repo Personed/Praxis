@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { turnMemoryHints } from "./project-memory-hints";
 import { projectMemoryHints } from "./runtime-memory-helper";
 import {
   eligibleCheckScripts,
@@ -119,6 +120,28 @@ describe("runtime-subagent-helper", () => {
 });
 
 describe("runtime-memory-helper", () => {
+  it("caps typed memory hints, prefers attachments and ignores outside paths and prose", () => {
+    const root = process.cwd();
+    const files = Array.from({ length: 60 }, (_, i) => `src/f${i}.ts`);
+    const symbols = Array.from({ length: 60 }, (_, i) => `\`handler${i}()\``);
+    const hints = turnMemoryHints(
+      [{ type: "file", path: join(root, "entry.ts") }],
+      root,
+      [
+        "entry.ts",
+        "/other/file.ts",
+        "../private.ts",
+        "https://example.com/src/ignored.ts",
+        "C:\\other\\secret.ts",
+        "`prose`",
+        ...files,
+        ...symbols,
+      ].join(" "),
+    );
+    expect(hints.paths).toEqual(["entry.ts", ...files.slice(0, 31)]);
+    expect(hints.symbols).toEqual(Array.from({ length: 32 }, (_, i) => `handler${i}`));
+  });
+
   it("extracts paths and symbols from context items", () => {
     const hints = projectMemoryHints(
       [
