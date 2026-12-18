@@ -106,6 +106,7 @@ import { summarizeTerminals } from "../terminal/terminal-service";
 import { getWorkspace } from "../workspace/workspace-store";
 import { resolveActiveToolNames } from "./active-tool-resolution";
 import {
+  getChildRunEvidence,
   getLatestCheckpointRestoreRowId,
   getLatestSessionTodos,
   getLatestTodoContinuationAttempt,
@@ -114,7 +115,6 @@ import {
   getRunWorkspaceRevision,
   getSessionCodeGraphDiscoveries,
   getSessionTodosForRun,
-  listAgentEvents,
   listRunningAgentRunIdsMissingStart,
   listUnterminatedAgentRunIds,
   recordAgentEvent,
@@ -123,6 +123,7 @@ import {
   createAgentRun,
   getActiveAgentRun,
   getAgentRun,
+  getLatestAgentRun,
   listAgentRuns,
   setAgentRunBranch,
   updateAgentRunStatus,
@@ -140,6 +141,7 @@ import {
   updateAgentSessionTitle,
   updateAgentSessionWorktree,
 } from "./agent-store";
+import { BackgroundChildTasks } from "./background-child-tasks";
 import { createCheckpoint } from "./checkpoint-service";
 import { extractCompactionPreservation } from "./compaction-preservation-extraction";
 import {
@@ -365,7 +367,14 @@ import {
   todoContinuationMessage,
 } from "./runtime-qa-helper";
 import { setSessionThinkingBudget } from "./runtime-session-support";
-import { lastAssistantOutput, runAssistantOutput } from "./runtime-subagent-helper";
+import {
+  lastAssistantOutput,
+  MAX_SUBAGENTS_PER_SESSION,
+  MAX_WAIT_CODEGRAPH_DISCOVERIES,
+  MAX_WAIT_MEMORY_CANDIDATES,
+  runAssistantOutput,
+  WAIT_MEMORY_CLAIM_CHARS,
+} from "./runtime-subagent-helper";
 import {
   branchContextLine,
   type RunBranchSnapshot,
@@ -632,10 +641,6 @@ type ExclusiveStartHooks = {
  * carries the final args.
  */
 const TOOL_DELTA_THROTTLE_MS = 100;
-const MAX_SUBAGENTS_PER_SESSION = 6;
-const MAX_WAIT_MEMORY_CANDIDATES = 8;
-const WAIT_MEMORY_CLAIM_CHARS = 320;
-const MAX_WAIT_CODEGRAPH_DISCOVERIES = 50;
 const INTENT_ASSUMPTION_MAX_CHARS = 1000;
 
 function finalizeProjectMemoryRunBestEffort(input: {
@@ -848,16 +853,16 @@ export class PiSdkRuntime implements AgentRuntime {
    * Background subagents: running until settled. `wait` is the sole harvest path —
    * results stay here until wait consumes them (never follow-up-injected).
    */
-  private backgroundChildTasks = new Map<
-    string,
-    {
-      parentSessionId: string;
-      task: string;
-      status: "running" | "completed" | "error";
-      output?: string;
-      reviewResult?: ReviewDeliveryResult;
-    }
-  >();
+  private readonly backgroundChildTasks = new BackgroundChildTasks();
+
+  private activeChildCount(parentId: string): number {
+    return this.backgroundChildTasks.activeCount(
+      parentId,
+      listSubagentSessions(parentId)
+        .filter((s) => isSubagentBusy(s.status))
+        .map((s) => s.id),
+    );
+  }
 
   constructor(options: PiSdkRuntimeOptions = {}) {
     this.#externalPluginCatalog = options.externalPluginCatalog;
@@ -1764,9 +1769,7 @@ export class PiSdkRuntime implements AgentRuntime {
       console.warn(`[modus] adaptive spawn refused: ${role} is not read-only`);
       return;
     }
-    const busyChildren = listSubagentSessions(runtimeSession.info.id).filter((session) =>
-      isSubagentBusy(session.status),
-    ).length;
+    const busyChildren = this.activeChildCount(runtimeSession.info.id);
     const maxChildren = Math.min(
       MAX_SUBAGENTS_PER_SESSION,
       tracker.lastAdaptiveDecision?.policy.maxParallelChildren ?? 1,
@@ -4200,6 +4203,7 @@ export class PiSdkRuntime implements AgentRuntime {
     exclusiveStart?: ExclusiveStartHooks,
     probe?: PromptProbe,
   ): Promise<void> {
+    const childReservation = this.backgroundChildTasks.get(input.sessionId)?.controller?.signal;
     // Migrated history (read_only) refuses new turns.
     requireSessionWritable(input.sessionId);
     const persistedSession =
@@ -5034,6 +5038,7 @@ export class PiSdkRuntime implements AgentRuntime {
       let continuationStarted = continuationAttempt > 0;
       while (true) {
         const modelPrompt = runWithAgentToolContext(toolContext, () => {
+          childReservation?.throwIfAborted();
           const promptResult = runtimeSession.session.prompt(turnMessage, {
             source: "rpc",
             ...(isFirstPrompt && images.length > 0 ? { images } : {}),
@@ -6163,10 +6168,7 @@ export class PiSdkRuntime implements AgentRuntime {
     if (this.preflightReservations.get(parent.id) === WORKSPACE_MOVE_RESERVATION) {
       throw new Error("This session is moving to another project; retry after it finishes.");
     }
-    if (
-      listSubagentSessions(parent.id).filter((session) => isSubagentBusy(session.status)).length >=
-      MAX_SUBAGENTS_PER_SESSION
-    ) {
+    if (this.activeChildCount(parent.id) >= MAX_SUBAGENTS_PER_SESSION) {
       throw new Error(`This session already has ${MAX_SUBAGENTS_PER_SESSION} subagents.`);
     }
 
@@ -6185,81 +6187,76 @@ export class PiSdkRuntime implements AgentRuntime {
     let reviewOrigin: ReviewContextOrigin | undefined;
     let admittedReview: ReviewRun | undefined;
     let originRun: ReturnType<typeof getActiveAgentRun> | undefined;
-    if (input.reviewContextBundle) {
-      const reviewRunId = input.reviewContextBundle.reviewRunId;
-      if (reviewRunId) {
-        admittedReview = new ReviewLedgerStore().getRunById(reviewRunId);
-        if (admittedReview.originSessionId !== parent.id) {
-          throw new Error("Review context origin session does not match the parent session");
-        }
-      }
-      if (!admittedReview || admittedReview.originKind === "agent_tool_invocation") {
-        originRun = getActiveAgentRun(parent.id);
-        if (!originRun?.userMessageId) {
-          throw new Error("Review context requires an active origin turn");
-        }
-        if (
-          admittedReview &&
-          (originRun.id !== admittedReview.originAgentRunId ||
-            originRun.userMessageId !== admittedReview.originMessageId)
-        ) {
-          throw new Error("Review context origin turn changed before child dispatch");
-        }
-      }
-      reviewOrigin = admittedReview
-        ? {
-            originKind: admittedReview.originKind,
-            originSessionId: admittedReview.originSessionId,
-            originAgentRunId: admittedReview.originAgentRunId,
-            originMessageId: admittedReview.originMessageId,
-            originRequestEventCursor: admittedReview.originRequestEventCursor,
-          }
-        : {
-            originSessionId: parent.id,
-            originAgentRunId: originRun?.id ?? null,
-            originMessageId: originRun?.userMessageId ?? null,
-          };
-      reviewContext = await resolveReviewContextDispatch({
-        reference: input.reviewContextBundle,
-        origin: reviewOrigin,
-        workspaceRoot: parent.cwd,
-        readOnly: input.subagent?.readOnly,
-        ...(input.subagent?.isolation ? { isolation: input.subagent.isolation } : {}),
-      });
-      if (
-        (!admittedReview || admittedReview.originKind === "agent_tool_invocation") &&
-        getActiveAgentRun(parent.id)?.id !== originRun?.id
-      ) {
-        throw new Error("Review context origin turn changed before child dispatch");
-      }
-      if (!reviewRunId || !childModel) {
-        throw new Error("Review context requires the admitted run and factual child model");
-      }
-      if (!admittedReview) {
-        throw new Error("Review context requires the admitted review");
-      }
-      const selectedModel = requireUsableSelectedModel(childModel);
-      const selectedThinking = resolveModelThinking(selectedModel);
-      if (
-        admittedReview.modelSelection.providerId !== selectedModel.provider ||
-        admittedReview.modelSelection.modelId !== selectedModel.id ||
-        admittedReview.modelSelection.effortId !== selectedThinking.variant
-      ) {
-        throw new Error("Reviewer child model does not match the admitted review selection");
-      }
-    }
     const childSessionId = randomUUID();
-    // Publish pending creation before its first await so relocation also sees children
-    // whose checkout/SDK session has not yet been persisted.
-    this.backgroundChildTasks.set(childSessionId, {
-      parentSessionId: parent.id,
-      task: input.task,
-      status: "running",
-    });
+    const reservation = this.backgroundChildTasks.reserve(childSessionId, parent.id, input.task);
     let worktree: Awaited<ReturnType<typeof createSubagentWorktree>> | undefined;
     let session: AgentSessionInfo | undefined;
     let reviewExecution: ReviewContextExecution | undefined;
     try {
+      if (input.reviewContextBundle) {
+        const reviewRunId = input.reviewContextBundle.reviewRunId;
+        if (reviewRunId) {
+          admittedReview = new ReviewLedgerStore().getRunById(reviewRunId);
+          if (admittedReview.originSessionId !== parent.id) {
+            throw new Error("Review context origin session does not match the parent session");
+          }
+        }
+        if (!admittedReview || admittedReview.originKind === "agent_tool_invocation") {
+          originRun = getActiveAgentRun(parent.id);
+          if (!originRun?.userMessageId) {
+            throw new Error("Review context requires an active origin turn");
+          }
+          if (
+            admittedReview &&
+            (originRun.id !== admittedReview.originAgentRunId ||
+              originRun.userMessageId !== admittedReview.originMessageId)
+          ) {
+            throw new Error("Review context origin turn changed before child dispatch");
+          }
+        }
+        reviewOrigin = admittedReview
+          ? {
+              originKind: admittedReview.originKind,
+              originSessionId: admittedReview.originSessionId,
+              originAgentRunId: admittedReview.originAgentRunId,
+              originMessageId: admittedReview.originMessageId,
+              originRequestEventCursor: admittedReview.originRequestEventCursor,
+            }
+          : {
+              originSessionId: parent.id,
+              originAgentRunId: originRun?.id ?? null,
+              originMessageId: originRun?.userMessageId ?? null,
+            };
+        reviewContext = await resolveReviewContextDispatch({
+          reference: input.reviewContextBundle,
+          origin: reviewOrigin,
+          workspaceRoot: parent.cwd,
+          readOnly: input.subagent?.readOnly,
+          ...(input.subagent?.isolation ? { isolation: input.subagent.isolation } : {}),
+        });
+        if (
+          (!admittedReview || admittedReview.originKind === "agent_tool_invocation") &&
+          getActiveAgentRun(parent.id)?.id !== originRun?.id
+        ) {
+          throw new Error("Review context origin turn changed before child dispatch");
+        }
+        if (!reviewRunId || !childModel) {
+          throw new Error("Review context requires the admitted run and factual child model");
+        }
+        if (!admittedReview) {
+          throw new Error("Review context requires the admitted review");
+        }
+        const selectedModel = requireUsableSelectedModel(childModel);
+        const selectedThinking = resolveModelThinking(selectedModel);
+        if (
+          admittedReview.modelSelection.providerId !== selectedModel.provider ||
+          admittedReview.modelSelection.modelId !== selectedModel.id ||
+          admittedReview.modelSelection.effortId !== selectedThinking.variant
+        ) {
+          throw new Error("Reviewer child model does not match the admitted review selection");
+        }
+      }
+      reservation.throwIfAborted();
       worktree =
         input.subagent && !input.subagent.readOnly && input.subagent.isolation === "worktree"
           ? await createSubagentWorktree(parent.cwd, {
@@ -6267,6 +6264,7 @@ export class PiSdkRuntime implements AgentRuntime {
               name: input.subagent.name || input.subagentType,
             })
           : undefined;
+      reservation.throwIfAborted();
       session = await this.create(window, {
         id: childSessionId,
         workspaceId: parent.workspaceId,
@@ -6280,6 +6278,7 @@ export class PiSdkRuntime implements AgentRuntime {
         ...(worktree ? { subagentWorktree: worktree } : {}),
         ...(reviewContext ? { reviewerSnapshotRoot: reviewContext.sourceContentDirectory } : {}),
       });
+      reservation.throwIfAborted();
       const reviewRunId = input.reviewContextBundle?.reviewRunId;
       if (reviewContext && reviewRunId !== undefined) {
         if (!admittedReview) {
@@ -6308,13 +6307,15 @@ export class PiSdkRuntime implements AgentRuntime {
     } catch (error) {
       this.backgroundChildTasks.delete(childSessionId);
       if (session) {
+        if (reservation.aborted) updateAgentSessionStatus(session.id, "cancelled");
         await this.dispose(session.id).catch((cleanupError) => {
           console.warn("[modus] could not dispose the rejected reviewer child", cleanupError);
         });
       }
       if (worktree) {
         try {
-          await cleanupSubagentWorktree(parent.cwd, worktree);
+          const cleaned = await cleanupSubagentWorktree(parent.cwd, worktree);
+          if (session) updateAgentSessionWorktree(session.id, cleaned);
         } catch (cleanupError) {
           console.error("[modus] failed to clean up a rejected subagent worktree", cleanupError);
         }
@@ -6554,7 +6555,7 @@ export class PiSdkRuntime implements AgentRuntime {
         : (session.model ?? undefined);
     let promptError: unknown;
     try {
-      await this.prompt(window, {
+      const result = await this.prompt(window, {
         sessionId: session.id,
         message: composeSubagentPrompt(input),
         context: [],
@@ -6562,6 +6563,8 @@ export class PiSdkRuntime implements AgentRuntime {
         userMessageId: input.reviewerInitialUserMessageId ?? `subagent-user:${randomUUID()}`,
         ...(childModel ? { model: childModel } : {}),
       });
+      if (result.outcome !== "ok")
+        promptError = new Error(`Subagent prompt ended with ${result.outcome}`);
     } catch (error) {
       promptError = error;
     }
@@ -6575,20 +6578,12 @@ export class PiSdkRuntime implements AgentRuntime {
       }
     }
 
-    if (session.subagentWorktree) {
-      try {
-        const updated = await finishSubagentWorktree(session.subagentWorktree, input.task);
-        updateAgentSessionWorktree(session.id, updated);
-      } catch (error) {
-        promptError ??= error;
-      }
-    }
-
-    let childRun = listAgentRuns(session.id).at(-1);
+    let childRun = getLatestAgentRun(session.id);
     let failed =
       Boolean(promptError) ||
       Boolean(reviewContextError) ||
-      (input.reviewExecution !== undefined && childRun === undefined) ||
+      ((input.reviewExecution !== undefined || session.subagentWorktree !== undefined) &&
+        childRun === undefined) ||
       (childRun !== undefined && childRun.status !== "completed");
     let output = reviewContextError
       ? `Review context snapshot was adulterated during child execution: ${
@@ -6643,7 +6638,7 @@ export class PiSdkRuntime implements AgentRuntime {
         firstOutputValid = false;
         firstOutputInvalidReason = error instanceof Error ? error.message : String(error);
       }
-      if (!firstOutputValid) {
+      if (!firstOutputValid && this.backgroundChildTasks.get(session.id) === meta) {
         const retryUserMessageId = `subagent-user:${randomUUID()}`;
         this.reviewerInitialPromptTokens.set(session.id, retryUserMessageId);
         try {
@@ -6656,7 +6651,7 @@ export class PiSdkRuntime implements AgentRuntime {
             ...(childModel ? { model: childModel } : {}),
           });
           contractRetryCount = 1;
-          childRun = listAgentRuns(session.id).at(-1);
+          childRun = getLatestAgentRun(session.id);
           output =
             lastAssistantOutput(session.id) ??
             "Reviewer corrective retry finished without assistant output.";
@@ -6698,6 +6693,52 @@ export class PiSdkRuntime implements AgentRuntime {
       }
     }
 
+    if (session.subagentWorktree) {
+      // A completed model turn may still report failed checks or unfinished work.
+      // Preserve the diff locally when the verifier has a reason to block it.
+      if (!failed) {
+        const { delivery, qa } = this.backgroundChildEvidence(session.id);
+        if (
+          (delivery &&
+            delivery.status !== "accepted" &&
+            !(
+              delivery.status === "unverified" &&
+              delivery.reasonCodes.length === 1 &&
+              delivery.reasonCodes[0] === "no_tracked_requirements"
+            )) ||
+          (qa?.required && qa.status !== "passed")
+        ) {
+          failed = true;
+          output =
+            "Subagent work was retained for inspection because verification did not complete successfully.";
+        }
+      }
+      const worktree = session.subagentWorktree;
+      let updated: typeof worktree = { ...worktree, integrationStatus: "incomplete" };
+      if (
+        !failed &&
+        childRun?.status === "completed" &&
+        this.backgroundChildTasks.get(session.id) === meta
+      ) {
+        try {
+          updated = await finishSubagentWorktree(worktree, input.task, meta.controller?.signal);
+        } catch (error) {
+          failed = true;
+          output = error instanceof Error ? error.message : String(error);
+        }
+      }
+      if (this.backgroundChildTasks.get(session.id) !== meta) return;
+      updateAgentSessionWorktree(session.id, updated);
+      if (failed) updateAgentSessionStatus(session.id, "error");
+    }
+    if (this.backgroundChildTasks.get(session.id) !== meta) {
+      if (input.reviewExecution)
+        this.settleReviewerResult(window, input.reviewExecution, {
+          status: "cancelled",
+          summary: "Review cancelled before result delivery.",
+        });
+      return;
+    }
     let reviewResult: ReviewDeliveryResult | undefined;
     if (input.reviewExecution) {
       reviewResult = this.settleReviewerResult(window, input.reviewExecution, {
@@ -6711,6 +6752,15 @@ export class PiSdkRuntime implements AgentRuntime {
       });
     }
 
+    await this.cleanupSessionProcesses(session.id);
+    await this.disposeReaWorker(
+      session.id,
+      this.sessions.get(session.id)?.reaGeneration ?? this.reaGenerations.get(session.id),
+    );
+    await this.disposeSessionOnly(session.id).catch(() => undefined);
+    this.reaGenerations.delete(session.id);
+    // Wake waiters only after teardown. Cancellation may have revoked this owner meanwhile.
+    if (this.backgroundChildTasks.get(session.id) !== meta) return;
     this.backgroundChildTasks.set(session.id, {
       parentSessionId: meta.parentSessionId,
       task: meta.task,
@@ -6718,14 +6768,6 @@ export class PiSdkRuntime implements AgentRuntime {
       output,
       ...(reviewResult ? { reviewResult } : {}),
     });
-    await this.cleanupSessionProcesses(session.id);
-    // Keep the stashed result; releaseRuntime / disposeSessionOnly must not clear it.
-    await this.disposeReaWorker(
-      session.id,
-      this.sessions.get(session.id)?.reaGeneration ?? this.reaGenerations.get(session.id),
-    );
-    await this.disposeSessionOnly(session.id).catch(() => undefined);
-    this.reaGenerations.delete(session.id);
   }
 
   async waitBackground(input: {
@@ -6742,18 +6784,24 @@ export class PiSdkRuntime implements AgentRuntime {
         .filter(([, meta]) => meta.parentSessionId === input.sessionId)
         .map(([id]) => id);
 
+    const watched = new Set(subagentIds);
+    const settled = new Map<string, BackgroundWaitResult["subagents"][number]>();
     const poll = (): {
       subagents: BackgroundWaitResult["subagents"];
       pending: number;
     } => {
       const subagents: BackgroundWaitResult["subagents"] = subagentIds.map((id) => {
+        const prior = settled.get(id);
+        if (prior) return prior;
         const resolvedChild = this.resolveBackgroundSubagent(input.sessionId, id);
         const child =
           resolvedChild.status === "completed" || resolvedChild.status === "error"
             ? { ...resolvedChild, ...this.backgroundChildEvidence(id) }
             : resolvedChild;
         const memoryCandidates = this.waitMemoryCandidateSummaries(input.sessionId, id);
-        return memoryCandidates.length > 0 ? { ...child, memoryCandidates } : child;
+        const result = memoryCandidates.length > 0 ? { ...child, memoryCandidates } : child;
+        if (child.status === "completed" || child.status === "error") settled.set(id, result);
+        return result;
       });
       const pending = subagents.filter((entry) => entry.status === "running").length;
       return { subagents, pending };
@@ -6775,10 +6823,12 @@ export class PiSdkRuntime implements AgentRuntime {
       if (input.signal?.aborted) {
         throw new Error("Wait aborted.");
       }
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 200);
-        timer.unref?.();
-      });
+      const remaining = input.timeoutMs - (Date.now() - startedAt);
+      await this.backgroundChildTasks.waitForChange(
+        watched,
+        Math.min(remaining, 2_000),
+        input.signal,
+      );
       snapshot = poll();
       reportProgress();
     }
@@ -6873,11 +6923,9 @@ export class PiSdkRuntime implements AgentRuntime {
     childSessionId: string,
   ): Partial<BackgroundWaitResult["subagents"][number]> {
     const child = getAgentSession(childSessionId);
-    const run = listAgentRuns(childSessionId).at(-1);
+    const run = getLatestAgentRun(childSessionId);
     if (!child || !run || run.status === "running") return {};
-    const events = listAgentEvents(childSessionId)
-      .map(({ event }) => event)
-      .filter((event) => "runId" in event && event.runId === run.id);
+    const events = getChildRunEvidence(childSessionId, run.id);
     const qa = events.findLast(
       (event): event is Extract<AgentEvent, { type: "harness.qa" }> => event.type === "harness.qa",
     );
@@ -6935,7 +6983,15 @@ export class PiSdkRuntime implements AgentRuntime {
 
     const output = lastAssistantOutput(id);
     const task = session.subagentTask ?? session.title;
-    if (session.status === "error" || session.status === "cancelled") {
+    const run = getLatestAgentRun(id);
+    if (
+      session.status === "error" ||
+      session.status === "cancelled" ||
+      session.status === "failed" ||
+      run?.status === "failed" ||
+      run?.status === "cancelled" ||
+      session.subagentWorktree?.integrationStatus === "incomplete"
+    ) {
       return {
         id,
         task,
@@ -7096,7 +7152,7 @@ export class PiSdkRuntime implements AgentRuntime {
 
   private clearBackgroundTasksForParent(parentSessionId: string): void {
     for (const [id, meta] of this.backgroundChildTasks) {
-      if (meta.parentSessionId === parentSessionId) {
+      if (meta.parentSessionId === parentSessionId && meta.status !== "running") {
         this.backgroundChildTasks.delete(id);
       }
     }
@@ -7164,14 +7220,37 @@ export class PiSdkRuntime implements AgentRuntime {
       queue.push(...children.map((child) => child.id));
     }
 
+    // Revoke all reservations synchronously, including children not persisted yet.
+    const parentIds = new Set(queue);
+    const active = new Set<string>();
+    for (const [id, task] of this.backgroundChildTasks) {
+      if (
+        (id === rootSessionId || parentIds.has(task.parentSessionId)) &&
+        task.status === "running"
+      ) {
+        active.add(id);
+        this.reviewPreparationSignals.get(id)?.abort();
+        this.backgroundChildTasks.delete(id);
+      }
+    }
     for (const child of descendants.reverse()) {
-      this.reviewPreparationSignals.get(child.id)?.abort();
-      await this.abortSessionOnly(child.id).catch(() => undefined);
-      updateAgentSessionStatus(child.id, "cancelled");
+      const cancelling =
+        active.has(child.id) || isSubagentBusy(child.status) || !!getActiveAgentRun(child.id);
+      if (cancelling || this.sessions.has(child.id)) {
+        await this.abortSessionOnly(child.id).catch(() => undefined);
+      }
+      if (cancelling) {
+        updateAgentSessionStatus(child.id, "cancelled");
+        if (child.subagentWorktree?.integrationStatus === "running") {
+          updateAgentSessionWorktree(child.id, {
+            ...child.subagentWorktree,
+            integrationStatus: "incomplete",
+          });
+        }
+      }
       denyPendingPermissionRequestsForSession(child.id, reason);
       denyPendingQuestionRequestsForSession(child.id);
       await this.cleanupSessionProcesses(child.id);
-      this.backgroundChildTasks.delete(child.id);
       await this.disposeReaWorker(
         child.id,
         this.sessions.get(child.id)?.reaGeneration ?? this.reaGenerations.get(child.id),

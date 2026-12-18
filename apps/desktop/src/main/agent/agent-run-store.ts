@@ -111,6 +111,16 @@ export function getActiveAgentRun(sessionId: string): AgentRunInfo | undefined {
   return row ? toRun(row) : undefined;
 }
 
+export function getLatestAgentRun(sessionId: string): AgentRunInfo | undefined {
+  const row = getDatabase()
+    .prepare(
+      `select id, session_id, user_message_id, prompt, status, model, started_at, completed_at, error
+     from agent_runs where session_id = ? order by started_at desc, rowid desc limit 1`,
+    )
+    .get(sessionId) as AgentRunRow | undefined;
+  return row ? toRun(row) : undefined;
+}
+
 export function listAgentRuns(sessionId: string): AgentRunInfo[] {
   const rows = getDatabase()
     .prepare(

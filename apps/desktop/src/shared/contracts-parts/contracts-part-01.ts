@@ -448,7 +448,14 @@ export type SubagentWorktreeInfo = {
   path: string;
   branch: string;
   baseSha: string;
-  integrationStatus: "running" | "ready" | "no_changes" | "applied" | "conflict" | "cleaned";
+  integrationStatus:
+    | "running"
+    | "incomplete"
+    | "ready"
+    | "no_changes"
+    | "applied"
+    | "conflict"
+    | "cleaned";
   changedFiles?: string[];
   conflictFiles?: string[];
 };

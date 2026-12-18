@@ -1313,11 +1313,12 @@ export async function createMemberWorktree(
 export async function finishSubagentWorktree(
   worktree: SubagentWorktreeInfo,
   task: string,
+  signal?: AbortSignal,
 ): Promise<SubagentWorktreeInfo> {
-  const dirty = (await gitSafe(worktree.path, ["status", "--porcelain=v1"])).trim();
+  const dirty = (await runGit(worktree.path, ["status", "--porcelain=v1"], { signal })).trim();
   if (dirty) {
-    await git(worktree.path, ["add", "-A"]);
-    if ((await gitSafe(worktree.path, ["diff", "--cached", "--name-only"])).trim()) {
+    await runGit(worktree.path, ["add", "-A"], { signal });
+    if ((await runGit(worktree.path, ["diff", "--cached", "--name-only"], { signal })).trim()) {
       await runGit(
         worktree.path,
         [
@@ -1329,10 +1330,11 @@ export async function finishSubagentWorktree(
           "-m",
           `subagent: ${task.trim() || "worktree changes"}`,
         ],
-        { hookPath: await resolveUserPath() },
+        { hookPath: await resolveUserPath(), signal },
       );
     }
   }
+  signal?.throwIfAborted();
   const changedFiles = await changedFilesBetween(worktree.path, worktree.baseSha, "HEAD");
   return {
     ...worktree,

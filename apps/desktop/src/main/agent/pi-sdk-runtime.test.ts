@@ -10165,6 +10165,225 @@ describe("PiSdkRuntime", () => {
     expect(activeTools).not.toContain("find");
   });
 
+  function isolatedWriterFixture() {
+    const parentSessionId = "fixture-" + crypto.randomUUID();
+    insertSession(
+      parentSessionId,
+      "w-" + crypto.randomUUID(),
+      join(userData, "missing.jsonl"),
+      "Parent",
+    );
+    const runtime = new PiSdkRuntime();
+    const window = createWindowStub();
+    const spec = {
+      parentSessionId,
+      task: "Write child file",
+      prompt: "Create child.txt.",
+      subagentType: "writer",
+      subagent: {
+        name: "writer",
+        body: "Write code.",
+        model: "inherit",
+        readOnly: false,
+        isolation: "worktree" as const,
+      },
+    };
+    return { parentSessionId, runtime, window, spec };
+  }
+
+  it("failed child should not create a commit or be ready", async () => {
+    await initGitRepo();
+    const { parentSessionId, runtime, window, spec } = isolatedWriterFixture();
+    mocks.createAgentSession.mockImplementationOnce(async (options: unknown) => ({
+      session: createMockPiSession({
+        prompt: async () => {
+          await writeFile(join((options as { cwd: string }).cwd, "child.txt"), "incomplete");
+          throw new Error("synthetic interrupted write");
+        },
+      }),
+    }));
+    const { session } = await runtime.runSubagent(window, spec);
+    const waited = await runtime.waitBackground({
+      sessionId: parentSessionId,
+      timeoutMs: 10000,
+      subagentIds: [session.id],
+    });
+    const w = getAgentSession(session.id)?.subagentWorktree;
+    const diff = (
+      await execFileAsync("git", ["rev-list", "--count", w!.baseSha + "..HEAD"], {
+        cwd: session.cwd,
+      })
+    ).stdout.trim();
+
+    expect(waited.subagents[0]?.status).toBe("error");
+    expect.soft(diff).toBe("0");
+    expect(w?.integrationStatus).toBe("incomplete");
+    expect(readFileSync(join(session.cwd, "child.txt"), "utf8")).toBe("incomplete");
+  });
+
+  it("preserves a failed verification even when the model turn completed", async () => {
+    await initGitRepo();
+    const { parentSessionId, runtime, window, spec } = isolatedWriterFixture();
+    vi.spyOn(runtime, "prompt").mockImplementationOnce(async (_, input) => {
+      const child = getAgentSession(input.sessionId);
+      if (!child) throw new Error("missing child");
+      await writeFile(join(child.cwd, "child.txt"), "review manually");
+      const run = createAgentRun({ sessionId: input.sessionId, prompt: "verification" });
+      updateAgentRunStatus(run.id, "completed");
+      recordAgentEvent({
+        type: "run.completed",
+        sessionId: input.sessionId,
+        runId: run.id,
+        delivery: { status: "verification_failed", reasonCodes: ["qa_failed"] },
+      });
+      return { outcome: "ok" };
+    });
+    const { session } = await runtime.runSubagent(window, spec);
+    const result = await runtime.waitBackground({
+      sessionId: parentSessionId,
+      subagentIds: [session.id],
+      timeoutMs: 5000,
+    });
+    expect(result.subagents[0]?.status).toBe("error");
+    expect(getAgentSession(session.id)?.subagentWorktree?.integrationStatus).toBe("incomplete");
+    expect(readFileSync(join(session.cwd, "child.txt"), "utf8")).toBe("review manually");
+    const changes = await execFileAsync("git", ["status", "--porcelain"], { cwd: session.cwd });
+    expect(changes.stdout).toContain("child.txt");
+  });
+
+  it("six slots should also count pending checkouts", async () => {
+    await initGitRepo();
+    const { runtime, window, spec } = isolatedWriterFixture();
+    const pending = Promise.withResolvers<void>();
+    const checkout = vi
+      .spyOn(gitMemoryContext, "createSubagentWorktree")
+      .mockImplementation(async () => {
+        await pending.promise;
+        throw new Error("stop at checkout boundary");
+      });
+    const all = Promise.allSettled(
+      Array.from({ length: 7 }, () => runtime.runSubagent(window, spec)),
+    );
+    const reached = checkout.mock.calls.length;
+    pending.resolve();
+    const results = await all;
+
+    expect(reached).toBe(6);
+    expect(results.every((r) => r.status === "rejected")).toBe(true);
+    expect(runtime.hasActiveTurns()).toBe(false);
+  });
+
+  it("abort during checkout should prevent subsequent prompt", async () => {
+    await initGitRepo();
+    const { parentSessionId, runtime, window, spec } = isolatedWriterFixture();
+    const barrier = Promise.withResolvers<void>();
+    const original = gitMemoryContext.createSubagentWorktree;
+    const checkout = vi
+      .spyOn(gitMemoryContext, "createSubagentWorktree")
+      .mockImplementationOnce(async (...args) => {
+        await barrier.promise;
+        return original(...args);
+      });
+    const called = Promise.withResolvers<void>();
+    const prompt = vi.fn(async () => {
+      called.resolve();
+    });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({ prompt }),
+    }));
+    const start = runtime.runSubagent(window, spec);
+    expect(checkout).toHaveBeenCalledTimes(1);
+    await runtime.abort(parentSessionId, window);
+    barrier.resolve();
+    const result = await start.catch(() => undefined);
+    if (result) {
+      await Promise.race([called.promise, new Promise((r) => setTimeout(r, 2500))]);
+      await vi
+        .waitFor(() => expect(runtime.hasActiveTurns()).toBe(false), { timeout: 6000 })
+        .catch(() => {});
+    }
+
+    expect(result).toBeUndefined();
+    expect(prompt).not.toHaveBeenCalled();
+    const trees = await execFileAsync("git", ["worktree", "list", "--porcelain"], { cwd });
+    expect(trees.stdout).not.toContain("/.modus/worktrees/");
+  });
+
+  it("abort parent later should keep completed child history", async () => {
+    const { parentSessionId, runtime, window, spec } = isolatedWriterFixture();
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({
+        prompt: async () => {
+          mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
+          mocks.emitPiEvent({
+            type: "message_update",
+            message: { role: "assistant" },
+            assistantMessageEvent: { type: "text_delta", delta: "done" },
+          });
+          mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
+        },
+      }),
+    }));
+    const { session } = await runtime.runSubagent(window, {
+      ...spec,
+      subagent: { ...spec.subagent, readOnly: true, isolation: "shared" },
+    });
+    const wait = { sessionId: parentSessionId, timeoutMs: 7000, subagentIds: [session.id] };
+    const first = (await runtime.waitBackground(wait)).subagents[0];
+    expect(first?.status).toBe("completed");
+    const before = getAgentSession(session.id)?.status;
+    await runtime.abort(parentSessionId, window);
+    const after = getAgentSession(session.id)?.status;
+    const replay = (await new PiSdkRuntime().waitBackground(wait)).subagents[0];
+
+    expect(after).toBe(before);
+    expect(replay?.status).toBe("completed");
+  });
+
+  it("simultaneous real checkouts with held providers must respect session capacity", async () => {
+    await initGitRepo();
+    const { parentSessionId, runtime, window, spec } = isolatedWriterFixture();
+    const hold = Promise.withResolvers<void>();
+    let calls = 0;
+    mocks.createAgentSession.mockImplementation(async () => ({
+      session: createMockPiSession({
+        prompt: async () => {
+          calls++;
+          await hold.promise;
+        },
+      }),
+    }));
+    const admitted = await Promise.allSettled(
+      Array.from({ length: 7 }, (_, index) =>
+        runtime.runSubagent(window, { ...spec, task: "synthetic " + index }),
+      ),
+    );
+    const ids = admitted.flatMap((r) => (r.status === "fulfilled" ? [r.value.session.id] : []));
+    await vi.waitFor(() => expect(calls).toBe(ids.length), { timeout: 6500 }).catch(() => {});
+    const peak = calls;
+    const worktrees =
+      (await execFileAsync("git", ["worktree", "list", "--porcelain"], { cwd })).stdout
+        .split("\n")
+        .filter((l) => l.startsWith("worktree ")).length - 1;
+    hold.resolve();
+    await runtime.waitBackground({
+      sessionId: parentSessionId,
+      timeoutMs: 10000,
+      subagentIds: ids,
+    });
+
+    expect(peak).toBe(6);
+    expect(worktrees).toBe(6);
+    expect(ids.length).toBe(6);
+    const next = await runtime.runSubagent(window, { ...spec, task: "returned slot" });
+    const waited = await runtime.waitBackground({
+      sessionId: parentSessionId,
+      timeoutMs: 10000,
+      subagentIds: [next.session.id],
+    });
+    expect(waited.timedOut).toBe(false);
+  });
+
   it("creates writable worktree-isolated subagents in their own checkout", async () => {
     await initGitRepo();
     const parentSessionId = `session-${crypto.randomUUID()}`;
@@ -15163,7 +15382,11 @@ describe("workspace move", () => {
     const finalization = vi
       .spyOn(gitMemoryContext, "finishSubagentWorktree")
       .mockReturnValueOnce(pending);
-    vi.spyOn(f.runtime, "prompt").mockResolvedValueOnce({ outcome: "ok" });
+    vi.spyOn(f.runtime, "prompt").mockImplementationOnce(async (_, input) => {
+      const run = createAgentRun({ sessionId: input.sessionId, prompt: "Synthetic finalization" });
+      updateAgentRunStatus(run.id, "completed");
+      return { outcome: "ok" };
+    });
     const child = await f.runtime.runSubagent(f.window, {
       parentSessionId: f.sessionId,
       task: "Synthetic finalization",

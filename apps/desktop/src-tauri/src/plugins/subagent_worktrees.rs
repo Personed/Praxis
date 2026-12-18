@@ -291,6 +291,24 @@ fn run_action_in(connection: &rusqlite::Connection, action: Action, input: Optio
   }
   let parent = session(connection, &parent_id)?.ok_or_else(|| PluginError::execution("Parent session not found."))?;
   let parent_cwd = text(&parent, "cwd").to_string();
+  if action == Action::Apply {
+    // A legacy "ready" flag may have been persisted before the child failed.
+    if worktree_status(&worktree) != "ready" || !matches!(text(&child, "status"), "idle" | "completed") {
+      return Err(PluginError::execution("Only a successfully completed subagent worktree can be applied."));
+    }
+    let completed: bool = connection
+      .query_row(
+        "select coalesce((select status from agent_runs where session_id = ?1
+           order by started_at desc, rowid desc limit 1) = 'completed', 0)
+           and not exists(select 1 from agent_runs where session_id = ?1 and status in ('running','blocked'))",
+        [&id],
+        |row| row.get(0),
+      )
+      .map_err(|error| PluginError::execution(format!("Could not verify subagent completion: {error}")))?;
+    if !completed {
+      return Err(PluginError::execution("Only a successfully completed subagent worktree can be applied."));
+    }
+  }
   let next = match action {
     Action::Apply => apply_worktree(&parent_cwd, &worktree)?,
     Action::AbortApply => abort_worktree_apply(&parent_cwd, &worktree)?,

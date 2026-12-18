@@ -119,3 +119,19 @@ describe("subagent worktree review shared contract", () => {
     });
   }
 });
+
+it("keeps the unfinished checkout inspectable without suggesting integration", () => {
+  const card = subagentWorktreeReviewCardModel({
+    worktree: {
+      path: "/repo/child",
+      branch: "child",
+      baseSha: "base",
+      integrationStatus: "incomplete",
+    },
+    applyBlockedReason: undefined,
+    busy: undefined,
+    mergeInProgress: false,
+  });
+  expect(card.title).toMatch(/unfinished/i);
+  expect(card.actions.map(({ id }) => id)).toEqual(["review", "open"]);
+});

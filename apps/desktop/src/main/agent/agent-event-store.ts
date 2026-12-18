@@ -1803,6 +1803,22 @@ export function getWorkspaceHarnessInsightEvidence(
   };
 }
 
+export function getChildRunEvidence(sessionId: string, runId: string): AgentEvent[] {
+  const query = getDatabase().prepare(
+    `select rowid as event_cursor, id, payload_json, created_at from agent_events
+     where session_id = ? and run_id = ? and type = ? and json_valid(payload_json)
+     order by rowid desc limit 1`,
+  );
+  const result: AgentEvent[] = [];
+  for (const type of ["harness.qa", "run.completed"]) {
+    const row = query.get(sessionId, runId, type) as AgentEventRow | undefined;
+    if (!row) continue;
+    const { event } = parseAgentEventRow(row);
+    if (event.type === type && "runId" in event && event.runId === runId) result.push(event);
+  }
+  return result;
+}
+
 export function listAgentEvents(
   sessionId: string,
 ): Array<{ id: string; event: AgentEvent; createdAt: string }> {
