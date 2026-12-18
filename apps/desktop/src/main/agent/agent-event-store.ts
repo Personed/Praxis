@@ -266,7 +266,7 @@ function sameWorkspacePath(left: string, right: string): boolean {
 }
 
 /** Source paths written by successful direct file tools in exactly one run. */
-export function getRunSourceWritePaths(sessionId: string, runId: string): string[] {
+export function getRunSourceWritePaths(sessionId: string, runId: string, afterRowId = 0): string[] {
   if (!SAFE_TASK_STATE_ID.test(sessionId) || !SAFE_TASK_STATE_ID.test(runId)) return [];
   try {
     const db = getDatabase();
@@ -286,10 +286,10 @@ export function getRunSourceWritePaths(sessionId: string, runId: string): string
       .prepare(
         `select type, payload_json from agent_events
          where session_id = ? and type in ('tool.started', 'tool.ended')
-           and run_id = ?
+           and run_id = ? and rowid > ?
          order by rowid asc limit ?`,
       )
-      .all(sessionId, runId, MAX_RUN_TOOL_EVENTS + 1) as Array<{
+      .all(sessionId, runId, afterRowId, MAX_RUN_TOOL_EVENTS + 1) as Array<{
       type: string;
       payload_json: string;
     }>;
@@ -1516,6 +1516,7 @@ export function getRunToolEvidence(
       ...(started.fullProject ? { fullProject: true } : {}),
       ...(started.mutatesSource ? { mutatesSource: true } : {}),
       ...(started.workspaceRevision ? { workspaceRevision: started.workspaceRevision } : {}),
+      ...(started.packageConfigDigest ? { packageConfigDigest: started.packageConfigDigest } : {}),
       ...(checkConfigStable !== undefined ? { checkConfigStable } : {}),
       ...(typeof sourceStable === "boolean" ? { sourceStable } : {}),
       ...(typeof sourceRevision === "string" ? { workspaceRevision: sourceRevision } : {}),

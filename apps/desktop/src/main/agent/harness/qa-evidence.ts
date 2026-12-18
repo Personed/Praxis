@@ -105,6 +105,7 @@ export type RunQAEvent =
   | (ToolEventBase & {
       type: "tool.ended";
       eventId?: string;
+      packageConfigDigest?: string;
       checkConfigStable?: boolean;
       sourceStable?: boolean;
       exitCode?: number;
@@ -539,7 +540,7 @@ export function captureTestOutputMetadata(
 
 /** Bounded literal paths and single-level trailing stars. Unsupported npm
  * patterns (including exclusions) make coverage unknown for this invocation. */
-function declaredPackageDirectories(cwd: string, workspaces: unknown): string[] | undefined {
+export function declaredPackageDirectories(cwd: string, workspaces: unknown): string[] | undefined {
   const patterns = Array.isArray(workspaces)
     ? workspaces
     : workspaces && typeof workspaces === "object"

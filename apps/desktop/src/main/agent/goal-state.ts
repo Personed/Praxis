@@ -125,30 +125,65 @@ export function createSessionGoal(
   return goal;
 }
 
-/** Marks the session goal completed with its evidence; refuses without an active goal. */
-export function completeSessionGoal(
+/** Keep proposed evidence in the owning turn until the host has checked the final workspace. */
+export type GoalCompletion = {
+  goal: SessionGoal;
+  evidence: string[];
+  summary: string;
+};
+
+export function prepareGoalCompletion(
   sessionId: string,
   input: { evidence: string[]; summary: string },
-  now: Date = new Date(),
-): SessionGoal {
-  const evidence = input.evidence.map((item) => item.trim()).filter(Boolean);
+): GoalCompletion {
+  const evidence = input.evidence.map((item) => item.trim());
   const summary = input.summary.trim();
-  if (evidence.length === 0) throw new Error("complete_goal needs at least one evidence item.");
+  if (!evidence.length || evidence.some((item) => !item))
+    throw new Error("complete_goal needs non-empty evidence.");
   if (!summary) throw new Error("complete_goal needs a non-empty summary.");
   const state = getSessionGoalState(sessionId);
   if (!state.goal) throw new Error("This session has no goal to complete. Create one first.");
   if (state.goal.status === "completed") {
     throw new Error("This session's goal is already completed.");
   }
+  const count = state.goal.doneWhen.length;
+  const distinct = new Set(
+    evidence
+      .slice(0, count)
+      .map((item) => item.normalize("NFKC").replace(/\s+/g, " ").toLowerCase()),
+  );
+  if (!count || distinct.size !== count) {
+    throw new Error(
+      `Provide distinct evidence for each done_when criterion in order (${count} required). Call get_goal to review the criteria.`,
+    );
+  }
+  return { goal: state.goal, evidence, summary };
+}
+
+export function commitGoalCompletion(
+  sessionId: string,
+  proposal: GoalCompletion,
+  now: Date = new Date(),
+): SessionGoal {
+  const current = getSessionGoalState(sessionId).goal;
+  if (current?.status !== "active" || JSON.stringify(current) !== JSON.stringify(proposal.goal)) {
+    throw new Error("The active goal changed. Read it again before submitting evidence.");
+  }
   const goal: SessionGoal = {
-    ...state.goal,
+    ...current,
     status: "completed",
     completedAt: now.toISOString(),
-    evidence,
-    summary,
+    evidence: proposal.evidence,
+    summary: proposal.summary,
   };
   writeState(sessionId, { active: true, goal });
   return goal;
+}
+
+/** A reminder carries no stored model text. The active goal never overrides the current request. */
+export function activeGoalReminder(goal: SessionGoal | undefined): string {
+  if (goal?.status !== "active") return "";
+  return `\n\n<active_goal>There is an active session goal with ${goal.doneWhen.length} completion criteria. For related work, call get_goal to recover the criteria, exclusions and stop conditions. Follow the current user request first. Never resume unrelated work or assume new permissions. Submit distinct evidence in criterion order only after checking the final changes.</active_goal>`;
 }
 
 function canonicalPath(path: string): string {

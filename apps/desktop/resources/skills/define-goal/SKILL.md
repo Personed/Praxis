@@ -58,7 +58,8 @@ This skill covers goal definition, goal-tool creation and honest goal completion
 
 7. Check the goal before claiming it is done.
    - Before you tell the user the goal's work is finished, call `get_goal` and compare what you did against its `done_when` criteria.
-   - Call `complete_goal` only when every criterion is met, with `evidence` that shows it (commands run and their results, test or CI output, links, measured numbers) and a short `summary`.
+   - Call `complete_goal` only when every criterion is met. Submit a short `summary` and a distinct `evidence` item for each criterion in order. Include commands and results, links or measurements. Verify required checks on the final revision in this turn.
+   - The tool submits evidence. Praxis checks it when the turn ends. Describe the observed results and any remaining blockers. Never report that the goal was marked complete while verification is pending.
    - If a criterion is not met, say which one and keep working or ask; do not complete the goal on partial evidence.
 
 ## Goal Quality Bar

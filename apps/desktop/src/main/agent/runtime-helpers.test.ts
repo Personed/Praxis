@@ -1,6 +1,10 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { projectMemoryHints } from "./runtime-memory-helper";
 import {
+  eligibleCheckScripts,
   PLAN_CHECK_LABELS,
   requiredChecksForRun,
   todoContinuationMessage,
@@ -13,6 +17,37 @@ import {
 } from "./runtime-subagent-helper";
 
 describe("runtime-qa-helper", () => {
+  it("discovers only unambiguous literal and nested workspaces for QA continuations", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "praxis-qa-"));
+    try {
+      const manifest = (dir: string, value: unknown) => {
+        mkdirSync(join(cwd, dir), { recursive: true });
+        writeFileSync(join(cwd, dir, "package.json"), JSON.stringify(value));
+      };
+      const scripts = { test: "vitest run" };
+      manifest("", { workspaces: { packages: ["client", "packages/team/*"] } });
+      manifest("client", { name: "my-client", scripts });
+      manifest("packages/team/api", { name: "@demo/api", scripts });
+      const eligible = () => eligibleCheckScripts(cwd, ["tests"]);
+      expect(eligible()).toEqual([
+        "npm --workspace my-client run test",
+        "npm --workspace @demo/api run test",
+      ]);
+      expect(eligibleCheckScripts(cwd, ["tests"], ["client/src/App.tsx"])).toEqual([
+        "npm --workspace my-client run test",
+      ]);
+      expect(
+        eligibleCheckScripts(cwd, ["tests"], ["packages/team/api/server.ts", "client/App.tsx"]),
+      ).toEqual([]);
+      manifest("packages/team/clone", { name: "my-client", scripts });
+      expect(eligible()).toEqual(["npm --workspace @demo/api run test"]);
+      manifest("", { workspaces: ["packages/team/*", "!packages/team/clone"] });
+      expect(eligible()).toEqual([]);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("derives required checks for run correctly", () => {
     const checks = requiredChecksForRun({
       message: "run tests and lint",

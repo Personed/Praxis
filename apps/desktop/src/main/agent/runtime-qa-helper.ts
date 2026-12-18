@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import type { HarnessTaskCheckKind, PlanEvidenceRef, PlanRef } from "../../shared/contracts";
 import { hashContent, isPlanCriterionLinkedToTodos } from "../plan/plan-store";
+import { isNpmWorkspaceName } from "../terminal/agent-command-policy";
 import {
   getLatestCheckpointRestoreRowId,
   getRunToolEvidence,
@@ -9,11 +10,13 @@ import {
 } from "./agent-event-store";
 import {
   bindRunQAtoWorkspaceRevision,
+  declaredPackageDirectories,
   type RunQAEvent,
   recognizeCheckInvocation,
   resolvePackageCheckScript,
   summarizeRunQA,
 } from "./harness/qa-evidence";
+import { coversChangedPaths } from "./harness/qa-scope";
 import { requestedCheckKinds } from "./harness/required-checks";
 import type { PromptAgentInput } from "./runtime";
 
@@ -150,10 +153,27 @@ export function parseTrustedPackageScripts(content: string): TrustedPackageScrip
 }
 
 export function readTrustedPackageScripts(path: string): TrustedPackageScripts | undefined {
+  let fd: number | undefined;
   try {
-    return parseTrustedPackageScripts(readFileSync(path, "utf8"));
+    const entry = lstatSync(path);
+    if (!entry.isFile() || entry.size > MAX_QA_PACKAGE_BYTES) return undefined;
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    const stat = fstatSync(fd);
+    if (
+      !stat.isFile() ||
+      stat.size !== entry.size ||
+      entry.ino !== stat.ino ||
+      entry.dev !== stat.dev
+    )
+      return undefined;
+    const buf = Buffer.alloc(stat.size + 1);
+    const read = readSync(fd, buf, 0, buf.length, 0);
+    if (read !== stat.size) return undefined;
+    return parseTrustedPackageScripts(buf.toString("utf8", 0, read));
   } catch {
     return undefined;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
 }
 
@@ -184,43 +204,47 @@ export function packageCheckScripts(
   ];
 }
 
-export function eligibleCheckScripts(cwd: string, requiredChecks: string[]): string[] {
+/** The prompt and verifier must agree on the workspace and the scope of a check. */
+export function eligibleCheckScripts(
+  cwd: string,
+  requiredChecks: string[],
+  changedPaths: string[] = [],
+): string[] {
   if (requiredChecks.length === 0) return [];
-  const rootManifest = readTrustedPackageScripts(join(cwd, "package.json"));
-  if (!rootManifest) return [];
-  const eligible = packageCheckScripts(rootManifest.scripts, requiredChecks, cwd);
-  const workspacePatterns = Array.isArray(rootManifest.workspaces)
-    ? rootManifest.workspaces
-    : (rootManifest.workspaces?.packages ?? []);
-  let scanned = 0;
-  for (const pattern of workspacePatterns) {
-    const match = /^([a-zA-Z0-9._-]+)\/\*$/.exec(pattern);
-    if (!match?.[1]) continue;
-    let childNames: string[];
-    try {
-      childNames = readdirSync(join(cwd, match[1]), { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => entry.name)
-        .sort((a, b) => a.localeCompare(b));
-    } catch {
-      continue;
-    }
-    for (const childName of childNames) {
-      if (scanned >= MAX_QA_WORKSPACE_MANIFESTS) return [...new Set(eligible)];
-      scanned += 1;
-      const manifest = readTrustedPackageScripts(join(cwd, match[1], childName, "package.json"));
-      if (!manifest?.name || !/^@[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(manifest.name)) continue;
-      for (const scriptName of packageCheckScripts(
-        manifest.scripts,
-        requiredChecks,
-        cwd,
-        manifest.name,
-      )) {
-        eligible.push(`npm --workspace ${manifest.name} run ${scriptName}`);
+  const root = readTrustedPackageScripts(join(cwd, "package.json"));
+  if (!root) return [];
+  const eligible: string[] = [];
+  const collect = (manifest: TrustedPackageScripts, workspace?: string) => {
+    for (const name of packageCheckScripts(manifest.scripts, requiredChecks, cwd, workspace)) {
+      const label = workspace ? `npm --workspace ${workspace} run ${name}` : name;
+      if (changedPaths.length) {
+        const invocation = recognizeCheckInvocation("terminal_run", checkCommand(label), cwd);
+        if (
+          !invocation ||
+          !coversChangedPaths(invocation.paths, changedPaths, invocation.fullProject)
+        )
+          continue;
       }
+      eligible.push(label);
     }
+  };
+  collect(root);
+  try {
+    const dirs = declaredPackageDirectories(cwd, root.workspaces) ?? [];
+    for (const dir of dirs.slice(0, MAX_QA_WORKSPACE_MANIFESTS)) {
+      if (changedPaths.length && !coversChangedPaths([dir], changedPaths, false)) continue;
+      const manifest = readTrustedPackageScripts(join(cwd, dir, "package.json"));
+      if (manifest?.name && isNpmWorkspaceName(manifest.name)) collect(manifest, manifest.name);
+    }
+  } catch {
+    // An ambiguous or moving workspace cannot contribute QA suggestions.
+    return eligible.filter((label) => !label.startsWith("npm "));
   }
   return [...new Set(eligible)];
+}
+
+export function checkCommand(label: string): string {
+  return label.startsWith("npm ") ? label : label === "test" ? "npm test" : `npm run ${label}`;
 }
 
 export function todoContinuationMessage(eligibleScripts: string[], includeQA: boolean): string {
@@ -250,30 +274,9 @@ export function summarizeHarnessQA(input: {
   const evidence = hasValidRunStart
     ? getRunToolEvidence(input.sessionId, input.runId, restoreRowId)
     : [];
-  const events: RunQAEvent[] = [...evidence];
-  if (input.aborted) {
-    const endedCallIds = new Set(
-      events.flatMap((event) => (event.type === "tool.ended" ? [event.toolCallId] : [])),
-    );
-    for (const event of events) {
-      if (event.type !== "tool.started" || endedCallIds.has(event.toolCallId) || !event.checkName) {
-        continue;
-      }
-      events.push({
-        type: "tool.ended",
-        sessionId: event.sessionId,
-        runId: event.runId,
-        toolCallId: event.toolCallId,
-        toolName: event.toolName,
-        checkName: event.checkName,
-        ...(event.paths ? { paths: event.paths } : {}),
-        error: true,
-        aborted: true,
-      });
-    }
-  }
+  const events = qaEventsWithAbortedToolEnds(evidence, input.aborted);
   const summarized = summarizeRunQA({ ...input, events });
-  const result = summarized.required
+  const result = summarized.evidence.some((item) => item.status === "passed")
     ? bindRunQAtoWorkspaceRevision({
         result: summarized,
         events,
@@ -286,7 +289,7 @@ export function summarizeHarnessQA(input: {
     result.status = "cancelled";
     result.reasonCode = "required_check_cancelled";
   }
-  if (!input.changedScopeKnown && result.required) {
+  if (!input.changedScopeKnown && result.evidence.length > 0) {
     result.evidence = result.evidence.map((item) =>
       item.status === "passed" || item.status === "user_confirmed"
         ? { ...item, status: "unavailable" }

@@ -201,6 +201,69 @@ describe("Phase 5: Repeat Guards & Circuit Breakers", () => {
       expect(pattern.reasons[0]).toContain("high_frequency_tool_churn");
     });
 
+    it("breaks stale streaks at cancellation, missing outcomes and late read progress", () => {
+      const now = 5000;
+      const args = { path: "notes" };
+      const frame: ToolInvocation = {
+        timestamp: now,
+        toolName: "edit",
+        argsFingerprint: fingerprintToolArgs(args),
+        outcome: "success",
+        resultFingerprint: "stable",
+        progressFingerprint: "stable",
+      };
+      for (const boundary of [
+        { outcome: "cancelled" as const },
+        { outcome: undefined },
+        { timestamp: now + 1000 },
+        { timestamp: now - 400000 },
+      ]) {
+        const entries = [frame, frame, { ...frame, ...boundary }, frame];
+        expect(detectUnproductiveToolRepeat(entries, "edit", args, undefined, now)).toBeUndefined();
+      }
+      const read = { ...frame, toolName: "read" };
+      expect(
+        detectUnproductiveToolRepeat(
+          [read, read, { ...read, resultFingerprint: "new" }, read, read, read],
+          "read",
+          args,
+          undefined,
+          now,
+        ),
+      ).toBeUndefined();
+      expect(
+        detectUnproductiveToolRepeat(Array(6).fill(read), "read", args, undefined, now),
+      ).toMatchObject({ count: 6 });
+    });
+
+    it.each([
+      3, 4,
+    ])("detects a stable cycle of %i calls and lets genuine progress through", (period) => {
+      const now = 10000;
+      const entries: ToolInvocation[] = Array.from({ length: period * 2 }, (_, index) => ({
+        toolName: "edit",
+        argsFingerprint: fingerprintToolArgs({ target: index % period }),
+        timestamp: now - 100 + index,
+        outcome: "success",
+        progressFingerprint: "stable",
+        resultFingerprint: String(index % period),
+      }));
+      const detect = (history: ToolInvocation[], target = 0) =>
+        detectUnproductiveToolRepeat(history, "edit", { target }, undefined, now);
+      expect(detect(entries)).toMatchObject({ patternKind: "periodic", count: period * 2 });
+      expect(detect(entries, 9)).toBeUndefined();
+      expect(detect(entries.slice(0, -1))).toBeUndefined();
+      for (const progress of [
+        { resultFingerprint: "new" },
+        { progressFingerprint: "changed" },
+        { outcome: "cancelled" as const },
+      ]) {
+        expect(
+          detect(entries.map((e, i) => (i === 1 ? { ...e, ...progress } : e))),
+        ).toBeUndefined();
+      }
+    });
+
     it("detects an alternating A-B-A-B cycle when the next call continues it without progress", () => {
       const now = 1_000_000;
       const editArgs = { path: "src/example.ts", content: "same" };

@@ -78,6 +78,8 @@ beforeEach(() => {
     cwd: process.cwd(),
     sessionId,
     profile: "chat",
+    runId: `run-${sessionCounter}`,
+    stageGoalCompletion: (proposal) => goalState.commitGoalCompletion(sessionId, proposal),
     emit: vi.fn(),
   });
 });
@@ -129,7 +131,10 @@ describe("goal tools", () => {
 
   it("create_goal replaces a completed goal (one goal per session, no history)", async () => {
     await call("create_goal", GOAL);
-    await call("complete_goal", { evidence: ["npm test: 0 failures"], summary: "Done" });
+    await call("complete_goal", {
+      evidence: ["npm test: 0 failures", "CI build passed"],
+      summary: "Done",
+    });
     await call("create_goal", { objective: "Second goal", done_when: ["check passes"] });
     const state = goalState.getSessionGoalState(sessionId);
     expect(state.goal).toMatchObject({ objective: "Second goal", status: "active" });
@@ -146,14 +151,23 @@ describe("goal tools", () => {
     expect(goalState.getSessionGoalState(sessionId).goal).toBeUndefined();
   });
 
+  it.each([
+    ["test passed"],
+    ["test passed", "  TEST   passed  "],
+  ])("leaves multiple criteria active when evidence is incomplete or duplicated (case %#)", async (...evidence) => {
+    await call("create_goal", GOAL);
+    await expect(call("complete_goal", { evidence, summary: "Done" })).rejects.toThrow(/criterion/);
+    expect(goalState.getSessionGoalState(sessionId).goal?.status).toBe("active");
+  });
+
   it("complete_goal records evidence and summary", async () => {
     await call("create_goal", GOAL);
     const done = await call("complete_goal", {
       evidence: ["`npm test` exited 0 (412 passed)", "CI run 123 green"],
       summary: "Fixed the flaky date test.",
     });
-    expect(done.content[0]?.text).toContain("Goal completed.");
-    expect(done.content[0]?.text).toContain("- CI run 123 green");
+    expect(done.content[0]?.text).toContain("Evidence submitted");
+    expect(done.details.goal).toMatchObject({ status: "active" });
     const goal = goalState.getSessionGoalState(sessionId).goal;
     expect(goal).toMatchObject({
       status: "completed",
@@ -175,7 +189,7 @@ describe("goal tools", () => {
     await expect(call("complete_goal", { evidence: [], summary: "Done" })).rejects.toThrow(
       /evidence/,
     );
-    await call("complete_goal", { evidence: ["ok"], summary: "Done" });
+    await call("complete_goal", { evidence: ["Test passed", "CI build passed"], summary: "Done" });
     await expect(call("complete_goal", { evidence: ["ok"], summary: "Again" })).rejects.toThrow(
       /already completed/,
     );

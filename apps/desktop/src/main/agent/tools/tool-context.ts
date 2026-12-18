@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { BrowserWindow as BrowserWindowType } from "electron";
 import type { AgentMode, ThinkingLevel } from "../../../shared/contracts";
 import type { ToolProfileName } from "../../../shared/tools";
+import type { GoalCompletion } from "../goal-state";
 import type { EmitAgentEvent } from "../runtime";
 
 /**
@@ -20,6 +21,8 @@ export type AgentToolContext = {
   reaGeneration?: string;
   /** Host-assigned run currently owning this tool invocation. */
   runId?: string;
+  /** The host accepts a proposal only after this run settles successfully. */
+  stageGoalCompletion?: (proposal: GoalCompletion) => void;
   profile?: ToolProfileName;
   mode?: AgentMode;
   /** Host-selected model and reasoning settings for this exact turn. */

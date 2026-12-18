@@ -6,9 +6,9 @@ import {
 import { type Static, Type } from "typebox";
 import { GOAL_TOOL_NAMES, GOAL_TOOL_UI, type GoalToolName } from "../../../shared/tools";
 import {
-  completeSessionGoal,
   createSessionGoal,
   getSessionGoalState,
+  prepareGoalCompletion,
   type SessionGoal,
 } from "../goal-state";
 import { toolRegistry } from "./registry";
@@ -49,7 +49,7 @@ export const completeGoalParams = Type.Object({
   evidence: Type.Array(Type.String({ minLength: 1 }), {
     minItems: 1,
     description:
-      "Evidence that each done_when criterion is met: commands run with their results, test/CI output, links, measured numbers.",
+      "One distinct evidence item per done_when criterion, in the same order. Give commands and results, links or measured numbers.",
   }),
   summary: Type.String({ minLength: 1, description: "Short summary of what was achieved." }),
 });
@@ -111,14 +111,22 @@ const completeGoalTool: ToolDefinition = defineTool({
   name: "complete_goal",
   label: "Complete goal",
   description:
-    "Mark this session's goal completed. Call get_goal first and only complete when every done_when criterion is met, giving the evidence for each. Fails when there is no active goal.",
+    "Submit this session's goal for completion. Call get_goal first. Supply distinct evidence for every criterion in order. Outstanding work or failed verification keeps the goal active.",
   parameters: completeGoalParams,
   execute: async (_id, input: Static<typeof completeGoalParams>, _signal, _onUpdate, ctx) => {
-    const goal = completeSessionGoal(sessionIdFor(ctx.cwd), {
+    const sessionId = sessionIdFor(ctx.cwd);
+    const owner = resolveAgentToolContext(ctx.cwd);
+    const proposal = prepareGoalCompletion(sessionId, {
       evidence: input.evidence,
       summary: input.summary,
     });
-    return result(`Goal completed.\n${describeGoal(goal)}`, goal);
+    if (!owner.runId || !owner.stageGoalCompletion || owner.parentSessionId || _signal?.aborted)
+      throw new Error("Only the active parent turn can submit goal evidence.");
+    owner.stageGoalCompletion(proposal);
+    return result(
+      "Evidence submitted for final verification. The goal remains active until the host checks the turn outcome.",
+      proposal.goal,
+    );
   },
 });
 

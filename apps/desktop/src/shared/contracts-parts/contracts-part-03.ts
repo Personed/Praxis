@@ -235,14 +235,15 @@ type AgentEventPayload =
   | { type: "checkpoint.created"; sessionId: string; checkpoint: CheckpointInfo }
   | { type: "checkpoint.restored"; sessionId: string; checkpointId: string }
   | { type: "todos.updated"; sessionId: string; todos: TodoItem[] }
-  | {
+  | ({
       type: "harness.continuation";
       sessionId: string;
-      /** Original/root run whose single continuation budget this marker consumes. */
+      /** The second attempt is reserved for a single check following a demonstrated goal repair. */
       runId: string;
-      attempt: 1;
-      reasonCode: "actionable_todos" | "missing_qa" | "failed_qa";
-    }
+    } & (
+      | { attempt: 1; reasonCode: "actionable_todos" | "missing_qa" | "failed_qa" }
+      | { attempt: 2; reasonCode: "goal_recheck" }
+    ))
   | { type: "harness.qa"; sessionId: string; runId: string; result: HarnessQAResult }
   | {
       type: "codegraph.discoveries";

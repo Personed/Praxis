@@ -1053,6 +1053,290 @@
         ],
         "patternKind": "alternating"
       }
+    },
+    {
+      "name": "blocks an unchanged periodic cycle of 3 calls",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 900,
+          "outcome": "success",
+          "resultFingerprint": "bash-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 901,
+          "outcome": "success",
+          "resultFingerprint": "edit-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "terminal_run",
+          "argsFingerprint": "ebf1b34b1fcaf62e",
+          "timestamp": 902,
+          "outcome": "success",
+          "resultFingerprint": "terminal_run-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 903,
+          "outcome": "success",
+          "resultFingerprint": "bash-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 904,
+          "outcome": "success",
+          "resultFingerprint": "edit-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "terminal_run",
+          "argsFingerprint": "ebf1b34b1fcaf62e",
+          "timestamp": 905,
+          "outcome": "success",
+          "resultFingerprint": "terminal_run-result",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "bash",
+      "args": {
+        "side": "a"
+      },
+      "now": 1000,
+      "expected": {
+        "toolName": "bash",
+        "count": 6,
+        "windowMs": 300000,
+        "identical": false,
+        "argsFingerprint": "a8cf6d0ddd1e8a10",
+        "reasons": [
+          "periodic_tool_call_cycle:bash/edit/terminal_run",
+          "no_result_or_task_progress",
+          "called_6_times_in_300s"
+        ],
+        "patternKind": "periodic"
+      }
+    },
+    {
+      "name": "blocks an unchanged periodic cycle of 4 calls",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 900,
+          "outcome": "success",
+          "resultFingerprint": "bash-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 901,
+          "outcome": "success",
+          "resultFingerprint": "edit-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "terminal_run",
+          "argsFingerprint": "ebf1b34b1fcaf62e",
+          "timestamp": 902,
+          "outcome": "success",
+          "resultFingerprint": "terminal_run-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "write",
+          "argsFingerprint": "909ae9ff75a96125",
+          "timestamp": 903,
+          "outcome": "success",
+          "resultFingerprint": "write-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 904,
+          "outcome": "success",
+          "resultFingerprint": "bash-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 905,
+          "outcome": "success",
+          "resultFingerprint": "edit-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "terminal_run",
+          "argsFingerprint": "ebf1b34b1fcaf62e",
+          "timestamp": 906,
+          "outcome": "success",
+          "resultFingerprint": "terminal_run-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "write",
+          "argsFingerprint": "909ae9ff75a96125",
+          "timestamp": 907,
+          "outcome": "success",
+          "resultFingerprint": "write-result",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "bash",
+      "args": {
+        "side": "a"
+      },
+      "now": 1000,
+      "expected": {
+        "toolName": "bash",
+        "count": 8,
+        "windowMs": 300000,
+        "identical": false,
+        "argsFingerprint": "a8cf6d0ddd1e8a10",
+        "reasons": [
+          "periodic_tool_call_cycle:bash/edit/terminal_run/write",
+          "no_result_or_task_progress",
+          "called_8_times_in_300s"
+        ],
+        "patternKind": "periodic"
+      }
+    },
+    {
+      "name": "changed output in a repeated triple allows another action",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 900,
+          "outcome": "success",
+          "resultFingerprint": "bash-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 901,
+          "outcome": "success",
+          "resultFingerprint": "edit-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "terminal_run",
+          "argsFingerprint": "ebf1b34b1fcaf62e",
+          "timestamp": 902,
+          "outcome": "success",
+          "resultFingerprint": "terminal_run-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 903,
+          "outcome": "success",
+          "resultFingerprint": "bash-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 904,
+          "outcome": "success",
+          "resultFingerprint": "edit-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "terminal_run",
+          "argsFingerprint": "ebf1b34b1fcaf62e",
+          "timestamp": 905,
+          "outcome": "success",
+          "resultFingerprint": "novel",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "bash",
+      "args": {
+        "side": "a"
+      },
+      "now": 1000,
+      "expected": null
+    },
+    {
+      "name": "cancellation interrupts the history of a periodic cycle",
+      "invocations": [
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 900,
+          "outcome": "success",
+          "resultFingerprint": "bash-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 901,
+          "outcome": "success",
+          "resultFingerprint": "edit-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "terminal_run",
+          "argsFingerprint": "ebf1b34b1fcaf62e",
+          "timestamp": 902,
+          "outcome": "success",
+          "resultFingerprint": "terminal_run-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "terminal_run",
+          "argsFingerprint": "ebf1b34b1fcaf62e",
+          "timestamp": 902,
+          "outcome": "cancelled",
+          "resultFingerprint": "terminal_run-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "bash",
+          "argsFingerprint": "a8cf6d0ddd1e8a10",
+          "timestamp": 903,
+          "outcome": "success",
+          "resultFingerprint": "bash-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "edit",
+          "argsFingerprint": "454f7cdd12f52db5",
+          "timestamp": 904,
+          "outcome": "success",
+          "resultFingerprint": "edit-result",
+          "progressFingerprint": "same-progress"
+        },
+        {
+          "toolName": "terminal_run",
+          "argsFingerprint": "ebf1b34b1fcaf62e",
+          "timestamp": 905,
+          "outcome": "success",
+          "resultFingerprint": "terminal_run-result",
+          "progressFingerprint": "same-progress"
+        }
+      ],
+      "toolName": "bash",
+      "args": {
+        "side": "a"
+      },
+      "now": 1000,
+      "expected": null
     }
   ],
   "hypothesisCases": [
