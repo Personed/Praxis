@@ -32,8 +32,8 @@ fn command_policy_matches_typescript() {
                 let actual = actual.unwrap_or_else(|| panic!("{}", row["name"]));
                 assert_eq!(actual.script, expected["script"].as_str().unwrap());
                 assert_eq!(
-                    actual.desktop_workspace,
-                    expected.get("workspace").is_some()
+                    actual.workspace.as_deref(),
+                    expected.get("workspace").and_then(|v| v.as_str())
                 );
             }
             None => assert!(actual.is_none(), "{}", row["name"]),

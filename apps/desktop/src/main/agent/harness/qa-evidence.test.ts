@@ -283,7 +283,7 @@ describe("controlled package execution", () => {
     "npm --script-shell=/bin/true test",
     "npm --workspaces test",
     "npm --prefix=/other test",
-    "npm --workspace @unknown/package test",
+    "npm --workspace @unknown/package/extra test",
     "npm --workspace @modus/desktop -w @modus/desktop test",
     "npm test -- --run",
     "NPM TEST",
@@ -388,6 +388,7 @@ describe("controlled package execution", () => {
       const cwd = await mkdtemp(join(tmpdir(), "modus-pnpm-local-exec-"));
       const home = await mkdtemp(join(tmpdir(), "modus-pnpm-probe-home-"));
       try {
+        writeFileSync(join(cwd, "package.json"), JSON.stringify({ private: true }));
         mkdirSync(join(cwd, "node_modules", ".bin"), { recursive: true });
         writeFileSync(
           join(cwd, "node_modules", ".bin", "vitest"),
@@ -2410,4 +2411,46 @@ describe("go test recognition and JSON output metadata", () => {
       reasonCode: "required_check_unavailable",
     });
   });
+});
+
+it("resolves only one declared package and scopes QA to the actual directory", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "praxis-workspace-"));
+  try {
+    const command = "npm -w @example/desktop run test";
+    const inspect = () => recognizeCheckInvocation("terminal_run", command, cwd);
+    const manifest = (path: string, name: string) => {
+      mkdirSync(join(cwd, path), { recursive: true });
+      writeFileSync(
+        join(cwd, path, "package.json"),
+        JSON.stringify({ name, scripts: { test: "vitest run" } }),
+      );
+    };
+    const declare = (workspaces: string[]) =>
+      writeFileSync(join(cwd, "package.json"), JSON.stringify({ private: true, workspaces }));
+    declare(["services/*"]);
+    manifest("services/workbench", "@example/desktop");
+    expect(
+      recognizeCheckInvocation("terminal_run", "npm --workspace @unknown/package test", cwd),
+    ).toBeUndefined();
+    expect(inspect()).toMatchObject({
+      checkName: "tests",
+      fullProject: false,
+      paths: ["services/workbench"],
+      workspace: "@example/desktop",
+    });
+    declare(["services/workbench"]);
+    expect(inspect()?.paths).toEqual(["services/workbench"]);
+    declare(["services/*", "!services/workbench"]);
+    expect(inspect()).toBeUndefined();
+    declare(["services/*"]);
+    manifest("services/duplicate", "@example/desktop");
+    expect(inspect()).toBeUndefined();
+    declare(["client"]);
+    manifest("client", "@example/desktop");
+    expect(inspect()?.paths).toEqual(["client"]);
+    declare(["../services/*"]);
+    expect(inspect()).toBeUndefined();
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
 });

@@ -13,11 +13,23 @@ pub enum Platform {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ControlledNpmCheck {
     pub script: &'static str,
-    pub desktop_workspace: bool,
+    pub workspace: Option<String>,
 }
 
 const CONTROLLED_SCRIPTS: [&str; 4] = ["test", "typecheck", "lint", "build"];
-const DESKTOP_WORKSPACE: &str = "@modus/desktop";
+
+fn valid_workspace(name: &str) -> bool {
+    fn component(s: &str) -> bool {
+        let mut bytes = s.bytes();
+        bytes.next().is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-'))
+    }
+    name.len() <= 214
+        && match name.strip_prefix('@') {
+            Some(scoped) => scoped.split_once('/').is_some_and(|(scope, package)| component(scope) && component(package)),
+            None => component(name),
+        }
+}
 
 /// `parseControlledNpmCheck`.
 pub fn parse_controlled_npm_check(command: &str) -> Option<ControlledNpmCheck> {
@@ -62,7 +74,7 @@ pub fn parse_controlled_npm_check(command: &str) -> Option<ControlledNpmCheck> {
             cursor += 1;
         }
     }
-    if cursor > 1 && workspace != Some(DESKTOP_WORKSPACE) {
+    if cursor > 1 && !workspace.is_some_and(valid_workspace) {
         return None;
     }
     if tokens.get(cursor) == Some(&"run") {
@@ -77,7 +89,7 @@ pub fn parse_controlled_npm_check(command: &str) -> Option<ControlledNpmCheck> {
         .find(|candidate| *candidate == script)?;
     Some(ControlledNpmCheck {
         script,
-        desktop_workspace: workspace.is_some(),
+        workspace: workspace.map(str::to_owned),
     })
 }
 
@@ -131,10 +143,10 @@ pub fn controlled_agent_command(
         "--global=false".to_string(),
         format!("--script-shell={}", quote_posix(script_shell)),
     ];
-    if invocation.desktop_workspace {
+    if let Some(workspace) = invocation.workspace {
         options.push("--workspaces=true".into());
         options.push("--include-workspace-root=false".into());
-        options.push(format!("--workspace={DESKTOP_WORKSPACE}"));
+        options.push(format!("--workspace={workspace}"));
     } else {
         options.push("--workspaces=false".into());
     }
@@ -224,7 +236,7 @@ mod tests {
     #[test]
     fn parses_only_exact_controlled_npm_checks() {
         let check = |command: &str| {
-            parse_controlled_npm_check(command).map(|c| (c.script, c.desktop_workspace))
+            parse_controlled_npm_check(command).map(|c| (c.script, c.workspace.is_some()))
         };
         assert_eq!(check("npm test"), Some(("test", false)));
         assert_eq!(check("  npm   run   lint "), Some(("lint", false)));
@@ -233,7 +245,9 @@ mod tests {
             Some(("typecheck", true))
         );
         assert_eq!(check("npm -w=@modus/desktop build"), Some(("build", true)));
-        assert_eq!(check("npm --workspace=other test"), None);
+        assert_eq!(check("npm --workspace=other test"), Some(("test", true)));
+        assert_eq!(check("npm -w=../outside test"), None);
+        assert_eq!(check("npm -w=--prefix test"), None);
         assert_eq!(check("npm --workspace"), None);
         assert_eq!(check("npm run dev"), None);
         assert_eq!(check("npm test -- --watch"), None);

@@ -21,6 +21,23 @@ const { client, composioConstructor } = vi.hoisted(() => {
   };
 });
 
+const probe = vi.hoisted(() => ({
+  connect: vi.fn(async (_transport: unknown) => {}),
+  closeClient: vi.fn(async () => {}),
+  closeTransport: vi.fn(async () => {}),
+}));
+vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
+  Client: class {
+    connect = probe.connect;
+    close = probe.closeClient;
+  },
+}));
+vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
+  StreamableHTTPClientTransport: class {
+    close = probe.closeTransport;
+  },
+}));
+
 vi.mock("@composio/core", () => ({
   Composio: composioConstructor,
   SessionPreset: { DIRECT_TOOLS: "direct_tools" },
@@ -92,7 +109,20 @@ describe("Composio API adapter", () => {
       expect.objectContaining({ mcp: true, toolkits: { enable: [] } }),
     );
     expect(client.sessions.delete).toHaveBeenCalledWith("probe-session");
-    expect(result.apiReachable).toBe(true);
+    expect(result).toEqual({ apiReachable: true, mcpSessionReady: true });
+    expect(probe.connect).toHaveBeenCalledOnce();
+    expect(probe.closeClient).toHaveBeenCalledOnce();
+    expect(probe.closeTransport).toHaveBeenCalledOnce();
+    probe.connect.mockRejectedValueOnce(new Error("private-transport-hint"));
+    const failed = await api.validateMcpConnectivity("local-profile-7");
+    expect(failed).toMatchObject({
+      mcpSessionReady: false,
+      error: { code: "mcp_transport_failed" },
+    });
+    expect(JSON.stringify(failed)).not.toContain("private-transport-hint");
+    expect(probe.closeClient).toHaveBeenCalledTimes(2);
+    expect(probe.closeTransport).toHaveBeenCalledTimes(2);
+    expect(client.sessions.delete).toHaveBeenCalledTimes(2);
   });
 
   it("validates catalog and local-profile account read access before a key can replace the saved key", async () => {

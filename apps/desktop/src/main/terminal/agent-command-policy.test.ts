@@ -26,7 +26,7 @@ describe("controlled npm grammar", () => {
     "-w @modus/desktop",
     "--workspace=@modus/desktop",
     "-w=@modus/desktop",
-  ])("pins only the allowlisted workspace %s", (option) => {
+  ])("pins the requested workspace %s", (option) => {
     const command = `npm ${option} run typecheck`;
     expect(parseControlledNpmCheck(command)).toEqual({
       script: "typecheck",
@@ -40,7 +40,11 @@ describe("controlled npm grammar", () => {
     "npm --script-shell=/bin/true test",
     "npm --workspaces test",
     "npm --prefix=/other test",
-    "npm --workspace @other/package test",
+    "npm --workspace @other/package/extra test",
+    "npm -w ../external test",
+    "npm -w=--prefix test",
+    "npm -w name%other test",
+    "npm -w @scope/.. test",
     "npm --workspace @modus/desktop -w @modus/desktop test",
     "npm test -- --run",
     "npm test && echo yes",
