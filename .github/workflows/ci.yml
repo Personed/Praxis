@@ -37,10 +37,11 @@ jobs:
       - name: Check public distribution links
         run: node --test scripts/distribution-links.test.mjs
 
-      - name: Install ffprobe for evidence validation tests
+      - name: Install ffprobe and ripgrep for evidence and reviewer tests
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo apt-get install -y --no-install-recommends ffmpeg ripgrep
+          rg --version
 
       - name: Biome + typecheck
         # `npm run check` = `biome check .` then workspace typecheck
@@ -102,6 +103,12 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install ripgrep for reviewer snapshot tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ripgrep
+          rg --version
 
       - name: Check A17, A21.2 and repeat-guard runtime files with Biome
         run: >
