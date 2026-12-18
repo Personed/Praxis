@@ -34,6 +34,7 @@ import {
 } from "../main/composio/composio-service-instance";
 import { databasePath, getDatabase, isGroupsMigrationPendingOnDisk } from "../main/db/database";
 import { openDatabaseAtStartup } from "../main/db/database-startup";
+import { desktopAssist } from "../main/desktop-assist/service";
 import { IPC_CHANNELS } from "../main/ipc/channels";
 import { registerAppIpc } from "../main/ipc/register-app-ipc";
 import { registerTrustedSender } from "../main/ipc/trusted-sender";
@@ -223,6 +224,7 @@ async function main(): Promise<void> {
   async function shutdown(): Promise<void> {
     if (shutdownStarted) return;
     shutdownStarted = true;
+    desktopAssist.close();
     stopLocalModels();
     stopRemoteModelCatalog();
     shutdownTerminals();

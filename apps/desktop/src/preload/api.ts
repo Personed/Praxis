@@ -74,6 +74,7 @@ export function createModusApi(t: ModusTransport): ModusApi {
   });
 
   return {
+    desktopAssist: (request) => t.invoke("desktop:assist", request),
     app: {
       platform: t.env.platform,
       windowChrome: windowAppearance.chrome,

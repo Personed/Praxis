@@ -116,6 +116,12 @@ Describe the result. Send a prompt in Build, or start in Plan. Review changes an
 
 Manage global and project approval settings in Settings → General.
 
+Desktop Assist (preview)
+
+Choose **+ → Desktop Assist** or select **/desktop** in the composer. Pick an open window,
+then type or dictate a control name or number. Try `click Save` or `clique 2`.
+Review the target in the system dialog before activating it. [Setup, privacy and platform limits](./docs/desktop-assist.md).
+
 Models and integrations
 
 Configure providers in Settings → Model & Provider, and extensions in Settings → MCP & Integrations. Skills and project rules have their own Settings sections.

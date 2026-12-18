@@ -96,6 +96,7 @@ import { recordReviewHiddenOverlayReport } from "../browser/review-hidden-overla
 import { recordRendererMeasuredBrowserBounds } from "../browser/review-hidden-view-bounds-measurement";
 import { getComposioService } from "../composio/composio-service-instance";
 import { resolveContext } from "../context/context-service";
+import { desktopAssist } from "../desktop-assist/service";
 import { resolveQuestionRequest } from "../interaction/question-broker";
 import {
   applyMcpServerUpsert,
@@ -910,6 +911,10 @@ export function registerAppIpc({
   });
 
   registerUpdateIpcHandlers(ipcMain, assertTrustedSender, getUpdateService());
+  ipcMain.handle(IPC_CHANNELS.desktopAssist, (event, input) => {
+    assertTrustedSender(event);
+    return desktopAssist.handle(input, completeWithModel);
+  });
 
   // Deleting an agent takes its 1:1 chats with it: the store transaction
   // detaches them, then each tree is torn down (subagents, runtime, checkpoints) after the

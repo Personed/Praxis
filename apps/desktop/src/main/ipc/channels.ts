@@ -1,4 +1,5 @@
 export const IPC_CHANNELS = {
+  desktopAssist: "desktop:assist",
   appVersion: "app:version",
   securityState: "app:security-state",
   appStartupMetric: "app:startup-metric",

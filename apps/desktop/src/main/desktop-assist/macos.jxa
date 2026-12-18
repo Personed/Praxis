@@ -1,0 +1,100 @@
+// JavaScript for Automation, run by the system osascript interpreter.
+ObjC.import("Foundation");
+const events = Application("System Events");
+const ui = Application.currentApplication();
+ui.includeStandardAdditions = true;
+const env = $.NSProcessInfo.processInfo.environment;
+const host = Number(ObjC.unwrap(env.objectForKey("PRAXIS_HOST_PID")));
+const pt = ObjC.unwrap(env.objectForKey("PRAXIS_LANG")) === "pt-BR";
+const input = $.NSFileHandle.fileHandleWithStandardInput;
+const output = $.NSFileHandle.fileHandleWithStandardOutput;
+
+function send(value) {
+  output.writeData($(JSON.stringify(value) + "\n").dataUsingEncoding($.NSUTF8StringEncoding));
+}
+function pick(records) {
+  const rows = records.filter(r => records.filter(x => x.label === r.label).length === 1).slice(0, 48);
+  send({items: rows.map(r => r.label)});
+  if (!rows.length) return null;
+  const data = input.availableData;
+  const n = Number(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)));
+  return rows[n - 1] || null;
+}
+function clean(value) {
+  return typeof value === "string" && value.trim().length && value.length <= 96 &&
+    !/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f]/.test(value);
+}
+function identifier(node) {
+  try { return node.attributes.byName("AXIdentifier").value() || ""; } catch (_) { return ""; }
+}
+function geometry(node) {
+  return [identifier(node), node.position(), node.size()];
+}
+function windows() {
+  const rows = [];
+  const apps = events.applicationProcesses.whose({backgroundOnly: false})().slice(0, 80);
+  for (const app of apps) {
+    try {
+      const pid = app.unixId();
+      const title = app.name();
+      if (pid === host || !clean(title) || /^(modus|praxis|osascript)$/i.test(title) || !app.visible()) continue;
+      for (const win of app.windows().slice(0, 24)) {
+        const caption = win.name();
+        if (!clean(caption) || win.attributes.byName("AXMinimized").value()) continue;
+        const label = title + " — " + caption;
+        rows.push({label, node:win, id:JSON.stringify([pid, label, geometry(win)])});
+      }
+    } catch (_) { /* A window may disappear during enumeration. */ }
+  }
+  return rows;
+}
+function controls(win) {
+  const queue = [{node:win.node, route:[]}];
+  const rows = [];
+  for (let seen = 0; seen < 400 && queue.length; ++seen) {
+    const item = queue.shift();
+    const node = item.node;
+    try {
+      const role = node.role();
+      if (/^AX(TextField|TextArea|ComboBox|SecureTextField|SearchField)$/.test(role)) continue;
+      if (/^AX(Button|CheckBox|RadioButton|Link|Switch)$/.test(role)) {
+        if (!node.enabled()) continue;
+        const label = node.name() || node.description();
+        if (!clean(label) || !node.actions.byName("AXPress").exists()) continue;
+        const rect = geometry(node);
+        if (!rect[2][0] || !rect[2][1]) continue;
+        rows.push({label, node, id:JSON.stringify([label, item.route, role, rect])});
+      } else {
+        node.uiElements().slice(0, 400 - queue.length).forEach((child, i) => {
+          queue.push({node:child, route:item.route.concat(i)});
+        });
+      }
+    } catch (_) { /* Skip inaccessible elements, never fall back to a coordinate. */ }
+  }
+  return rows;
+}
+function runAssist() {
+  const win = pick(windows());
+  if (!win) return;
+  const target = pick(controls(win));
+  if (!target) return;
+  const cancel = pt ? "Cancelar" : "Cancel";
+  const allow = pt ? "Ativar" : "Activate";
+  const question = pt ? "Ativar este controle?" : "Activate this control?";
+  try {
+    const answer = ui.displayDialog(question + "\n" + win.label + "\n\n" + target.label, {
+      withTitle:"Praxis", buttons:[cancel, allow], defaultButton:cancel, cancelButton:cancel, givingUpAfter:35
+    });
+    if (answer.gaveUp || answer.buttonReturned !== allow) return "cancelled";
+  } catch (_) { return "cancelled"; }
+  const current = windows().filter(w => w.id === win.id);
+  if (current.length !== 1) return "changed";
+  const matches = controls(current[0]).filter(r => r.label === target.label);
+  if (matches.length !== 1 || matches[0].id !== target.id) return "changed";
+  try {
+    matches[0].node.actions.byName("AXPress").perform();
+    return "activated";
+  } catch (_) { return "uncertain"; }
+}
+const result = runAssist();
+if (result) send({kind:result});
