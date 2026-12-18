@@ -290,3 +290,25 @@ fn worktree_updates_never_write_back_the_session_cwd() {
     .unwrap();
   assert_eq!(status, "applied");
 }
+
+#[test]
+fn partial_checkout_requires_explicit_matching_confirmation_and_a_stopped_child() {
+  let repo = temp_repo("discard");
+  let worktree = child_worktree(&repo, "work in progress\n");
+  std::fs::write(worktree.join("unsaved.txt"), "partial").unwrap();
+  let connection = database(&repo.to_string_lossy(), &worktree.to_string_lossy(), "incomplete");
+  let confirm = json!({"sessionId":"child", "discardIncompleteBranch":"modus/child"});
+  assert!(run(&connection, Action::Cleanup, json!("child")).is_err());
+  assert!(run(&connection, Action::Cleanup, confirm.clone()).is_err());
+  connection.execute("update agent_sessions set status='error' where id='child'", []).unwrap();
+  assert!(run(&connection, Action::Cleanup, json!({"sessionId":"child", "discardIncompleteBranch":"modus/different"})).is_err());
+  connection.execute("update agent_runs set status='running'", []).unwrap();
+  assert!(run(&connection, Action::Cleanup, confirm.clone()).is_err());
+  assert!(worktree.join("unsaved.txt").exists());
+  connection.execute("update agent_runs set status='failed'", []).unwrap();
+  let cleaned = run(&connection, Action::Cleanup, confirm).unwrap();
+  assert_eq!(cleaned.session["subagentWorktree"]["integrationStatus"], "cleaned");
+  assert!(!worktree.exists());
+  assert_eq!(std::fs::read_to_string(repo.join("a.txt")).unwrap(), "base\n");
+  let _ = std::fs::remove_dir_all(&repo);
+}

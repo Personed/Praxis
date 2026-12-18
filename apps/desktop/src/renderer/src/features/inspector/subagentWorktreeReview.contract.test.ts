@@ -133,5 +133,6 @@ it("keeps the unfinished checkout inspectable without suggesting integration", (
     mergeInProgress: false,
   });
   expect(card.title).toMatch(/unfinished/i);
-  expect(card.actions.map(({ id }) => id)).toEqual(["review", "open"]);
+  expect(card.actions.map(({ id }) => id)).toEqual(["review", "open", "cleanup"]);
+  expect(card.actions[2]).toMatchObject({ label: "Discard unfinished work…", recommended: false });
 });

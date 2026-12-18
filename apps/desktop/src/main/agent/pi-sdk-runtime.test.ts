@@ -10251,6 +10251,39 @@ describe("PiSdkRuntime", () => {
     expect(changes.stdout).toContain("child.txt");
   });
 
+  it("keeps an isolated write incomplete after stopping the child directly", async () => {
+    await initGitRepo();
+    const { parentSessionId, runtime, window, spec } = isolatedWriterFixture();
+    const entered = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    vi.spyOn(runtime, "prompt").mockImplementationOnce(async (_, input) => {
+      const child = getAgentSession(input.sessionId);
+      if (!child) throw new Error("missing child");
+      await writeFile(join(child.cwd, "partial.txt"), "in progress");
+      entered.resolve();
+      await finish.promise;
+      return { outcome: "ok" };
+    });
+    const { session } = await runtime.runSubagent(window, spec);
+    await entered.promise;
+    try {
+      await runtime.abort(session.id, window);
+    } finally {
+      finish.resolve();
+    }
+    expect(getAgentSession(session.id)).toMatchObject({
+      status: "cancelled",
+      subagentWorktree: { integrationStatus: "incomplete" },
+    });
+    const replay = await new PiSdkRuntime().waitBackground({
+      sessionId: parentSessionId,
+      subagentIds: [session.id],
+      timeoutMs: 2000,
+    });
+    expect(replay.subagents[0]?.status).toBe("error");
+    expect(readFileSync(join(session.cwd, "partial.txt"), "utf8")).toBe("in progress");
+  });
+
   it("six slots should also count pending checkouts", async () => {
     await initGitRepo();
     const { runtime, window, spec } = isolatedWriterFixture();

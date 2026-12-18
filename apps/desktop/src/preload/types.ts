@@ -353,7 +353,9 @@ export type ModusApi = {
     delete(sessionId: string): Promise<void>;
     applySubagentWorktree(sessionId: string): Promise<AgentSessionInfo>;
     abortSubagentWorktreeApply(sessionId: string): Promise<AgentSessionInfo>;
-    cleanupSubagentWorktree(sessionId: string): Promise<AgentSessionInfo>;
+    cleanupSubagentWorktree(
+      input: string | { sessionId: string; discardIncompleteBranch: string },
+    ): Promise<AgentSessionInfo>;
     setModel(input: {
       sessionId: string;
       model: string;

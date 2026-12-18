@@ -165,6 +165,16 @@ export function subagentWorktreeReviewCardModel(input: {
       recommended: true,
     });
   }
+  if (status === "incomplete") {
+    actions.push({
+      id: "cleanup",
+      index: 3,
+      label: "Discard unfinished work…",
+      description: "Review the confirmation before deleting the isolated changes.",
+      disabled: busyDisabled || mergeInProgress,
+      recommended: false,
+    });
+  }
   if (canCleanup) {
     actions.push({
       id: "cleanup",

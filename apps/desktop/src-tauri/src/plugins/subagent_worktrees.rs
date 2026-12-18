@@ -177,6 +177,16 @@ fn cleanup_worktree(parent_cwd: &str, worktree: &Value) -> PluginResult<Value> {
     .ok_or_else(|| PluginError::execution("Worktree cleanup requires a Git repository."))?;
   let path = text(worktree, "path");
   assert_managed_worktree_path(&root, path)?;
+  if worktree_status(worktree) == "incomplete" {
+    let branch = text(worktree, "branch");
+    let checkout = Path::new(path);
+    if !branch.starts_with("modus/")
+      || checkout.canonicalize().ok().as_deref() != Some(checkout)
+      || run_git_safe(checkout, &["symbolic-ref", "--quiet", "--short", "HEAD"]) != branch
+    {
+      return Err(PluginError::execution("The incomplete worktree is no longer on the confirmed branch."));
+    }
+  }
   if merge_head(&root).is_some() {
     if merge_head_belongs_to_worktree(&root, worktree) {
       return Err(PluginError::execution("Commit or abort the pending worktree apply before cleanup."));
@@ -185,7 +195,6 @@ fn cleanup_worktree(parent_cwd: &str, worktree: &Value) -> PluginResult<Value> {
   }
   run_git(&root, &["worktree", "remove", "--force", path])?;
   run_git_safe(&root, &["branch", "-D", text(worktree, "branch")]);
-  let _ = std::fs::remove_dir_all(path);
   Ok(with_status(worktree, "cleaned"))
 }
 
@@ -268,7 +277,13 @@ struct Outcome {
 }
 
 fn run_action_in(connection: &rusqlite::Connection, action: Action, input: Option<&Value>) -> PluginResult<Outcome> {
-  let id = session_id_input(input, action.channel())?;
+  // A legacy cleanup by id alone must never erase a partial checkout. An
+  // explicit discard is bound to the confirmed session and branch.
+  let discard = input.and_then(Value::as_object).filter(|object| {
+    action == Action::Cleanup && object.len() == 2 && object.contains_key("sessionId")
+      && object.get("discardIncompleteBranch").and_then(Value::as_str).is_some_and(|name| !name.is_empty())
+  });
+  let id = session_id_input(discard.and_then(|object| object.get("sessionId")).or(input), action.channel())?;
   let child = session(connection, &id)?;
   let (child, worktree, parent_id) = match child {
     Some(child) => {
@@ -280,11 +295,29 @@ fn run_action_in(connection: &rusqlite::Connection, action: Action, input: Optio
     }
     None => return Err(PluginError::execution("Subagent worktree not found.")),
   };
+  if let Some(confirm) = discard {
+    if worktree_status(&worktree) != "incomplete"
+      || !matches!(text(&child, "status"), "error" | "cancelled" | "failed")
+      || confirm["discardIncompleteBranch"].as_str() != Some(text(&worktree, "branch"))
+    {
+      return Err(PluginError::execution("The incomplete worktree has changed. Review it again."));
+    }
+    let busy: bool = connection
+      .query_row(
+        "select exists(select 1 from agent_runs where session_id = ?1 and status in ('running','blocked'))",
+        [&id],
+        |row| row.get(0),
+      )
+      .map_err(|error| PluginError::execution(format!("Could not verify subagent inactivity: {error}")))?;
+    if busy {
+      return Err(PluginError::execution("Cannot discard an active subagent worktree."));
+    }
+  }
   match action {
     Action::AbortApply if !matches!(worktree_status(&worktree), "applied" | "conflict") => {
       return Err(PluginError::execution("Only applied or conflicted worktree applies can be aborted."));
     }
-    Action::Cleanup if !matches!(worktree_status(&worktree), "applied" | "no_changes") => {
+    Action::Cleanup if discard.is_none() && !matches!(worktree_status(&worktree), "applied" | "no_changes") => {
       return Err(PluginError::execution("Only applied or no-change worktrees can be cleaned up."));
     }
     _ => {}
@@ -292,6 +325,9 @@ fn run_action_in(connection: &rusqlite::Connection, action: Action, input: Optio
   let parent = session(connection, &parent_id)?.ok_or_else(|| PluginError::execution("Parent session not found."))?;
   let parent_cwd = text(&parent, "cwd").to_string();
   if action == Action::Apply {
+    if matches!(worktree_status(&worktree), "applied" | "conflict") && merge_head(Path::new(&parent_cwd)).is_some() {
+      return Err(PluginError::execution(PENDING_APPLY_MESSAGE));
+    }
     // A legacy "ready" flag may have been persisted before the child failed.
     if worktree_status(&worktree) != "ready" || !matches!(text(&child, "status"), "idle" | "completed") {
       return Err(PluginError::execution("Only a successfully completed subagent worktree can be applied."));

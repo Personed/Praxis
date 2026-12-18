@@ -177,7 +177,10 @@ export function SubagentsPanel({
     };
   }, [subagents]);
 
-  const applyBlockedReason = subagentWorktreeApplyBlockedReason(parentGitStatus);
+  const applyBlockedReason =
+    selected && selected.status !== "idle" && selected.status !== "completed"
+      ? "Only successfully completed subagents can be applied."
+      : subagentWorktreeApplyBlockedReason(parentGitStatus);
 
   async function applyWorktree(session: AgentSessionInfo): Promise<void> {
     setWorktreeBusy("apply");
@@ -213,7 +216,12 @@ export function SubagentsPanel({
     setWorktreeBusy("cleanup");
     setWorktreeError(undefined);
     try {
-      await window.modus.agent.cleanupSubagentWorktree(session.id);
+      const tree = session.subagentWorktree;
+      await window.modus.agent.cleanupSubagentWorktree(
+        tree?.integrationStatus === "incomplete"
+          ? { sessionId: session.id, discardIncompleteBranch: tree.branch }
+          : session.id,
+      );
       setConflictChoiceSessionId(undefined);
     } catch (error) {
       setWorktreeError(error instanceof Error ? error.message : String(error));
@@ -472,6 +480,7 @@ function SubagentWorktreeReviewCard({
   stats?: WorkingChangeStats | undefined;
   worktree: SubagentWorktree;
 }) {
+  const [discardBranch, setDiscardBranch] = useState<string>();
   const model = subagentWorktreeReviewCardModel({
     worktree,
     applyBlockedReason,
@@ -485,8 +494,37 @@ function SubagentWorktreeReviewCard({
     open: onOpen,
     abort: onAbort,
     resolve_conflict: onResolveConflict,
-    cleanup: onCleanup,
+    cleanup:
+      worktree.integrationStatus === "incomplete"
+        ? () => setDiscardBranch(worktree.branch)
+        : onCleanup,
   };
+  if (discardBranch === worktree.branch && worktree.integrationStatus === "incomplete") {
+    return (
+      <div className="mb-2 rounded-xl border border-composer-border bg-elevated p-3 text-sm">
+        <p>
+          Delete the isolated checkout and branch{" "}
+          <code className="break-all">{worktree.branch}</code>? Uncommitted changes will be lost.
+        </p>
+        <div className="mt-3 flex gap-4">
+          <button type="button" onClick={() => setDiscardBranch(undefined)}>
+            Keep changes
+          </button>
+          <button
+            type="button"
+            className="text-danger"
+            disabled={Boolean(busy || mergeInProgress)}
+            onClick={() => {
+              setDiscardBranch(undefined);
+              onCleanup();
+            }}
+          >
+            Delete checkout and branch
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="mb-2 rounded-xl border border-composer-border bg-elevated px-3.5 py-3 shadow-composer-edge">
       <div className="flex items-start justify-between gap-3">

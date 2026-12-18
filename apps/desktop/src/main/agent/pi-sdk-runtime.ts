@@ -1190,22 +1190,25 @@ export class PiSdkRuntime implements AgentRuntime {
             };
           }
           const task = this.backgroundChildTasks.get(subagentId);
-          const childRun = listAgentRuns(subagentId).at(-1);
+          const childRun = getLatestAgentRun(subagentId);
           let state: SubagentStatus["state"] = "running";
-          if (
-            task?.status === "completed" ||
-            session.status === "completed" ||
-            childRun?.status === "completed"
-          )
-            state = "completed";
+          if (session.status === "cancelled" || childRun?.status === "cancelled") state = "aborted";
           else if (
             task?.status === "error" ||
             session.status === "error" ||
-            childRun?.status === "failed"
+            session.status === "failed" ||
+            childRun?.status === "failed" ||
+            session.subagentWorktree?.integrationStatus === "incomplete"
           )
             state = "failed";
-          else if (session.status === "cancelled" || childRun?.status === "cancelled")
-            state = "aborted";
+          else if (
+            task?.status !== "running" &&
+            !isSubagentBusy(session.status) &&
+            (task?.status === "completed" ||
+              session.status === "completed" ||
+              childRun?.status === "completed")
+          )
+            state = "completed";
           return {
             subagentId,
             state,
@@ -6349,6 +6352,29 @@ export class PiSdkRuntime implements AgentRuntime {
         }
       : input;
     void this.finishBackgroundSubagent(window, session, childInput).catch((error) => {
+      // An exception during collection or teardown must not keep the parent's
+      // reservation forever or leave a partially finalized checkout eligible.
+      const owner = this.backgroundChildTasks.get(session.id);
+      if (owner?.status === "running" && owner.controller?.signal === reservation) {
+        this.backgroundChildTasks.set(session.id, {
+          parentSessionId: owner.parentSessionId,
+          task: owner.task,
+          status: "error",
+          output: "Subagent finalization failed. Inspect the session before retrying.",
+        });
+        try {
+          const tree = getAgentSession(session.id)?.subagentWorktree;
+          if (
+            tree &&
+            (tree.integrationStatus === "running" || tree.integrationStatus === "ready")
+          ) {
+            updateAgentSessionWorktree(session.id, { ...tree, integrationStatus: "incomplete" });
+          }
+          updateAgentSessionStatus(session.id, "error");
+        } catch (persistError) {
+          console.error("[modus] could not persist subagent failure", session.id, persistError);
+        }
+      }
       console.error("[modus] background subagent failed", session.id, error);
     });
     return { session };
@@ -7035,6 +7061,7 @@ export class PiSdkRuntime implements AgentRuntime {
   async abort(sessionId: string, window?: BrowserWindowType): Promise<AbortAgentResult> {
     this.cancelPendingIntentGate(sessionId);
     clearTodoSessionCache(sessionId);
+    const cancellingChild = this.backgroundChildTasks.get(sessionId)?.status === "running";
     const activeRunId = getActiveAgentRun(sessionId)?.id;
     const runtimeWasLoaded = this.sessions.has(sessionId);
     let restored: AbortAgentResult["restored"] = [];
@@ -7045,6 +7072,17 @@ export class PiSdkRuntime implements AgentRuntime {
         this.clearBackgroundTasksForParent(sessionId);
         this.backgroundChildTasks.delete(sessionId);
         restored = await this.abortSessionOnly(sessionId, window);
+        // The subtree walk handles descendants. A direct stop targets its root.
+        if (cancellingChild && !this.backgroundChildTasks.has(sessionId)) {
+          const tree = getAgentSession(sessionId)?.subagentWorktree;
+          if (
+            tree &&
+            (tree.integrationStatus === "running" || tree.integrationStatus === "ready")
+          ) {
+            updateAgentSessionWorktree(sessionId, { ...tree, integrationStatus: "incomplete" });
+          }
+          updateAgentSessionStatus(sessionId, "cancelled");
+        }
       }
     } finally {
       if (
@@ -7241,7 +7279,11 @@ export class PiSdkRuntime implements AgentRuntime {
       }
       if (cancelling) {
         updateAgentSessionStatus(child.id, "cancelled");
-        if (child.subagentWorktree?.integrationStatus === "running") {
+        if (
+          child.subagentWorktree &&
+          (child.subagentWorktree.integrationStatus === "running" ||
+            (active.has(child.id) && child.subagentWorktree.integrationStatus === "ready"))
+        ) {
           updateAgentSessionWorktree(child.id, {
             ...child.subagentWorktree,
             integrationStatus: "incomplete",
