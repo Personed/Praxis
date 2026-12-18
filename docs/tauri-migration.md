@@ -117,7 +117,7 @@ Decisions and migration rules:
 - **ONNX tool filter ported to Rust**: `crates/modus-tool-filter` (binary `modus-tool-filter`) replaces `tool-filter-worker.ts` — same worker protocol over newline-delimited JSON on stdio (the JS worker uses structured-clone IPC). `ort` 2.0.0-rc.15 with `load-dynamic`; dylib resolved via `MODUS_ONNX_DYLIB`/`ORT_DYLIB_PATH` → `exe_dir/libonnxruntime.*` → `exe_dir/../sidecar/node_modules/onnxruntime-node/bin/napi-v6/<plat>/<arch>` (the onnxruntime-node libs already staged) → repo `node_modules`. Byte-compatible embed cache (`embeddings.json` v2, identity-prefixed keys, LRU 2000). Host chooses it via `toolFilterBinPath()` (env → `<resources>/bin` → cargo `target/release`) → `spawnBinaryModelProcess` in `tool-filter-host.ts`; JS worker stays the fallback. `load` message carries `cacheIdentity`/`docMaxLength`/`queryMaxLength` for the Rust worker (JS ignores extras). `npm run build:tool-filter` is part of `npm run build`; staged to `bin/` for packaging. PTY (`modus-pty-host`), plugin/REA supervisors and `codegraph` were already Rust; SQLite uses `node:sqlite` (stdlib — no port needed). **The repo no longer has any Node-native module on the user path.**
 
 ## Remaining (order)
-4. Replace Electron-only features: `protocol.handle` (doom scheme; renderer already falls back to /doom.html under http — verified).
+4. ~~Port the legacy game protocol~~ Obsolete. Praxis v0.1.43 removes the game assets, protocol, and HTML entry point.
 5. ~~Port-to-Rust candidates~~ DONE (modus-tool-filter; SQLite is node:sqlite, PTY/codegraph already Rust).
 6. ~~drop the `electron` types devDep~~ DONE.
 7. ~~Chromium binary for packaged users~~ DONE (bundled chrome-headless-shell).
