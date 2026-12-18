@@ -180,7 +180,7 @@ export function DesktopAssistDialog({
           </Dialog.Description>
           {busy ? (
             <div role="status" className="flex items-center justify-center gap-2 p-8 text-fg-muted">
-              <IconLoader2 size={16} className="motion-safe:animate-spin" />
+              <IconLoader2 size={16} className="animate-spin motion-reduce:animate-pulse" />
               {busy === "open"
                 ? t.scanning
                 : busy === "inspect"
