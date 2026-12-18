@@ -151,11 +151,12 @@ function revisionStillValid(
   validRevision: string | null,
   currentRevision: string | undefined,
 ): boolean {
-  if (!validRevision || !currentRevision) return true;
-  if (validRevision === currentRevision) return true;
+  if (!validRevision) return true;
+  if (!currentRevision) return false;
   if (!GIT_REVISION_PATTERN.test(validRevision) || !GIT_REVISION_PATTERN.test(currentRevision))
     return false;
-  if (!workspaceId) return true;
+  if (validRevision === currentRevision) return true;
+  if (!workspaceId) return false;
   const workspace = getDatabase()
     .prepare("select root_path from workspaces where id = ?")
     .get(workspaceId) as { root_path?: string } | undefined;
@@ -947,7 +948,11 @@ export function getProjectMemoriesForPlanning(
   const db = getDatabase();
   const workspaceId = input.workspaceId;
   const inbox = input.inbox || !workspaceId || workspaceId === CHATS_WORKSPACE_ID;
+  const now = Date.now();
+  const head = input.git?.head;
   const scopeAndSettingsSql = `r.status = 'active'
+    and (r.valid_until is null or julianday(r.valid_until) > julianday(?))
+    and (r.valid_revision is null or ? = 1)
     and (
       (r.scope = 'global' and coalesce((
         select enabled from project_memory_settings where scope = 'global' and workspace_id is null
@@ -959,7 +964,38 @@ export function getProjectMemoriesForPlanning(
         ), 1) = 1
       )
     )`;
-  const scopeParams = [inbox ? 1 : 0, workspaceId ?? "", workspaceId ?? ""];
+  const scopeParams = [
+    new Date(now).toISOString(),
+    head ? 1 : 0,
+    inbox ? 1 : 0,
+    workspaceId ?? "",
+    workspaceId ?? "",
+  ];
+  // SQL removes expired and uncheckable facts before ranking. Ancestry is a host
+  // decision, so refill each channel from a bounded, deterministically ordered tail.
+  const validity = new Map<string, boolean>();
+  function eligibleRows(sql: string, params: (string | number)[], limit: number): RecordRow[] {
+    const query = db.prepare(sql + " limit ? offset ?");
+    const selected: RecordRow[] = [];
+    const scanLimit = limit + PROJECT_MEMORY_PLANNING_RESULT_LIMIT;
+    let offset = 0;
+    while (selected.length < limit && offset < scanLimit) {
+      const pageSize = Math.min(limit, scanLimit - offset);
+      const rows = query.all(...params, pageSize, offset) as RecordRow[];
+      for (const row of rows) {
+        let valid = validity.get(row.id);
+        if (valid === undefined) {
+          valid = memoryCurrentlyValid(row, head, now);
+          validity.set(row.id, valid);
+        }
+        if (valid) selected.push(row);
+        if (selected.length === limit) break;
+      }
+      if (rows.length < pageSize) break;
+      offset += rows.length;
+    }
+    return selected;
+  }
   const normalizePath = (path: string): string =>
     path.trim().replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
   const paths = [
@@ -1001,23 +1037,21 @@ export function getProjectMemoriesForPlanning(
 
   const exactRows =
     exactClauses.length > 0
-      ? (db
-          .prepare(`select r.* from project_memory_records r where ${scopeAndSettingsSql}
-      and (${exactClauses.join(" or ")})
-      order by coalesce(r.last_verified_at, r.created_at) desc, r.id asc limit ?`)
-          .all(
-            ...scopeParams,
-            ...exactParams,
-            PROJECT_MEMORY_PLANNING_EXACT_EVIDENCE_RESERVE,
-          ) as RecordRow[])
+      ? eligibleRows(
+          `select r.* from project_memory_records r where ${scopeAndSettingsSql}
+         and (${exactClauses.join(" or ")})
+         order by coalesce(r.last_verified_at, r.created_at) desc, r.id asc`,
+          [...scopeParams, ...exactParams],
+          PROJECT_MEMORY_PLANNING_EXACT_EVIDENCE_RESERVE,
+        )
       : [];
   const remaining = Math.max(0, PROJECT_MEMORY_PLANNING_RESULT_LIMIT - exactRows.length);
   const excludedIds = exactRows.map((row) => row.id);
   const textLimit = Math.min(PROJECT_MEMORY_PLANNING_TEXT_MATCH_RESERVE, remaining);
   const textRows =
     searchQuery && textLimit > 0
-      ? (db
-          .prepare(`select r.* from project_memory_search
+      ? eligibleRows(
+          `select r.* from project_memory_search
           join project_memory_records r on r.rowid = project_memory_search.rowid
           where project_memory_search match ? and ${scopeAndSettingsSql}
           ${
@@ -1026,8 +1060,10 @@ export function getProjectMemoriesForPlanning(
               : ""
           }
           order by bm25(project_memory_search, 8.0, 1.0), coalesce(r.last_verified_at, r.created_at) desc, r.id asc
-          limit ?`)
-          .all(searchQuery, ...scopeParams, ...excludedIds, textLimit) as RecordRow[])
+          `,
+          [searchQuery, ...scopeParams, ...excludedIds],
+          textLimit,
+        )
       : [];
   const afterText = Math.max(0, remaining - textRows.length);
   const recentExcludedIds = [...excludedIds, ...textRows.map((row) => row.id)];
@@ -1037,24 +1073,21 @@ export function getProjectMemoriesForPlanning(
       : "";
   const recentRows =
     afterText > 0
-      ? (db
-          .prepare(`select r.* from project_memory_records r where ${scopeAndSettingsSql} ${excludeSql}
-      order by coalesce(r.last_verified_at, r.created_at) desc, r.id asc limit ?`)
-          .all(...scopeParams, ...recentExcludedIds, afterText) as RecordRow[])
+      ? eligibleRows(
+          `select r.* from project_memory_records r where ${scopeAndSettingsSql} ${excludeSql}
+      order by coalesce(r.last_verified_at, r.created_at) desc, r.id asc`,
+          [...scopeParams, ...recentExcludedIds],
+          afterText,
+        )
       : [];
   const rows: Array<{ row: RecordRow; channel: ProjectMemoryRetrievalChannel }> = [
     ...exactRows.map((row) => ({ row, channel: "exact-evidence" as const })),
     ...textRows.map((row) => ({ row, channel: "fts" as const })),
     ...recentRows.map((row) => ({ row, channel: "recency" as const })),
   ];
-  return rows
-    .filter(({ row }) => memoryCurrentlyValid(row, input.git?.head))
-    .map(({ row, channel }) =>
-      markRetrievalChannel(
-        toRecord(row, planningEvidenceForMemory(row.id, paths, symbols)),
-        channel,
-      ),
-    );
+  return rows.map(({ row, channel }) =>
+    markRetrievalChannel(toRecord(row, planningEvidenceForMemory(row.id, paths, symbols)), channel),
+  );
 }
 
 function settingEnabled(scope: "global" | "project", workspaceId?: string): boolean {

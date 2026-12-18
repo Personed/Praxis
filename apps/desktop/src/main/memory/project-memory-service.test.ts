@@ -2141,6 +2141,92 @@ describe("project memory service", () => {
     ).toBe(false);
   });
 
+  it("expired entries should not crowd a valid memory out of the actual planner", async () => {
+    const { planTurnContext } = await import("../context/context-planner");
+    const insert = db.prepare(`insert into project_memory_records
+    (id,scope,workspace_id,category,title,claim,status,verification,created_at,updated_at,dedupe_key,valid_until)
+    values (?,'project',?,'solution',?,?,'active','agent_observed',?,?,?,?)`);
+    const now = new Date().toISOString();
+    const put = (id: string, workspace: string, time: string, expires: string | null) =>
+      insert.run(
+        id,
+        workspace,
+        "Roteamento de faturas Solarium",
+        "Para Solarium use a fila fiscal " + id,
+        time,
+        time,
+        id,
+        expires,
+      );
+    const q = {
+      sessionId: "session-legacy",
+      workspaceId: "ws-legacy",
+      inbox: false,
+      query: "Qual o roteamento de faturas Solarium?",
+      contextPaths: [],
+      contextSymbols: [],
+      git: { changedPaths: [] },
+      tokenBudget: 1200,
+    };
+    put("valid-current", "ws-legacy", "2023-01-01T00:00:00.000Z", "2099-01-01T00:00:00.000Z");
+    put("other-workspace", "ws-b", now, null);
+    const before = (await planTurnContext(q)).memoryIds;
+    const counts = [];
+    for (let i = 1; i <= 161; i++) {
+      put(
+        "expired-" + String(i).padStart(3, "0"),
+        "ws-legacy",
+        "2024-03-01T00:00:00.000Z",
+        "2024-04-01T00:00:00.000Z",
+      );
+      if ([59, 60, 159, 160, 161].includes(i))
+        counts.push({ expired: i, ids: (await planTurnContext(q)).memoryIds });
+    }
+    const raw = service
+      .getProjectMemoriesForPlanning({ workspaceId: q.workspaceId, inbox: q.inbox, query: q.query })
+      .map((r) => r.id);
+    db.prepare("delete from project_memory_records where id like 'expired-%'").run();
+    const restored = (await planTurnContext(q)).memoryIds;
+
+    expect(before).toContain("valid-current");
+    expect(before).not.toContain("other-workspace");
+    expect(restored).toEqual(before);
+    expect(raw).toContain("valid-current");
+    for (const { ids } of counts) expect(ids).toEqual(before);
+    db.prepare(
+      "delete from project_memory_records where id in ('valid-current','other-workspace')",
+    ).run();
+  });
+
+  it("a revision-bound fact should carry uncertainty when HEAD is unknown", async () => {
+    const { planTurnContext } = await import("../context/context-planner");
+    const hash = "a".repeat(40);
+    const insert = db.prepare(`insert into project_memory_records
+    (id,scope,workspace_id,category,title,claim,status,verification,created_at,updated_at,dedupe_key,valid_revision)
+    values (?,'project','ws-legacy','solution','Migração Boreal','Escolha a fila boreal','active','agent_observed',?,?,?,?)`);
+    const now = new Date().toISOString();
+    insert.run("rev-bound", now, now, "rev-bound", hash);
+    const q = {
+      sessionId: "session-legacy",
+      workspaceId: "ws-legacy",
+      inbox: false,
+      query: "Como fazer a migração Boreal?",
+      contextPaths: [],
+      contextSymbols: [],
+      tokenBudget: 1200,
+    };
+    const ids = async (head?: string) =>
+      (await planTurnContext({ ...q, git: { changedPaths: [], ...(head ? { head } : {}) } }))
+        .memoryIds;
+    const match = await ids(hash);
+    const unknown = await ids();
+    const mismatch = await ids("b".repeat(40));
+
+    expect(match).toContain("rev-bound");
+    expect(mismatch).not.toContain("rev-bound");
+    expect(unknown).not.toContain("rev-bound");
+    db.prepare("delete from project_memory_records where id='rev-bound'").run();
+  });
   it("deletes records with evidence/events and cascades project records with their workspace", () => {
     const record = service.proposeProjectMemory(proposal("Delete me"), context);
     service.deleteProjectMemory(record.id);
