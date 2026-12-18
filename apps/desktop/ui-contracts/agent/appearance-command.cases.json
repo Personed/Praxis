@@ -368,7 +368,43 @@
       }
     },
     {
-      "name": "resolve user off blocks acrylic",
+      "name": "resolve Windows full transparency uses the wallpaper backdrop",
+      "operation": "resolve",
+      "input": {
+        "window": {
+          "chrome": "windows-overlay",
+          "glass": "native"
+        },
+        "preferences": {
+          "theme": "dark",
+          "transparency": "full",
+          "look": "new",
+          "transparencyChosen": true
+        },
+        "os": {
+          "dark": true,
+          "reducedTransparency": false,
+          "highContrast": false
+        }
+      },
+      "expected": {
+        "theme": "dark",
+        "transparency": "full",
+        "look": "new",
+        "effectiveTheme": "dark",
+        "glassMode": "full",
+        "glass": true,
+        "material": "mica",
+        "blockedBy": null,
+        "os": {
+          "dark": true,
+          "reducedTransparency": false,
+          "highContrast": false
+        }
+      }
+    },
+    {
+      "name": "resolve user off disables the Windows backdrop",
       "operation": "resolve",
       "input": {
         "window": {

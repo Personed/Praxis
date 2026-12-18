@@ -22,8 +22,9 @@ pub const CAPABILITY_REFRESH: &str = "appearance.refresh";
 const CAPABILITIES: [&str; 3] = [CAPABILITY_GET_STATE, CAPABILITY_SET, CAPABILITY_REFRESH];
 const APPEARANCE_FILE_NAME: &str = "appearance.json";
 const TRANSPARENT: Color = Color(0, 0, 0, 0);
-const DARK_SOLID: Color = Color(0x0f, 0x15, 0x20, 255);
-const LIGHT_SOLID: Color = Color(0xf6, 0xf8, 0xfb, 255);
+// Match --color-canvas while the native backdrop is being prepared.
+const DARK_SOLID: Color = Color(0x1f, 0x1e, 0x1c, 255);
+const LIGHT_SOLID: Color = Color(0xf3, 0xf1, 0xec, 255);
 
 fn is_false(value: &bool) -> bool {
   !*value
@@ -348,7 +349,7 @@ pub fn resolve_appearance(
   } else if window.chrome == "macos" {
     "vibrancy"
   } else {
-    "acrylic"
+    "mica"
   };
   AppearanceState {
     theme: preferences.theme.clone(),
@@ -372,6 +373,15 @@ fn solid_color(state: &AppearanceState) -> Color {
     LIGHT_SOLID
   } else {
     DARK_SOLID
+  }
+}
+
+fn initial_backdrop(host: WindowAppearance, state: &AppearanceState) -> Color {
+  // WebView2 must start opaque until DWM accepts the main-window material.
+  if host.chrome == "macos" && host.glass == "native" {
+    TRANSPARENT
+  } else {
+    solid_color(state)
   }
 }
 
@@ -449,13 +459,7 @@ impl AppearanceRuntime {
   pub fn initial_background_color(&self) -> Color {
     self.inner
       .lock()
-      .map(|inner| {
-        if (inner.host.chrome == "macos" && inner.host.glass == "native") || inner.state.glass {
-          TRANSPARENT
-        } else {
-          solid_color(&inner.state)
-        }
-      })
+      .map(|inner| initial_backdrop(inner.host, &inner.state))
       .unwrap_or(DARK_SOLID)
   }
 
@@ -574,6 +578,21 @@ fn apply_window_visuals(
   };
   let _ = window.set_theme(theme);
 
+  if host.glass == "native" && host.chrome == "windows-overlay" {
+    // The main-window material uses the wallpaper. A transient acrylic
+    // backdrop can expose other apps' menus behind our transparent WebView.
+    if state.glass
+      && window_vibrancy::apply_mica(window, Some(state.effective_theme != "light")).is_ok()
+      && window.set_background_color(Some(TRANSPARENT)).is_ok()
+    {
+      return true;
+    }
+    // Cover the WebView before removing the backdrop, including on failure.
+    let _ = window.set_background_color(Some(solid_color(state)));
+    let cleared = window_vibrancy::clear_mica(window).is_ok();
+    return !state.glass && cleared;
+  }
+
   let native_result = if host.glass == "native" && host.chrome == "macos" {
     if state.glass {
       // Reapplication must not stack another NSVisualEffectView behind the webview.
@@ -587,18 +606,6 @@ fn apply_window_visuals(
       .map(|_| ())
     } else {
       window_vibrancy::clear_vibrancy(window).map(|_| ())
-    }
-  } else if host.glass == "native" && host.chrome == "windows-overlay" {
-    if state.glass {
-      match window_vibrancy::apply_acrylic(window, None) {
-        Ok(()) => Ok(()),
-        Err(error) => {
-          let _ = window_vibrancy::clear_acrylic(window);
-          Err(error)
-        }
-      }
-    } else {
-      window_vibrancy::clear_acrylic(window)
     }
   } else {
     Ok(())
@@ -797,6 +804,29 @@ mod tests {
     assert_eq!(state.glass_mode, "full");
     assert!(state.glass);
     assert_eq!(state.material, "vibrancy");
+  }
+
+  #[test]
+  fn windows_uses_a_solid_first_frame_then_mica_for_both_glass_modes() {
+    let host = WindowAppearance {
+      chrome: "windows-overlay",
+      glass: "native",
+    };
+    for (theme, expected) in [("dark", super::DARK_SOLID), ("light", super::LIGHT_SOLID)] {
+      for mode in ["full", "sidebar"] {
+        let state = resolve_appearance(host, &prefs(theme, mode, true), os(true));
+        assert_eq!(super::initial_backdrop(host, &state), expected);
+        assert_eq!(state.material, "mica");
+        assert_eq!(state.glass_mode, mode);
+      }
+    }
+    let off = resolve_appearance(host, &prefs("light", "off", true), os(false));
+    assert_eq!(off.material, "none");
+    let mut contrast = os(true);
+    contrast.high_contrast = true;
+    let blocked = resolve_appearance(host, &prefs("dark", "full", true), contrast);
+    assert_eq!(blocked.material, "none");
+    assert_eq!(blocked.glass_mode, "off");
   }
 
   #[test]

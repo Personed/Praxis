@@ -2,6 +2,7 @@ import type { BrowserWindowConstructorOptions } from "electron";
 import {
   type AppearanceState,
   solidWindowBackground,
+  WINDOWS_GLASS_MATERIAL,
   windowSymbolColor,
 } from "../../shared/appearance";
 import type { WindowAppearance } from "../../shared/window-appearance";
@@ -41,7 +42,7 @@ export function windowChromeOptionsFor(
     const glass = appearance.glass === "native" && state?.glass !== false;
     return {
       backgroundColor: glass ? "#00000000" : solidWindowBackground(palette),
-      backgroundMaterial: glass ? "acrylic" : "none",
+      backgroundMaterial: glass ? WINDOWS_GLASS_MATERIAL : "none",
       accentColor: false,
       frame: false,
       thickFrame: true,

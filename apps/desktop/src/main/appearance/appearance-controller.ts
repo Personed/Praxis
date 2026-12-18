@@ -7,6 +7,7 @@ import {
   resolveAppearance,
   solidWindowBackground,
   themeSourceFor,
+  WINDOWS_GLASS_MATERIAL,
   windowSymbolColor,
 } from "../../shared/appearance";
 import type { WindowAppearance } from "../../shared/window-appearance";
@@ -90,7 +91,7 @@ export function createAppearanceController({
     }
     if (host.glass === "native" && host.chrome === "windows-overlay") {
       try {
-        window.setBackgroundMaterial(glass ? "acrylic" : "none");
+        window.setBackgroundMaterial(glass ? WINDOWS_GLASS_MATERIAL : "none");
       } catch {
         try {
           window.setBackgroundMaterial("none");

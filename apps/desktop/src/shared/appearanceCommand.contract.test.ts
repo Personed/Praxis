@@ -24,7 +24,7 @@ const fixture = JSON.parse(
 ) as Fixture;
 
 describe("appearance and command-line shared contract", () => {
-  it("uses fixture cases", () => expect(fixture.cases.length).toBe(32));
+  it("uses fixture cases", () => expect(fixture.cases.length).toBe(33));
   for (const testCase of fixture.cases) {
     it(testCase.name, () => {
       const input = testCase.input as unknown as {
