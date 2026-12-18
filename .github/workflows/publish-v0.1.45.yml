@@ -1,0 +1,39 @@
+name: Publish Praxis v0.1.45 from the verified main commit
+
+on:
+  push:
+    branches: ["automation/publish-v0.1.45"]
+    paths: [".github/workflows/publish-v0.1.45.yml"]
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  tag:
+    if: github.repository == 'Personed/Praxis' && github.actor == 'Personed'
+    name: Create v0.1.45 and dispatch the tag build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm the merged PR, release version and latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: "4e3f6adee0bfd4216bee03891c636e3d72f31124"
+          TAG: v0.1.45
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/pulls/1346" --jq 'select(.merged and .base.ref=="main") | .merge_commit_sha')" = "$TARGET"
+          test "$(gh api "$repo/commits/main" --jq .sha)" = "$TARGET"
+          test "$(gh api "$repo/releases/latest" --jq .tag_name)" = "v0.1.44"
+          for file in package.json apps/desktop/package.json apps/desktop/src-tauri/tauri.conf.json; do
+            version=$(gh api "$repo/contents/$file?ref=$TARGET" --jq '.content' | base64 -d | jq -er '.version')
+            test "v$version" = "$TAG"
+          done
+
+          # Never replace an existing tag or build from this temporary branch.
+          gh api -X POST "$repo/git/refs" -f ref="refs/tags/$TAG" -f sha="$TARGET" --jq '.ref'
+          test "$(gh api "$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$TARGET"
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f release_tag="$TAG"
