@@ -85,8 +85,8 @@ function Run-Assist {
     $target = Pick @(Buttons $window)
     $question = if ($pt) { 'Ativar este controle?' } else { 'Activate this control?' }
     $message = $question + [Environment]::NewLine + $window.label + [Environment]::NewLine + $target.label
-    $answer = [System.Windows.MessageBox]::Show($message, 'Praxis', 'YesNo', 'Question', 'No')
-    if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { return 'cancelled' }
+    $answer = [System.Windows.MessageBox]::Show($message, 'Praxis', 'OKCancel', 'Question', 'Cancel')
+    if ($answer -ne [System.Windows.MessageBoxResult]::OK) { return 'cancelled' }
     $current = @(Windows | Where-Object { Same $_ $window })
     if ($current.Count -ne 1) { return 'changed' }
     $matches = @(Buttons $current[0] | Where-Object { $_.label -eq $target.label })

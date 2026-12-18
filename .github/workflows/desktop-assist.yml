@@ -41,3 +41,4 @@ jobs:
         run: |
           plutil -lint apps/desktop/src-tauri/Info.plist apps/desktop/src-tauri/Entitlements.plist
           osacompile -l JavaScript -o "$RUNNER_TEMP/desktop.scpt" apps/desktop/src/main/desktop-assist/macos.jxa
+          node apps/desktop/scripts/desktop-assist/macos_fixture.mjs
