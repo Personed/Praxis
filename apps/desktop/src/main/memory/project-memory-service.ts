@@ -975,7 +975,7 @@ export function getProjectMemoriesForPlanning(
   // decision, so refill each channel from a bounded, deterministically ordered tail.
   const validity = new Map<string, boolean>();
   function eligibleRows(sql: string, params: (string | number)[], limit: number): RecordRow[] {
-    const query = db.prepare(sql + " limit ? offset ?");
+    const query = db.prepare(`${sql} limit ? offset ?`);
     const selected: RecordRow[] = [];
     const scanLimit = limit + PROJECT_MEMORY_PLANNING_RESULT_LIMIT;
     let offset = 0;

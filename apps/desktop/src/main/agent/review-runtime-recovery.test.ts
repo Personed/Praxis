@@ -637,9 +637,9 @@ describe("reconcileReviewRuntimeLeases", () => {
 it.each([199, 200, 201, 1000])("reaches an orphan after %i terminal rows", async (count) => {
   const rpc = deps();
   for (let i = 1; i <= count; i++) {
-    const review = "terminal-" + i;
+    const review = `terminal-${i}`;
     insertReviewRun(review);
-    seedProvenance(review, { outcome: confirmedOutcome("agent-review:" + review) });
+    seedProvenance(review, { outcome: confirmedOutcome(`agent-review:${review}`) });
   }
   insertReviewRun("tail");
   insertAttemptOwner("tail", "tail-1", await deadPid());
@@ -661,8 +661,8 @@ it.each([199, 200, 201, 1000])("reaches an orphan after %i terminal rows", async
 it("rotates the cursor past live owners even with the same one-row budget", async () => {
   for (const id of ["a-live", "b-tail"]) {
     insertReviewRun(id);
-    insertAttemptOwner(id, id + "-attempt", id === "a-live" ? process.pid : await deadPid());
-    seedProvenance(id, { operationId: "op-" + id });
+    insertAttemptOwner(id, `${id}-attempt`, id === "a-live" ? process.pid : await deadPid());
+    seedProvenance(id, { operationId: `op-${id}` });
   }
   const rpc = deps();
   const scan = () => reconcileReviewRuntimeLeases({ db, deps: rpc, maxRows: 1 });

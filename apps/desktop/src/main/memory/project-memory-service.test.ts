@@ -2152,7 +2152,7 @@ describe("project memory service", () => {
         id,
         workspace,
         "Roteamento de faturas Solarium",
-        "Para Solarium use a fila fiscal " + id,
+        `Para Solarium use a fila fiscal ${id}`,
         time,
         time,
         id,
@@ -2174,7 +2174,7 @@ describe("project memory service", () => {
     const counts = [];
     for (let i = 1; i <= 161; i++) {
       put(
-        "expired-" + String(i).padStart(3, "0"),
+        `expired-${String(i).padStart(3, "0")}`,
         "ws-legacy",
         "2024-03-01T00:00:00.000Z",
         "2024-04-01T00:00:00.000Z",

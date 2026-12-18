@@ -10166,10 +10166,10 @@ describe("PiSdkRuntime", () => {
   });
 
   function isolatedWriterFixture() {
-    const parentSessionId = "fixture-" + crypto.randomUUID();
+    const parentSessionId = `fixture-${crypto.randomUUID()}`;
     insertSession(
       parentSessionId,
-      "w-" + crypto.randomUUID(),
+      `w-${crypto.randomUUID()}`,
       join(userData, "missing.jsonl"),
       "Parent",
     );
@@ -10209,8 +10209,9 @@ describe("PiSdkRuntime", () => {
       subagentIds: [session.id],
     });
     const w = getAgentSession(session.id)?.subagentWorktree;
+    if (!w) throw new Error("Missing failed worktree");
     const diff = (
-      await execFileAsync("git", ["rev-list", "--count", w!.baseSha + "..HEAD"], {
+      await execFileAsync("git", ["rev-list", "--count", `${w.baseSha}..HEAD`], {
         cwd: session.cwd,
       })
     ).stdout.trim();
@@ -10388,7 +10389,7 @@ describe("PiSdkRuntime", () => {
     }));
     const admitted = await Promise.allSettled(
       Array.from({ length: 7 }, (_, index) =>
-        runtime.runSubagent(window, { ...spec, task: "synthetic " + index }),
+        runtime.runSubagent(window, { ...spec, task: `synthetic ${index}` }),
       ),
     );
     const ids = admitted.flatMap((r) => (r.status === "fulfilled" ? [r.value.session.id] : []));

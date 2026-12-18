@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const repo = "https://github.com/Personed/Praxis";
-const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 for (const locale of ["", "pt-br/"]) {
   for (const page of ["index", "download", "privacy", "terms"]) {
     test(`Praxis release links in ${locale}${page}`, () => {
@@ -18,7 +18,7 @@ for (const locale of ["", "pt-br/"]) {
         const targets = [...html.matchAll(/<a class="button[^"]*" href="([^"]+)"/g)].map(
           (m) => m[1],
         );
-        assert.deepEqual(targets, [repo + "/releases/latest"]);
+        assert.deepEqual(targets, [`${repo}/releases/latest`]);
       }
     });
   }
@@ -27,7 +27,7 @@ test("desktop homepage, updater, docs and downloads agree on repository", () => 
   assert.equal(JSON.parse(read("apps/desktop/package.json")).homepage, repo);
   assert.deepEqual(
     JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json")).plugins.updater.endpoints,
-    [repo + "/releases/latest/download/latest.json"],
+    [`${repo}/releases/latest/download/latest.json`],
   );
   for (const file of ["README.md", "SECURITY.md", "CONTRIBUTING.md"]) {
     assert.ok(read(file).includes(repo));

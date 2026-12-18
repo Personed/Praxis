@@ -532,12 +532,13 @@ it("record delivery after a persisted release error and verify a second recovery
     owner.once("exit", () => resolve());
     owner.once("error", reject);
   });
+  if (owner.pid === undefined) throw new Error("Missing owner PID");
   db.prepare("update review_context_attempt_owners set pid=? where attempt_id=?").run(
-    owner.pid!,
+    owner.pid,
     lost.attemptId,
   );
   const reviewRunId = origin.runId;
-  const consumerId = "agent-review:" + reviewRunId;
+  const consumerId = `agent-review:${reviewRunId}`;
   const operationId = "audit-operation";
   insertPendingReviewRuntimeProvenance({ reviewRunId, consumerId }, db);
   markReviewRuntimeReady(
