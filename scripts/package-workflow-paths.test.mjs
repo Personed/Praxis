@@ -37,3 +37,26 @@ test("Tauri updater artifacts and signing secrets stay wired", () => {
   const matrixRustTarget = "$" + "{{ matrix.rust_target }}";
   assert.ok(releaseWorkflow.includes(`target/${matrixRustTarget}/release/bundle/**/*.sig`));
 });
+
+test("Linux signs the final Debian bytes before uploading them", () => {
+  const inject = releaseWorkflow.indexOf("postprocess-linux-deb-predepends.mjs");
+  const sign = releaseWorkflow.indexOf("sign-linux-deb.mjs");
+  const upload = releaseWorkflow.indexOf("uses: actions/upload-artifact");
+  assert.ok(inject > 0 && inject < sign && sign < upload);
+});
+
+test("manual Debian repair cannot start a build or publish a release", () => {
+  for (const job of ["build", "release"]) {
+    assert.ok(releaseWorkflow.includes(`  ${job}:\n    if: github.event_name == 'push'`));
+  }
+  const repair = releaseWorkflow.split("  repair-deb-signature:")[1];
+  assert.match(
+    repair,
+    /github.event_name == 'workflow_dispatch' && github.ref == 'refs\/heads\/main'/,
+  );
+  assert.ok(repair.includes('cmp "$original" "published/$file"'));
+  assert.ok(repair.includes('cmp "$original.sig" "published/$file.sig"'));
+  assert.ok(repair.includes("--repair-stale"));
+  assert.ok(repair.includes('gh release upload "$TAG" "published/$DEB.sig" --clobber'));
+  assert.doesNotMatch(repair, /gh release create/);
+});
