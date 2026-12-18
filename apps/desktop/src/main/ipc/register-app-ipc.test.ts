@@ -830,6 +830,19 @@ describe("review runtime config IPC", () => {
     registerAppIpc();
   });
 
+  it("rejects a review inspection with an extra path or missing session", () => {
+    const read = mocks.handlers.get(IPC_CHANNELS.reviewInspectResult);
+    if (!read) throw new Error("Review inspection IPC is missing");
+    const scope = {
+      originSessionId: "owner",
+      originAgentRunId: null,
+      runId: "run",
+      resultId: "result",
+    };
+    expect(() => read(trustedEvent as never, { ...scope, path: "untrusted" } as never)).toThrow();
+    expect(() => read(trustedEvent as never, { ...scope, originSessionId: "" } as never)).toThrow();
+  });
+
   it("returns the strict default-off config when no row exists and roundtrips a written config", async () => {
     const getHandler = mocks.handlers.get(IPC_CHANNELS.reviewGetRuntimeConfig);
     const setHandler = mocks.handlers.get(IPC_CHANNELS.reviewSetRuntimeConfig);

@@ -383,6 +383,7 @@ export function createModusApi(t: ModusTransport): ModusApi {
     review: {
       start: (input) => t.invoke("review:start", input),
       list: (cwd) => t.invoke("review:list", cwd),
+      inspectResult: (input) => t.invoke("review:inspect-result", input),
       getRuntimeConfig: () => t.invoke("review:get-runtime-config"),
       setRuntimeConfig: (input) => t.invoke("review:set-runtime-config", input),
     },

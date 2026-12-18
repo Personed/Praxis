@@ -110,6 +110,7 @@ import type {
   WorkspaceAgentsState,
   WorkspaceInfo,
 } from "../shared/contracts";
+import type { ReviewInspection, ReviewInspectionRequest } from "../shared/review-delivery";
 import type { StartupMetricInput } from "../shared/startup";
 import type { ToolFilterApi } from "../shared/tool-filter";
 import type { UiLanguagePreference, UiLanguageState } from "../shared/ui-language";
@@ -619,6 +620,7 @@ export type ModusApi = {
     }): Promise<AgentReviewAdmission>;
     /** Legacy read-only history; new REV reviews are delivered through `review.result`. */
     list(cwd: string): Promise<AgentReviewResult[]>;
+    inspectResult(input: ReviewInspectionRequest): Promise<ReviewInspection>;
     /** Durable Kiri runtime consumer configuration for product reviews (default OFF). */
     getRuntimeConfig(): Promise<{
       enabled: boolean;

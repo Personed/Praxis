@@ -5,7 +5,11 @@ import {
   MAX_RUN_EVENT_PAYLOAD_PAGE_BYTES,
 } from "../../shared/agent-events";
 import type { AgentEvent } from "../../shared/contracts";
-import type { ReviewDeliveryResult } from "../../shared/review-delivery";
+import type {
+  ReviewDeliveryResult,
+  ReviewInspection,
+  ReviewInspectionRequest,
+} from "../../shared/review-delivery";
 import { getDatabase } from "../db/database";
 import { recordAgentEvent } from "./agent-event-store";
 import { ReviewExecutionStore } from "./review-execution-store";
@@ -16,6 +20,8 @@ import {
   requireReviewLedgerIdentity,
   withReviewLedgerWrite,
 } from "./review-ledger-store";
+
+import { readReviewRuntimeProvenance } from "./review-runtime-provenance-store";
 
 type OutboxRow = {
   requestHash: string;
@@ -108,6 +114,91 @@ export class ReviewDeliveryStore {
   getResult(scope: ReviewLedgerScope): ReviewDeliveryResult | null {
     const row = this.findOutbox(this.ledger.getRun(scope).runId);
     return row ? (JSON.parse(row.resultJson) as ReviewDeliveryResult) : null;
+  }
+
+  /** Read live cleanup state separately so retries cannot rewrite or republish the sealed result. */
+  inspectResult(request: ReviewInspectionRequest): ReviewInspection {
+    const run = this.ledger.getRun(request);
+    const row = this.findOutbox(run.runId);
+    if (row?.eventCursor == null) throw new Error("Review result has not been delivered");
+    const result = JSON.parse(row.resultJson) as ReviewDeliveryResult;
+    if (
+      result.resultId !== request.resultId ||
+      result.runId !== run.runId ||
+      result.sourceSnapshotId !== run.sourceSnapshotId ||
+      result.originSessionId !== request.originSessionId ||
+      result.originAgentRunId !== request.originAgentRunId
+    )
+      throw new Error("Review result scope mismatch");
+    const runtime = readReviewRuntimeProvenance(run.runId, this.db);
+    const lease = runtime?.leaseCancelOutcome;
+    const outcome = lease && typeof lease === "object" && "outcome" in lease ? lease.outcome : null;
+    const last = this.db
+      .prepare(`select json_extract(event_json, '$.reasonCode') as reason
+      from review_lifecycle_events where review_id = ? and sequence = ?`)
+      .get(run.runId, run.lifecycleSequence);
+    const details: ReviewInspection = {
+      runtime: runtime
+        ? {
+            prepared: runtime.runtimeReadyObservedBeforeReviewStart,
+            localFallback: runtime.localExecutionFallbackObserved,
+            release:
+              outcome === "confirmed_cancelled"
+                ? "confirmed"
+                : outcome === "outcome_unknown"
+                  ? "unknown"
+                  : "pending",
+          }
+        : null,
+      reason:
+        typeof last?.reason === "string" && /^[a-zA-Z0-9_.-]{1,120}$/.test(last.reason)
+          ? last.reason
+          : null,
+      commands: [],
+      tests: [],
+      artifacts: [],
+      truncated: false,
+    };
+    if (!run.sourceSnapshotId || !run.childSessionId) return details;
+    const scope = {
+      ...request,
+      sourceSnapshotId: run.sourceSnapshotId,
+      sessionScope: run.childSessionId,
+    };
+    const limit = 32;
+    const commands = this.execution.listCommands(scope, { limit });
+    const tests = this.execution.listTests(scope, { limit });
+    details.commands = commands.commands.map(
+      ({ sequence, tool, resultState, exitCode, attemptId }) => ({
+        sequence,
+        tool: tool.slice(0, 128),
+        state: resultState,
+        exitCode,
+        attemptId: attemptId.slice(0, 128),
+      }),
+    );
+    details.tests = tests.tests.map(
+      ({ sequence, framework, origin, status, phase, testedSnapshotId, testId }) => ({
+        sequence,
+        framework: framework.slice(0, 128),
+        origin: origin.slice(0, 128),
+        status,
+        phase,
+        snapshot: testedSnapshotId.slice(0, 160),
+        testId: testId.slice(0, 160),
+      }),
+    );
+    details.artifacts = result.artifactRefs.slice(0, limit).map(({ artifactId, attemptId }) => {
+      const ref = this.execution.getArtifactReference(scope, artifactId);
+      if (ref.attemptId !== attemptId) throw new Error("Review evidence scope mismatch");
+      return { id: artifactId, sha256: ref.sha256, bytes: ref.sizeBytes };
+    });
+    details.truncated = !!(
+      commands.nextCursor ||
+      tests.nextCursor ||
+      result.artifactRefs.length > limit
+    );
+    return details;
   }
 
   getResultForChild(parentSessionId: string, childSessionId: string): ReviewDeliveryResult | null {

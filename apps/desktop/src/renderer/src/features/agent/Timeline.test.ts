@@ -76,6 +76,7 @@ describe("buildBlocks", () => {
       expect.objectContaining({
         type: "notice",
         id: "review-result:result-1",
+        review: event.result,
         body: "First review",
       }),
       expect.objectContaining({

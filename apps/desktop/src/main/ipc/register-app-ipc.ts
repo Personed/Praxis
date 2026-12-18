@@ -46,6 +46,7 @@ import {
   setCodexLimitsEnabled,
 } from "../agent/provider-limits-service";
 import { startWorkspaceReviewAction } from "../agent/review-action";
+import { ReviewDeliveryStore } from "../agent/review-delivery-store";
 import { readReviewRuntimeConfig, writeReviewRuntimeConfig } from "../agent/review-runtime-config";
 import { rollbackToUserMessage } from "../agent/rollback-service";
 import { getAgentRuntime } from "../agent/runtime-registry";
@@ -164,6 +165,7 @@ import {
   reaSetEnabledSchema,
   reviewGetRuntimeConfigSchema,
   reviewHiddenOverlayReportSchema,
+  reviewInspectionSchema,
   reviewRuntimeConfigSchema,
   reviewStartSchema,
   sessionIdSchema,
@@ -815,6 +817,12 @@ export function registerAppIpc({
         });
       },
     });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.reviewInspectResult, (event, input) => {
+    assertTrustedSender(event);
+    const request = parseIpcInput(reviewInspectionSchema, input, IPC_CHANNELS.reviewInspectResult);
+    return new ReviewDeliveryStore().inspectResult(request);
   });
 
   ipcMain.handle(IPC_CHANNELS.reviewGetRuntimeConfig, async (event, input) => {

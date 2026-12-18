@@ -16,6 +16,7 @@ import type {
   SubagentStatus,
   TodoItem,
 } from "../../../../shared/contracts";
+import type { ReviewDeliveryResult } from "../../../../shared/review-delivery";
 import { getToolUiMeta, toolRenderKind } from "../../../../shared/tools";
 import { CopyButton } from "../../components/ui/CopyButton";
 import { RevealOnMount } from "../../components/ui/RevealOnMount";
@@ -31,6 +32,7 @@ import {
 } from "../sources/runSources";
 import { WorkActivityRow, WorkFold } from "./ActivityGroup";
 import { MessageBlock } from "./MessageBlock";
+import { ReviewDetails } from "./ReviewDetails";
 import {
   formatRunDuration,
   hasPositiveTokenUsage,
@@ -169,6 +171,7 @@ export type RunBlockItem = {
 
 type NoticeBlockItem = {
   id: string;
+  review?: ReviewDeliveryResult;
   type: "notice";
   title: string;
   body: string;
@@ -875,6 +878,7 @@ export function buildBlocks(
     if (event.type === "review.result") {
       const { result } = event;
       blocks.push({
+        review: result,
         body: result.summary,
         id: `review-result:${result.resultId}`,
         isError: result.executionStatus === "failed",
@@ -1304,7 +1308,7 @@ function PlanBuildCard({ planBuild }: { planBuild: NonNullable<MessageBlockItem[
   );
 }
 
-function Notice({ body, isError = false, title }: NoticeBlockItem) {
+function Notice({ body, isError = false, title, review }: NoticeBlockItem) {
   return (
     <div className="flex min-w-0 items-start gap-2 text-sm text-fg-subtle">
       <IconAlertCircle
@@ -1315,6 +1319,7 @@ function Notice({ body, isError = false, title }: NoticeBlockItem) {
       <div className="min-w-0">
         <span className={isError ? "text-danger" : "text-fg-muted"}>{title}</span>
         {body ? <span className="ml-2 text-fg-muted">{body}</span> : null}
+        {review ? <ReviewDetails key={review.resultId} result={review} /> : null}
       </div>
     </div>
   );

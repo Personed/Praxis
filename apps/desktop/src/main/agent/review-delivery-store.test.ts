@@ -392,7 +392,19 @@ it("scopes imported artifact metadata to the captured snapshot and preserves par
       completeness: "incomplete_quota",
     },
   ]);
+  const request = { ...origin, resultId: result.resultId };
+  expect(() => store.inspectResult(request)).toThrow(/delivered/);
   expect(store.publish(origin).event.result).toEqual(result);
+  expect(() =>
+    store.inspectResult({ ...request, originSessionId: sibling.originSessionId }),
+  ).toThrow(/scope/);
+  expect(() => store.inspectResult({ ...request, resultId: "other-result" })).toThrow(/scope/);
+  const details = store.inspectResult(request);
+  expect(details.artifacts).toEqual([
+    { id: reference.artifactId, sha256: reference.sha256, bytes: bytes.length },
+  ]);
+  expect(details.runtime).toBeNull();
+  expect(JSON.stringify(details)).not.toContain(reference.storageKey);
   expect(JSON.stringify(store.getResult(origin))).not.toContain(reference.storageKey);
 });
 
@@ -549,6 +561,12 @@ it("record delivery after a persisted release error and verify a second recovery
     const outcome = readReviewRuntimeProvenance(reviewRunId, db)?.leaseCancelOutcome as {
       outcome?: string;
     };
+    const result = store.getResult(origin);
+    if (!result) throw new Error("Missing delivered review");
+    expect(store.inspectResult({ ...origin, resultId: result.resultId }).runtime).toMatchObject({
+      prepared: true,
+      release: online ? "confirmed" : "pending",
+    });
     boots.push({
       online,
       rpcCalls: rpc.mock.calls.length,
