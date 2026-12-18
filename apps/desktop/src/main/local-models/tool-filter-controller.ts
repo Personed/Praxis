@@ -165,6 +165,8 @@ function bytesOnDisk(dir: string): number {
 }
 
 export type MemoryEncoder = {
+  /** A compatible model is resident, even while tool selection takes priority. */
+  loaded(): boolean;
   ready(): boolean;
   embed(texts: string[], query: boolean): Promise<Float32Array[]>;
 };
@@ -340,6 +342,7 @@ export function createToolFilterController(deps: ToolFilterControllerDeps): Tool
     turnFilter: {
       enabled: isOn,
       memory: {
+        loaded: () => isOn() && ranker.status().state === "ready" && host.memoryLoaded(),
         ready: () => isOn() && ranker.status().state === "ready" && host.memoryReady(),
         embed: (texts, query) => host.embedMemory(texts, query),
       },

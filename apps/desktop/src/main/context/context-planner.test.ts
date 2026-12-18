@@ -199,7 +199,12 @@ describe("local semantic recall", () => {
         texts.map((t) => vector(query || t.startsWith("Session") ? 0 : 1)),
     );
     const ready = vi.fn(() => true);
-    setTurnToolFilter({ enabled: ready, memory: { embed, ready }, warm: vi.fn(), select: vi.fn() });
+    setTurnToolFilter({
+      enabled: ready,
+      memory: { embed, ready, loaded: ready },
+      warm: vi.fn(),
+      select: vi.fn(),
+    });
     return { embed, ready };
   }
   afterEach(() => setTurnToolFilter(null));
@@ -336,6 +341,46 @@ describe("local semantic recall", () => {
     db.exec("update project_memory_vectors set claim_vector=title_vector");
     embed.mockResolvedValueOnce([q]);
     expect((await diagnoseTurnContext(input())).ranked[0]?.retrievalChannel).toBe("semantic");
+  });
+
+  it("starts indexing once a busy first-turn catalog becomes idle without another prompt", async () => {
+    const { embed, ready } = provider();
+    const loaded = vi.fn(() => true);
+    ready.mockReturnValue(false);
+    setTurnToolFilter({
+      enabled: () => true,
+      memory: { embed, ready, loaded },
+      warm: vi.fn(),
+      select: vi.fn(),
+    });
+    insert("pending", "Session duration");
+    expect((await diagnoseTurnContext(input())).ranked[0]?.retrievalChannel).toBe("recency");
+    expect(embed).not.toHaveBeenCalled();
+    ready.mockReturnValue(true);
+    await vi.waitFor(() => expect(count()).toBe(1));
+    expect(embed).toHaveBeenCalledTimes(1);
+    expect((await diagnoseTurnContext(input())).ranked[0]?.retrievalChannel).toBe("semantic");
+    ready.mockReturnValue(false);
+    insert("stop", "Do not index after release");
+    const work = warmMemoryIndex(input());
+    loaded.mockReturnValue(false);
+    await work;
+    expect(count()).toBe(1);
+  });
+
+  it("keeps a corroborated FTS hit above recency without duplicating the memory", async () => {
+    provider();
+    insert("receipts", "Session receipt policy", "ws-a", "2023-01-01T00:00:00Z");
+    db.exec(
+      "update project_memory_records set claim='Guardar por noventa dias.' where id='receipts'",
+    );
+    insert("noise", "Telemetria", "ws-a", new Date().toISOString());
+    const q = plannerInput({ query: "Até quando guardamos comprovantes eletrônicos?" });
+    await warmMemoryIndex(q);
+    const result = await diagnoseTurnContext(q);
+    expect(result.ranked[0]).toMatchObject({ id: "receipts", retrievalChannel: "fts" });
+    expect(result.ranked[0]?.reasons).toContain("local-semantic-match");
+    expect(result.selectedIds.filter((id) => id === "receipts")).toHaveLength(1);
   });
 
   it("keeps lexical results for ambiguous, slow, invalid and unavailable embeddings", async () => {

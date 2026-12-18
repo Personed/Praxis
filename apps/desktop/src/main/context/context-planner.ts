@@ -15,7 +15,7 @@ import {
   type ProjectMemoryRetrievalInput,
   projectMemoryRetrievalChannel,
 } from "../memory/project-memory-service";
-import { semanticMemoryForTurn } from "../memory/semantic-memory";
+import { prepareSemanticRecall } from "../memory/semantic-memory";
 
 export type ContextCandidate = {
   id: string;
@@ -94,6 +94,7 @@ const EVIDENCE_VALUE: Record<ProjectMemoryEvidence["kind"], number> = {
 
 type LocalCandidate = ContextCandidate & {
   [LOCAL_MEMORY_ORIGIN]: true;
+  semanticMatch: boolean;
   category: ProjectMemoryCategory;
   status: "active";
   verification: ProjectMemoryVerification;
@@ -113,10 +114,12 @@ type RankedCandidate = {
 /** Only the local SQLite adapter can attach this private origin marker. */
 const LOCAL_MEMORY_ORIGIN: unique symbol = Symbol("local-memory-origin");
 
-function localCandidate(record: ProjectMemoryRecord): LocalCandidate {
+function localCandidate(record: ProjectMemoryRecord, semanticId?: string): LocalCandidate {
   const retrievalChannel = projectMemoryRetrievalChannel(record);
   return {
     [LOCAL_MEMORY_ORIGIN]: true,
+    semanticMatch:
+      record.id === semanticId && (retrievalChannel === "semantic" || retrievalChannel === "fts"),
     id: record.id,
     sourceId: "local-memory",
     scope: record.scope,
@@ -163,10 +166,6 @@ function scoreCandidate(
   let score = Number.isFinite(candidate.score) ? candidate.score : 0;
   const reasons: string[] = [];
   const local = LOCAL_MEMORY_ORIGIN in candidate ? (candidate as LocalCandidate) : undefined;
-  if (local?.retrievalChannel === "semantic") {
-    score += 36;
-    reasons.push("local-semantic-match");
-  }
   const category = local?.category;
   const verification = local?.verification;
   if (category) {
@@ -181,12 +180,14 @@ function scoreCandidate(
   const queryTerms = normalizedTerms(input.query);
   const terms = candidateTerms(candidate);
   const overlap = [...queryTerms].filter((term) => terms.has(term));
-  if (overlap.length > 0) {
-    score +=
-      overlap.length * 5 +
-      (queryTerms.size > 0 ? Math.round((overlap.length / queryTerms.size) * 20) : 0);
-    reasons.push(`task-term-overlap:${overlap.length}/${queryTerms.size}`);
-  }
+  // Keep the retrieval channel and a single row when FTS already found the
+  // semantic winner. Use the stronger signal without double-counting it.
+  const lexicalScore =
+    overlap.length * 5 +
+    (queryTerms.size > 0 ? Math.round((overlap.length / queryTerms.size) * 20) : 0);
+  score += Math.max(lexicalScore, local?.semanticMatch ? 36 : 0);
+  if (overlap.length > 0) reasons.push(`task-term-overlap:${overlap.length}/${queryTerms.size}`);
+  if (local?.semanticMatch) reasons.push("local-semantic-match");
 
   const expectedPaths = new Set(
     [...input.contextPaths, ...input.git.changedPaths].map(normalizeRelativePath),
@@ -405,10 +406,16 @@ async function rankedCandidates(
   input: ContextPlannerInput,
   sources: ContextCandidateSource[],
 ): Promise<RankedCandidate[]> {
-  const [semanticId, optional] = await Promise.all([
-    semanticMemoryForTurn(input).catch(() => undefined),
+  const [recall, optional] = await Promise.all([
+    prepareSemanticRecall(input).catch(() => undefined),
     Promise.all(sources.map((source) => retrieveOptionalSource(source, input))),
   ]);
+  let semanticId: string | undefined;
+  try {
+    semanticId = recall?.();
+  } catch {
+    // A failed vector scan must not suppress lexical evidence.
+  }
   let local: ProjectMemoryRecord[] = [];
   try {
     local = getProjectMemoriesForPlanning({
@@ -424,7 +431,7 @@ async function rankedCandidates(
   } catch {
     // SQLite and optional context sources are best-effort; empty memory is safe.
   }
-  const localCandidates = local.map(localCandidate);
+  const localCandidates = local.map((record) => localCandidate(record, semanticId));
   const candidates = [...localCandidates, ...optional.flat()];
   return dedupeRanked(candidates, input, Date.now());
 }

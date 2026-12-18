@@ -109,10 +109,13 @@ export class ToolFilterHost {
       : { rssBytes: 0, loadMs: 0, cachedDocs: 0 };
   }
 
+  memoryLoaded(): boolean {
+    return this.running() && this.memorySupported;
+  }
+
   memoryReady(): boolean {
     return (
-      this.running() &&
-      this.memorySupported &&
+      this.memoryLoaded() &&
       !this.busy() &&
       this.pending.size < 2 &&
       Array.from(this.pending.values()).every((p) => p.kind === "memory")

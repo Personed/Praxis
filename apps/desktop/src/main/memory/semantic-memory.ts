@@ -25,7 +25,7 @@ const warming = new WeakMap<DatabaseSync, Promise<void>>();
 
 function encoder(): MemoryEncoder | undefined {
   const filter = getTurnToolFilter();
-  return filter?.enabled() && filter.memory?.ready() ? filter.memory : undefined;
+  return filter?.enabled() && filter.memory?.loaded() ? filter.memory : undefined;
 }
 
 // Deliberately stricter than lexical recall. Do not walk Git history for every
@@ -77,8 +77,14 @@ async function indexMissing(
     on conflict(memory_id) do update set model_key=excluded.model_key,
     title_vector=excluded.title_vector, claim_vector=excluded.claim_vector`);
   for (let i = 0; i < ids.length; i += 2) {
-    // Yield to tool selection and user actions between small batches.
+    // The first prompt often overlaps catalog warming. Give foreground
+    // tools priority without abandoning the index until another user turn.
+    // Only background work waits. Stop on release or a persistently busy host.
     await new Promise<void>((resolve) => setTimeout(resolve, 3));
+    for (let retry = 0; !model.ready(); retry++) {
+      if (retry >= 40 || encoder() !== model || !db.isOpen) return;
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    }
     if (encoder() !== model || !db.isOpen) return;
     const rows = read.all(ids[i] ?? null, ids[i + 1] ?? null, ...scope(input).params) as {
       id: string;
@@ -166,9 +172,13 @@ async function encodeQuery(model: MemoryEncoder, query: string, refresh?: Promis
   }
 }
 
-export async function semanticMemoryForTurn(
-  input: ProjectMemoryRetrievalInput & { excludeIds?: readonly string[] },
-): Promise<string | undefined> {
+type TurnInput = ProjectMemoryRetrievalInput & { excludeIds?: readonly string[] };
+
+// Encode alongside optional context sources. Resolve the winner only after
+// they settle, in the same synchronous phase as the final lexical read.
+export async function prepareSemanticRecall(
+  input: TurnInput,
+): Promise<(() => string | undefined) | undefined> {
   const query = boundedText(input.query.trim());
   const model = encoder();
   if (!model || query.length < 4 || (input.tokenBudget ?? 1) <= 0) return;
@@ -179,9 +189,16 @@ export async function semanticMemoryForTurn(
   // recall. A single incremental batch shares the query deadline. A cold
   // start or a larger rebuild always leaves the current turn to lexical search.
   const refresh = missing.length ? warmMemoryIndex(input, missing) : undefined;
-  if (missing.length === ids.length || missing.length > 2) return;
+  if (missing.length === ids.length || missing.length > 2 || !model.ready()) return;
   const q = await encodeQuery(model, query, refresh);
-  if (!unit(q) || encoder() !== model || !db.isOpen) return;
+  if (!unit(q)) return;
+  return () => {
+    if (encoder() !== model || !db.isOpen) return;
+    return nearestMemory(db, input, q);
+  };
+}
+
+function nearestMemory(db: DatabaseSync, input: TurnInput, q: Float32Array): string | undefined {
   const excluded = new Set(input.excludeIds);
   const { sql, params } = scope(input);
   const rows = db
