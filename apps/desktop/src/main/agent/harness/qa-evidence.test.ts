@@ -2416,6 +2416,9 @@ describe("go test recognition and JSON output metadata", () => {
 it("resolves only one declared package and scopes QA to the actual directory", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "praxis-workspace-"));
   try {
+    // Other test workers create siblings in tmpdir while the manifests are read.
+    // Only stabilize the shared parent, keeping all workspace changes observable.
+    stabilizeSharedTempDirectoryMetadata();
     const command = "npm -w @example/desktop run test";
     const inspect = () => recognizeCheckInvocation("terminal_run", command, cwd);
     const manifest = (path: string, name: string) => {
@@ -2451,6 +2454,7 @@ it("resolves only one declared package and scopes QA to the actual directory", a
     declare(["../services/*"]);
     expect(inspect()).toBeUndefined();
   } finally {
+    manifestReadHook.stableDirectory = undefined;
     await rm(cwd, { recursive: true, force: true });
   }
 });

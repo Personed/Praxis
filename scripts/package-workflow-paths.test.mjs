@@ -45,15 +45,31 @@ test("Linux signs the final Debian bytes before uploading them", () => {
   assert.ok(inject > 0 && inject < sign && sign < upload);
 });
 
-test("manual Debian repair cannot start a build or publish a release", () => {
+test("manual publication requires the selected version tag and no repair input", () => {
+  const condition = [
+    "github.event_name == 'push' ||",
+    "(github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v') &&",
+    "inputs.release_tag == github.ref_name && !inputs.source_run)",
+  ].join(" ");
   for (const job of ["build", "release"]) {
-    assert.ok(releaseWorkflow.includes(`  ${job}:\n    if: github.event_name == 'push'`));
+    const block = releaseWorkflow.split(`  ${job}:\n    if: >-`)[1];
+    assert.equal(block.split("\n    name:")[0].trim().replace(/\s+/g, " "), condition);
   }
+  assert.ok(
+    releaseWorkflow.includes(
+      '[[ "$GITHUB_REF_NAME" == "v$version" && "$RELEASE_TAG" == "$GITHUB_REF_NAME" ]]',
+    ),
+  );
+  assert.ok(releaseWorkflow.includes("--verify-tag"));
+});
+
+test("manual Debian repair cannot start a build or publish a release", () => {
   const repair = releaseWorkflow.split("  repair-deb-signature:")[1];
   assert.match(
     repair,
     /github.event_name == 'workflow_dispatch' && github.ref == 'refs\/heads\/main'/,
   );
+  assert.ok(repair.includes("inputs.source_run && !inputs.release_tag"));
   assert.ok(repair.includes('cmp "$original" "published/$file"'));
   assert.ok(repair.includes('cmp "$original.sig" "published/$file.sig"'));
   assert.ok(repair.includes("--repair-stale"));
