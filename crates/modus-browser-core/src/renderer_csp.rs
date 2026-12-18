@@ -56,8 +56,11 @@ pub fn decide_renderer_csp(csp: &str) -> RendererCspDecision {
     if !script_src.contains(&"'self'") {
         reasons.push("script-src-not-self");
     }
-    if !script_src.contains(&"'unsafe-eval'") {
-        reasons.push("script-src-missing-doom-wasm-eval-exception");
+    if script_src.as_slice() != ["'self'"] {
+        reasons.push("script-src-not-self-only");
+    }
+    if directive(&directives, "frame-src") != Some(&vec!["'self'"]) {
+        reasons.push("frame-src-not-self-only");
     }
     if script_src.contains(&"'unsafe-inline'") {
         reasons.push("script-src-unsafe-inline");

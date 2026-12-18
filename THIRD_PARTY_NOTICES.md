@@ -351,28 +351,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## DOOM (GZDoom WebAssembly port, tomb-engine)
-
-- Port: tomb-engine upstream `6c735315b8ac1b1dd6646ac78c46bbbdbb775a5c`
-  (https://github.com/mungus43/tomb-engine/tree/6c735315b8ac1b1dd6646ac78c46bbbdbb775a5c)
-  wrapping GZDoom `g4.11.3` (https://github.com/ZDoom/gzdoom/tree/g4.11.3)
-- Adapted in: `apps/desktop/src/renderer/public/doom/gzdoom` and
-  `apps/desktop/src/renderer/src/features/doom`; local changes are described in
-  `doom/gzdoom/LOCAL-CHANGES.md` and `doom/gzdoom/UPSTREAM-PATCH_INVENTORY.md`
-- License: GPL-3.0. The full text ships in the app at
-  `doom/gzdoom/UPSTREAM-LICENSE` and in
-  `apps/desktop/resources/licenses/doom-gzdoom-GPL-3.0.txt`; upstream source is
-  linked above, and the build recipe ships at `doom/gzdoom/UPSTREAM-build.ps1`.
-  Provenance details: `apps/desktop/resources/licenses/doom-gzdoom-PROVENANCE.txt`
-- Credits: id Software (DOOM and its 1997 source release); the ZDoom and GZDoom
-  contributors; tomb-engine / Rejected Coins LLC (https://rejectedcoins.com) for
-  the WebAssembly port; the Emscripten team for the toolchain.
-
-The bundled `DOOM1.WAD` is the original shareware v1.9 game data, copyright id
-Software / ZeniMax Media Inc. It is not covered by the engine's GPL. Its
-original distribution notices ship unmodified at `doom/game/README.TXT` and
-`doom/game/doom19s-original.zip`.
-
 ## Agent state (Cojeev)
 
 - Project: https://cojeev.com/ui/docs/agent-state/ ("Agent state · 000h by Cojeev")

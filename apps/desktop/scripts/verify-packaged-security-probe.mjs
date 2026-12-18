@@ -239,7 +239,6 @@ function validateRuntimeReport(report, variant) {
     rendererMeasured: true,
     sidecarWebSocketMeasured: true,
     variantApplied: true,
-    doomMeasured: true,
     probeComplete: true,
     measurementComplete: true,
   };
@@ -259,36 +258,24 @@ function validateRuntimeReport(report, variant) {
     );
   }
   validateCommonPassReport(report);
-  const productionProofVariant = variant === "baseline" || variant === "no-localhost-wildcard";
-  if (productionProofVariant && evidence.rendererBoot !== true) {
+  if (evidence.rendererBoot !== true || evidence.rendererBootTimeout === true) {
     fail(`${variant} renderer did not boot without localhost wildcard`);
   }
-  if (productionProofVariant && evidence.sidecarWebSocketOpen !== true) {
+  if (evidence.sidecarWebSocketOpen !== true) {
     fail(`${variant} sidecar websocket did not open without localhost wildcard`);
   }
   if (
-    productionProofVariant &&
     evidence.cspViolations?.some?.((violation) =>
       String(violation?.effectiveDirective ?? "").includes("connect-src"),
     )
   ) {
     fail(`${variant} recorded a connect-src CSP violation without localhost wildcard`);
   }
-  if (
-    productionProofVariant &&
-    evidence.doomSupport?.offscreenCanvas === true &&
-    evidence.doomSupport?.jspi === true &&
-    evidence.doomGameReady !== true
-  ) {
-    fail(
-      `${variant} runtime supports JSPI/OffscreenCanvas but Doom did not reach game-ready: ${String(evidence.doomTerminalState)}`,
-    );
-  }
 }
 
 function runtimeTelemetry(report) {
   const evidence = report.runtimeEvidence ?? {};
-  return `rendererBoot=${String(evidence.rendererBoot)} wsOpen=${String(evidence.sidecarWebSocketOpen)} doom=${String(evidence.doomTerminalState)} gameReady=${String(evidence.doomGameReady)} jspi=${String(evidence.doomSupport?.jspi)} offscreen=${String(evidence.doomSupport?.offscreenCanvas)} cspViolations=${Array.isArray(evidence.cspViolations) ? evidence.cspViolations.length : 0}`;
+  return `rendererBoot=${String(evidence.rendererBoot)} wsOpen=${String(evidence.sidecarWebSocketOpen)} cspViolations=${Array.isArray(evidence.cspViolations) ? evidence.cspViolations.length : 0}`;
 }
 
 function artifactPathFor(label) {
@@ -504,7 +491,7 @@ try {
   }
 
   console.log(
-    `packaged-security-runtime-comparison=pass baseline-doom=${String(runtimeReports.baseline.runtimeEvidence?.doomTerminalState)} no-eval-doom=${String(runtimeReports["no-unsafe-eval"].runtimeEvidence?.doomTerminalState)} no-localhost-ws=${String(runtimeReports["no-localhost-wildcard"].runtimeEvidence?.sidecarWebSocketOpen)}`,
+    `packaged-security-runtime-comparison=pass baseline-renderer=${String(runtimeReports.baseline.runtimeEvidence?.rendererBoot)} no-eval-renderer=${String(runtimeReports["no-unsafe-eval"].runtimeEvidence?.rendererBoot)} no-localhost-ws=${String(runtimeReports["no-localhost-wildcard"].runtimeEvidence?.sidecarWebSocketOpen)}`,
   );
 
   console.log(

@@ -5,10 +5,10 @@
   const queue = [];
   let sequence = 0;
   let rendererSettled = false;
-  let doomStarted = false;
-  let doomSettled = false;
+  let cspMeasured = false;
+  let sidecarOpen = false;
+  let completionScheduled = false;
   let probeCompleted = false;
-  let doomFrame;
 
   function sanitizeUrl(value) {
     try {
@@ -94,62 +94,26 @@
     emit("probe-complete", { reason });
   }
 
-  function settleDoom(type, details = {}) {
-    if (doomSettled) return;
-    doomSettled = true;
-    emit(type, details);
-    setTimeout(() => completeProbe(type), 150);
-  }
-
-  function activateDoomFrame() {
-    try {
-      const host = doomFrame?.contentDocument?.getElementById("game");
-      if (!host) throw new Error("doom host missing");
-      host.click();
-      emit("doom-activation-dispatched");
-    } catch (error) {
-      settleDoom("doom-activation-error", {
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
-  function startDoomProbe() {
-    if (doomStarted) return;
-    doomStarted = true;
-    emit("doom-support", {
-      offscreenCanvas: typeof OffscreenCanvas !== "undefined",
-      jspi: typeof WebAssembly !== "undefined" && "Suspending" in WebAssembly,
-    });
-    if (!document.body) {
-      settleDoom("doom-error", { message: "document body unavailable" });
-      return;
-    }
-    doomFrame = document.createElement("iframe");
-    doomFrame.id = "modus-security-runtime-probe-doom";
-    doomFrame.width = "320";
-    doomFrame.height = "200";
-    doomFrame.style.cssText =
-      "position:fixed;right:0;bottom:0;width:320px;height:200px;opacity:0.01;pointer-events:none;border:0";
-    doomFrame.setAttribute("aria-hidden", "true");
-    doomFrame.src = "/doom.html?modusSecurityProbe=1";
-    document.body.appendChild(doomFrame);
-    emit("doom-frame-started");
-    setTimeout(() => settleDoom("doom-timeout", { timeoutMs: 30000 }), 30000);
+  // The socket can open before the renderer commits, or vice versa.
+  // Keep observing briefly for policy violations after both become ready.
+  function finishWhenReady() {
+    if (completionScheduled || !rendererSettled || !cspMeasured || !sidecarOpen) return;
+    completionScheduled = true;
+    setTimeout(() => completeProbe("renderer-and-sidecar"), 1000);
   }
 
   function settleRendererBoot(details = {}) {
     if (rendererSettled) return;
     rendererSettled = true;
     emit("renderer-boot", details);
-    startDoomProbe();
+    finishWhenReady();
   }
 
   function settleRendererBootTimeout() {
     if (rendererSettled) return;
     rendererSettled = true;
     emit("renderer-boot-timeout", { timeoutMs: 10000 });
-    startDoomProbe();
+    finishWhenReady();
   }
 
   function emitEffectiveCsp() {
@@ -167,6 +131,8 @@
 
   function startRendererObservation() {
     emitEffectiveCsp();
+    cspMeasured = true;
+    finishWhenReady();
     setTimeout(settleRendererBootTimeout, 10000);
     setTimeout(() => completeProbe("probe-timeout"), 45000);
   }
@@ -201,7 +167,11 @@
     const observeSocket = (socket, url) => {
       const details = sidecarDetails(url);
       if (!details) return;
-      socket.addEventListener("open", () => emit("sidecar-websocket-open", details));
+      socket.addEventListener("open", () => {
+        emit("sidecar-websocket-open", details);
+        sidecarOpen = true;
+        finishWhenReady();
+      });
       socket.addEventListener("error", () => emit("sidecar-websocket-error", details));
       socket.addEventListener("close", (event) =>
         emit("sidecar-websocket-close", {
@@ -230,40 +200,6 @@
       },
     });
   }
-
-  window.addEventListener("message", (event) => {
-    const data = event.data;
-    if (!data || typeof data !== "object") return;
-    if (data.type === "modus-security-probe-event" && typeof data.event === "string") {
-      if (event.source !== doomFrame?.contentWindow) return;
-      if (data.event === "csp-violation") {
-        emit("csp-violation", data.details || {});
-        return;
-      }
-      if (data.event === "doom-csp-effective") {
-        emit("doom-csp-effective", data.details || {});
-        return;
-      }
-      if (data.event === "doom-game-ready") {
-        settleDoom("doom-game-ready", data.details || {});
-        return;
-      }
-      if (data.event === "doom-runtime-error") {
-        settleDoom("doom-error", data.details || {});
-        return;
-      }
-    }
-    if (data.type !== "modus-doom" || event.source !== doomFrame?.contentWindow) return;
-    emit("doom-state", { state: String(data.state || "") });
-    if (data.state === "poster") {
-      setTimeout(activateDoomFrame, 150);
-    } else if (data.state === "ready") {
-      setTimeout(
-        () => settleDoom("doom-ready-indirect", { reason: "runtime-ready-without-direct-signal" }),
-        750,
-      );
-    }
-  });
 
   emit("probe-init");
 })();

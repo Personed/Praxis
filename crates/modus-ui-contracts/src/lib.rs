@@ -31,9 +31,6 @@ mod design_tokens;
 mod dictation;
 mod diff_state;
 mod diff_target;
-mod doom_input;
-mod doom_protocol;
-mod doom_text;
 mod drag_geometry;
 mod files_panel;
 mod files_provider;
@@ -153,11 +150,6 @@ pub use diff_state::{
     toggle_expanded_key,
 };
 pub use diff_target::{DiffTarget, diff_target_for_scope, normalize_diff_path};
-pub use doom_input::{doom_input_dos_key, doom_input_physical_code};
-pub use doom_protocol::{
-    doom_keyboard_input, doom_render_size, doom_startup_arguments, doom_volume_from_percent,
-};
-pub use doom_text::doom_text;
 pub use files_panel::{
     FILES_DEFAULT_TREE_WIDTH, FILES_MAX_TREE_WIDTH, FILES_MIN_TREE_WIDTH, FileBreadcrumbModel,
     FileBreadcrumbPart, FileTreeEntry, FileTreeListState, FileViewerInput, FileViewerMode,

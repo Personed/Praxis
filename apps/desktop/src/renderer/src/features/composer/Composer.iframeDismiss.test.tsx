@@ -71,7 +71,7 @@ function popup() {
   return document.querySelector("[data-composer-popup]");
 }
 
-/** What WebView2/Chromium does on a click inside the DOOM iframe. */
+/** What WebView2/Chromium does on a click inside an embedded preview. */
 function clickIntoIframe(focusSettlesLate: boolean) {
   const frame = document.createElement("iframe");
   document.body.append(frame);

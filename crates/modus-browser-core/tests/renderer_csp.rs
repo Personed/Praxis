@@ -11,6 +11,12 @@ fn current_tauri_renderer_csp_satisfies_reference_decision() {
     let csp = config["app"]["security"]["csp"].as_str().unwrap();
     let decision = decide_renderer_csp(csp);
     assert!(decision.allowed, "{decision:?}");
+    for (original, weakened) in [
+        ("script-src 'self'", "script-src 'self' 'unsafe-eval'"),
+        ("frame-src 'self'", "frame-src 'self' https:"),
+    ] {
+        assert!(!decide_renderer_csp(&csp.replace(original, weakened)).allowed);
+    }
 }
 
 #[test]
@@ -23,15 +29,15 @@ fn renderer_csp_negative_vectors_fail_closed() {
         ),
         (
             "remote-script",
-            "default-src 'self'; script-src 'self' 'unsafe-eval' https://evil.example; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; connect-src 'self'",
+            "default-src 'self'; script-src 'self' https://evil.example; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; connect-src 'self'",
         ),
         (
             "localhost-wildcard",
-            "default-src 'self'; script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; connect-src 'self' ipc: http://ipc.localhost http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*'",
+            "default-src 'self'; script-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; connect-src 'self' ipc: http://ipc.localhost http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*'",
         ),
         (
             "form-open",
-            "default-src 'self'; script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; connect-src 'self'",
+            "default-src 'self'; script-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; connect-src 'self'",
         ),
     ] {
         assert!(!decide_renderer_csp(csp).allowed, "{name}");

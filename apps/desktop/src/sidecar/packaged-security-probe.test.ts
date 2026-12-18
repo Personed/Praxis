@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { evaluatePackagedCsp, summarizeSecurityRuntimeEvents } from "./packaged-security-probe";
 
 const policy =
-  "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:*; worker-src 'self' blob:; frame-src modus-game://home 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:*; worker-src 'self' blob:; frame-src 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function html(content = policy): string {
   return `<meta http-equiv="Content-Security-Policy" content="${content}" />`;
@@ -46,7 +46,7 @@ describe("packaged security probe CSP evaluation", () => {
 
   it("fails closed when a directive is duplicated", () => {
     const duplicated = policy.replace(
-      "script-src 'self' 'unsafe-eval'",
+      "script-src 'self'",
       "script-src 'self'; script-src 'self' 'unsafe-eval'",
     );
     const result = evaluatePackagedCsp(html(duplicated));
@@ -56,52 +56,36 @@ describe("packaged security probe CSP evaluation", () => {
 });
 
 describe("packaged security runtime evidence", () => {
-  const mainCsp =
-    "script-src 'self' 'unsafe-eval'; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*";
-  const doomCsp = "script-src 'self' 'unsafe-eval'; connect-src 'self'";
-  const cspEvents = (variant = "baseline") => {
-    const withoutEval = (value: string) => value.replace(" 'unsafe-eval'", "");
-    const rewrite = (value: string) => {
-      if (variant === "no-unsafe-eval") return withoutEval(value);
-      return value;
-    };
-    return [
-      { type: "csp-effective", details: { present: true, policy: rewrite(mainCsp) } },
-      { type: "doom-csp-effective", details: { present: true, policy: rewrite(doomCsp) } },
-    ];
-  };
-  it("summarizes a complete non-vacuous renderer/websocket/Doom measurement", () => {
+  const cspEvents = (value = policy) => [
+    { type: "csp-effective", details: { present: true, policy: value } },
+  ];
+  it("summarizes a complete non-vacuous renderer/websocket measurement", () => {
     const summary = summarizeSecurityRuntimeEvents(
       [
         { type: "probe-init" },
         ...cspEvents(),
         { type: "renderer-boot" },
         { type: "sidecar-websocket-open" },
-        { type: "doom-support", details: { offscreenCanvas: true, jspi: true } },
-        { type: "doom-game-ready", details: { source: "worker" } },
-        { type: "probe-complete", details: { reason: "doom-game-ready" } },
+        { type: "probe-complete", details: { reason: "renderer-and-sidecar" } },
       ],
       { enabled: true, variant: "baseline", eventsPathPresent: true },
     );
     expect(summary).toMatchObject({
       rendererBoot: true,
       sidecarWebSocketOpen: true,
-      doomGameReady: true,
-      doomTerminalState: "doom-game-ready",
       probeComplete: true,
       measurementComplete: true,
       requiredSignalsMissing: [],
     });
   });
 
-  it("treats controlled negative renderer/websocket/Doom outcomes as complete measurements", () => {
+  it("treats controlled negative renderer/websocket outcomes as complete measurements", () => {
     const summary = summarizeSecurityRuntimeEvents(
       [
         { type: "probe-init" },
-        ...cspEvents("no-unsafe-eval"),
+        ...cspEvents(),
         { type: "renderer-boot-timeout" },
         { type: "sidecar-websocket-error" },
-        { type: "doom-error" },
         { type: "probe-complete" },
       ],
       { enabled: true, variant: "no-unsafe-eval", eventsPathPresent: true },
@@ -111,7 +95,6 @@ describe("packaged security runtime evidence", () => {
       rendererMeasured: true,
       sidecarWebSocketOpen: false,
       sidecarWebSocketMeasured: true,
-      doomTerminalState: "doom-error",
       measurementComplete: true,
       requiredSignalsMissing: [],
     });
@@ -121,27 +104,23 @@ describe("packaged security runtime evidence", () => {
     const summary = summarizeSecurityRuntimeEvents(
       [
         { type: "probe-init" },
-        ...cspEvents("no-unsafe-eval"),
+        ...cspEvents(),
         { type: "renderer-boot" },
         { type: "probe-complete" },
       ],
       { enabled: true, variant: "no-unsafe-eval", eventsPathPresent: true },
     );
     expect(summary.measurementComplete).toBe(false);
-    expect(summary.requiredSignalsMissing).toEqual(["sidecar-websocket-outcome", "doom-terminal"]);
+    expect(summary.requiredSignalsMissing).toEqual(["sidecar-websocket-outcome"]);
   });
   it("rejects residual localhost wildcards even in the no-localhost variant", () => {
-    const wildcardMain =
-      "script-src 'self' 'unsafe-eval'; connect-src 'self' http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*";
-    const wildcardDoom = "script-src 'self' 'unsafe-eval'; connect-src 'self' ws://localhost:*";
+    const wildcardMain = policy.replace("ws://127.0.0.1:*", "ws://localhost:* ws://127.0.0.1:*");
     const summary = summarizeSecurityRuntimeEvents(
       [
         { type: "probe-init" },
         { type: "csp-effective", details: { present: true, policy: wildcardMain } },
-        { type: "doom-csp-effective", details: { present: true, policy: wildcardDoom } },
         { type: "renderer-boot" },
         { type: "sidecar-websocket-open" },
-        { type: "doom-game-ready" },
         { type: "probe-complete" },
       ],
       { enabled: true, variant: "no-localhost-wildcard", eventsPathPresent: true },
@@ -150,17 +129,20 @@ describe("packaged security runtime evidence", () => {
     expect(summary.requiredSignalsMissing).toContain("csp-variant-application");
   });
 
-  it("fails closed when the effective CSP does not prove the requested variant", () => {
+  it.each([
+    "baseline",
+    "no-unsafe-eval",
+    "no-localhost-wildcard",
+  ])("rejects an effective policy with dynamic script evaluation in %s", (variant) => {
     const summary = summarizeSecurityRuntimeEvents(
       [
         { type: "probe-init" },
-        ...cspEvents(),
+        ...cspEvents(policy.replace("script-src 'self'", "script-src 'self' 'unsafe-eval'")),
         { type: "renderer-boot" },
         { type: "sidecar-websocket-open" },
-        { type: "doom-error" },
         { type: "probe-complete" },
       ],
-      { enabled: true, variant: "no-unsafe-eval", eventsPathPresent: true },
+      { enabled: true, variant, eventsPathPresent: true },
     );
     expect(summary.variantApplied).toBe(false);
     expect(summary.requiredSignalsMissing).toContain("csp-variant-application");

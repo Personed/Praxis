@@ -272,7 +272,7 @@ export function Composer({
 
   // Portalled popup menus no longer live inside the editor's DOM subtree, so a
   // pointer down elsewhere in the app must explicitly dismiss the trigger text.
-  // A click inside an iframe (DOOM home) never reaches this document: dismiss when
+  // A click inside an iframe never reaches this document. Dismiss when
   // the iframe takes focus instead, without pulling focus back out of it.
   const slashTrigger = slash.isOpen ? `/${slash.query ?? ""}` : undefined;
   const mentionTrigger = isOpen && mention ? `@${mention.query}` : undefined;

@@ -8,7 +8,6 @@ const config = JSON.parse(
   app: { security: { csp?: unknown } };
 };
 const indexHtml = readFileSync(`${import.meta.dirname}/../../index.html`, "utf8");
-const doomHtml = readFileSync(`${import.meta.dirname}/../../doom.html`, "utf8");
 
 describe("Tauri renderer CSP", () => {
   it("is explicit in the production Tauri config and matches the renderer policy", () => {
@@ -17,10 +16,12 @@ describe("Tauri renderer CSP", () => {
     expect(indexHtml).toContain(`content="${csp}"`);
   });
 
-  it("keeps scripts self-hosted while preserving the Doom WASM eval exception", () => {
+  it("restricts script and frame sources to the renderer origin", () => {
     const csp = String(config.app.security.csp);
     expect(csp).toContain("default-src 'self'");
-    expect(csp).toContain("script-src 'self' 'unsafe-eval'");
+    expect(csp).toContain("script-src 'self';");
+    expect(csp).toContain("frame-src 'self';");
+    expect(csp).not.toContain("'unsafe-eval'");
     expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
     expect(csp).not.toMatch(/script-src[^;]*https?:/);
   });
@@ -46,11 +47,9 @@ describe("Tauri renderer CSP", () => {
     expect(config).toMatchObject({ build: { devUrl: "http://127.0.0.1:5173" } });
   });
 
-  it("does not ship localhost wildcard connect sources in either renderer document", () => {
-    for (const html of [indexHtml, doomHtml]) {
-      expect(html).not.toContain("http://localhost:*");
-      expect(html).not.toContain("ws://localhost:*");
-    }
+  it("does not ship localhost wildcard connect sources", () => {
+    expect(indexHtml).not.toContain("http://localhost:*");
+    expect(indexHtml).not.toContain("ws://localhost:*");
   });
 
   it("limits network connections to the app shell and loopback sidecar", () => {

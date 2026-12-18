@@ -9,16 +9,11 @@ const gate = new URL("./verify-security-runtime-artifacts.mjs", import.meta.url)
 const variants = ["baseline", "no-unsafe-eval", "no-localhost-wildcard"];
 const fixtureSha = "0123456789abcdef0123456789abcdef01234567";
 
-const mainCsp =
-  "script-src 'self' 'unsafe-eval'; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*";
-const doomCsp = "script-src 'self' 'unsafe-eval'; connect-src 'self'";
+const mainCsp = JSON.parse(
+  readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8"),
+).app.security.csp;
 
-function rewriteCsp(value, variant) {
-  if (variant === "no-unsafe-eval") return value.replace(" 'unsafe-eval'", "");
-  return value;
-}
-
-function writeFixture({ omitDoomTerminal = false, negativeLocalhostWebsocket = false } = {}) {
+function writeFixture({ omitBoot = false, negativeLocalhostWebsocket = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "security-runtime-artifacts-"));
   mkdirSync(join(dir, "nested"), { recursive: true });
   writeFileSync(
@@ -28,21 +23,14 @@ function writeFixture({ omitDoomTerminal = false, negativeLocalhostWebsocket = f
   for (const variant of variants) {
     const label = `runtime-${variant}`;
     const negativeWebsocket = negativeLocalhostWebsocket && variant === "no-localhost-wildcard";
-    const doomTerminal = variant === "no-unsafe-eval" ? "doom-error" : "doom-game-ready";
     const events = [
       { type: "probe-init" },
-      { type: "csp-effective", details: { present: true, policy: rewriteCsp(mainCsp, variant) } },
-      {
-        type: "doom-csp-effective",
-        details: { present: true, policy: rewriteCsp(doomCsp, variant) },
-      },
-      { type: "renderer-boot" },
+      { type: "csp-effective", details: { present: true, policy: mainCsp } },
+      ...(omitBoot ? [] : [{ type: "renderer-boot" }]),
       negativeWebsocket ? { type: "sidecar-websocket-error" } : { type: "sidecar-websocket-open" },
       ...(negativeWebsocket
         ? [{ type: "csp-violation", details: { effectiveDirective: "connect-src" } }]
         : []),
-      { type: "doom-support", details: { offscreenCanvas: true, jspi: true } },
-      ...(omitDoomTerminal ? [] : [{ type: doomTerminal }]),
       { type: "probe-complete" },
     ];
     writeFileSync(
@@ -62,10 +50,6 @@ function writeFixture({ omitDoomTerminal = false, negativeLocalhostWebsocket = f
           sidecarWebSocketOpen: !negativeWebsocket,
           sidecarWebSocketMeasured: true,
           variantApplied: true,
-          doomMeasured: true,
-          doomTerminalState: omitDoomTerminal ? "missing" : doomTerminal,
-          doomGameReady: doomTerminal === "doom-game-ready",
-          doomSupport: { offscreenCanvas: true, jspi: true },
           cspViolations: negativeWebsocket ? [{ effectiveDirective: "connect-src" }] : [],
           probeComplete: true,
           measurementComplete: true,
@@ -84,16 +68,16 @@ function runGate(dir, env = {}) {
   });
 }
 
-test("runtime artifact gate accepts complete positive and controlled-negative evidence", () => {
+test("runtime artifact gate accepts complete renderer and WebSocket evidence", () => {
   const result = runGate(writeFixture());
   expect(result.status).toBe(0);
   expect(result.stdout).toContain("security-runtime-artifact=no-localhost-wildcard");
 });
 
-test("runtime artifact gate fails closed when a Doom terminal outcome is absent", () => {
-  const result = runGate(writeFixture({ omitDoomTerminal: true }));
+test("runtime artifact gate fails closed when the renderer boot event is absent", () => {
+  const result = runGate(writeFixture({ omitBoot: true }));
   expect(result.status).not.toBe(0);
-  expect(result.stderr).toContain("Doom");
+  expect(result.stderr).toContain("missing renderer boot outcome");
 });
 
 test("runtime artifact gate rejects a no-localhost websocket failure as proof of removal", () => {
@@ -114,11 +98,23 @@ test("runtime artifact gate rejects effective CSP that does not match the varian
   const dir = writeFixture();
   const eventsPath = join(dir, "runtime-no-unsafe-eval-security-runtime-events.jsonl");
   const events = readFileSync(eventsPath, "utf8").replace(
-    rewriteCsp(mainCsp, "no-unsafe-eval"),
     mainCsp,
+    mainCsp.replace("script-src 'self'", "script-src 'self' 'unsafe-eval'"),
   );
   writeFileSync(eventsPath, events);
   const result = runGate(dir);
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain("effective CSP does not prove requested variant");
+});
+
+test("an asserted open socket cannot hide a missing event", () => {
+  const dir = writeFixture();
+  const path = join(dir, "runtime-baseline-security-runtime-events.jsonl");
+  writeFileSync(
+    path,
+    readFileSync(path, "utf8").replace("sidecar-websocket-open", "sidecar-websocket-close"),
+  );
+  const result = runGate(dir);
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("did not positively boot");
 });

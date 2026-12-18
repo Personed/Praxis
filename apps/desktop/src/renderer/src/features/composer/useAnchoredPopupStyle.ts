@@ -4,8 +4,8 @@ export type AnchoredPopupKind = "mention" | "slash";
 
 /**
  * Viewport-fixed style for composer popup menus. The menus are portalled out of
- * the prompt field because transformed/overflowing home surfaces (notably the
- * DOOM home) otherwise clip or cover the upward-opening list.
+ * the prompt field because transformed/overflowing surfaces
+ * otherwise clip or cover the upward-opening list.
  */
 export function anchoredPopupStyle(
   rect: { left: number; top: number; width: number },
