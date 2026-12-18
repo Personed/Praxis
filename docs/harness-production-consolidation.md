@@ -51,14 +51,14 @@ Snapshot documental em 2026-12-08 contra o exact-main integrado `e4333b2196c9c1b
 
 ## Contabilização mestre das 40 unidades
 
-Contagem viva reconciliada em 2026-12-08 contra a linha M1 até `de1f3bbf`, incluindo a decisão formal de fechamento M1 por ensaios manuais, contra o baseline M2 em `3e421263`, incluindo R2 Validado por #1218, e contra o fechamento de evidência M2 em `78866db5`, incluindo R1/R3/R7 Validados; baseline original em 2026-12-03, pós-#855/#856/#857:
+A candidata de 18/12/2026 mantém os 18 aceites anteriores, com as evidências originais de `de1f3bbf`, `3e421263` e `78866db5`. A [matriz detalhada](general-review-validation-coverage-matrix.md) registra o início de A2, Q1 e M1 e o estado parcial de E2. A homologação de um novo pacote continua pendente.
 
 | Estado | Unidades | Total |
 |---|---|---|
 | Validado | S1, S2, S3, S4, S5, S6, S7, S8, R1, R2, R3, R4, R5, R6, R7, Q2, Q4, Q5 | 18/40 |
-| Parcial | C1, X2, X3, X4, A1, A3, P1, M2, E1 | 9/40 |
-| Não iniciado | Q1, Q3, A2, M1 | 4/40 |
-| Bloqueado | P2, E2 | 2/40 |
+| Parcial | C1, Q1, X2, X3, X4, A1, A2, A3, P1, M1, M2, E1, E2 | 13/40 |
+| Não iniciado | Q3 | 1/40 |
+| Bloqueado | P2 | 1/40 |
 | Implementado sem evidência | C2, C3, C4, C5, C6, C7, X1 | 7/40 |
 | Regressão | — | 0/40 |
 
@@ -99,7 +99,7 @@ C1-C7 permanecem prioritárias após P0/P1. Estado reconciliado: C1 segue Parcia
 
 | Unidade | Estado inicial | Próximo marco |
 |---|---|---|
-| Q1 descoberta de workspaces/ecossistemas | Não iniciado | fixtures TS/Rust/Python/Go fora do monorepo |
+| Q1 descoberta de workspaces/ecossistemas | Parcial | Descoberta npm por nome único, diretório e manifesto. Faltam outros ecossistemas e repositórios de terceiros. |
 | Q2 suporte Rust/Go/Python/JS/TS | Validado | contrato Linux x86_64 documentado na matriz de cobertura; preservar parsers Cargo/pytest/Go e não alargar wrappers inseguros |
 | Q3 Windows/plataformas | Não iniciado | probes e certificação Windows/macOS/Linux |
 | Q4 args/escopo/read-only/zero-test | Validado | preservar regressões #828/#830/#832/#852/#854 |
@@ -119,7 +119,7 @@ A1-A3: reserva atômica/cancelamento/worktree isolation, cleanup/proibição de 
 |---|---|---|
 | P1 EventStore consultas/índices | Parcial | somente retomar se indispensável; polling/consultas críticas ainda têm residuals medidos |
 | P2 hashing assíncrono seguro | Bloqueado | exige redesign async sem enfraquecer anti-stale/TOCTOU |
-| M1 decomposição PiSdkRuntime | Não iniciado | decompor por domínios com contratos e adapter Pi SDK |
+| M1 decomposição PiSdkRuntime | Parcial | `BackgroundChildTasks` passou a controlar reservas e notificações. A coordenação e a persistência continuam em `PiSdkRuntime`. |
 | M2 pipeline único/ownership Rust produtivo | Parcial | novas fatias shadow suspensas; medir tráfego/responsabilidades produtivas migradas |
 
 ### P7 — CI e avaliação de inteligência aplicada

@@ -31,8 +31,13 @@
       }
     },
     {
-      "name": "unsupported workspace",
+      "name": "external package",
       "command": "npm --workspace @other/package test",
+      "expected": { "script": "test", "workspace": "@other/package" }
+    },
+    {
+      "name": "relative path",
+      "command": "npm -w=../external test",
       "expected": null
     },
     {
@@ -57,6 +62,14 @@
     }
   ],
   "controlledAgentCommand": [
+    {
+      "name": "external workspace scope",
+      "command": "npm -w @example/widgets run test",
+      "cwd": "/repo",
+      "processCwd": "/work",
+      "platform": "linux",
+      "expected": "npm --prefix='/repo' --global=false --script-shell='/bin/sh' --workspaces=true --include-workspace-root=false --workspace=@example/widgets run test"
+    },
     {
       "name": "root controlled",
       "command": "npm test",

@@ -14,6 +14,8 @@ export type StartupMilestone =
   | "sidecar.entry"
   | "sidecar.rpc-ready"
   | "sidecar.db-open"
+  | "sidecar.review-recovery-start"
+  | "sidecar.review-recovery-end"
   | "sidecar.ipc-registered"
   | "sidecar.ready"
   | StartupRendererMilestone;

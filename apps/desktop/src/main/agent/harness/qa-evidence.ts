@@ -7,15 +7,18 @@ import {
   fstatSync,
   lstatSync,
   openSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
+  type Stats,
   statSync,
 } from "node:fs";
 import { dirname, join, parse, resolve, sep } from "node:path";
 import type { HarnessTaskCheckKind } from "../../../shared/contracts";
 import {
   controlledNpmScriptShell,
+  isNpmWorkspaceName,
   parseControlledNpmCheck,
 } from "../../terminal/agent-command-policy";
 import { coversChangedPaths, evidencePaths, safePath } from "./qa-scope";
@@ -534,9 +537,48 @@ export function captureTestOutputMetadata(
   return captureJsTestOutputMetadata(input);
 }
 
-const RECOGNIZED_WORKSPACE_ROOTS: Record<string, string> = {
-  "@modus/desktop": "apps/desktop",
-};
+/** Bounded literal paths and single-level trailing stars. Unsupported npm
+ * patterns (including exclusions) make coverage unknown for this invocation. */
+function declaredPackageDirectories(cwd: string, workspaces: unknown): string[] | undefined {
+  const patterns = Array.isArray(workspaces)
+    ? workspaces
+    : workspaces && typeof workspaces === "object"
+      ? (workspaces as { packages?: unknown }).packages
+      : undefined;
+  if (!Array.isArray(patterns) || !patterns.length || patterns.length > 64) return undefined;
+  const directories = new Set<string>();
+  const base = realpathSync(cwd);
+  const literal = /^[a-zA-Z0-9_@-][a-zA-Z0-9_.@-]*$/;
+  const check = (path: string) => {
+    const dir = join(base, path);
+    if (realpathSync(dir) !== dir || !lstatSync(dir).isDirectory())
+      throw new Error("Ambiguous workspace directory");
+  };
+  for (const pattern of patterns) {
+    if (typeof pattern !== "string" || pattern.length > 240) return undefined;
+    const parts = pattern.replace(/^\.\//, "").replace(/\/$/, "").split("/");
+    const wildcard = parts.at(-1) === "*";
+    if (wildcard) parts.pop();
+    if (parts.some((part) => !literal.test(part) || part === "node_modules")) return undefined;
+    const container = parts.join("/");
+    check(container);
+    if (wildcard) {
+      const entries = readdirSync(join(base, container), { withFileTypes: true });
+      if (entries.length > 512) return undefined;
+      for (const entry of entries) {
+        if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+        if (entry.isSymbolicLink()) return undefined;
+        if (!entry.isDirectory()) continue;
+        if (!literal.test(entry.name)) return undefined;
+        const path = container ? `${container}/${entry.name}` : entry.name;
+        check(path);
+        directories.add(path);
+      }
+    } else directories.add(container);
+    if (directories.size > 128) return undefined;
+  }
+  return [...directories].sort();
+}
 
 /** Resolve npm script bodies only from the root manifest or an explicitly trusted workspace. */
 export function resolvePackageCheckScript(
@@ -581,11 +623,6 @@ export function resolvePackageCheckScript(
   };
   try {
     addArtifactDirectory(cwd);
-    if (packageName) {
-      const trustedWorkspace = RECOGNIZED_WORKSPACE_ROOTS[packageName];
-      if (!trustedWorkspace) return undefined;
-      addArtifactDirectory(join(cwd, trustedWorkspace));
-    }
   } catch {
     return undefined;
   }
@@ -668,12 +705,14 @@ export function resolvePackageCheckScript(
     let fd: number | undefined;
     try {
       const before = manifestIdentity(path);
-      if (!before) return undefined;
-      fd = openSync(path, "r");
+      if (!before || !statSync(path).isFile()) return undefined;
+      fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
       const fileIdentity = () => {
         const stat = fstatSync(fd as number, { bigint: true });
         return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(String);
       };
+      const openedEntry = fstatSync(fd);
+      if (!openedEntry.isFile() || openedEntry.size > 256 * 1024) return undefined;
       const opened = JSON.stringify(fileIdentity());
       if (opened !== JSON.stringify(JSON.parse(before).target)) return undefined;
       const text = readFileSync(fd, "utf8");
@@ -693,30 +732,64 @@ export function resolvePackageCheckScript(
   };
   const rootManifestPath = join(cwd, "package.json");
   // Cwd itself permits artifacts; its observed ancestors detect directory replacement.
-  const cwdIdentity = manifestIdentity(cwd);
+  let cwdIdentity = manifestIdentity(cwd);
   const rootSnapshot = readManifest(rootManifestPath);
   if (!rootSnapshot || !cwdIdentity) return undefined;
   const root = rootSnapshot.value;
-  const rootIdentity = rootSnapshot.identity;
+  let rootIdentity = rootSnapshot.identity;
   let manifest = root;
   let manifestPath = rootManifestPath;
   let checkManifestIdentity = rootIdentity;
   let workspaceContainerIdentity: string | null | undefined = null;
   let workspaceRoot: string | undefined;
+  let workspaceSelection: [string, string][] | undefined;
   if (packageName) {
-    workspaceRoot = RECOGNIZED_WORKSPACE_ROOTS[packageName];
-    if (!workspaceRoot) return undefined;
-    const patterns = Array.isArray(root.workspaces)
-      ? root.workspaces
-      : root.workspaces &&
-          typeof root.workspaces === "object" &&
-          Array.isArray((root.workspaces as { packages?: unknown }).packages)
-        ? (root.workspaces as { packages: unknown[] }).packages
-        : [];
-    const relative = workspaceRoot.split("/");
-    if (
-      !patterns.some((pattern) => typeof pattern === "string" && pattern === `${relative[0]}/*`)
-    ) {
+    if (!isNpmWorkspaceName(packageName)) return undefined;
+    try {
+      const dirs = declaredPackageDirectories(cwd, root.workspaces);
+      if (!dirs) return undefined;
+      // For a top-level package the root is also its parent. Observe that
+      // directory for replacement before reading any candidate manifests.
+      if (dirs.some((dir) => dirname(dir) === ".")) {
+        artifactContainers.add(realpathSync(cwd));
+        cwdIdentity = manifestIdentity(cwd);
+        const confirmed = readManifest(rootManifestPath);
+        if (!confirmed || !cwdIdentity || JSON.stringify(confirmed.value) !== JSON.stringify(root))
+          return undefined;
+        rootIdentity = confirmed.identity;
+      }
+      const snapshots = new Map<string, string>();
+      for (const dir of dirs) {
+        const path = join(cwd, dir, "package.json");
+        let entry: Stats;
+        try {
+          entry = lstatSync(path);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+          return undefined;
+        }
+        if (entry.isSymbolicLink()) {
+          if (!realpathSync(path).startsWith(realpathSync(cwd) + sep) || !statSync(path).isFile())
+            return undefined;
+        } else if (!entry.isFile()) return undefined;
+        const snapshot = readManifest(path);
+        if (!snapshot) return undefined;
+        snapshots.set(path, snapshot.identity);
+        if (snapshot.value.name === packageName) {
+          if (workspaceRoot) return undefined;
+          workspaceRoot = dir;
+        } else if (dir === packageName || dir.startsWith(`${packageName}/`)) return undefined;
+      }
+      if (!workspaceRoot) return undefined;
+      for (const [path, identity] of snapshots) {
+        if (manifestIdentity(path) !== identity) return undefined;
+      }
+      // Bind sibling name selection as well as the selected script. A second
+      // package renamed to this name mid-check must invalidate evidence.
+      const selectedPath = join(cwd, workspaceRoot, "package.json");
+      workspaceSelection = [...snapshots].filter(([path]) => path !== selectedPath);
+      addArtifactDirectory(join(cwd, workspaceRoot));
+    } catch {
       return undefined;
     }
     // Keep the trusted workspace container in the final coherent-read revalidation.
@@ -765,6 +838,9 @@ export function resolvePackageCheckScript(
         cwdIdentity,
         checkManifestIdentity,
         workspaceContainerIdentity,
+        workspaceRoot,
+        workspaceSelection,
+        packageName,
       }),
     )
     .digest("hex");
@@ -1490,19 +1566,7 @@ export function recognizeCheckInvocation(
           : {}),
       };
     }
-    if (kind) return undefined;
-    if (workspace) {
-      const workspaceRoot = RECOGNIZED_WORKSPACE_ROOTS[workspace];
-      if (!workspaceRoot || !kind) return undefined;
-      const paths = scopedPaths(tokens.slice(argumentStart));
-      return {
-        checkName: kind,
-        fullProject: false,
-        paths: paths?.map((path) => `${workspaceRoot}/${path}`) ?? [workspaceRoot],
-        workspace,
-        ...(mutatesSource ? { mutatesSource: true } : {}),
-      };
-    }
+    return undefined;
   } else if (effectiveExecutable === "npx") {
     const program = effectiveTokens[1]?.toLowerCase();
     if (program === "vitest" && effectiveTokens[2]?.toLowerCase() === "run") {

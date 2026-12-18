@@ -3,8 +3,13 @@ import { shellCommandArgs } from "./terminal-output";
 
 export type ControlledNpmCheck = {
   script: "test" | "typecheck" | "lint" | "build";
-  workspace?: "@modus/desktop";
+  workspace?: string;
 };
+
+/** Only plain npm names reach the command builder. No path, option or shell syntax. */
+export function isNpmWorkspaceName(name: string): boolean {
+  return name.length <= 214 && /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name);
+}
 
 /** Shared grammar for the terminal execution boundary and package QA recognition. */
 export function parseControlledNpmCheck(command: string): ControlledNpmCheck | undefined {
@@ -21,7 +26,7 @@ export function parseControlledNpmCheck(command: string): ControlledNpmCheck | u
     workspace = option.slice(option.indexOf("=") + 1);
     cursor += 1;
   }
-  if (cursor > 1 && workspace !== "@modus/desktop") return undefined;
+  if (cursor > 1 && (!workspace || !isNpmWorkspaceName(workspace))) return undefined;
   if (tokens[cursor] === "run") cursor += 1;
   const script = tokens[cursor];
   if (
@@ -30,7 +35,7 @@ export function parseControlledNpmCheck(command: string): ControlledNpmCheck | u
   ) {
     return undefined;
   }
-  return { script, ...(workspace ? { workspace: "@modus/desktop" as const } : {}) };
+  return { script, ...(workspace ? { workspace } : {}) };
 }
 
 /** Windows package QA is closed until its absolute script shell policy is verified. */

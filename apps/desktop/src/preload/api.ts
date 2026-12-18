@@ -193,8 +193,7 @@ export function createModusApi(t: ModusTransport): ModusApi {
       applySubagentWorktree: (sessionId) => t.invoke("agent:apply-subagent-worktree", sessionId),
       abortSubagentWorktreeApply: (sessionId) =>
         t.invoke("agent:abort-subagent-worktree-apply", sessionId),
-      cleanupSubagentWorktree: (sessionId) =>
-        t.invoke("agent:cleanup-subagent-worktree", sessionId),
+      cleanupSubagentWorktree: (input) => t.invoke("agent:cleanup-subagent-worktree", input),
       setModel: (input) => t.invoke("agent:set-model", input),
       cycleModel: (input) => t.invoke("agent:cycle-model", input),
       onEvent: (callback) => {
@@ -384,6 +383,7 @@ export function createModusApi(t: ModusTransport): ModusApi {
     review: {
       start: (input) => t.invoke("review:start", input),
       list: (cwd) => t.invoke("review:list", cwd),
+      inspectResult: (input) => t.invoke("review:inspect-result", input),
       getRuntimeConfig: () => t.invoke("review:get-runtime-config"),
       setRuntimeConfig: (input) => t.invoke("review:set-runtime-config", input),
     },

@@ -74,6 +74,12 @@ fn database(parent_cwd: &str, worktree_path: &str, status: &str) -> rusqlite::Co
       [worktree_path, status],
     )
     .unwrap();
+  connection.execute_batch(
+    "alter table agent_events add column run_id generated always as
+       (case when json_valid(payload_json) then json_extract(payload_json, '$.runId') end) virtual;
+     create table agent_runs (id text, session_id text, status text, started_at text);
+     insert into agent_runs values ('run-1', 'child', 'completed', 'now');"
+  ).unwrap();
   connection
 }
 
@@ -228,9 +234,28 @@ fn apply_requires_clean_workspace_and_reports_conflicts() {
 }
 
 #[test]
+fn apply_rejects_incomplete_or_legacy_ready_after_failure_before_git() {
+  let expected = "Only a successfully completed subagent worktree can be applied.";
+  for state in ["running", "incomplete", "no_changes", "conflict", "cleaned"] {
+    let connection = database("/nowhere", "/nowhere/.modus/worktrees/child", state);
+    assert_eq!(error(run(&connection, Action::Apply, json!("child"))), expected);
+  }
+  let connection = database("/nowhere", "/nowhere/.modus/worktrees/child", "ready");
+  for state in ["failed", "cancelled", "blocked", "running"] {
+    connection.execute("insert into agent_runs values ('later','child',?1,'now')", [state]).unwrap();
+    assert_eq!(error(run(&connection, Action::Apply, json!("child"))), expected);
+    connection.execute("delete from agent_runs where id = 'later'", []).unwrap();
+  }
+  connection.execute("delete from agent_runs", []).unwrap();
+  assert_eq!(error(run(&connection, Action::Apply, json!("child"))), expected);
+}
+
+#[test]
 fn guards_git_preconditions() {
   let connection = database("/definitely/not/a/repo", "/definitely/not/a/repo/.modus/worktrees/child", "applied");
-  assert_eq!(error(run(&connection, Action::Apply, json!("child"))), "Worktree apply requires a Git repository.");
+  assert_eq!(error(run(&connection, Action::Apply, json!("child"))), "Only a successfully completed subagent worktree can be applied.");
+  let ready = database("/definitely/not/a/repo", "/definitely/not/a/repo/.modus/worktrees/child", "ready");
+  assert_eq!(error(run(&ready, Action::Apply, json!("child"))), "Worktree apply requires a Git repository.");
   assert_eq!(error(run(&connection, Action::AbortApply, json!("child"))), "No pending worktree apply to abort.");
   assert_eq!(error(run(&connection, Action::Cleanup, json!("child"))), "Worktree cleanup requires a Git repository.");
 
@@ -266,4 +291,46 @@ fn worktree_updates_never_write_back_the_session_cwd() {
     .query_row("select subagent_integration_status from agent_sessions where id = 'child'", [], |row| row.get(0))
     .unwrap();
   assert_eq!(status, "applied");
+}
+
+#[test]
+fn partial_checkout_requires_explicit_matching_confirmation_and_a_stopped_child() {
+  let repo = temp_repo("discard");
+  let worktree = child_worktree(&repo, "work in progress\n");
+  std::fs::write(worktree.join("unsaved.txt"), "partial").unwrap();
+  let connection = database(&repo.to_string_lossy(), &worktree.to_string_lossy(), "incomplete");
+  let confirm = json!({"sessionId":"child", "discardIncompleteBranch":"modus/child"});
+  assert!(run(&connection, Action::Cleanup, json!("child")).is_err());
+  assert!(run(&connection, Action::Cleanup, confirm.clone()).is_err());
+  connection.execute("update agent_sessions set status='error' where id='child'", []).unwrap();
+  assert!(run(&connection, Action::Cleanup, json!({"sessionId":"child", "discardIncompleteBranch":"modus/different"})).is_err());
+  connection.execute("update agent_runs set status='running'", []).unwrap();
+  assert!(run(&connection, Action::Cleanup, confirm.clone()).is_err());
+  assert!(worktree.join("unsaved.txt").exists());
+  connection.execute("update agent_runs set status='failed'", []).unwrap();
+  let cleaned = run(&connection, Action::Cleanup, confirm).unwrap();
+  assert_eq!(cleaned.session["subagentWorktree"]["integrationStatus"], "cleaned");
+  assert!(!worktree.exists());
+  assert_eq!(std::fs::read_to_string(repo.join("a.txt")).unwrap(), "base\n");
+  let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[test]
+fn a_completed_turn_never_overrides_failed_qa_or_declined_delivery() {
+  let connection = database("/nowhere", "/nowhere/.modus/worktrees/child", "ready");
+  let record = |id: &str, kind: &str, payload: Value| {
+    connection.execute(
+      "insert into agent_events (id, session_id, type, payload_json, created_at) values (?1,'child',?2,?3,'now')",
+      rusqlite::params![id, kind, payload.to_string()],
+    ).unwrap();
+  };
+  record("1", "harness.qa", json!({"runId":"older", "result":{"required":true,"status":"failed"}}));
+  assert!(delivery_allows_apply(&connection, "child").unwrap());
+  record("2", "run.completed", json!({"runId":"run-1","delivery":{"status":"verification_failed"}}));
+  assert!(!delivery_allows_apply(&connection, "child").unwrap());
+  record("3", "run.completed", json!({"runId":"run-1","delivery":{"status":"accepted"}}));
+  record("4", "harness.qa", json!({"runId":"run-1","result":{"required":true,"status":"failed"}}));
+  assert!(!delivery_allows_apply(&connection, "child").unwrap());
+  record("5", "harness.qa", json!({"runId":"run-1","result":{"required":true,"status":"passed"}}));
+  assert!(delivery_allows_apply(&connection, "child").unwrap());
 }

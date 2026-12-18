@@ -29,6 +29,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install pinned pnpm for package execution checks
+        run: |
+          npm install --prefix "$RUNNER_TEMP/praxis-pnpm" --no-audit --no-fund --ignore-scripts pnpm@10.34.10
+          echo "$RUNNER_TEMP/praxis-pnpm/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Check public distribution links
+        run: node --test scripts/distribution-links.test.mjs
+
       - name: Install ffprobe for evidence validation tests
         run: |
           sudo apt-get update
@@ -225,6 +233,13 @@ jobs:
       # the dedicated ICU matrix compiles/tests it on Ubuntu, macOS and Windows.
       - name: Check every production-linked Rust workspace target
         run: cargo check --locked --workspace --exclude modus-icu-collator --all-targets
+
+      - name: Run production library unit and integration tests
+        run: >-
+          cargo test --locked --no-fail-fast
+          -p modus-kiri-runtime -p modus-browser-core -p modus-mcp-core
+          -p modus-permission-core -p modus-automations-core -p modus-rea-core
+          -p modus-processes-core -p modus-terminal-runtime -p modus-reverse-rpc
 
       - name: Test production Tauri app Rust plugins
         run: cargo test --locked -p app

@@ -95,23 +95,27 @@ export function subagentWorktreeReviewCardModel(input: {
   const canAbort = status === "applied" && mergeInProgress;
   const canCleanup = status === "no_changes" || (status === "applied" && !mergeInProgress);
   const title =
-    status === "applied"
-      ? "Worktree applied"
-      : status === "conflict"
-        ? "Resolve this paused apply?"
-        : status === "no_changes"
-          ? "No changes to apply"
-          : "Apply this subagent worktree?";
+    status === "incomplete"
+      ? "Unfinished subagent work"
+      : status === "applied"
+        ? "Worktree applied"
+        : status === "conflict"
+          ? "Resolve this paused apply?"
+          : status === "no_changes"
+            ? "No changes to apply"
+            : "Apply this subagent worktree?";
   const detail =
-    status === "applied"
-      ? mergeInProgress
-        ? "Commit or abort before applying another worktree."
-        : "Review is complete; cleanup is available."
-      : status === "conflict"
-        ? "Choose how to handle the merge conflicts in the main workspace."
-        : status === "no_changes"
-          ? "This worktree does not have changes against its base."
-          : (applyBlockedReason ?? "Review the diff, then apply it to the main workspace.");
+    status === "incomplete"
+      ? "The run did not finish successfully. Inspect the changes in the isolated worktree."
+      : status === "applied"
+        ? mergeInProgress
+          ? "Commit or abort before applying another worktree."
+          : "Review is complete; cleanup is available."
+        : status === "conflict"
+          ? "Choose how to handle the merge conflicts in the main workspace."
+          : status === "no_changes"
+            ? "This worktree does not have changes against its base."
+            : (applyBlockedReason ?? "Review the diff, then apply it to the main workspace.");
   const busyDisabled = Boolean(busy);
   const actions: SubagentWorktreeAction[] = [
     {
@@ -159,6 +163,16 @@ export function subagentWorktreeReviewCardModel(input: {
       description: "Choose whether root, you, or git merge --abort handles this conflict.",
       disabled: busyDisabled,
       recommended: true,
+    });
+  }
+  if (status === "incomplete") {
+    actions.push({
+      id: "cleanup",
+      index: 3,
+      label: "Discard unfinished work…",
+      description: "Review the confirmation before deleting the isolated changes.",
+      disabled: busyDisabled || mergeInProgress,
+      recommended: false,
     });
   }
   if (canCleanup) {
