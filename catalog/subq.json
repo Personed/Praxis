@@ -1,0 +1,33 @@
+{
+  "name": "SubQ",
+  "api": "openai-completions",
+  "baseUrl": "https://api.subq.ai/v1",
+  "apiKey": "$SUBQ_API_KEY",
+  "models": [
+    {
+      "id": "subq-savant-1.4",
+      "name": "SubQ Savant 1.4",
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "input": ["text", "image"],
+      "cost": { "input": 0.1, "output": 0.5, "cacheRead": 0.01, "cacheWrite": 0 },
+      "contextWindow": 4000000,
+      "maxTokens": 128000,
+      "compat": {
+        "supportsStore": false,
+        "supportsDeveloperRole": false,
+        "supportsReasoningEffort": true,
+        "maxTokensField": "max_tokens",
+        "supportsStrictMode": false
+      }
+    }
+  ]
+}
