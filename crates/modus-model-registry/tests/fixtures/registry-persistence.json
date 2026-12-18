@@ -84,7 +84,8 @@
         "MODUS_MODEL_CATALOG_API_KEY": "cat",
         "GOOGLE_CLOUD_PROJECT": "p",
         "GOOGLE_CLOUD_LOCATION": "l",
-        "MISTRAL_API_KEY": "m"
+        "MISTRAL_API_KEY": "m",
+        "SUBQ_API_KEY": "fixture-subq"
       },
       "auth": {
         "anthropic": {
@@ -126,7 +127,8 @@
         "mistral",
         "antigravity",
         "commandcode",
-        "unknown-provider"
+        "unknown-provider",
+        "subq"
       ],
       "vertexAdcCredentials": false,
       "name": "auth.json, env and models.json request configs",
@@ -174,6 +176,7 @@
           "tmpl-ok",
           "github-copilot",
           "groq",
+          "subq",
           "commandcode",
           "antigravity"
         ],
@@ -290,7 +293,8 @@
           "lit",
           "tmpl-ok",
           "github-copilot",
-          "groq"
+          "groq",
+          "subq"
         ],
         "authStatus": {
           "anthropic": {
@@ -356,6 +360,11 @@
           },
           "unknown-provider": {
             "configured": false
+          },
+          "subq": {
+            "configured": true,
+            "source": "environment",
+            "label": "SUBQ_API_KEY"
           }
         },
         "displayNames": {
@@ -375,7 +384,8 @@
           "mistral": "Mistral",
           "antigravity": "Antigravity",
           "commandcode": "commandcode",
-          "unknown-provider": "unknown-provider"
+          "unknown-provider": "unknown-provider",
+          "subq": "SubQ"
         },
         "requestConfigs": {
           "ollama": {
@@ -409,6 +419,9 @@
               "x-row": "1"
             },
             "authHeader": true
+          },
+          "subq": {
+            "apiKey": "$SUBQ_API_KEY"
           },
           "commandcode": {
             "apiKey": "$MODUS_COMMANDCODE_API_KEY"
@@ -526,7 +539,8 @@
         "mistral",
         "antigravity",
         "commandcode",
-        "unknown-provider"
+        "unknown-provider",
+        "subq"
       ],
       "vertexAdcCredentials": false,
       "name": "copilot oauth without account model ids or proxy endpoint",
@@ -569,6 +583,7 @@
           "zai-coding-cn",
           "github-copilot",
           "groq",
+          "subq",
           "commandcode",
           "antigravity"
         ],
@@ -682,6 +697,9 @@
           },
           "unknown-provider": {
             "configured": false
+          },
+          "subq": {
+            "configured": false
           }
         },
         "displayNames": {
@@ -701,11 +719,15 @@
           "mistral": "Mistral",
           "antigravity": "Antigravity",
           "commandcode": "commandcode",
-          "unknown-provider": "unknown-provider"
+          "unknown-provider": "unknown-provider",
+          "subq": "SubQ"
         },
         "requestConfigs": {
           "groq": {
             "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "subq": {
+            "apiKey": "$SUBQ_API_KEY"
           },
           "commandcode": {
             "apiKey": "$MODUS_COMMANDCODE_API_KEY"
@@ -859,6 +881,7 @@
           "zai",
           "zai-coding-cn",
           "groq",
+          "subq",
           "commandcode",
           "antigravity"
         ],
@@ -962,6 +985,9 @@
         "requestConfigs": {
           "groq": {
             "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "subq": {
+            "apiKey": "$SUBQ_API_KEY"
           },
           "commandcode": {
             "apiKey": "$MODUS_COMMANDCODE_API_KEY"
@@ -1108,6 +1134,7 @@
           "zai-coding-cn",
           "github-copilot",
           "groq",
+          "subq",
           "commandcode",
           "antigravity"
         ],
@@ -1244,6 +1271,9 @@
         "requestConfigs": {
           "groq": {
             "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "subq": {
+            "apiKey": "$SUBQ_API_KEY"
           },
           "commandcode": {
             "apiKey": "$MODUS_COMMANDCODE_API_KEY"
@@ -1390,6 +1420,7 @@
           "zai-coding-cn",
           "github-copilot",
           "groq",
+          "subq",
           "commandcode",
           "antigravity"
         ],
@@ -1526,6 +1557,9 @@
         "requestConfigs": {
           "groq": {
             "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "subq": {
+            "apiKey": "$SUBQ_API_KEY"
           },
           "commandcode": {
             "apiKey": "$MODUS_COMMANDCODE_API_KEY"
@@ -1672,6 +1706,7 @@
           "zai-coding-cn",
           "github-copilot",
           "groq",
+          "subq",
           "commandcode",
           "antigravity"
         ],
@@ -1808,6 +1843,9 @@
         "requestConfigs": {
           "groq": {
             "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "subq": {
+            "apiKey": "$SUBQ_API_KEY"
           },
           "commandcode": {
             "apiKey": "$MODUS_COMMANDCODE_API_KEY"
@@ -1954,6 +1992,7 @@
           "zai-coding-cn",
           "github-copilot",
           "groq",
+          "subq",
           "commandcode",
           "antigravity"
         ],
@@ -2090,6 +2129,9 @@
         "requestConfigs": {
           "groq": {
             "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "subq": {
+            "apiKey": "$SUBQ_API_KEY"
           },
           "commandcode": {
             "apiKey": "$MODUS_COMMANDCODE_API_KEY"
@@ -2236,6 +2278,7 @@
           "zai-coding-cn",
           "github-copilot",
           "groq",
+          "subq",
           "commandcode",
           "antigravity"
         ],
@@ -2372,6 +2415,9 @@
         "requestConfigs": {
           "groq": {
             "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "subq": {
+            "apiKey": "$SUBQ_API_KEY"
           },
           "commandcode": {
             "apiKey": "$MODUS_COMMANDCODE_API_KEY"
@@ -2518,6 +2564,7 @@
           "zai-coding-cn",
           "github-copilot",
           "groq",
+          "subq",
           "commandcode",
           "antigravity"
         ],
@@ -2654,6 +2701,9 @@
         "requestConfigs": {
           "groq": {
             "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "subq": {
+            "apiKey": "$SUBQ_API_KEY"
           },
           "commandcode": {
             "apiKey": "$MODUS_COMMANDCODE_API_KEY"
@@ -2801,6 +2851,7 @@
           "zai-coding-cn",
           "github-copilot",
           "groq",
+          "subq",
           "commandcode",
           "antigravity"
         ],
@@ -2937,6 +2988,9 @@
         "requestConfigs": {
           "groq": {
             "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "subq": {
+            "apiKey": "$SUBQ_API_KEY"
           },
           "commandcode": {
             "apiKey": "$MODUS_COMMANDCODE_API_KEY"

@@ -1,3 +1,4 @@
+import type { ModuleLayout } from "../contextual-ui";
 import type { ReviewDeliveryResult } from "../review-delivery";
 import type {
   AdaptiveDecision,
@@ -48,6 +49,8 @@ export type AbortAgentResult = {
 
 /** A model-generated contextual next prompt shown inside a conversation. */
 export type ConversationSuggestion = {
+  /** Optional layout for this run, attached to the first suggestion only. */
+  ui?: ModuleLayout<"chat">;
   id: string;
   /** Short chip text. */
   label: string;

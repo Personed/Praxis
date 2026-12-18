@@ -25,6 +25,8 @@ import { Tooltip } from "../../../components/ui/Tooltip";
 import { WorkingText } from "../../../components/ui/WorkingText";
 import { tween } from "../../../lib/motion";
 import { useSettingsText } from "../../../lib/settingsText";
+import { usePortuguese } from "../../../lib/uiLocale";
+import { ContextModules } from "../../contextual/ContextModules";
 import { CustomProviderForm } from "../CustomProviderForm";
 import { DefaultModelSetting } from "../DefaultModelSetting";
 import { ProviderLogo } from "../ProviderLogo";
@@ -123,6 +125,26 @@ export function ModelProviderSettingsPanel({
   onSetDefaultModel?(modelId: string): void;
 }) {
   const t = useSettingsText();
+  const pt = usePortuguese();
+  const comparison = useMemo(
+    () =>
+      (models ?? [])
+        .filter(
+          (model) =>
+            model.available &&
+            model.configured &&
+            model.enabled &&
+            model.contextWindow &&
+            model.contextWindow > 0,
+        )
+        .sort(
+          (a, b) =>
+            Number(b.id === defaultModel) - Number(a.id === defaultModel) ||
+            (b.contextWindow ?? 0) - (a.contextWindow ?? 0),
+        )
+        .slice(0, 3),
+    [models, defaultModel],
+  );
   const [providerQuery, setProviderQuery] = useState("");
   const _providers = useMemo(() => [...connected, ...popular], [connected, popular]);
 
@@ -182,6 +204,38 @@ export function ModelProviderSettingsPanel({
           </m.div>
         ) : null}
       </AnimatePresence>
+
+      {comparison.length > 1 ? (
+        <ContextModules
+          surface="models"
+          scope="settings"
+          items={[
+            {
+              id: "context",
+              icon: <IconPlugConnected size={16} />,
+              title: t("settings.providers.contextComparison"),
+              source: t("settings.providers.contextSource"),
+              body: (
+                <div className="grid gap-1">
+                  {comparison.map((model) => (
+                    <div key={model.id} className="flex min-w-0 items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate" title={model.name}>
+                        {model.name}
+                      </span>
+                      {model.id === defaultModel ? (
+                        <span className="text-accent">{t("settings.providers.activeDefault")}</span>
+                      ) : null}
+                      <span className="tabular-nums">
+                        {model.contextWindow?.toLocaleString(pt ? "pt-BR" : "en-US")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ),
+            },
+          ]}
+        />
+      ) : null}
 
       <div className="grid gap-5">
         <ProviderCatalog

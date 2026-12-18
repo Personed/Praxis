@@ -71,6 +71,7 @@ function assemble(testCase: Case): unknown {
       authStorage.getOAuthProviders(),
       catalog,
       (provider) => testCase.localRows[provider],
+      service.parseCustomModelsJsonText(testCase.modelsJsonText ?? undefined),
     );
     for (const [provider, config] of configs) registry.registerProvider(provider, config);
     for (const [provider, config] of service.nativeProviderRegistrations(

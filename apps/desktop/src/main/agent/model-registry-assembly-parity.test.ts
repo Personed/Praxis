@@ -25,7 +25,7 @@ type Case = {
   catalog: unknown;
   // biome-ignore lint/suspicious/noExplicitAny: heterogeneous provider_configs fixture rows
   localRows: Record<string, any>;
-  modelsJson: unknown;
+  modelsJson: ReturnType<typeof service.parseCustomModelsJsonText> | null;
   antigravityHasProjectId: boolean;
   inspect: string[];
   expected?: unknown;
@@ -47,6 +47,7 @@ function assemble(testCase: Case): unknown {
       authStorage.getOAuthProviders(),
       catalog,
       (provider) => testCase.localRows[provider],
+      testCase.modelsJson ?? {},
     );
     for (const [provider, config] of configs) registry.registerProvider(provider, config);
     const natives = service.nativeProviderRegistrations(

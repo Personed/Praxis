@@ -93,6 +93,7 @@
   "providerSortIndex": [
     { "input": "anthropic", "output": 0 },
     { "input": "opencode-go", "output": 17 },
+    { "input": "subq", "output": 18 },
     { "input": "custom-relay", "output": 9007199254740991 }
   ],
   "isModelEnabled": [

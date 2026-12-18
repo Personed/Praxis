@@ -1,16 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import {
-  IconCheck,
-  IconChevronDown,
-  IconFileText,
-  IconGitBranch,
-  IconGridDots,
-  IconLayoutList,
-  IconShieldCheck,
-  IconShieldX,
-  IconTerminal2,
-  IconWorld,
-} from "@tabler/icons-react";
+import { IconCheck, IconChevronDown, IconShieldCheck, IconShieldX } from "@tabler/icons-react";
 import { m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import {
   lazy,
@@ -45,12 +34,14 @@ import {
   tween,
 } from "../../lib/motion";
 import { beginResizeGesture, endResizeGesture } from "../../lib/resizeGesture";
+import { usePortuguese } from "../../lib/uiLocale";
 import type { AgentEventHub } from "../agent/agentEventHub";
 import { DiffPanel } from "../diff/DiffPanel";
 import { FilesPanel } from "../files/FilesPanel";
 import { PlanPanel } from "../plan/PlanPanel";
 import { INSPECTOR_MIN_WIDTH } from "./inspector-layout";
 import { SubagentsPanel } from "./SubagentsPanel";
+import { INSPECTOR_TOOLS, type InspectorTool, TOOL_GROUPS } from "./tools";
 
 type InspectorProps = {
   assistantAgent?: AgentInfo | undefined;
@@ -115,29 +106,6 @@ const TerminalPanel = lazy(() =>
   })),
 );
 
-const TOOL_GROUPS = [
-  {
-    label: "Workspace",
-    tools: [
-      { value: "changes", label: "Changes", Icon: IconGitBranch },
-      { value: "plan", label: "Plan", Icon: IconLayoutList },
-      { value: "files", label: "Files", Icon: IconFileText },
-      { value: "subagents", label: "Subagents", Icon: IconGridDots },
-    ],
-  },
-  {
-    label: "Tools",
-    tools: [
-      { value: "browser", label: "Browser", Icon: IconWorld },
-      { value: "terminal", label: "Terminal", Icon: IconTerminal2 },
-      { value: "security", label: "Security", Icon: IconShieldCheck },
-    ],
-  },
-] as const;
-
-const INSPECTOR_TOOLS = TOOL_GROUPS.flatMap((group) => [...group.tools]);
-type InspectorTool = (typeof INSPECTOR_TOOLS)[number];
-
 function InspectorToolbar({
   tool,
   onSelect,
@@ -146,41 +114,49 @@ function InspectorToolbar({
   onSelect(value: string): void;
 }) {
   const { Icon } = tool;
+  const pt = usePortuguese();
   return (
     <div className="toolbar-row flex shrink-0 items-center border-b border-hairline bg-transparent px-2">
       <Menu.Root modal={false}>
         <Menu.Trigger
           className="inspector-tool-trigger"
-          aria-label={`Inspector tool: ${tool.label}`}
+          aria-label={
+            pt ? `Ferramenta do inspetor · ${tool.ptLabel}` : `Inspector tool: ${tool.label}`
+          }
         >
           <Icon aria-hidden="true" size={TOOLBAR_ICON.size} stroke={TOOLBAR_ICON.stroke} />
-          <span>{tool.label}</span>
+          <span>{pt ? tool.ptLabel : tool.label}</span>
           <IconChevronDown aria-hidden="true" size={12} stroke={1.8} />
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner align="start" side="bottom" sideOffset={4} className="z-50">
-            <Menu.Popup className="inspector-tool-menu" aria-label="Inspector tools">
+            <Menu.Popup
+              className="inspector-tool-menu"
+              aria-label={pt ? "Ferramentas do inspetor" : "Inspector tools"}
+            >
               <Menu.RadioGroup value={tool.value} onValueChange={onSelect}>
-                {TOOL_GROUPS.map(({ label, tools }) => (
+                {TOOL_GROUPS.map(({ label, ptLabel, tools }) => (
                   <Menu.Group className="inspector-tool-group" key={label}>
                     <Menu.GroupLabel className="inspector-tool-group-label">
-                      {label}
+                      {pt ? ptLabel : label}
                     </Menu.GroupLabel>
-                    {tools.map(({ Icon: ToolIcon, label: toolLabel, value }) => (
-                      <Menu.RadioItem
-                        className="inspector-tool-option"
-                        closeOnClick
-                        key={value}
-                        label={toolLabel}
-                        value={value}
-                      >
-                        <ToolIcon aria-hidden="true" size={15} stroke={1.7} />
-                        <span className="flex-1">{toolLabel}</span>
-                        <Menu.RadioItemIndicator>
-                          <IconCheck aria-hidden="true" size={15} stroke={2} />
-                        </Menu.RadioItemIndicator>
-                      </Menu.RadioItem>
-                    ))}
+                    {tools.map(
+                      ({ Icon: ToolIcon, label: toolLabel, ptLabel: localLabel, value }) => (
+                        <Menu.RadioItem
+                          className="inspector-tool-option"
+                          closeOnClick
+                          key={value}
+                          label={pt ? localLabel : toolLabel}
+                          value={value}
+                        >
+                          <ToolIcon aria-hidden="true" size={15} stroke={1.7} />
+                          <span className="flex-1">{pt ? localLabel : toolLabel}</span>
+                          <Menu.RadioItemIndicator>
+                            <IconCheck aria-hidden="true" size={15} stroke={2} />
+                          </Menu.RadioItemIndicator>
+                        </Menu.RadioItem>
+                      ),
+                    )}
                   </Menu.Group>
                 ))}
               </Menu.RadioGroup>
@@ -218,8 +194,6 @@ function InspectorPanel({
 }
 
 export function Inspector({
-  assistantAgent,
-  assistantAgentId,
   activeWorkspace,
   cwd,
   sessionCwd,
@@ -243,8 +217,6 @@ export function Inspector({
   onModelConfigChange,
   onOpenReview,
   onOpenSubagent,
-  onOpenFile,
-  onOpenPlan,
   onPlanUpdated,
   onOpenChange,
   onWidthChange,
@@ -433,6 +405,7 @@ export function Inspector({
               <InspectorPanel active={tab === "files"} label="Files">
                 <ContentTransition className="flex min-h-0 flex-1 flex-col" transitionKey="files">
                   <FilesPanel
+                    workspaceId={activeWorkspace?.id}
                     cwd={cwd}
                     onAddToChat={onAddToChat}
                     onRevealConsumed={onRevealConsumed}

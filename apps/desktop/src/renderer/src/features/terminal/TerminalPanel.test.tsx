@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TerminalInfo } from "../../../../shared/contracts";
 import { TerminalPanel } from "./TerminalPanel";
@@ -109,6 +109,28 @@ it("restoring the open panel reconnects live terminals without creating replacem
   await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
   expect(api.create).not.toHaveBeenCalled();
   expect(screen.getByText("bash")).toBeTruthy();
+});
+
+it("switches compact tabs without creating a shell and surfaces nonzero exit codes", async () => {
+  const rect = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 380, 650));
+  const api = installTerminalApi([
+    terminal(),
+    terminal({ id: "terminal-2", shell: "/bin/zsh", status: "exited", exitCode: 17 }),
+  ]);
+  try {
+    render(<TerminalPanel active cwd="/repo" workspaceId="workspace-1" />);
+    const tab = await screen.findByRole("button", { name: "2 · zsh" });
+    fireEvent.click(tab);
+    expect(tab.getAttribute("aria-pressed")).toBe("true");
+    expect(await screen.findByText("Exit code 17")).toBeTruthy();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.write).not.toHaveBeenCalled();
+    expect(api.kill).not.toHaveBeenCalled();
+  } finally {
+    rect.mockRestore();
+  }
 });
 
 it("a hidden terminal panel mount does not even query or create terminals", () => {

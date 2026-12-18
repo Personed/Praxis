@@ -591,6 +591,26 @@
   gap: 6px;
 }
 
+.modus-prompt-bar .prompt-bar__bar .prompt-bar__pick {
+  max-width: 30%;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.modus-prompt-bar .prompt-bar__bar:not([data-width-tier="lg"]) {
+  gap: 4px;
+}
+
+.modus-prompt-bar
+  .prompt-bar__bar:not([data-width-tier="lg"])
+  .prompt-bar__pick[data-testid="model-picker-trigger"] {
+  max-width: 25%;
+}
+
+.modus-prompt-bar .prompt-bar__bar[data-width-tier="sm"] {
+  flex-wrap: wrap;
+}
+
 .modus-prompt-bar .prompt-bar__tool {
   width: var(--pb-ctl);
   height: var(--pb-ctl);

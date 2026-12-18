@@ -120,6 +120,12 @@ Models and integrations
 
 Configure providers in Settings → Model & Provider, and extensions in Settings → MCP & Integrations. Skills and project rules have their own Settings sections.
 
+For **SubQ**, create an [API key](https://console.subq.ai/) and enter it under **Settings → Model & Provider → SubQ**.
+You can also set `SUBQ_API_KEY` before launching Praxis. Enable **SubQ Savant 1.4** and select it in the model picker.
+Savant supports text, images, tool calls, and three reasoning levels (`low`, `high`, and `max`).
+The default [Chat Completions](https://docs.subq.ai/endpoints/chat-completions-api/) endpoint is
+`https://api.subq.ai/v1/chat/completions`.
+
 The local tool filter is enabled by default on supported machines. Its initial background setup downloads approximately 415 MB. You can turn it off or cancel the download in Settings → General → Local tool filter.
 
 <details>

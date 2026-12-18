@@ -1,6 +1,7 @@
 import { IconChevronRight } from "@tabler/icons-react";
 import { type MouseEvent, type ReactNode, useCallback } from "react";
 import { CollapsibleMotion } from "../../components/ui/CollapsibleMotion";
+import { usePortuguese } from "../../lib/uiLocale";
 
 /**
  * One homogeneous row in the composer status card (Cursor-style): chevron +
@@ -58,16 +59,16 @@ export function ComposerRail({
 }
 
 export function ComposerRailReviewButton({ onClick }: { onClick(): void }) {
+  const pt = usePortuguese();
   return (
     <button
       className="flex h-6 shrink-0 items-center rounded-md bg-chip px-2 text-xs text-fg-muted transition-colors hover:text-fg"
       onClick={onClick}
       onMouseDown={(event) => event.preventDefault()}
-      tabIndex={-1}
-      title="Review the diff in the inspector"
+      title={pt ? "Revisar as alterações no inspetor" : "Review the diff in the inspector"}
       type="button"
     >
-      Review
+      {pt ? "Revisar" : "Review"}
     </button>
   );
 }

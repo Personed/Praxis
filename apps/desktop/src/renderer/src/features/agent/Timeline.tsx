@@ -46,6 +46,7 @@ import {
 } from "./runMetadata";
 
 type TimelineProps = {
+  children?: ReactNode;
   assistantAgent?: AgentInfo | undefined;
   assistantAgentId?: string | undefined;
   /** Blocks built by the owner (ChatPane) — the single authority for this list. */
@@ -1442,6 +1443,7 @@ function TurnFooter({ turn, models }: { turn: TimelineTurn; models?: ModelInfo[]
 }
 
 export function Timeline({
+  children,
   assistantAgent,
   assistantAgentId,
   blocks,
@@ -1469,7 +1471,7 @@ export function Timeline({
       className={
         embedded
           ? "min-w-0 w-full max-w-full px-4 pt-0 pb-6"
-          : "min-w-0 w-full max-w-full px-4 pt-0 pb-24"
+          : "min-w-0 w-full max-w-full px-4 pt-0 pb-24 has-[[data-context-surface]]:pb-6"
       }
     >
       {/* Same .chat-column token as ChatPane's composer wrapper — one width authority,
@@ -1585,6 +1587,7 @@ export function Timeline({
             <TurnFooter {...(models ? { models } : {})} turn={turn} />
           </section>
         ))}
+        {children}
       </div>
     </div>
   );

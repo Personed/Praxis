@@ -61,11 +61,29 @@ function expectNoChecklistControl() {
 }
 
 describe("1:1 session top bar responsive (L3c)", () => {
+  it("exposes direct tools only when the header has space", async () => {
+    const user = userEvent.setup();
+    const onSelectTool = vi.fn();
+    const props = {
+      inspectorOpen: true,
+      activeTool: "plan",
+      onSelectTool,
+      onToggleInspector: vi.fn(),
+    };
+    const { rerender } = render(<HeaderActions {...props} tier="lg" />);
+    expect(screen.getByRole("button", { name: "Plan" }).getAttribute("aria-pressed")).toBe("true");
+    await user.click(screen.getByRole("button", { name: "Terminal" }));
+    expect(onSelectTool).toHaveBeenCalledWith("terminal");
+    rerender(<HeaderActions {...props} tier="sm" />);
+    expect(screen.queryByRole("button", { name: "Terminal" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide right sidebar" })).toBeTruthy();
+  });
+
   it("lg: truncated title with a tooltip and the sidebar icon button", () => {
     renderBar("lg");
     const title = screen.getByTestId("session-title-trigger");
     expect(title.getAttribute("title")).toBe(SESSION.title);
-    expect(title.className).toContain("max-w-44");
+    expect(title.className).toContain("max-w-72");
     expect(screen.getByTestId("session-title-text").classList.contains("truncate")).toBe(true);
     expect(screen.queryByRole("button", { name: "Environment" })).toBeNull();
     expect(screen.getByRole("button", { name: "Show right sidebar" })).toBeTruthy();

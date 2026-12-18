@@ -7,6 +7,8 @@
   "files.noWorkspace": "No workspace",
   "files.noMatches": "No matches",
   "files.resizeTree": "Resize file tree",
+  "files.related": "Related file",
+  "files.matchedName": "Same directory · matched by filename",
   "files.unsavedChanges": "Unsaved changes",
   "files.options": "File options",
   "files.copyPath": "Copy Path",

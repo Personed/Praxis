@@ -239,7 +239,7 @@ describe("message cards", () => {
     expect(await screen.findByText("app.ts")).toBeTruthy();
   });
 
-  it("places conversation timestamps in the incoming header and outgoing footer", () => {
+  it("uses a neutral outgoing bubble and keeps timestamps in the incoming header and outgoing footer", () => {
     const { container } = render(
       <>
         <MessageBlock content="Incoming" createdAt={0} messageId="a" messageRole="assistant" />
@@ -252,7 +252,7 @@ describe("message cards", () => {
     expect(time?.textContent).toMatch(/\d:\d{2}/);
     expect(outgoing?.getAttribute("data-align")).toBe("end");
     expect(outgoing?.querySelector('[data-slot="bubble"]')?.getAttribute("data-variant")).toBe(
-      "default",
+      "secondary",
     );
     expect(outgoing?.querySelector('[data-slot="message-footer"]')?.textContent).toBe(
       time?.textContent,

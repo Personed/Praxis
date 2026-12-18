@@ -309,6 +309,55 @@
   ],
   "parse": [
     {
+      "name": "valid chat layout on first suggestion",
+      "input": "[{\"label\": \"Review\", \"prompt\": \"Review the changes.\", \"ui\": {\"version\": 1, \"surface\": \"chat\", \"blocks\": [\"tests\", \"changes\"]}}]",
+      "expected": [
+        {
+          "id": "suggestion-1",
+          "label": "Review",
+          "prompt": "Review the changes.",
+          "ui": {
+            "version": 1,
+            "surface": "chat",
+            "blocks": ["tests", "changes"]
+          }
+        }
+      ]
+    },
+    {
+      "name": "unexpected action keeps the prompt only",
+      "input": "[{\"label\": \"Review\", \"prompt\": \"Review the changes.\", \"ui\": {\"version\": 1, \"surface\": \"chat\", \"blocks\": [\"tests\", \"changes\"], \"action\": \"run\"}}]",
+      "expected": [
+        {
+          "id": "suggestion-1",
+          "label": "Review",
+          "prompt": "Review the changes."
+        }
+      ]
+    },
+    {
+      "name": "duplicate module is ignored",
+      "input": "[{\"label\": \"Review\", \"prompt\": \"Review the changes.\", \"ui\": {\"version\": 1, \"surface\": \"chat\", \"blocks\": [\"tests\", \"tests\"]}}]",
+      "expected": [
+        {
+          "id": "suggestion-1",
+          "label": "Review",
+          "prompt": "Review the changes."
+        }
+      ]
+    },
+    {
+      "name": "wrong surface is ignored",
+      "input": "[{\"label\": \"Review\", \"prompt\": \"Review the changes.\", \"ui\": {\"version\": 1, \"surface\": \"terminal\", \"blocks\": [\"tests\", \"changes\"]}}]",
+      "expected": [
+        {
+          "id": "suggestion-1",
+          "label": "Review",
+          "prompt": "Review the changes."
+        }
+      ]
+    },
+    {
       "name": "valid plain array normalizes whitespace and assigns ids",
       "input": "[{\"label\":\"  Review\\n changes  \",\"prompt\":\"  Review the diff carefully.  \"},{\"label\":\"Run tests\",\"prompt\":\"Run the focused tests\"}]",
       "expected": [

@@ -2,7 +2,9 @@ import { IconLayoutList } from "@tabler/icons-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FilesChangeEvent, PlanRef } from "../../../../shared/contracts";
 import { EmptyState } from "../../components/ui/Panel";
+import { usePortuguese } from "../../lib/uiLocale";
 import { MarkdownMessage } from "../agent/MarkdownMessage";
+import { ContextModules } from "../contextual/ContextModules";
 import { PlanAcceptanceCriteria } from "./PlanAcceptanceCriteria";
 
 const WORKSPACE_REVISION_RECHECK_MS = 5_000;
@@ -22,6 +24,7 @@ export const PlanPanel = memo(function PlanPanel({
   sessionCwd?: string | undefined;
   active?: boolean;
 }) {
+  const pt = usePortuguese();
   const revisionRequestId = useRef(0);
   const revisionRequestInFlight = useRef(false);
   const evidenceRunIds = useMemo(() => {
@@ -152,13 +155,19 @@ export const PlanPanel = memo(function PlanPanel({
   if (!plan) {
     return (
       <EmptyState
-        description="Plan Mode writes a plan here for you to review."
-        hint="No plan yet"
+        description={
+          pt
+            ? "O modo de planejamento exibe aqui o plano para revisão."
+            : "Plan Mode writes a plan here for you to review."
+        }
+        hint={pt ? "Nenhum plano ainda" : "No plan yet"}
         icon={<IconLayoutList size={22} stroke={1.4} />}
       />
     );
   }
 
+  const done = plan.todos.filter((todo) => todo.status === "completed").length;
+  const next = plan.todos.find((todo) => todo.status === "pending");
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-10 shrink-0 items-center border-hairline border-b px-[clamp(1.5rem,6%,4rem)]">
@@ -170,10 +179,41 @@ export const PlanPanel = memo(function PlanPanel({
       </div>
 
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-[clamp(1.5rem,6%,4rem)] py-7">
-        <div className="mx-auto w-full max-w-[760px] space-y-8">
-          <h1 className="font-bold text-[2rem] text-fg leading-tight tracking-[-0.03em]">
+        <div className="mx-auto w-full max-w-[760px] space-y-5">
+          <h1 className="font-bold text-[clamp(1.25rem,2vw,1.75rem)] text-fg leading-tight tracking-[-0.03em]">
             {plan.title}
           </h1>
+          {plan.todos.length > 0 ? (
+            <ContextModules
+              surface="plan"
+              scope={plan.workspaceId}
+              items={[
+                {
+                  id: "progress",
+                  icon: <IconLayoutList size={16} />,
+                  title: pt
+                    ? `Tarefas concluídas · ${done}/${plan.todos.length}`
+                    : `Tasks completed · ${done}/${plan.todos.length}`,
+                  source: pt ? "Lista de tarefas do plano" : "Plan task list",
+                  body: (
+                    <div className="space-y-2">
+                      <progress
+                        className="block h-1.5 w-full accent-accent"
+                        aria-label={pt ? "Tarefas concluídas" : "Tasks completed"}
+                        value={done}
+                        max={plan.todos.length}
+                      />
+                      {next ? (
+                        <p className="line-clamp-2">
+                          {pt ? "A seguir" : "Up next"} · {next.content}
+                        </p>
+                      ) : null}
+                    </div>
+                  ),
+                },
+              ]}
+            />
+          ) : null}
           <MarkdownMessage className="modus-plan-markdown" content={plan.content} />
           {plan.spec ? (
             <PlanAcceptanceCriteria

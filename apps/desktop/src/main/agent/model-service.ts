@@ -14,6 +14,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { app } from "electron";
 import bundledCatalogJson from "../../../../../catalog/models.json";
+import subqProvider from "../../../../../catalog/subq.json";
 import type {
   ConfigureProviderInput,
   CustomProviderConfig,
@@ -147,6 +148,7 @@ const DEFAULT_PROVIDER_ORDER = [
   "cloudflare-ai-gateway",
   "opencode",
   "opencode-go",
+  "subq",
 ];
 // OpenAI and Anthropic JS SDKs are both Stainless-generated and stamp every
 // request with these fingerprint headers. We blank them (and the SDK User-Agent)
@@ -447,12 +449,14 @@ function catalogPath(): string {
 function catalogProviderConfigs(
   modelRegistry: ModelRegistry,
   catalog: ModelCatalog,
+  modelsJson: CustomModelsJson,
 ): Array<[string, ProviderConfigInput]> {
   return catalogProviderConfigsFor(
     ModelRegistry.inMemory(modelRegistry.authStorage).getAll(),
     modelRegistry.authStorage.getOAuthProviders(),
     catalog,
     getProviderConfig,
+    modelsJson,
   );
 }
 
@@ -461,14 +465,17 @@ export function catalogProviderConfigsFor(
   oauthProviderList: ReturnType<ModelRegistry["authStorage"]["getOAuthProviders"]>,
   catalog: ModelCatalog,
   localConfig: (provider: string) => ProviderConfigRow | undefined,
+  modelsJson: CustomModelsJson = {},
 ): Array<[string, ProviderConfigInput]> {
   const bundledProviders = new Set(bundledModels.map((model) => model.provider));
   const supportedApis = new Set(bundledModels.map((model) => model.api));
   const oauthProviders = new Map(oauthProviderList.map(({ id, ...provider }) => [id, provider]));
 
-  return Object.entries(catalog.providers).flatMap(([provider, models]) => {
+  const entries = Object.entries(catalog.providers);
+  const configs = entries.flatMap<[string, ProviderConfigInput]>(([provider, models]) => {
+    if (provider === "subq" || !bundledProviders.has(provider)) return [];
     const local = localConfig(provider);
-    if (!bundledProviders.has(provider) || local?.source === "custom") return [];
+    if (local?.source === "custom") return [];
     const supported = models.filter((model) => supportedApis.has(model.api));
     const baseUrl = supported.find((model) => model.baseUrl)?.baseUrl;
     if (!baseUrl) return [];
@@ -506,21 +513,46 @@ export function catalogProviderConfigsFor(
               ...(model.compat ? { compat: model.compat as RegisteredModel["compat"] } : {}),
             }),
           ),
-          ...(local?.base_url ? { baseUrl: local.base_url } : {}),
-          ...(local?.api ? { api: local.api } : {}),
-          ...(local?.headers_json
-            ? { headers: parseJson<Record<string, string>>(local.headers_json, {}) }
-            : {}),
-          ...(local ? { authHeader: Boolean(local.auth_header) } : {}),
+          ...providerOverrides(local),
         },
       ],
     ];
   });
+
+  // The pinned Pi SDK has the Chat Completions driver but no SubQ catalog.
+  // Keep the endpoint and key reference together across remote catalog refreshes.
+  const local = localConfig("subq");
+  if (local?.source !== "custom" && !modelsJson.providers?.subq?.models?.length) {
+    configs.push([
+      "subq",
+      {
+        ...subqProvider,
+        models: subqProvider.models as RegisteredModel[],
+        ...providerOverrides(local),
+      },
+    ]);
+  }
+  return configs;
 }
 
-function applyModelCatalog(modelRegistry: ModelRegistry, catalog: ModelCatalog): void {
+function providerOverrides(local: ProviderConfigRow | undefined): ProviderConfigInput {
+  return {
+    ...(local?.base_url ? { baseUrl: local.base_url } : {}),
+    ...(local?.api ? { api: local.api } : {}),
+    ...(local?.headers_json
+      ? { headers: parseJson<Record<string, string>>(local.headers_json, {}) }
+      : {}),
+    ...(local ? { authHeader: Boolean(local.auth_header) } : {}),
+  };
+}
+
+function applyModelCatalog(
+  modelRegistry: ModelRegistry,
+  catalog: ModelCatalog,
+  modelsJson = readCustomModelsJson(),
+): void {
   assertNoNativeProviderCollisions(modelRegistry, catalog);
-  const providers = catalogProviderConfigs(modelRegistry, catalog);
+  const providers = catalogProviderConfigs(modelRegistry, catalog, modelsJson);
   const validationRegistry = ModelRegistry.inMemory(modelRegistry.authStorage);
   for (const [provider, config] of providers) validationRegistry.registerProvider(provider, config);
   const nextProviders = new Set(providers.map(([provider]) => provider));
@@ -538,7 +570,7 @@ function applyModelCatalog(modelRegistry: ModelRegistry, catalog: ModelCatalog):
 export function catalogReasoningCapabilitiesFor(catalog: ModelCatalog, providers: Set<string>) {
   return new Map(
     Object.entries(catalog.providers).flatMap(([provider, models]) =>
-      providers.has(provider)
+      provider !== "subq" && providers.has(provider)
         ? models.flatMap((model) =>
             model.reasoningCapability
               ? [[modelConfigId(provider, model.id), model.reasoningCapability] as const]
@@ -586,11 +618,11 @@ export function getModelRegistry(): ModelRegistry {
 }
 
 function refreshRegistry(): ModelRegistry {
-  migrateCustomProviderRuntimeConfig();
+  const modelsJson = migrateCustomProviderRuntimeConfig();
   const modelRegistry = getModelRegistry();
   modelRegistry.authStorage.reload();
   modelRegistry.refresh();
-  applyModelCatalog(modelRegistry, activeCatalog);
+  applyModelCatalog(modelRegistry, activeCatalog, modelsJson);
   return modelRegistry;
 }
 
@@ -2133,7 +2165,7 @@ function setProviderRuntimeConfig(provider: string, config: CustomProviderJson |
   writeFileSync(path, serializeCustomModelsJson(data), "utf-8");
 }
 
-function migrateCustomProviderRuntimeConfig(): void {
+function migrateCustomProviderRuntimeConfig(): CustomModelsJson {
   const path = modelsPath();
   let content: string | undefined;
   try {
@@ -2147,6 +2179,7 @@ function migrateCustomProviderRuntimeConfig(): void {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, serializeCustomModelsJson(data), "utf-8");
   }
+  return data;
 }
 
 /**
