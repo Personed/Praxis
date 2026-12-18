@@ -13,9 +13,13 @@ import {
  * backdrop, no blur, no OS material) and adds the faint tier, (d) the solid
  * fallback re-zeroes the new alphas last in the cascade.
  */
-const css = readFileSync(new URL("./tokens-new.css", import.meta.url), "utf8");
-const appCss = readFileSync(new URL("./app.css", import.meta.url), "utf8");
-const mainTsx = readFileSync(new URL("../main.tsx", import.meta.url), "utf8");
+// Git may check out CRLF on Windows. Compare the same source blocks on every runner.
+function readSource(path: string) {
+  return readFileSync(new URL(path, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+}
+const css = readSource("./tokens-new.css");
+const appCss = readSource("./app.css");
+const mainTsx = readSource("../main.tsx");
 
 type Rgb = [number, number, number];
 type Theme = "dark" | "light";

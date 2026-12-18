@@ -295,17 +295,6 @@
   border-bottom: 1px solid var(--color-hairline);
   background: var(--color-canvas);
 }
-:root[data-ui="new"]
-  .app-shell:not(.with-window-controls)
-  .surface-main
-  > header:has([data-session-title]),
-:root[data-ui="new"]
-  .app-shell
-  .app-layout-row:has(.inspector-surface)
-  .surface-main
-  > header:has([data-session-title]) {
-  padding-inline-end: 16px;
-}
 :root[data-ui="new"] .app-shell .surface-main > header > .session-heading {
   left: 22px;
   justify-content: start;

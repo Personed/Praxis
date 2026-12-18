@@ -48,6 +48,7 @@ jobs:
           apps/desktop/src/renderer/src/features/settings/appearance.test.tsx
           apps/desktop/src/renderer/src/features/settings/model-provider.test.tsx
           apps/desktop/src/renderer/src/components/shell/AppSidebar.test.tsx
+          apps/desktop/src/renderer/src/components/shell/WindowControls.test.tsx
           apps/desktop/src/renderer/src/components/shell/shellLayout.contract.test.tsx
           apps/desktop/src/renderer/src/styles/tokensNew.test.ts
           apps/desktop/src/renderer/src/styles/mixedLabels.test.ts

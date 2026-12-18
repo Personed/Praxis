@@ -1444,7 +1444,7 @@ export function App() {
                               ? "hidden"
                               : "toolbar-row relative z-10 flex shrink-0 items-center pl-1",
                             "app-drag",
-                            isTauriShell && !responsiveInspectorOpen && "pr-[138px]",
+                            isTauriShell && !responsiveInspectorOpen ? "pr-[138px]" : "pr-[16px]",
                           )}
                           {...dragRegionProps}
                         >
