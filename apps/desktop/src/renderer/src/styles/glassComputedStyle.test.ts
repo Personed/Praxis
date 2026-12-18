@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile, optimize } from "@tailwindcss/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CdpConnection } from "../../../sidecar/cdp-client";
 
 /**
  * D2 transparency modes, measured with real computed styles: app.css is built
@@ -211,16 +212,11 @@ const MEASURE = `(${(selectors: string[]) => {
 describe.skipIf(!CHROME)("D2 transparency modes in real computed styles (headless Chrome)", () => {
   const dir = mkdtempSync(join(tmpdir(), "modus-d2-glass-"));
   let browser: ReturnType<typeof spawn> | undefined;
-  let socket: WebSocket | undefined;
-  let nextId = 0;
-  type Response = { result?: { errorText?: string; result?: { value?: string } } };
-  const pending = new Map<number, (value: Response) => void>();
-  const send = (method: string, params: object = {}) =>
-    new Promise<Response>((resolve) => {
-      nextId += 1;
-      pending.set(nextId, resolve);
-      socket?.send(JSON.stringify({ id: nextId, method, params }));
-    });
+  let connection: CdpConnection;
+  let sessionId: string;
+  type Evaluation = { result: { value?: string } };
+  const send = <T = void>(method: string, params: Record<string, unknown> = {}) =>
+    connection.send<T>(method, params, sessionId);
 
   async function measure(
     theme: string,
@@ -251,7 +247,7 @@ describe.skipIf(!CHROME)("D2 transparency modes in real computed styles (headles
       nativeGlass: String(glass),
       transparency,
     })}); document.querySelector('.surface-main').style.width = '${mainWidth}px';`;
-    const response = await send("Runtime.evaluate", {
+    const response = await send<Evaluation>("Runtime.evaluate", {
       expression: `(async () => {
         ${root}
         // Measure the settled palette, including the Composer's existing transition.
@@ -262,7 +258,7 @@ describe.skipIf(!CHROME)("D2 transparency modes in real computed styles (headles
       awaitPromise: true,
       returnByValue: true,
     });
-    return JSON.parse(response.result?.result?.value ?? "{}") as Measured;
+    return JSON.parse(response.result.value ?? "{}") as Measured;
   }
 
   /** The panel-edge dividers and the focus ring as they are without glass. */
@@ -297,6 +293,9 @@ describe.skipIf(!CHROME)("D2 transparency modes in real computed styles (headles
         "--headless=new",
         "--no-sandbox",
         "--disable-gpu",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-background-networking",
         `--user-data-dir=${join(dir, "profile")}`,
         "--remote-debugging-port=0",
         "about:blank",
@@ -307,39 +306,38 @@ describe.skipIf(!CHROME)("D2 transparency modes in real computed styles (headles
       let log = "";
       browser?.stderr?.on("data", (chunk: Buffer) => {
         log += chunk.toString();
-        const match = log.match(/DevTools listening on (ws:\/\/\S+)/);
+        const match = log.match(/DevTools listening on (ws:\/\/\S+)\s/);
         if (match?.[1]) resolve(match[1]);
       });
+      browser?.once("error", reject);
       browser?.once("exit", () => reject(new Error(`Chrome exited: ${log}`)));
     });
-    const version = await (
-      await fetch(endpoint.replace(/^ws/, "http").replace(/\/devtools\/.*$/, "/json/list"))
-    ).json();
-    const target = (version as { type: string; webSocketDebuggerUrl: string }[]).find(
-      (t) => t.type === "page",
-    );
-    socket = new WebSocket(target?.webSocketDebuggerUrl ?? "");
-    await new Promise((resolve) => socket?.addEventListener("open", resolve));
-    socket.addEventListener("message", (event) => {
-      const message = JSON.parse(String(event.data));
-      pending.get(message.id)?.(message);
-      pending.delete(message.id);
+    // Chrome can replace its startup tab between /json/list and the WebSocket handshake.
+    // Own the fixture target and let the sidecar client reject disconnected requests.
+    connection = await CdpConnection.connect(endpoint);
+    const { targetId } = await connection.send<{ targetId: string }>("Target.createTarget", {
+      url: "about:blank",
     });
+    const session = await connection.send<{ sessionId: string }>("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    });
+    sessionId = session.sessionId;
     await send("Page.enable");
     // Headless pages are never focused; focus-visible needs a focused page.
     await send("Emulation.setFocusEmulationEnabled", { enabled: true });
     const url = pathToFileURL(page).href;
-    const navigation = await send("Page.navigate", { url });
-    if (navigation.result?.errorText) {
-      throw new Error(`Glass fixture navigation failed: ${navigation.result.errorText}`);
+    const navigation = await send<{ errorText?: string }>("Page.navigate", { url });
+    if (navigation.errorText) {
+      throw new Error(`Glass fixture navigation failed: ${navigation.errorText}`);
     }
     let loaded = false;
     for (let tries = 0; tries < 100; tries += 1) {
-      const ready = await send("Runtime.evaluate", {
+      const ready = await send<Evaluation>("Runtime.evaluate", {
         expression: `JSON.stringify(location.href === ${JSON.stringify(url)} && document.readyState === "complete" && document.querySelector('.surface-main') !== null)`,
         returnByValue: true,
       });
-      if (ready.result?.result?.value === "true") {
+      if (ready.result.value === "true") {
         loaded = true;
         break;
       }
@@ -349,15 +347,16 @@ describe.skipIf(!CHROME)("D2 transparency modes in real computed styles (headles
   }, 30_000);
 
   afterAll(async () => {
-    if (browser && browser.exitCode === null) {
+    if (browser?.pid && browser.exitCode === null && browser.signalCode === null) {
       const exited = new Promise((resolve) => browser?.once("exit", resolve));
-      // Browser.close shuts every Chrome child down before the main process exits.
-      void send("Browser.close");
+      // Chrome may close the socket before replying to Browser.close.
+      if (connection) void connection.send("Browser.close").catch(() => undefined);
+      else browser.kill();
       const timer = setTimeout(() => browser?.kill("SIGKILL"), 5_000);
       await exited;
       clearTimeout(timer);
     }
-    socket?.close();
+    connection?.close();
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
