@@ -5,6 +5,7 @@ import {
   IconFolder,
   IconFolderPlus,
   IconGitBranch,
+  IconHistory,
 } from "@tabler/icons-react";
 import { AnimatePresence, domMax, LazyMotion, m, useReducedMotion } from "motion/react";
 import {
@@ -57,6 +58,7 @@ import {
 import { TopBar } from "../components/shell/TopBar";
 import { WindowControls } from "../components/shell/WindowControls";
 import { ImageViewerProvider } from "../components/ui/ImageViewer";
+import { ModusBot } from "../components/ui/ModusBot";
 import { ModusLoadingFallback } from "../components/ui/ModusLoadingMark";
 import { NativeSurfaceProvider } from "../components/ui/nativeSurface";
 import { TooltipProvider } from "../components/ui/Tooltip";
@@ -78,6 +80,7 @@ import { AutomationsPage } from "../features/automations/AutomationsPage";
 import { type ComposerDraft, createEmptyComposerDraft } from "../features/composer/Composer";
 import { contextItemKey } from "../features/composer/composerTokens";
 import { HomeComposer } from "../features/composer/HomeComposer";
+import { ContextModules } from "../features/contextual/ContextModules";
 import { BranchSwitcher } from "../features/git/BranchSwitcher";
 import { HomeStage } from "../features/home/HomeStage";
 import { INSPECTOR_MIN_WIDTH } from "../features/inspector/inspector-layout";
@@ -104,6 +107,7 @@ import { describeAgentError } from "../lib/agentErrors";
 import { cn } from "../lib/cn";
 import { motionOffset, reducedSwapFade, swapTransition, tween } from "../lib/motion";
 import { useShellText } from "../lib/shellText";
+import { formatUiRelativeTime } from "../lib/uiIntl";
 import { useGitBranch } from "../lib/useGitBranch";
 import { TOP_BAR_BREAKPOINTS, useWidthTier } from "../lib/useWidthTier";
 import { beginInitialAppHydration, type InitialAppHydration } from "./initial-hydration";
@@ -230,7 +234,7 @@ export function App() {
   }, [sidebarOpen]);
   const [sidebarWidth, setSidebarWidth] = useState(300);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [inspectorWidth, setInspectorWidth] = useState(384);
+  const [inspectorWidth, setInspectorWidth] = useState(448);
   const [inspectorTab, setInspectorTab] = useState("changes");
   const [filesRevealPath, setFilesRevealPath] = useState<string | undefined>();
   const [filesRevealLine, setFilesRevealLine] = useState<
@@ -1090,6 +1094,15 @@ export function App() {
     window.modus?.agents.migratedTranscript,
   );
   const isHomeStage = primaryNavigation.active === "direct-messages" && !visibleSession;
+  const homeText = useShellText();
+  const recentSession = useMemo(() => {
+    if (!isHomeStage || !activeWorkspace || activeWorkspace.inbox) return undefined;
+    return rootSessions.reduce<AgentSessionInfo | undefined>((last, item) => {
+      if (item.workspaceId !== activeWorkspace.id || item.kind === "group_member" || item.readOnly)
+        return last;
+      return !last || item.updatedAt > last.updatedAt ? item : last;
+    }, undefined);
+  }, [isHomeStage, activeWorkspace, rootSessions]);
   const isMac = window.modus?.app.platform === "darwin";
   const dragRegionProps = { "data-tauri-drag-region": "deep" } as const;
   const toggleSidebar = useCallback(() => {
@@ -1116,13 +1129,18 @@ export function App() {
   // accounted for. Until the row is measured, allow the panels' own caps.
   // sidebarOpen = pinned open (300px, in the layout); unpinned = 60px hover rail.
   // A pinned sidebar that would crush main falls back to the rail.
+  const showInspectorForRoute = primaryNavigation.active === "direct-messages" && hasSession;
+  const inspectorRequested = showInspectorForRoute && inspectorOpen;
   const sidebarFits =
     layoutWidth === 0 ||
-    layoutWidth >= appSidebarReservedWidth(true) + MAIN_MIN_WIDTH + WORKSPACE_GUTTER * 3;
+    layoutWidth >=
+      appSidebarReservedWidth(true) +
+        MAIN_MIN_WIDTH +
+        WORKSPACE_GUTTER * 3 +
+        (inspectorRequested ? INSPECTOR_MIN_WIDTH + WORKSPACE_GUTTER : 0);
   const responsiveSidebarOpen = sidebarOpen && sidebarFits;
   const sidebarSpace = appSidebarReservedWidth(responsiveSidebarOpen);
-  const showInspectorForRoute = primaryNavigation.active === "direct-messages" && hasSession;
-  const inspectorSpace = showInspectorForRoute && inspectorOpen ? inspectorWidth : 0;
+  const inspectorSpace = inspectorRequested ? inspectorWidth : 0;
   const workspaceChrome = WORKSPACE_GUTTER * (inspectorSpace > 0 ? 4 : 3);
   const mainSpace = MAIN_MIN_WIDTH + workspaceChrome;
   const inspectorFits =
@@ -1145,10 +1163,10 @@ export function App() {
     }
   }, [sidebarWidth, sidebarMaxWidth]);
   useEffect(() => {
-    if (inspectorWidth > inspectorMaxWidth) {
+    if (inspectorRequested && inspectorWidth > inspectorMaxWidth) {
       setInspectorWidth(inspectorMaxWidth);
     }
-  }, [inspectorWidth, inspectorMaxWidth]);
+  }, [inspectorRequested, inspectorWidth, inspectorMaxWidth]);
 
   const workspaceRoot = activeWorkspace?.rootPath;
   useEffect(() => {
@@ -1197,6 +1215,7 @@ export function App() {
 
   // `line` is optional (C2.1): every `onOpenFile(path)` caller is unchanged.
   const openWorkspaceFile = useCallback((path: string, line?: number) => {
+    setReviewCwd(undefined);
     setInspectorOpen(true);
     setInspectorTab("files");
     filesRevealKeyRef.current += 1;
@@ -1427,29 +1446,24 @@ export function App() {
                             isHomeStage
                               ? "hidden"
                               : "toolbar-row relative z-10 flex shrink-0 items-center pl-1",
-                            "app-drag pr-[138px]",
+                            "app-drag",
+                            isTauriShell && !responsiveInspectorOpen && "pr-[138px]",
                           )}
                           {...dragRegionProps}
                         >
-                          <div
-                            className="app-no-drag flex min-w-0 flex-1 items-center gap-1.5"
-                            data-tauri-drag-region="false"
-                          >
-                            {primaryNavigation.active === "direct-messages" && !visibleSession ? (
-                              <WorkspaceMenu
-                                activeWorkspace={activeWorkspace}
-                                workspaces={workspaces}
-                                onSelect={openNewChat}
-                                onOpenFolder={() => void openWorkspace()}
-                                triggerClassName="app-no-drag flex h-7 min-w-0 max-w-[190px] items-center gap-1.5 rounded-md px-2 text-xs text-fg-subtle transition-colors hover:bg-hover hover:text-fg"
-                              />
-                            ) : null}
-                          </div>
                           {visibleSession ? (
                             <div
                               className={cn(
                                 "pointer-events-none absolute inset-y-0 flex items-center justify-center",
-                                topBarTier === "sm" ? "right-[176px] left-12" : "inset-x-[176px]",
+                                isTauriShell && !responsiveInspectorOpen
+                                  ? topBarTier === "lg"
+                                    ? "left-12 right-[334px]"
+                                    : "left-12 right-[192px]"
+                                  : topBarTier === "sm"
+                                    ? "right-14 left-12"
+                                    : topBarTier === "lg"
+                                      ? "inset-x-[204px]"
+                                      : "inset-x-[120px]",
                               )}
                             >
                               <div className="pointer-events-auto flex min-w-0 max-w-full">
@@ -1475,6 +1489,16 @@ export function App() {
                             <div className="pr-2">
                               <HeaderActions
                                 inspectorOpen={responsiveInspectorOpen}
+                                activeTool={inspectorTab}
+                                onSelectTool={
+                                  visibleSession
+                                    ? (tool) => {
+                                        setReviewCwd(undefined);
+                                        setInspectorTab(tool);
+                                        setInspectorOpen(true);
+                                      }
+                                    : undefined
+                                }
                                 onToggleInspector={() => setInspectorOpen((open) => !open)}
                                 tier={topBarTier}
                               />
@@ -1601,6 +1625,19 @@ export function App() {
                                 className="home-stage-composer pointer-events-auto relative z-10"
                                 data-home-composer
                               >
+                                <div className="home-intro mb-5 flex flex-col items-center gap-2">
+                                  <ModusBot className="size-14" motionScale={0.45} />
+                                  <h1 className="text-center text-2xl font-semibold tracking-tight text-fg">
+                                    {homeText("shell.homeTitle")}
+                                  </h1>
+                                  <WorkspaceMenu
+                                    activeWorkspace={activeWorkspace}
+                                    workspaces={workspaces}
+                                    onSelect={openNewChat}
+                                    onOpenFolder={() => void openWorkspace()}
+                                    triggerClassName="app-no-drag flex h-7 min-w-0 max-w-[240px] items-center gap-1.5 rounded-md px-2 text-sm text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+                                  />
+                                </div>
                                 <HomeComposer
                                   canSubmit={canCreateSession}
                                   contextItems={heroContextItems}
@@ -1644,6 +1681,34 @@ export function App() {
                                   }
                                   workspaceId={activeWorkspace?.id}
                                 />
+                                {recentSession && activeWorkspace ? (
+                                  <div className="home-resume mt-4">
+                                    <ContextModules
+                                      surface="home"
+                                      scope={activeWorkspace.id}
+                                      items={[
+                                        {
+                                          id: "resume",
+                                          title: homeText("shell.resumeChat"),
+                                          icon: <IconHistory size={16} />,
+                                          source: formatUiRelativeTime(
+                                            Date.now() - Date.parse(recentSession.updatedAt),
+                                            { maxUnit: "day" },
+                                          ),
+                                          body: (
+                                            <button
+                                              type="button"
+                                              className="block w-full truncate rounded-md text-left text-sm hover:underline"
+                                              onClick={() => selectSession(recentSession)}
+                                            >
+                                              {recentSession.title}
+                                            </button>
+                                          ),
+                                        },
+                                      ]}
+                                    />
+                                  </div>
+                                ) : null}
                               </div>
                             </m.div>
                           )}

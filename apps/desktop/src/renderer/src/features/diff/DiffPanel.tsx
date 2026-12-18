@@ -46,6 +46,8 @@ import { CollapsibleMotion } from "../../components/ui/CollapsibleMotion";
 import { EmptyState } from "../../components/ui/Panel";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { cn } from "../../lib/cn";
+import { usePortuguese } from "../../lib/uiLocale";
+import { ContextModules } from "../contextual/ContextModules";
 import { materialIconForFile } from "../files/fileIcons";
 import { BranchSwitcher } from "../git/BranchSwitcher";
 import { CommitDialog } from "./CommitDialog";
@@ -102,7 +104,16 @@ const EMPTY_REVIEW: DiffReviewReady = {
   totals: { added: 0, removed: 0, fileCount: 0 },
 };
 
+const PT_SCOPE: Record<ChangeScope, string> = {
+  unstaged: "Não preparadas",
+  staged: "Preparadas",
+  commit: "Commit",
+  branch: "Branch",
+  "last-turn": "Última execução",
+  "all-commits": "Todos os commits",
+};
 export function DiffPanel({ cwd, sessionId, workspaceId }: DiffPanelProps) {
+  const pt = usePortuguese();
   const [storedScope, setScope] = usePersistentState<string>("modus.changes.scope", "unstaged");
   const scope: ChangeScope = isChangeScope(storedScope) ? storedScope : "unstaged";
   const [layout, setLayout] = usePersistentState<"split" | "unified">(
@@ -329,6 +340,16 @@ export function DiffPanel({ cwd, sessionId, workspaceId }: DiffPanelProps) {
 
   const history = scope === "all-commits";
   const scopeFiles = review.files;
+  const largestChange = useMemo(
+    () =>
+      scopeFiles.reduce<ReviewFile | undefined>((largest, file) => {
+        if (file.binary || file.added + file.removed === 0) return largest;
+        return !largest || file.added + file.removed > largest.added + largest.removed
+          ? file
+          : largest;
+      }, undefined),
+    [scopeFiles],
+  );
   const statsByPath = useMemo(
     () => new Map(review.files.map((file) => [file.path, file])),
     [review.files],
@@ -491,6 +512,40 @@ export function DiffPanel({ cwd, sessionId, workspaceId }: DiffPanelProps) {
         </ReviewToolbar>
       ) : null}
 
+      {workspaceId &&
+      activeCwd &&
+      isRepository &&
+      !history &&
+      !reviewLoading &&
+      !reviewUnavailable &&
+      count > 1 &&
+      largestChange ? (
+        <div className="shrink-0 px-3 pt-2">
+          <ContextModules
+            scope={workspaceId}
+            surface="git"
+            items={[
+              {
+                id: "review",
+                title: pt ? "Arquivo com mais linhas alteradas" : "Most changed lines",
+                icon: <IconGitBranch size={16} />,
+                source: pt
+                  ? `Git · ${PT_SCOPE[scope]} · ${count} arquivos`
+                  : `Git · ${SCOPE_META[scope].label} · ${count} files`,
+                body: (
+                  <div className="flex items-center gap-2 font-mono">
+                    <span className="min-w-0 flex-1 truncate" title={largestChange.path}>
+                      {largestChange.path}
+                    </span>
+                    <span className="text-success">+{largestChange.added}</span>
+                    <span className="text-danger">−{largestChange.removed}</span>
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </div>
+      ) : null}
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto py-1" ref={scrollRef}>
         {actionError ? (
           <button
@@ -864,17 +919,18 @@ function ReviewToolbar({
   onBackToMain(): void;
   children: ReactNode;
 }) {
+  const pt = usePortuguese();
   const availableBranches = [...branches.local, ...branches.remote].filter((item) => !item.current);
   const selectedCommitLabel = commits.find((item) => item.hash === selectedCommit)?.shortHash;
   return (
     <div
-      aria-label="Git review toolbar"
-      className="toolbar-row flex shrink-0 items-center gap-2 border-hairline-soft border-b px-3"
+      aria-label={pt ? "Revisão do Git" : "Git review toolbar"}
+      className="flex min-h-[var(--space-native-titlebar)] shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-hairline-soft border-b px-2 py-1"
       role="toolbar"
     >
       <Menu.Root>
         <Menu.Trigger className="flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-fg text-sm outline-none transition-colors hover:bg-hover data-popup-open:bg-hover">
-          <span>{SCOPE_META[scope].label}</span>
+          <span>{pt ? PT_SCOPE[scope] : SCOPE_META[scope].label}</span>
           <span className="rounded-full bg-chip px-1.5 py-px text-2xs text-fg-muted tabular-nums">
             {count}
           </span>
@@ -885,10 +941,10 @@ function ReviewToolbar({
           <Menu.Positioner align="start" side="bottom" sideOffset={6}>
             <Menu.Popup className="origin-(--transform-origin) min-w-[170px] popup-chrome popup-motion p-1">
               <MenuChoice checked={scope === "unstaged"} onClick={() => onScope("unstaged")}>
-                Unstaged
+                {pt ? PT_SCOPE.unstaged : "Unstaged"}
               </MenuChoice>
               <MenuChoice checked={scope === "staged"} onClick={() => onScope("staged")}>
-                Staged
+                {pt ? PT_SCOPE.staged : "Staged"}
               </MenuChoice>
               <ScopeSubmenu
                 label="Commit"
@@ -910,7 +966,7 @@ function ReviewToolbar({
                     </MenuChoice>
                   ))
                 ) : (
-                  <MenuEmpty>No commits</MenuEmpty>
+                  <MenuEmpty>{pt ? "Nenhum commit" : "No commits"}</MenuEmpty>
                 )}
               </ScopeSubmenu>
               <ScopeSubmenu
@@ -926,15 +982,15 @@ function ReviewToolbar({
                     selected={scope === "branch" ? selectedBase : undefined}
                   />
                 ) : (
-                  <MenuEmpty>No other branches</MenuEmpty>
+                  <MenuEmpty>{pt ? "Nenhuma outra branch" : "No other branches"}</MenuEmpty>
                 )}
               </ScopeSubmenu>
               <MenuChoice checked={scope === "last-turn"} onClick={() => onScope("last-turn")}>
-                Last Turn
+                {pt ? PT_SCOPE["last-turn"] : "Last Turn"}
               </MenuChoice>
               <div className="my-1 h-px bg-hairline" />
               <MenuChoice checked={scope === "all-commits"} onClick={() => onScope("all-commits")}>
-                All commits
+                {pt ? PT_SCOPE["all-commits"] : "All commits"}
               </MenuChoice>
             </Menu.Popup>
           </Menu.Positioner>
@@ -954,7 +1010,7 @@ function ReviewToolbar({
         onAfterSwitch={onRefresh}
         onError={onError}
         onWorktreeBranch={onWorktreeBranch}
-        triggerClassName="ml-1 flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm outline-none transition-colors hover:bg-hover data-popup-open:bg-hover"
+        triggerClassName="ml-1 flex min-w-20 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-sm outline-none transition-colors hover:bg-hover data-popup-open:bg-hover"
       >
         <IconGitBranch className="toolbar-icon shrink-0" size={16} stroke={1.7} />
         <span className="max-w-[150px] truncate text-fg">{branch ?? "detached"}</span>
@@ -972,10 +1028,30 @@ function ReviewToolbar({
           </button>
         </span>
       ) : null}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
-        <Tooltip content={treeView ? "View as list" : "View as tree"} side="bottom" sideOffset={6}>
+      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
+        <Tooltip
+          content={
+            pt
+              ? treeView
+                ? "Ver como lista"
+                : "Ver como árvore"
+              : treeView
+                ? "View as list"
+                : "View as tree"
+          }
+          side="bottom"
+          sideOffset={6}
+        >
           <button
-            aria-label={treeView ? "View as list" : "View as tree"}
+            aria-label={
+              pt
+                ? treeView
+                  ? "Ver como lista"
+                  : "Ver como árvore"
+                : treeView
+                  ? "View as list"
+                  : "View as tree"
+            }
             aria-pressed={treeView}
             className="toolbar-icon-button flex items-center justify-center rounded-md transition-colors hover:bg-hover"
             onClick={onToggleTree}
@@ -989,9 +1065,13 @@ function ReviewToolbar({
           </button>
         </Tooltip>
         <CommitLauncher cwd={cwd} onRefresh={onRefresh} status={status} />
-        <Tooltip content="Refresh changes" side="bottom" sideOffset={6}>
+        <Tooltip
+          content={pt ? "Atualizar alterações" : "Refresh changes"}
+          side="bottom"
+          sideOffset={6}
+        >
           <button
-            aria-label="Refresh changes"
+            aria-label={pt ? "Atualizar alterações" : "Refresh changes"}
             className="toolbar-icon-button flex items-center justify-center rounded-md transition-colors hover:bg-hover"
             onClick={onRefresh}
             type="button"
@@ -1019,6 +1099,7 @@ const CommitLauncher = memo(function CommitLauncher({
   onRefresh(): void | Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const pt = usePortuguese();
   const ahead = status?.ahead ?? 0;
   return (
     <>
@@ -1029,7 +1110,8 @@ const CommitLauncher = memo(function CommitLauncher({
         type="button"
       >
         <IconGitCommit className="toolbar-icon" size={17} stroke={1.7} />
-        Commit or push{ahead ? ` ${ahead}` : ""}
+        {pt ? "Commit ou push" : "Commit or push"}
+        {ahead ? ` ${ahead}` : ""}
       </button>
       <CommitDialog
         cwd={cwd}

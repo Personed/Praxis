@@ -48,6 +48,7 @@ export function HomeComposer({
     <div className="flex min-w-0 flex-col gap-3">
       <Composer
         {...rest}
+        placeholder={t("shell.homePrompt")}
         contextItems={contextItems}
         {...(draft === undefined ? {} : { draft })}
         {...(onDraftChange ? { onDraftChange } : {})}

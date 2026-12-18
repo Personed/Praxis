@@ -51,6 +51,7 @@ import type { MentionEditorPart } from "../composer/MentionEditor";
 import { QueuedPromptStrip } from "../composer/QueuedPromptStrip";
 import { restoreQueuedToDraft } from "../composer/restoreQueued";
 import { useSessionComposerSelectors } from "../composer/SessionModelPicker";
+import { RunModules } from "../contextual/RunModules";
 import { SessionBranchPicker } from "../git/SessionBranchPicker";
 import { effectiveBuildStatus, normalizePlan } from "../plan/planState";
 import { QuestionsCard } from "../plan/QuestionsCard";
@@ -1539,7 +1540,26 @@ export function ChatPane({
               refreshStats();
             }}
             workspaceId={workspace?.id}
-          />
+          >
+            {!isLite &&
+            !hideComposer &&
+            !isRunning &&
+            !pendingPermission &&
+            !pendingQuestion &&
+            !reviewPlan &&
+            workspace?.id === session.workspaceId ? (
+              <RunModules
+                scope={session.workspaceId}
+                sessionId={sessionId}
+                events={stateAgentEvents}
+                layout={followupSuggestions[0]?.ui}
+                plan={latestPlan}
+                onOpenPlan={onOpenPlan}
+                onOpenFile={onOpenFile}
+                onReview={() => onOpenReview(activeCwd)}
+              />
+            ) : null}
+          </Timeline>
         </ChatViewport>
         {!hideComposer ? (
           <SubagentPreviewSheet
@@ -1710,10 +1730,12 @@ export function ChatPane({
                             ) : null}
                             {showChangesRail && workingStats ? (
                               <ChangesStrip
-                                onOpenFile={(path) =>
-                                  void window.modus.file
-                                    .open({ cwd: activeCwd, path })
-                                    .catch(() => {})
+                                onOpenFile={
+                                  onOpenFile ??
+                                  ((path) =>
+                                    void window.modus.file
+                                      .open({ cwd: activeCwd, path })
+                                      .catch(() => {}))
                                 }
                                 onReview={() => onOpenReview(activeCwd)}
                                 stats={workingStats}

@@ -144,6 +144,27 @@ fn suggestion_json(index: usize, label: &str, prompt: &str) -> Value {
     Value::Object(object)
 }
 
+/// Mirror the chat-only host catalog in shared/contextual-ui.ts.
+fn chat_layout(value: &Value) -> Option<Value> {
+    let layout = value.as_object()?;
+    if layout.len() != 3
+        || layout.get("version")?.as_f64()? != 1.0
+        || layout.get("surface")?.as_str()? != "chat"
+    {
+        return None;
+    }
+    let blocks = layout.get("blocks")?.as_array()?;
+    if !(1..=2).contains(&blocks.len())
+        || (blocks.len() == 2 && blocks[0] == blocks[1])
+        || !blocks
+            .iter()
+            .all(|id| matches!(id.as_str(), Some("tests" | "changes" | "plan")))
+    {
+        return None;
+    }
+    Some(json!({"version": 1, "surface": "chat", "blocks": blocks}))
+}
+
 /// Valid unique suggestions, capped for the composer; `None` when malformed.
 pub fn parse_conversation_suggestions(text: &str) -> Option<Vec<Value>> {
     let value = extract_json_array(text)?;
@@ -166,11 +187,13 @@ pub fn parse_conversation_suggestions(text: &str) -> Option<Vec<Value>> {
         if clean_label.is_empty() || clean_prompt.is_empty() || !seen.insert(clean_prompt.clone()) {
             return None;
         }
-        suggestions.push(suggestion_json(
-            suggestions.len() + 1,
-            &clean_label,
-            &clean_prompt,
-        ));
+        let mut suggestion = suggestion_json(suggestions.len() + 1, &clean_label, &clean_prompt);
+        if suggestions.is_empty() {
+            if let Some(layout) = object.get("ui").and_then(chat_layout) {
+                suggestion["ui"] = layout;
+            }
+        }
+        suggestions.push(suggestion);
     }
     (1..=4).contains(&suggestions.len()).then_some(suggestions)
 }

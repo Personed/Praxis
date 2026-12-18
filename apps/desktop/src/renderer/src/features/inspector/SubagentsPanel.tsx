@@ -17,11 +17,13 @@ import { lookupModel, modelIdentityLabel } from "../../lib/modelIdentity";
 import { tween } from "../../lib/motion";
 import { ICON, ICON_STROKE } from "../../lib/uiDensity";
 import { formatUiRelativeTime } from "../../lib/uiIntl";
+import { usePortuguese } from "../../lib/uiLocale";
 import type { AgentEventHub } from "../agent/agentEventHub";
 import { ChatPane } from "../agent/ChatPane";
 import { LineDelta } from "../agent/changes/ChangeStats";
 import { SubagentSettledDot } from "../agent/SubagentRow";
 import { isSubagentSessionLive } from "../agent/subagentUi";
+import { ContextModules } from "../contextual/ContextModules";
 import {
   normalizeSubagentWorktreePath,
   type SubagentWorktree,
@@ -76,6 +78,7 @@ export function SubagentsPanel({
   onOpenPlan,
   onPlanUpdated,
 }: SubagentsPanelProps) {
+  const pt = usePortuguese();
   const [view, setView] = useState<PanelView>("overview");
   const [query, setQuery] = useState("");
   const [worktreeBusy, setWorktreeBusy] = useState<string | undefined>();
@@ -250,6 +253,10 @@ export function SubagentsPanel({
     setView("detail");
   }
 
+  const attention = filteredSubagents.filter(
+    (session) =>
+      session.status === "blocked" || session.status === "failed" || session.status === "error",
+  );
   if (!parentSessionId || subagents.length === 0) {
     return (
       <EmptyState
@@ -354,17 +361,58 @@ export function SubagentsPanel({
           <input
             className="h-8 w-full rounded-md bg-fill pr-3 pl-8 text-sm outline-none transition-colors placeholder:text-fg-faint focus:bg-canvas"
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search subagents..."
+            placeholder={pt ? "Buscar subagentes…" : "Search subagents..."}
             value={query}
           />
         </label>
       </div>
 
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
+        {workspace && attention.length ? (
+          <div className="px-4 pb-2">
+            <ContextModules
+              surface="subagents"
+              scope={workspace.id}
+              items={[
+                {
+                  id: "attention",
+                  title: pt
+                    ? `Precisam de atenção · ${attention.length}`
+                    : `Needs attention · ${attention.length}`,
+                  icon: <IconGridDots size={16} />,
+                  source: pt
+                    ? "Estado dos subagentes nesta conversa"
+                    : "Subagent status in this conversation",
+                  body: attention.slice(0, 3).map((session) => (
+                    <button
+                      type="button"
+                      key={session.id}
+                      onClick={() => openDetail(session)}
+                      className="flex w-full items-center gap-2 rounded-md py-1 text-left hover:bg-hover"
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        {session.subagentTask || session.title}
+                      </span>
+                      <span className="shrink-0 text-danger">
+                        {session.status === "blocked"
+                          ? pt
+                            ? "Bloqueado"
+                            : "Blocked"
+                          : pt
+                            ? "Falhou"
+                            : "Failed"}
+                      </span>
+                    </button>
+                  )),
+                },
+              ]}
+            />
+          </div>
+        ) : null}
         {filteredSubagents.length === 0 ? (
           <EmptyState
             className="min-h-[220px]"
-            hint="No matching subagents"
+            hint={pt ? "Nenhum subagente encontrado" : "No matching subagents"}
             icon={<IconGridDots size={ICON.lg} stroke={ICON_STROKE.lg} />}
           />
         ) : (

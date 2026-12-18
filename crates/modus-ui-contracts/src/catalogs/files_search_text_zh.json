@@ -7,6 +7,8 @@
   "files.noWorkspace": "无工作区",
   "files.noMatches": "无匹配项",
   "files.resizeTree": "调整文件树大小",
+  "files.related": "相关文件",
+  "files.matchedName": "同一目录 · 按文件名匹配",
   "files.unsavedChanges": "未保存的更改",
   "files.options": "文件选项",
   "files.copyPath": "复制路径",

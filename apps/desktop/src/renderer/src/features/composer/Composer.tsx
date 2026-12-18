@@ -75,6 +75,7 @@ export const COMPOSER_RADIUS_CLASS = "rounded-composer";
 export const COMPOSER_SHELL_CLASS = cn("composer-glass", COMPOSER_RADIUS_CLASS);
 
 export type ComposerProps = {
+  placeholder?: string;
   model: string;
   models: ModelInfo[];
   contextItems: ContextItem[];
@@ -131,6 +132,7 @@ function resolveUpdate<T>(update: T | ((current: T) => T), current: T): T {
 }
 
 export function Composer({
+  placeholder,
   model,
   models,
   contextItems,
@@ -639,7 +641,7 @@ export function Composer({
                     aria-hidden
                     className="pointer-events-none absolute inset-x-0 top-0 text-md font-light text-fg-placeholder leading-normal"
                   >
-                    {t("shell.composerPlaceholder")}
+                    {placeholder ?? t("shell.composerPlaceholder")}
                   </div>
                 ) : null}
                 <MentionEditor
@@ -671,9 +673,21 @@ export function Composer({
               </div>
             }
             efforts={selectors?.efforts.map((option) => option.value) ?? []}
-            effortLabel={(value) =>
-              selectors?.efforts.find((option) => option.value === value)?.label ?? value
-            }
+            effortLabel={(value) => {
+              const label =
+                selectors?.efforts.find((option) => option.value === value)?.label ?? value;
+              if (label !== value) return label;
+              switch (value) {
+                case "low":
+                  return t("shell.effortLow");
+                case "medium":
+                  return t("shell.effortMedium");
+                case "high":
+                  return t("shell.effortHigh");
+                default:
+                  return label;
+              }
+            }}
             focusEditor={() => editorRef.current?.focus()}
             models={selectors ? promptBarModels : []}
             selectedModel={model}
