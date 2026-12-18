@@ -435,10 +435,15 @@ export async function reconcileReviewRuntimeLeases(input?: {
     | { value?: string }
     | undefined;
   const start = previous?.value ?? "";
+  // IPC may admit new reviews while an old RPC is outstanding. Restrict
+  // subsequent pages to rows visible before the first await.
+  const { through } = db
+    .prepare("select coalesce(max(rowid),0) as through from agent_review_runtime_provenance")
+    .get() as { through: number };
   const scanPage = db.prepare(
     `select review_id as reviewId, consumer_id as consumerId, operation_id as operationId
      from agent_review_runtime_provenance
-     where ${pendingRuntimeLeaseSql} and review_id > ? and (? is null or review_id <= ?)
+     where ${pendingRuntimeLeaseSql} and rowid <= ? and review_id > ? and (? is null or review_id <= ?)
      order by review_id limit ?`,
   );
   const ownerPids = db.prepare(
@@ -459,6 +464,7 @@ export async function reconcileReviewRuntimeLeases(input?: {
   while (result.scanned < maxRows && Date.now() < deadline) {
     const end = wrapped ? start : null;
     const rows = scanPage.all(
+      through,
       after,
       end,
       end,

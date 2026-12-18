@@ -221,13 +221,25 @@ export class ReviewDeliveryStore {
     ).map(({ rowId: _rowId, ...scope }) => scope);
   }
 
-  /** Recover only preexisting publication intents. The renderer reads their committed events. */
-  recoverPending(onFailure: (scope: ReviewLedgerScope, error: unknown) => void): void {
+  /** Capture the boot boundary before IPC starts admitting new reviews. */
+  pendingThrough(): number {
     const { through } = this.db
       .prepare(
         "select coalesce(max(rowid), 0) as through from review_result_outbox where event_cursor is null",
       )
       .get() as { through: number };
+    return through;
+  }
+
+  /** Notify an already mounted renderer only after the event and cursor commit. */
+  recoverPending(
+    onFailure: (scope: ReviewLedgerScope, error: unknown) => void,
+    options?: {
+      through: number;
+      onDelivery: (event: ReviewResultEvent & { eventCursor: number }) => void;
+    },
+  ): void {
+    const through = options?.through ?? this.pendingThrough();
     let after = 0;
     while (after < through) {
       const page = this.pendingPage(after, through, OUTBOX_PAGE_SIZE);
@@ -235,7 +247,8 @@ export class ReviewDeliveryStore {
       for (const { rowId, ...scope } of page) {
         after = rowId;
         try {
-          this.publish(scope);
+          const publication = this.publish(scope);
+          if (publication.shouldNotify) options?.onDelivery(publication.event);
         } catch (error) {
           onFailure(scope, error);
         }

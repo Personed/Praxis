@@ -107,6 +107,30 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+it("notifies a mounted renderer once and leaves post-boot results with their own publishers", () => {
+  failPreparation();
+  store.sealResult(origin, input);
+  const through = store.pendingThrough();
+  failPreparation(sibling);
+  store.sealResult(sibling, { ...input, resultId: "post-boot" });
+  const onFailure = vi.fn();
+  const onDelivery = vi.fn();
+  store.recoverPending(onFailure, { through, onDelivery });
+  store.recoverPending(onFailure, { through, onDelivery });
+  expect(onFailure).not.toHaveBeenCalled();
+  expect(onDelivery).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      type: "review.result",
+      sessionId: origin.originSessionId,
+      eventCursor: expect.any(Number),
+    }),
+  );
+  expect(store.listPending()).toEqual([sibling]);
+  expect(store.inspectResult({ ...origin, resultId: input.resultId }).reason).toBe(
+    "nothing_captured",
+  );
+});
+
 it("reads the result independently from publication and reconnects only the admitted origin", () => {
   failPreparation();
   failPreparation(sibling);

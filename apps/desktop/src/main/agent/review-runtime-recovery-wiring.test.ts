@@ -21,6 +21,17 @@ describe("runtime lease reconciliation startup wiring", () => {
     expect(outbox).toBeGreaterThan(reconcile);
   });
 
+  it("keeps startup responsive during lease RPC and drains recovery during shutdown", () => {
+    const task = sidecar.indexOf("const reviewRecovery = (async");
+    const register = sidecar.indexOf("registerAppIpc({");
+    expect(task).toBeGreaterThan(0);
+    expect(register).toBeGreaterThan(task);
+    expect(sidecar.slice(task, register)).toContain("onDelivery:");
+    expect(sidecar.slice(task, register)).toContain("pendingThrough()");
+    expect(sidecar.slice(0, register)).not.toContain("await reviewRecovery");
+    expect(sidecar.slice(register)).toMatch(/drainShutdown\(\[\s*reviewRecovery,/);
+  });
+
   it("is fail-safe: scan failure/residual never throws into startup", () => {
     expect(sidecar).toContain("Could not scan runtime leases for reconciliation.");
     expect(sidecar).toContain("rows remain eligible next boot");

@@ -672,3 +672,25 @@ it("rotates the cursor past live owners even with the same one-row budget", asyn
   expect(rpc.cancelRuntimeConsumer).toHaveBeenCalledTimes(1);
   expect(vi.mocked(rpc.cancelRuntimeConsumer).mock.calls[0]?.[0]).toBe("agent-review:b-tail");
 });
+
+it("does not adopt later reviews while the first page awaits the runtime", async () => {
+  const pid = await deadPid();
+  const add = (id: string) => {
+    insertReviewRun(id);
+    insertAttemptOwner(id, `${id}-attempt`, pid);
+    seedProvenance(id, { operationId: `op-${id}` });
+  };
+  add("before");
+  const rpc = deps({
+    cancelRuntimeConsumer: vi.fn(async (consumerId: string) => {
+      if (consumerId === "agent-review:before") add("later");
+      return confirmedOutcome(consumerId);
+    }),
+  });
+  expect(await reconcileReviewRuntimeLeases({ db, deps: rpc, pageSize: 1 })).toMatchObject({
+    scanned: 1,
+    reconciled: 1,
+  });
+  expect(rpc.cancelRuntimeConsumer).toHaveBeenCalledTimes(1);
+  expect(readReviewRuntimeProvenance("later", db)?.leaseCancelOutcome).toBeNull();
+});

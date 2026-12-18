@@ -123,33 +123,41 @@ async function main(): Promise<void> {
   } catch (error) {
     console.warn("[startup] Could not scan for interrupted review attempts.", error);
   }
-  // RuntimeManager lease reconciliation runs BEFORE the delivery outbox
-  // recovery publishes anything: a review result must never be published
-  // while its consumer lease is still silently unreconciled. The scan is
-  // paginated, RPC-timeout-bounded and deadline-bounded — it cannot hang the
-  // boot, and any residual rows stay eligible for the next one.
-  try {
-    const reconciliation = await reconcileReviewRuntimeLeases();
-    if (
-      reconciliation.failed > 0 ||
-      reconciliation.residual > 0 ||
-      reconciliation.uncertainOwner > 0
-    ) {
-      console.warn(
-        "[startup] Runtime lease reconciliation incomplete; rows remain eligible next boot.",
-        reconciliation,
-      );
+  // Capture startup work synchronously, then let IPC serve the renderer while
+  // the bounded lease RPCs run. Delivery still waits for reconciliation.
+  const reviewRecovery = (async () => {
+    startupTimeline.mark("sidecar.review-recovery-start");
+    const through = new ReviewDeliveryStore().pendingThrough();
+    try {
+      const reconciliation = await reconcileReviewRuntimeLeases();
+      if (
+        reconciliation.failed > 0 ||
+        reconciliation.residual > 0 ||
+        reconciliation.uncertainOwner > 0
+      ) {
+        console.warn(
+          "[startup] Runtime lease reconciliation incomplete; rows remain eligible next boot.",
+          reconciliation,
+        );
+      }
+    } catch (error) {
+      console.warn("[startup] Could not scan runtime leases for reconciliation.", error);
     }
-  } catch (error) {
-    console.warn("[startup] Could not scan runtime leases for reconciliation.", error);
-  }
-  try {
-    new ReviewDeliveryStore().recoverPending((scope, error) => {
-      console.warn("[startup] Review result remains pending.", scope.runId, error);
-    });
-  } catch (error) {
-    console.warn("[startup] Could not scan the review delivery outbox.", error);
-  }
+    try {
+      new ReviewDeliveryStore().recoverPending(
+        (scope, error) => {
+          console.warn("[startup] Review result recovery failed.", scope.runId, error);
+        },
+        { through, onDelivery: (event) => mainWebContents.send(IPC_CHANNELS.agentEvent, event) },
+      );
+    } catch (error) {
+      console.warn("[startup] Could not scan the review delivery outbox.", error);
+    }
+  })()
+    .catch((error: unknown) => {
+      console.warn("[startup] Review recovery deferred until next boot.", error);
+    })
+    .finally(() => startupTimeline.mark("sidecar.review-recovery-end"));
 
   registerAppIpc({
     toolFilter: getToolFilterController(app.getPath("userData")),
@@ -221,6 +229,7 @@ async function main(): Promise<void> {
     closeAutomationServiceWindow();
     rpc.close();
     await drainShutdown([
+      reviewRecovery,
       (async () => {
         await stopAutomationService();
         await shutdownAgentRuntime();
