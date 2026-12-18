@@ -28,7 +28,7 @@ export function WindowControls({ className }: WindowControlsProps) {
   return (
     <div
       className={cn(
-        "app-no-drag fixed top-0 right-0 z-[80] flex h-9 items-stretch text-fg-subtle",
+        "app-no-drag fixed top-0 right-0 z-[80] toolbar-row flex items-stretch text-fg-subtle",
         className,
       )}
       data-testid="window-controls"

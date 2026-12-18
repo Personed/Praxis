@@ -1531,7 +1531,7 @@ pub fn resolve_appearance(
     } else if window.get("chrome").and_then(serde_json::Value::as_str) == Some("macos") {
         "vibrancy"
     } else {
-        "acrylic"
+        "mica"
     };
     serde_json::json!({
         "theme": theme,

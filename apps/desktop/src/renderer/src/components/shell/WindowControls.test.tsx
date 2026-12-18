@@ -32,6 +32,9 @@ describe("WindowControls", () => {
     const { api } = installWindowApi();
     render(<WindowControls />);
 
+    const controls = screen.getByTestId("window-controls");
+    expect(controls.classList.contains("toolbar-row")).toBe(true);
+    expect(controls.getAttribute("data-tauri-drag-region")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "Minimize" }));
     fireEvent.click(screen.getByRole("button", { name: "Maximize" }));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));

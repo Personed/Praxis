@@ -1471,7 +1471,7 @@ export function Timeline({
       className={
         embedded
           ? "min-w-0 w-full max-w-full px-4 pt-0 pb-6"
-          : "min-w-0 w-full max-w-full px-4 pt-0 pb-24 has-[[data-context-surface]]:pb-6"
+          : "min-w-0 w-full max-w-full px-4 pt-4 pb-24 has-[[data-context-surface]]:pb-6"
       }
     >
       {/* Same .chat-column token as ChatPane's composer wrapper — one width authority,

@@ -6,9 +6,9 @@ import type { WindowAppearance } from "./window-appearance";
  * The user picks a theme and a Transparency mode; the OS contributes its
  * appearance and accessibility settings. Modes, identical in every theme
  * (dark, dark-plus and light):
- * - "sidebar" (default): the window material (macOS vibrancy / Win11 Acrylic)
+ * - "sidebar": the window material (macOS vibrancy / Win11 Mica)
  *   shows only through the left chrome (rail + context sidebar);
- * - "full": canvas and overlays are translucent too;
+ * - "full" (default): canvas and overlays share the window material too;
  * - "off": every surface is solid and the window material is off.
  * OS accessibility (reduce transparency, high contrast, forced colors) always
  * forces "off": there is deliberately no "force on".
@@ -97,7 +97,8 @@ export type OsAppearance = {
   highContrast: boolean;
 };
 
-export type GlassMaterial = "vibrancy" | "mica" | "acrylic" | "none";
+export const WINDOWS_GLASS_MATERIAL = "mica" as const;
+export type GlassMaterial = "vibrancy" | typeof WINDOWS_GLASS_MATERIAL | "none";
 export type GlassBlockReason = "platform" | "user" | "os-reduced-transparency" | "os-high-contrast";
 
 export type AppearanceState = AppearancePreferences & {
@@ -191,7 +192,7 @@ export function resolveAppearance({
     ? "none"
     : window.chrome === "macos"
       ? "vibrancy"
-      : "acrylic";
+      : WINDOWS_GLASS_MATERIAL;
   const glassMode = glass ? transparency : "off";
   return {
     ...stored,

@@ -218,11 +218,11 @@ describe("appearance controller", () => {
     expect(raw.webContents.send).not.toHaveBeenCalled();
   });
 
-  it("uses Acrylic on Windows 11, tints the caption buttons and falls back to solid when DWM declines", () => {
+  it("uses Mica on Windows 11, tints the caption buttons and falls back to solid when DWM declines", () => {
     const { controller } = setup({ platform: "win32", version: "10.0.22631" });
     const ok = fakeWindow();
     controller.attach(ok.window, { nativeGlassAvailable: true });
-    expect(ok.raw.setBackgroundMaterial).toHaveBeenCalledWith("acrylic");
+    expect(ok.raw.setBackgroundMaterial).toHaveBeenCalledWith("mica");
     expect(ok.raw.setTitleBarOverlay).toHaveBeenCalledWith({
       color: "#00000000",
       symbolColor: "#f3f1ec",
@@ -232,7 +232,7 @@ describe("appearance controller", () => {
     const failing = setup({ platform: "win32", version: "10.0.22631" });
     const broken = fakeWindow();
     broken.raw.setBackgroundMaterial.mockImplementation((material: unknown) => {
-      if (material === "acrylic") throw new Error("DWM declined");
+      if (material === "mica") throw new Error("DWM declined");
     });
     failing.controller.attach(broken.window, { nativeGlassAvailable: true });
     expect(failing.controller.getState()).toMatchObject({ glass: false, blockedBy: "platform" });
@@ -263,7 +263,7 @@ describe("appearance controller", () => {
       height: 36,
     });
     controller.set({ transparency: "sidebar" });
-    expect(raw.setBackgroundMaterial).toHaveBeenLastCalledWith("acrylic");
+    expect(raw.setBackgroundMaterial).toHaveBeenLastCalledWith("mica");
     expect(raw.setTitleBarOverlay).toHaveBeenLastCalledWith({
       color: "#00000000",
       symbolColor: "#1f1e1c",

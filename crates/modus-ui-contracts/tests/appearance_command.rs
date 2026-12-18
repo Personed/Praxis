@@ -23,7 +23,7 @@ fn appearance_and_command_line_match_shared_typescript_fixture() {
         "../../../apps/desktop/ui-contracts/agent/appearance-command.cases.json"
     ))
     .expect("fixture");
-    assert_eq!(fixture.cases.len(), 32);
+    assert_eq!(fixture.cases.len(), 33);
     for case in fixture.cases {
         let input = &case.input;
         let actual = match case.operation.as_str() {

@@ -35,7 +35,7 @@ describe("windowChromeOptionsFor", () => {
       titleBarOverlay: { height: 36 },
       transparent: false,
       roundedCorners: true,
-      backgroundMaterial: "acrylic",
+      backgroundMaterial: "mica",
     });
   });
 
@@ -43,7 +43,7 @@ describe("windowChromeOptionsFor", () => {
     "10.0.19045",
     "10.0.22000",
     "unknown",
-  ])("hides the system title bar without Acrylic on Windows %s", (version) => {
+  ])("hides the system title bar without Mica on Windows %s", (version) => {
     expect(windowChromeOptionsFor(resolveWindowAppearance("win32", version))).toMatchObject({
       frame: false,
       accentColor: false,
@@ -85,7 +85,7 @@ describe("windowChromeOptionsFor", () => {
     });
   });
 
-  it("retains Windows native controls and corners when Acrylic falls back to solid surfaces", () => {
+  it("retains Windows native controls and corners when Mica falls back to solid surfaces", () => {
     expect(
       windowChromeOptionsFor({
         chrome: "windows-overlay",
