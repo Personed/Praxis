@@ -20,7 +20,10 @@ import {
   migrateGroupsToProjects,
 } from "./groups-to-projects";
 import { migrateReviewLedger } from "./review-ledger-schema";
-import { migrateReviewRuntimeProvenance } from "./review-runtime-provenance-schema";
+import {
+  migrateReviewRuntimeProvenance,
+  pendingRuntimeLeaseSql,
+} from "./review-runtime-provenance-schema";
 
 let database: DatabaseSync | undefined;
 
@@ -900,6 +903,8 @@ export function migrateDatabase(db: DatabaseSync): void {
   addColumn(db, "project_memory_records", "valid_until", "text");
   migrateReviewLedger(db);
   migrateReviewRuntimeProvenance(db);
+  db.exec(`create index if not exists idx_review_runtime_pending
+    on agent_review_runtime_provenance(review_id) where ${pendingRuntimeLeaseSql}`);
 }
 
 /** Preserve existing rowids while making event cursors monotonic after deletion. */

@@ -471,3 +471,107 @@ it("recovers a review whose Pi owner disappeared while leaving live attempts and
     probe.mockRestore();
   }
 });
+
+it("record delivery after a persisted release error and verify a second recovery", async () => {
+  const { spawn } = await import("node:child_process");
+  const {
+    insertPendingReviewRuntimeProvenance,
+    markReviewRuntimeReady,
+    readReviewRuntimeProvenance,
+  } = await import("./review-runtime-provenance-store");
+  const { reconcileReviewRuntimeLeases } = await import("./review-runtime-recovery");
+  admit();
+  advance({ type: "admitted" });
+  advance({
+    type: "snapshot_persisted",
+    sourceSnapshotId: "snapshot",
+    contextSnapshotId: "context",
+  });
+  const lost = startReviewContextExecution(
+    { ...origin, sessionScope: "child", sourceSnapshotId: "snapshot" },
+    { contextSnapshotId: "context", originMessageId: "origin-message" },
+  );
+  const owner = spawn(process.execPath, ["-e", "process.exit(0)"], { stdio: "ignore" });
+  await new Promise<void>((resolve, reject) => {
+    owner.once("exit", () => resolve());
+    owner.once("error", reject);
+  });
+  db.prepare("update review_context_attempt_owners set pid=? where attempt_id=?").run(
+    owner.pid!,
+    lost.attemptId,
+  );
+  const reviewRunId = origin.runId;
+  const consumerId = "agent-review:" + reviewRunId;
+  const operationId = "audit-operation";
+  insertPendingReviewRuntimeProvenance({ reviewRunId, consumerId }, db);
+  markReviewRuntimeReady(
+    {
+      reviewRunId,
+      operationId,
+      artifactVersion: "test-version",
+      artifactDigest: "a".repeat(64),
+      manifestSelected: "test-manifest",
+      runtimeEventRefs: [
+        { sequence: 1, type: "ensure_ready.started", createdAt: "2026-01-01T00:00:00.000Z" },
+      ],
+      diagnosticRefs: [],
+    },
+    db,
+  );
+  const boots = [];
+  for (const online of [false, true]) {
+    reopen();
+    const errors = vi.fn();
+    recoverInterruptedReviewContextExecutions(errors);
+    const rpc = vi.fn(async () => {
+      if (!online) throw Error("fixture: bridge offline");
+      return {
+        outcome: "confirmed_cancelled" as const,
+        consumerId,
+        operationId,
+        cancelIntentPersisted: true,
+        stopSharedInstallation: false,
+        observedCancellation: true,
+        automaticCleanupReplayAllowed: false as const,
+      };
+    });
+    const report = await reconcileReviewRuntimeLeases({
+      db,
+      deps: {
+        cancelRuntimeConsumer: rpc,
+        readRuntimeEvents: vi.fn(async () => []),
+        getRuntimeOperation: vi.fn(async () => null),
+      },
+    });
+    const warning = report.failed > 0 || report.residual > 0 || report.uncertainOwner > 0;
+    const before = store.listPending().length;
+    store.recoverPending(errors);
+    const outcome = readReviewRuntimeProvenance(reviewRunId, db)?.leaseCancelOutcome as {
+      outcome?: string;
+    };
+    boots.push({
+      online,
+      rpcCalls: rpc.mock.calls.length,
+      warning,
+      release: outcome?.outcome,
+      errors: errors.mock.calls.length,
+      before,
+      pending: store.listPending().length,
+      result: store.getResult(origin)?.executionStatus,
+      events: deliveryEvents(origin.originSessionId).length,
+    });
+  }
+  expect(boots[0]).toMatchObject({
+    warning: true,
+    release: "release_error",
+    result: "failed",
+    events: 1,
+  });
+  // A second boot must clear the lease without duplicating delivery.
+  expect(boots[1]).toMatchObject({
+    release: "confirmed_cancelled",
+    events: 1,
+    pending: 0,
+    errors: 0,
+  });
+});

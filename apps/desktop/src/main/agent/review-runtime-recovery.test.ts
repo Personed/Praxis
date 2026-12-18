@@ -234,7 +234,7 @@ describe("reconcileReviewRuntimeLeases", () => {
     });
     const second = await reconcileReviewRuntimeLeases({ db, deps: broken });
     expect(second.failed).toBe(0);
-    expect(second.reconciled).toBe(1);
+    expect(second).toMatchObject({ reconciled: 0, retryPending: 1, residual: 1 });
     const row = readReviewRuntimeProvenance("run-2", db);
     expect(row?.leaseCancelOutcome).toMatchObject({
       outcome: "release_error",
@@ -418,7 +418,7 @@ describe("reconcileReviewRuntimeLeases", () => {
     });
 
     const result = await reconcileReviewRuntimeLeases({ db, deps: runtimeDeps });
-    expect(result.reconciled).toBe(1);
+    expect(result).toMatchObject({ reconciled: 0, retryPending: 1, residual: 1 });
     const row = readReviewRuntimeProvenance("run-1", db);
     // The vacuous confirmed is NOT the final fact: explicit local uncertainty.
     expect(row?.leaseCancelOutcome).toMatchObject({
@@ -615,7 +615,7 @@ describe("reconcileReviewRuntimeLeases", () => {
     expect(elapsed).toBeGreaterThanOrEqual(deadlineMs - 100);
     expect(seenSignals[0]).toBeDefined();
     // The aborted cancel is persisted as release_error — eligible next boot.
-    expect(result.failed + result.reconciled).toBeGreaterThan(0);
+    expect(result.failed + result.reconciled + result.retryPending).toBeGreaterThan(0);
     void result;
   });
 
@@ -632,4 +632,43 @@ describe("reconcileReviewRuntimeLeases", () => {
       }),
     );
   });
+});
+
+it.each([199, 200, 201, 1000])("reaches an orphan after %i terminal rows", async (count) => {
+  const rpc = deps();
+  for (let i = 1; i <= count; i++) {
+    const review = "terminal-" + i;
+    insertReviewRun(review);
+    seedProvenance(review, { outcome: confirmedOutcome("agent-review:" + review) });
+  }
+  insertReviewRun("tail");
+  insertAttemptOwner("tail", "tail-1", await deadPid());
+  seedProvenance("tail", { operationId: "operation-1" });
+  const boots = [];
+  for (let i = 0; i < 3; i++) {
+    const r = await reconcileReviewRuntimeLeases({ db, deps: rpc });
+    boots.push({
+      scanned: r.scanned,
+      skipped: r.skippedTerminal,
+      residual: r.residual,
+      settled: r.reconciled,
+    });
+  }
+  expect(boots[0]).toEqual({ scanned: 1, skipped: count, residual: 0, settled: 1 });
+  expect(rpc.cancelRuntimeConsumer).toHaveBeenCalledTimes(1);
+});
+
+it("rotates the cursor past live owners even with the same one-row budget", async () => {
+  for (const id of ["a-live", "b-tail"]) {
+    insertReviewRun(id);
+    insertAttemptOwner(id, id + "-attempt", id === "a-live" ? process.pid : await deadPid());
+    seedProvenance(id, { operationId: "op-" + id });
+  }
+  const rpc = deps();
+  const scan = () => reconcileReviewRuntimeLeases({ db, deps: rpc, maxRows: 1 });
+  expect(await scan()).toMatchObject({ skippedOwnerAlive: 1, residual: 1 });
+  expect(await scan()).toMatchObject({ reconciled: 1 });
+  expect(await scan()).toMatchObject({ skippedOwnerAlive: 1, residual: 0 });
+  expect(rpc.cancelRuntimeConsumer).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(rpc.cancelRuntimeConsumer).mock.calls[0]?.[0]).toBe("agent-review:b-tail");
 });

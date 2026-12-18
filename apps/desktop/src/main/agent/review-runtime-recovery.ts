@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-
 import { getDatabase } from "../db/database";
+import { pendingRuntimeLeaseSql } from "../db/review-runtime-provenance-schema";
 import {
   cancelKiriRuntimeConsumer,
   getKiriRuntimeOperation,
@@ -55,13 +55,17 @@ export type ReviewRuntimeRecoveryAnomaly = {
     | "scan_row_error"
     | "uncertain_owner"
     | "scan_deadline_exceeded"
-    | "scan_row_limit";
+    | "scan_row_limit"
+    | "release_pending";
   detail: string;
 };
 
 export type ReviewRuntimeRecoveryResult = {
   scanned: number;
+  /** Terminal decisions only. outcome_unknown is terminal but is not a positive confirmation. */
   reconciled: number;
+  /** Successfully recorded but still eligible for retry. */
+  retryPending: number;
   skippedTerminal: number;
   skippedOwnerAlive: number;
   uncertainOwner: number;
@@ -75,11 +79,9 @@ export type ReviewRuntimeRecoveryResult = {
 const RECOVERY_ANOMALY_LIMIT = 100;
 
 type ProvenanceScanRow = {
-  rowId: number;
   reviewId: string;
   consumerId: string;
   operationId: string | null;
-  leaseCancelOutcomeJson: string;
 };
 
 // Known limitation: pid reuse. A recycled pid can make a dead owner look
@@ -212,7 +214,7 @@ async function reconcileRow(
   db: DatabaseSync,
   deps: ReviewRuntimeRecoveryDeps,
   deadlineEpochMs: number,
-): Promise<"reconciled" | "failed"> {
+): Promise<"reconciled" | "pending" | "failed"> {
   let eventsReadError: string | null = null;
 
   // Read RuntimeManager events BEFORE any mutation when the operation is
@@ -377,7 +379,7 @@ function persistOutcome(
   db: DatabaseSync,
   outcome: unknown,
   cancellationRefs: unknown[] = [],
-): "reconciled" | "failed" {
+): "reconciled" | "pending" | "failed" {
   try {
     // The store deduplicates refs by their stable factual key, so repeated
     // reconciliations never duplicate journal references.
@@ -385,7 +387,7 @@ function persistOutcome(
       { reviewRunId: row.reviewId, outcome, runtimeEventRefs: cancellationRefs },
       db,
     );
-    return "reconciled";
+    return classifyOutcome(JSON.stringify(outcome)).kind === "terminal" ? "reconciled" : "pending";
   } catch {
     // Persistence failure must never pretend success: the row outcome stays
     // uncertain in the ledger and remains eligible at a later boot.
@@ -416,6 +418,7 @@ export async function reconcileReviewRuntimeLeases(input?: {
   const result: ReviewRuntimeRecoveryResult = {
     scanned: 0,
     reconciled: 0,
+    retryPending: 0,
     skippedTerminal: 0,
     skippedOwnerAlive: 0,
     uncertainOwner: 0,
@@ -424,11 +427,19 @@ export async function reconcileReviewRuntimeLeases(input?: {
     anomalies: [],
   };
 
+  // Visit each eligible review at most once in a pass. A rotating cursor
+  // also prevents a full page of live or permanently failed owners from
+  // starving later orphans. Completed history never consumes the row budget.
+  const cursorKey = "reviewRuntimeRecoveryCursor";
+  const previous = db.prepare("select value from app_settings where key = ?").get(cursorKey) as
+    | { value?: string }
+    | undefined;
+  const start = previous?.value ?? "";
   const scanPage = db.prepare(
-    `select rowid as rowId, review_id as reviewId, consumer_id as consumerId,
-      operation_id as operationId, lease_cancel_outcome_json as leaseCancelOutcomeJson
+    `select review_id as reviewId, consumer_id as consumerId, operation_id as operationId
      from agent_review_runtime_provenance
-     where rowid > ? order by rowid limit ?`,
+     where ${pendingRuntimeLeaseSql} and review_id > ? and (? is null or review_id <= ?)
+     order by review_id limit ?`,
   );
   const ownerPids = db.prepare(
     `select o.pid as pid from review_context_attempt_owners o
@@ -436,24 +447,33 @@ export async function reconcileReviewRuntimeLeases(input?: {
      where a.review_id = ?`,
   );
 
-  const { total } = db
-    .prepare("select count(*) as total from agent_review_runtime_provenance")
-    .get() as { total: number };
-
-  let after = 0;
+  const { total, pending } = db
+    .prepare(`select
+    (select count(*) from agent_review_runtime_provenance) as total,
+    (select count(*) from agent_review_runtime_provenance where ${pendingRuntimeLeaseSql}) as pending`)
+    .get() as { total: number; pending: number };
+  result.skippedTerminal = total - pending;
+  let after = start;
+  let wrapped = false;
+  let lastScanned: string | undefined;
   while (result.scanned < maxRows && Date.now() < deadline) {
-    const rows = scanPage.all(after, pageSize) as ProvenanceScanRow[];
-    if (rows.length === 0) break;
+    const end = wrapped ? start : null;
+    const rows = scanPage.all(
+      after,
+      end,
+      end,
+      Math.min(pageSize, maxRows - result.scanned),
+    ) as ProvenanceScanRow[];
+    if (rows.length === 0) {
+      if (wrapped || !start) break;
+      after = "";
+      wrapped = true;
+      continue;
+    }
     for (const row of rows) {
       if (result.scanned >= maxRows || Date.now() >= deadline) break;
-      after = row.rowId;
+      after = lastScanned = row.reviewId;
       result.scanned += 1;
-
-      if (classifyOutcome(row.leaseCancelOutcomeJson).kind === "terminal") {
-        result.skippedTerminal += 1;
-        continue;
-      }
-
       // Never touch a lease whose attempt owner process is factually alive.
       const owners = ownerPids.all(row.reviewId) as Array<{ pid: number }>;
       if (owners.length > 0 && owners.some((owner) => !ownerIsAbsent(owner.pid))) {
@@ -472,7 +492,7 @@ export async function reconcileReviewRuntimeLeases(input?: {
         continue;
       }
 
-      let outcome: "reconciled" | "failed";
+      let outcome: "reconciled" | "pending" | "failed";
       try {
         outcome = await reconcileRow(row, db, deps, deadline);
       } catch (error) {
@@ -486,6 +506,13 @@ export async function reconcileReviewRuntimeLeases(input?: {
       }
       if (outcome === "reconciled") {
         result.reconciled += 1;
+      } else if (outcome === "pending") {
+        result.retryPending++;
+        recordAnomaly(result, {
+          reviewId: row.reviewId,
+          kind: "release_pending",
+          detail: "Lease release is still uncertain and will be retried.",
+        });
       } else {
         result.failed += 1;
         if (!result.anomalies.some((a) => a.reviewId === row.reviewId)) {
@@ -498,28 +525,31 @@ export async function reconcileReviewRuntimeLeases(input?: {
       }
     }
   }
-  // Residual: rows beyond the scan cursor never inspected this boot — they
-  // stay eligible and are reported auditably, never thrown over.
-  const remaining = db
-    .prepare("select count(*) as count from agent_review_runtime_provenance where rowid > ?")
-    .get(after) as { count: number };
-  result.residual = remaining.count;
-  if (result.residual > 0) {
+  const unscanned = Math.max(0, pending - result.scanned);
+  result.residual = unscanned + result.retryPending;
+  if (lastScanned && (unscanned || start)) {
+    db.prepare(`insert into app_settings(key,value,updated_at) values(?,?,?)
+      on conflict(key) do update set value=excluded.value, updated_at=excluded.updated_at`).run(
+      cursorKey,
+      unscanned ? lastScanned : "",
+      new Date().toISOString(),
+    );
+  }
+  if (unscanned > 0) {
     if (Date.now() >= deadline) {
       recordAnomaly(result, {
         reviewId: "*scan*",
         kind: "scan_deadline_exceeded",
-        detail: `scan deadline ${deadlineMs}ms reached with ${result.residual} residual row(s)`,
+        detail: `scan deadline ${deadlineMs}ms reached with ${unscanned} unscanned row(s)`,
       });
     } else {
       recordAnomaly(result, {
         reviewId: "*scan*",
         kind: "scan_row_limit",
-        detail: `scan row limit ${maxRows} reached with ${result.residual} residual row(s)`,
+        detail: `scan row limit ${maxRows} reached with ${unscanned} unscanned row(s)`,
       });
     }
   }
-  void total;
   return result;
 }
 

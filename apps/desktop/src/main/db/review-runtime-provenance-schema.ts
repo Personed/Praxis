@@ -65,3 +65,9 @@ export const reviewRuntimeProvenanceTableSql = `
       created_at text not null,
       updated_at text not null
     );`;
+
+// NULL, malformed or future outcome shapes still need inspection. CASE keeps
+// invalid JSON away from json_extract on both index updates and reads.
+export const pendingRuntimeLeaseSql = `(case when json_valid(lease_cancel_outcome_json)
+  then coalesce(json_extract(lease_cancel_outcome_json, '$.outcome'), '')
+  else '' end) not in ('confirmed_cancelled', 'outcome_unknown')`;
