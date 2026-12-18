@@ -1,7 +1,7 @@
 /// Legacy paid provider; hidden and never enabled (`REMOVED_PROVIDER_ID`).
 pub const REMOVED_PROVIDER_ID: &str = "modus";
 
-pub const DEFAULT_PROVIDER_ORDER: [&str; 18] = [
+pub const DEFAULT_PROVIDER_ORDER: [&str; 19] = [
     "anthropic",
     "openai",
     "google",
@@ -20,6 +20,7 @@ pub const DEFAULT_PROVIDER_ORDER: [&str; 18] = [
     "cloudflare-ai-gateway",
     "opencode",
     "opencode-go",
+    "subq",
 ];
 
 /// `providerSortIndex`: position in the default order, unknown providers last.

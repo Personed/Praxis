@@ -211,6 +211,7 @@ pub fn catalog_provider_configs(
     oauth_provider_ids: &[&str],
     catalog_providers: &Map<String, Value>,
     local_rows: &Map<String, Value>,
+    models_json_providers: &Map<String, Value>,
 ) -> Vec<ProviderConfig> {
     let has_provider = |provider: &str| {
         bundled
@@ -219,11 +220,12 @@ pub fn catalog_provider_configs(
     };
     let supported_api =
         |api: Option<&str>| bundled.iter().any(|model| str_field(model, "api") == api);
-    catalog_providers
+    let mut configs: Vec<ProviderConfig> = catalog_providers
         .iter()
         .filter_map(|(provider, models)| {
             let local = local_rows.get(provider).filter(|row| !row.is_null());
-            if !has_provider(provider)
+            if provider == "subq"
+                || !has_provider(provider)
                 || local.and_then(|row| str_field(row, "source")) == Some("custom")
             {
                 return None;
@@ -291,27 +293,44 @@ pub fn catalog_provider_configs(
                 })
                 .collect();
             config.insert("models".to_string(), Value::Array(registered));
-            if let Some(local) = local {
-                if truthy(local.get("base_url")) {
-                    config.insert("baseUrl".to_string(), local["base_url"].clone());
-                }
-                if truthy(local.get("api")) {
-                    config.insert("api".to_string(), local["api"].clone());
-                }
-                if truthy(local.get("headers_json")) {
-                    config.insert(
-                        "headers".to_string(),
-                        parse_json_object(str_field(local, "headers_json")),
-                    );
-                }
-                config.insert(
-                    "authHeader".to_string(),
-                    Value::Bool(truthy(local.get("auth_header"))),
-                );
-            }
+            apply_provider_overrides(&mut config, local);
             Some((provider.clone(), config))
         })
-        .collect()
+        .collect();
+
+    let local = local_rows.get("subq").filter(|row| !row.is_null());
+    let custom_models = models_json_providers
+        .get("subq")
+        .and_then(Value::as_object)
+        .is_some_and(|config| !models_of(config).is_empty());
+    if local.and_then(|row| str_field(row, "source")) != Some("custom") && !custom_models {
+        let mut config = serde_json::from_str(include_str!("../../../catalog/subq.json"))
+            .expect("bundled SubQ provider must be a JSON object");
+        apply_provider_overrides(&mut config, local);
+        configs.push(("subq".to_string(), config));
+    }
+    configs
+}
+
+fn apply_provider_overrides(config: &mut Map<String, Value>, local: Option<&Value>) {
+    if let Some(local) = local {
+        if truthy(local.get("base_url")) {
+            config.insert("baseUrl".to_string(), local["base_url"].clone());
+        }
+        if truthy(local.get("api")) {
+            config.insert("api".to_string(), local["api"].clone());
+        }
+        if truthy(local.get("headers_json")) {
+            config.insert(
+                "headers".to_string(),
+                parse_json_object(str_field(local, "headers_json")),
+            );
+        }
+        config.insert(
+            "authHeader".to_string(),
+            Value::Bool(truthy(local.get("auth_header"))),
+        );
+    }
 }
 
 /// `nativeProviderRegistrations`: commandcode and antigravity configs from the native manifest
@@ -597,7 +616,7 @@ pub fn catalog_reasoning_capabilities(
 ) -> Map<String, Value> {
     catalog_providers
         .iter()
-        .filter(|(provider, _)| applied.contains(provider))
+        .filter(|(provider, _)| provider.as_str() != "subq" && applied.contains(provider))
         .flat_map(|(provider, models)| {
             models
                 .as_array()
@@ -815,6 +834,15 @@ impl AssembledRegistry {
     /// `ModelRegistry.getProviderDisplayName`: registered name, OAuth provider name, pi built-in
     /// display name, then the id.
     pub fn provider_display_name(&self, provider: &str) -> String {
+        if let Some(name) = self
+            .catalog_configs
+            .iter()
+            .find(|(id, _)| id == provider)
+            .and_then(|(_, config)| config.get("name"))
+            .and_then(Value::as_str)
+        {
+            return name.to_string();
+        }
         if provider == "antigravity" && self.oauth_provider_ids.iter().any(|id| id == "antigravity")
         {
             return "Antigravity".to_string();
@@ -853,6 +881,7 @@ pub fn assemble_registry(inputs: &RegistryInputs) -> Result<AssembledRegistry, S
         inputs.oauth_provider_ids,
         inputs.catalog_providers,
         inputs.local_rows,
+        &inputs.models_json.providers,
     );
     for (provider, config) in &catalog_configs {
         validate_provider_config(provider, config)?;
