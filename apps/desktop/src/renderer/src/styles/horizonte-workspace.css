@@ -285,15 +285,17 @@
   margin-top: 11px;
 }
 
-/* Conversation, toolbar and structured replies */
+/* Align the caption controls with the conversation. Each toolbar uses its panel's backdrop. */
+:root[data-ui="new"] .app-shell.with-window-controls:has([data-session-title]) > .toolbar-row,
 :root[data-ui="new"] .app-shell .surface-main > header:has([data-session-title]),
 :root[data-ui="new"] .app-shell .inspector-surface [data-panel-content] > .toolbar-row {
   height: 62px;
   min-height: 62px;
   max-height: 62px;
+}
+:root[data-ui="new"] .app-shell .surface-main > header:has([data-session-title]),
+:root[data-ui="new"] .app-shell .inspector-surface [data-panel-content] > .toolbar-row {
   padding-inline-start: 16px;
-  border-bottom: 1px solid var(--color-hairline);
-  background: var(--color-canvas);
 }
 :root[data-ui="new"] .app-shell .surface-main > header > .session-heading {
   left: 22px;
@@ -801,12 +803,7 @@
 }
 
 :root[data-ui="new"]:not([data-transparency="full"]) .app-root .inspector-surface,
-:root[data-ui="new"]:not([data-transparency="full"]) .app-root .inspector-tab-panel,
-:root[data-ui="new"]:not([data-transparency="full"])
-  .app-root
-  .inspector-surface
-  [data-panel-content]
-  > .toolbar-row {
+:root[data-ui="new"]:not([data-transparency="full"]) .app-root .inspector-tab-panel {
   background: var(--color-panel);
 }
 :root[data-ui="new"] .app-root .inspector-tab-panel[hidden] {
