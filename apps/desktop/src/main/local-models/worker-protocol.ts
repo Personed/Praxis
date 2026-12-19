@@ -6,6 +6,22 @@ import type { LocalModelFailure } from "./errors";
 
 export type WorkerDoc = { name: string; doc: string };
 
+/** Memory is never added to the catalog or to its embedding cache. */
+export function validMemoryBatch(texts: string[], query: boolean) {
+  return (
+    Array.isArray(texts) &&
+    texts.length > 0 &&
+    texts.length <= (query ? 1 : 4) &&
+    texts.every(
+      (text) =>
+        typeof text === "string" &&
+        text.length <= 2048 &&
+        text.isWellFormed() &&
+        text.trim().length > 0,
+    )
+  );
+}
+
 export type MainToWorker =
   /** Load onnxruntime-node and run a tiny in-memory graph: the real availability probe. */
   | { type: "probe"; id: number }
@@ -25,6 +41,7 @@ export type MainToWorker =
     }
   /** Embed tool docs ahead of time so a selection only embeds the query. */
   | { type: "warm"; id: number; docs: WorkerDoc[] }
+  | { type: "memory"; id: number; texts: string[]; query: boolean }
   /**
    * Rank `docs` for `query`; reply with the top `k` names (ties keep input order).
    * `budgetMs` is measured inside the model process: over budget = "timeout".
@@ -56,12 +73,14 @@ export type WorkerToMain =
       id: number;
       rssBytes: number;
       loadMs?: number;
+      memoryEmbedding?: boolean;
       /** load: doc vectors read from the disk cache; warm: docs embedded / served from it. */
       cachedDocs?: number;
       embeddedDocs?: number;
     }
   | ({ type: "select"; id: number; rssBytes: number } & SelectReply & ToolFilterCacheMetrics)
   | { type: "pong"; id: number }
+  | { type: "memory"; id: number; vectors: number[][] }
   | { type: "error"; id: number; code: LocalModelFailure; message: string };
 
 /** Minimal ONNX model (y = x + x, float[1,2], opset 13) encoded by hand: no file needed. */

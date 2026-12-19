@@ -1,7 +1,9 @@
 import { spawn } from "node:child_process";
 import { utilityProcess } from "electron";
 import { LocalModelError } from "./errors";
+import { RERANK03_MODEL } from "./manifest";
 import type { MainToWorker, SelectReply, WorkerDoc, WorkerToMain } from "./worker-protocol";
+import { validMemoryBatch } from "./worker-protocol";
 
 /**
  * Main-side owner of the tool-filter model process. The model never runs in
@@ -51,6 +53,7 @@ type Request = MainToWorker extends infer M
 export class ToolFilterHost {
   private process: ModelProcess | null = null;
   private loaded = false;
+  private memorySupported = false;
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -100,9 +103,42 @@ export class ToolFilterHost {
       true,
     );
     this.loaded = true;
+    this.memorySupported = reply.type === "ok" && reply.memoryEmbedding === true;
     return reply.type === "ok"
       ? { rssBytes: reply.rssBytes, loadMs: reply.loadMs ?? 0, cachedDocs: reply.cachedDocs ?? 0 }
       : { rssBytes: 0, loadMs: 0, cachedDocs: 0 };
+  }
+
+  memoryLoaded(): boolean {
+    return this.running() && this.memorySupported;
+  }
+
+  memoryReady(): boolean {
+    return (
+      this.memoryLoaded() &&
+      !this.busy() &&
+      this.pending.size < 2 &&
+      Array.from(this.pending.values()).every((p) => p.kind === "memory")
+    );
+  }
+
+  async embedMemory(texts: string[], query: boolean): Promise<Float32Array[]> {
+    if (!this.memoryReady() || !validMemoryBatch(texts, query))
+      throw new LocalModelError("not-ready", "Memory encoder unavailable");
+    const reply = await this.request({ type: "memory", texts, query }, this.hangMs, false);
+    if (
+      reply.type !== "memory" ||
+      !Array.isArray(reply.vectors) ||
+      reply.vectors.length !== texts.length ||
+      !reply.vectors.every(
+        (v) =>
+          Array.isArray(v) &&
+          v.length === RERANK03_MODEL.dimensions &&
+          v.every((n) => Number.isFinite(n) && Math.abs(n) <= 1.001),
+      )
+    )
+      throw new LocalModelError("inference-failed", "Invalid local memory vectors");
+    return reply.vectors.map((v) => Float32Array.from(v));
   }
 
   async warm(docs: WorkerDoc[]): Promise<void> {

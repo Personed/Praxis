@@ -49,6 +49,12 @@ enum Req {
     },
     #[serde(rename = "warm")]
     Warm { id: i64, docs: Vec<WorkerDoc> },
+    #[serde(rename = "memory")]
+    Memory {
+        id: i64,
+        texts: Vec<String>,
+        query: bool,
+    },
     #[serde(rename = "select")]
     Select {
         id: i64,
@@ -541,7 +547,33 @@ impl State<'_> {
                     "rssBytes": rss_bytes(),
                     "loadMs": started.elapsed().as_millis() as u64,
                     "cachedDocs": cached_on_load,
+                    "memoryEmbedding": true,
                 })))
+            }
+            Req::Memory { id, texts, query } => {
+                if !valid_memory_batch(&texts, query) {
+                    return Err((
+                        id,
+                        LocalModelError::new("inference-failed", "Invalid memory batch"),
+                    ));
+                }
+                let limit = if query {
+                    self.query_max_length
+                } else {
+                    self.doc_max_length
+                };
+                let model = self
+                    .embedder
+                    .as_mut()
+                    .ok_or_else(|| (id, LocalModelError::new("not-ready", "Model not loaded")))?;
+                // Memory documents and user queries must never populate the tool catalog cache.
+                let mut vectors = Vec::with_capacity(texts.len());
+                for text in texts {
+                    vectors.push(model.embed(&text, limit).map_err(|e| (id, e))?);
+                }
+                Ok(DispatchOutcome::Reply(
+                    json!({ "type":"memory", "id":id, "vectors":vectors }),
+                ))
             }
             Req::Warm { id, docs } => {
                 let embedded = self.embed_docs(&docs).map_err(|e| (id, e))?;
@@ -617,6 +649,14 @@ impl State<'_> {
             }
         }
     }
+}
+
+fn valid_memory_batch(texts: &[String], query: bool) -> bool {
+    !texts.is_empty()
+        && texts.len() <= if query { 1 } else { 4 }
+        && texts
+            .iter()
+            .all(|text| !text.trim().is_empty() && text.encode_utf16().count() <= 2048)
 }
 
 fn docs_rank(
@@ -793,6 +833,16 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn memory_requests_are_bounded_separately_from_the_catalog() {
+        let valid = "test".to_owned();
+        assert!(super::valid_memory_batch(&[valid.clone()], true));
+        assert!(super::valid_memory_batch(&vec![valid.clone(); 4], false));
+        assert!(!super::valid_memory_batch(&vec![valid.clone(); 2], true));
+        assert!(!super::valid_memory_batch(&vec![valid; 5], false));
+        assert!(!super::valid_memory_batch(&[" ".to_owned()], false));
+        assert!(!super::valid_memory_batch(&["🎫".repeat(1025)], true));
+    }
     use super::{
         cold_select_reply, onnx_library_rank, select_onnx_library_match, write_then_flush_and_defer,
     };

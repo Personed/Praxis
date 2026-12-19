@@ -350,7 +350,7 @@ O suporte certificado em Linux x86_64 é intencionalmente conservador. Ele exige
 | X1 compactação Pi SDK preservando evidências | HAR-01 | Implementado sem evidência | **#1153 mergeada em `b4c31bef`** conecta preservação estruturada ao hook real `session_before_compact`, delegando primeiro ao resumo nativo Pi e anexando objetivo, critérios, revisões, decisões, falhas, evidências e spill recuperável; testes da PR afirmam caminho real `compact()` multi-turn com restart file-backed. Implementação presente em main; falta revalidação independente final dos bloqueios originais e evidência E2E em sessão longa |
 | X2 pruning estrutural/KV cache | HAR-02, HAR-05 | Parcial | exact duplicate pruning implementado; **#1196 mergeada em `4c52041e`** adiciona paridade Rust strict pure/unrouted do compaction pruner, sem callsite produtivo nem alteração de comportamento. Relatório/medição de KV cache hit antes/depois, inclusive Build↔Plan, continua pendente |
 | X3 spill sem recursão/quotas/tombstones | HAR-03 | Parcial | hardening #825 mergeado; cross-session/quotas parciais validadas em revisão |
-| X4 repeat guards ciclos reais | HAR-04 | Parcial | repeat guard mergeado; detecção A-B-A-B e eval de produtividade pendentes; testes de sessão prolongada ausentes em todos |
+| X4 repeat guards ciclos reais | HAR-04 | Parcial | Com a proteção opcional, os testes cobrem repetições simples, alternadas e ciclos de três e quatro passos. Há controle com a proteção desligada. Falta medir falsos positivos e produtividade em sessões reais prolongadas. Ver [recuperação do harness](harness-goal-recovery.md). |
 
 **P4: 0/4 validadas — X1 implementada sem evidência; X2-X4 Parciais.**
 

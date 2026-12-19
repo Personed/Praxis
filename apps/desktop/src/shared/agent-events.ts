@@ -78,6 +78,10 @@ function foldKey(event: AgentEvent): string | undefined {
   if (event.type === "review.result") {
     return `${event.type}:${event.result.resultId}`;
   }
+  // Each recovery attempt is an event in its own right, even within a single run.
+  if (event.type === "harness.continuation") {
+    return `${event.type}:${event.runId}:${event.attempt}`;
+  }
   if ("runId" in event && typeof event.runId === "string") {
     return `${event.type}:${event.runId}`;
   }

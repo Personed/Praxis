@@ -1,6 +1,11 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { turnMemoryHints } from "./project-memory-hints";
 import { projectMemoryHints } from "./runtime-memory-helper";
 import {
+  eligibleCheckScripts,
   PLAN_CHECK_LABELS,
   requiredChecksForRun,
   todoContinuationMessage,
@@ -13,6 +18,37 @@ import {
 } from "./runtime-subagent-helper";
 
 describe("runtime-qa-helper", () => {
+  it("discovers only unambiguous literal and nested workspaces for QA continuations", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "praxis-qa-"));
+    try {
+      const manifest = (dir: string, value: unknown) => {
+        mkdirSync(join(cwd, dir), { recursive: true });
+        writeFileSync(join(cwd, dir, "package.json"), JSON.stringify(value));
+      };
+      const scripts = { test: "vitest run" };
+      manifest("", { workspaces: { packages: ["client", "packages/team/*"] } });
+      manifest("client", { name: "my-client", scripts });
+      manifest("packages/team/api", { name: "@demo/api", scripts });
+      const eligible = () => eligibleCheckScripts(cwd, ["tests"]);
+      expect(eligible()).toEqual([
+        "npm --workspace my-client run test",
+        "npm --workspace @demo/api run test",
+      ]);
+      expect(eligibleCheckScripts(cwd, ["tests"], ["client/src/App.tsx"])).toEqual([
+        "npm --workspace my-client run test",
+      ]);
+      expect(
+        eligibleCheckScripts(cwd, ["tests"], ["packages/team/api/server.ts", "client/App.tsx"]),
+      ).toEqual([]);
+      manifest("packages/team/clone", { name: "my-client", scripts });
+      expect(eligible()).toEqual(["npm --workspace @demo/api run test"]);
+      manifest("", { workspaces: ["packages/team/*", "!packages/team/clone"] });
+      expect(eligible()).toEqual([]);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("derives required checks for run correctly", () => {
     const checks = requiredChecksForRun({
       message: "run tests and lint",
@@ -84,6 +120,28 @@ describe("runtime-subagent-helper", () => {
 });
 
 describe("runtime-memory-helper", () => {
+  it("caps typed memory hints, prefers attachments and ignores outside paths and prose", () => {
+    const root = process.cwd();
+    const files = Array.from({ length: 60 }, (_, i) => `src/f${i}.ts`);
+    const symbols = Array.from({ length: 60 }, (_, i) => `\`handler${i}()\``);
+    const hints = turnMemoryHints(
+      [{ type: "file", path: join(root, "entry.ts") }],
+      root,
+      [
+        "entry.ts",
+        "/other/file.ts",
+        "../private.ts",
+        "https://example.com/src/ignored.ts",
+        "C:\\other\\secret.ts",
+        "`prose`",
+        ...files,
+        ...symbols,
+      ].join(" "),
+    );
+    expect(hints.paths).toEqual(["entry.ts", ...files.slice(0, 31)]);
+    expect(hints.symbols).toEqual(Array.from({ length: 32 }, (_, i) => `handler${i}`));
+  });
+
   it("extracts paths and symbols from context items", () => {
     const hints = projectMemoryHints(
       [

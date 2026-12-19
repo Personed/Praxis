@@ -2,11 +2,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHATS_WORKSPACE_ID } from "../../shared/contracts";
 import * as projectModel from "../agent/harness/project-model-store";
 import { getDatabase } from "../db/database";
+import { RERANK03_MODEL } from "../local-models/manifest";
+import { setTurnToolFilter } from "../local-models/turn-tool-filter";
 import * as memory from "../memory/project-memory-service";
+import { warmMemoryIndex } from "../memory/semantic-memory";
 import {
   CONTEXT_PLANNER_LOCAL_RESULT_LIMIT,
   type ContextCandidate,
@@ -167,6 +170,236 @@ function plannerInput(overrides: Partial<ContextPlannerInput> = {}): ContextPlan
 function source(sourceId: string, candidates: ContextCandidate[]): ContextCandidateSource {
   return { sourceId, retrieve: async () => candidates };
 }
+
+describe("local semantic recall", () => {
+  function vector(axis: number) {
+    const v = new Float32Array(RERANK03_MODEL.dimensions);
+    v[axis] = 1;
+    return v;
+  }
+  const input = () => plannerInput({ query: "How long can a visitor remain signed in?" });
+  const count = () =>
+    Number(db.prepare("select count(*) as n from project_memory_vectors").get()?.n);
+  function insert(id: string, title: string, owner = "ws-a", created = now) {
+    db.prepare(`insert into project_memory_records
+      (id,scope,workspace_id,category,title,claim,status,verification,created_at,updated_at,dedupe_key)
+      values (?,'project',?,'decision',?,?,'active','agent_observed',?,?,?)`).run(
+      id,
+      owner,
+      title,
+      `Context ${id}`,
+      created,
+      created,
+      id,
+    );
+  }
+  function provider() {
+    const embed = vi.fn(
+      async (texts: string[], query: boolean): Promise<Float32Array[]> =>
+        texts.map((t) => vector(query || t.startsWith("Session") ? 0 : 1)),
+    );
+    const ready = vi.fn(() => true);
+    setTurnToolFilter({
+      enabled: ready,
+      memory: { embed, ready, loaded: ready },
+      warm: vi.fn(),
+      select: vi.fn(),
+    });
+    return { embed, ready };
+  }
+  afterEach(() => setTurnToolFilter(null));
+
+  it("indexes only eligible records and retrieves an older decision by meaning after a cold turn", async () => {
+    const api = provider();
+    insert("old", "Session lifetime", "ws-a", "2023-01-01T00:00:00Z");
+    insert("private", "Session from another workspace", "ws-b");
+    insert("expired", "Session expired");
+    insert("wrong", "Session revision");
+    insert("draft", "Session draft");
+    db.exec(`update project_memory_records set valid_until='2000-01-01' where id='expired';
+      update project_memory_records set valid_revision='different' where id='wrong';
+      update project_memory_records set status='obsolete' where id='draft'`);
+    for (let i = 0; i < 161; i++) insert(`unrelated${i}`, "Build cache");
+    expect((await planTurnContext(input())).memoryIds).not.toContain("old");
+    await warmMemoryIndex(input());
+    expect(count()).toBe(162);
+    expect(JSON.stringify(api.embed.mock.calls)).not.toMatch(/private|expired|revision|draft/);
+    api.embed.mockClear();
+    const first = await diagnoseTurnContext(input());
+    expect(first.selectedIds[0]).toBe("old");
+    expect(first.ranked[0]).toMatchObject({ id: "old", retrievalChannel: "semantic" });
+    expect(first.rankedIds).toHaveLength(CONTEXT_PLANNER_LOCAL_RESULT_LIMIT);
+    expect(api.embed.mock.calls).toEqual([[[input().query], true]]);
+    expect((await planTurnContext({ ...input(), excludeIds: ["old"] })).memoryIds).not.toContain(
+      "old",
+    );
+    expect((await planTurnContext({ ...input(), inbox: true })).memoryIds).toEqual([]);
+    expect((await planTurnContext({ ...input(), tokenBudget: 0 })).memoryIds).toEqual([]);
+    db.exec(
+      "insert into project_memory_evidence(id,memory_id,kind,path) values ('ep','unrelated0','file','src/api.ts')",
+    );
+    const linked = await diagnoseTurnContext({ ...input(), contextPaths: ["src/api.ts"] });
+    expect(linked.ranked[0]).toMatchObject({
+      id: "unrelated0",
+      retrievalChannel: "exact-evidence",
+    });
+    expect(linked.ranked[1]).toMatchObject({ id: "old", retrievalChannel: "semantic" });
+    api.ready.mockReturnValue(false);
+    expect((await planTurnContext(input())).memoryIds).not.toContain("old");
+  });
+
+  it("revokes stale vectors, never resurrects a changed record and respects disabled memory", async () => {
+    const api = provider();
+    insert("key", "Session policy");
+    api.embed.mockImplementationOnce(async (texts) => {
+      db.exec("update project_memory_records set title='Revised' where id='key'");
+      return texts.map(() => vector(0));
+    });
+    await warmMemoryIndex(input());
+    expect(count()).toBe(0);
+    await warmMemoryIndex(input());
+    expect(count()).toBe(1);
+    db.exec("update project_memory_records set claim='New content' where id='key'");
+    expect(count()).toBe(0);
+    await warmMemoryIndex(input());
+    expect(count()).toBe(1);
+    db.exec("delete from project_memory_records where id='key'");
+    expect(count()).toBe(0);
+    insert("key2", "Session policy");
+    memory.setProjectMemoryEnabled({
+      scope: { kind: "project", workspaceId: "ws-a" },
+      enabled: false,
+    });
+    await warmMemoryIndex(input());
+    expect(count()).toBe(0);
+    expect((await planTurnContext(input())).memoryIds).toEqual([]);
+  });
+
+  it("rebuilds stale model entries and waits for all candidates before breaking ties", async () => {
+    const { embed } = provider();
+    insert("old", "Session lifetime");
+    insert("new", "Session policy");
+    await warmMemoryIndex(input());
+    db.exec("update project_memory_vectors set model_key='obsolete' where memory_id='old'");
+    embed.mockClear();
+    const result = await diagnoseTurnContext(input());
+    expect(result.ranked.some((r) => r.retrievalChannel === "semantic")).toBe(false);
+    await warmMemoryIndex(input());
+    expect(embed.mock.calls.filter(([, query]) => !query)).toEqual([
+      [["Session lifetime", "Context old"], false],
+    ]);
+    expect(count()).toBe(2);
+    db.exec("update project_memory_vectors set title_vector=x'00' where memory_id='old'");
+    const invalid = await diagnoseTurnContext(input());
+    expect(invalid.ranked.some((r) => r.retrievalChannel === "semantic")).toBe(false);
+    await warmMemoryIndex(input());
+    expect(
+      db
+        .prepare(
+          "select length(title_vector) as bytes from project_memory_vectors where memory_id='old'",
+        )
+        .get()?.bytes,
+    ).toBe(4 * RERANK03_MODEL.dimensions);
+  });
+
+  it("rechecks scope and settings after async inference and before writing or scoring", async () => {
+    const { embed } = provider();
+    insert("active", "Session lifetime");
+    const disable = () =>
+      memory.setProjectMemoryEnabled({
+        scope: { kind: "project", workspaceId: "ws-a" },
+        enabled: false,
+      });
+    embed.mockImplementationOnce(async (texts) => {
+      disable();
+      return texts.map(() => vector(0));
+    });
+    await warmMemoryIndex(input());
+    expect(count()).toBe(0);
+    memory.setProjectMemoryEnabled({
+      scope: { kind: "project", workspaceId: "ws-a" },
+      enabled: true,
+    });
+    await warmMemoryIndex(input());
+    expect(count()).toBe(1);
+    embed.mockImplementationOnce(async () => {
+      disable();
+      return [vector(0)];
+    });
+    expect((await planTurnContext(input())).memoryIds).toEqual([]);
+  });
+
+  it("requires corroboration for a weak single-field similarity", async () => {
+    const { embed } = provider();
+    insert("topic", "Session timeout");
+    await warmMemoryIndex(input());
+    const q = vector(0);
+    q[0] = 0.69;
+    q[2] = Math.sqrt(1 - 0.69 ** 2);
+    embed.mockResolvedValueOnce([q]);
+    expect((await diagnoseTurnContext(input())).ranked[0]?.retrievalChannel).toBe("recency");
+    db.exec("update project_memory_vectors set claim_vector=title_vector");
+    embed.mockResolvedValueOnce([q]);
+    expect((await diagnoseTurnContext(input())).ranked[0]?.retrievalChannel).toBe("semantic");
+  });
+
+  it("starts indexing once a busy first-turn catalog becomes idle without another prompt", async () => {
+    const { embed, ready } = provider();
+    const loaded = vi.fn(() => true);
+    ready.mockReturnValue(false);
+    setTurnToolFilter({
+      enabled: () => true,
+      memory: { embed, ready, loaded },
+      warm: vi.fn(),
+      select: vi.fn(),
+    });
+    insert("pending", "Session duration");
+    expect((await diagnoseTurnContext(input())).ranked[0]?.retrievalChannel).toBe("recency");
+    expect(embed).not.toHaveBeenCalled();
+    ready.mockReturnValue(true);
+    await vi.waitFor(() => expect(count()).toBe(1));
+    expect(embed).toHaveBeenCalledTimes(1);
+    expect((await diagnoseTurnContext(input())).ranked[0]?.retrievalChannel).toBe("semantic");
+    ready.mockReturnValue(false);
+    insert("stop", "Do not index after release");
+    const work = warmMemoryIndex(input());
+    loaded.mockReturnValue(false);
+    await work;
+    expect(count()).toBe(1);
+  });
+
+  it("keeps a corroborated FTS hit above recency without duplicating the memory", async () => {
+    provider();
+    insert("receipts", "Session receipt policy", "ws-a", "2023-01-01T00:00:00Z");
+    db.exec(
+      "update project_memory_records set claim='Guardar por noventa dias.' where id='receipts'",
+    );
+    insert("noise", "Telemetria", "ws-a", new Date().toISOString());
+    const q = plannerInput({ query: "Até quando guardamos comprovantes eletrônicos?" });
+    await warmMemoryIndex(q);
+    const result = await diagnoseTurnContext(q);
+    expect(result.ranked[0]).toMatchObject({ id: "receipts", retrievalChannel: "fts" });
+    expect(result.ranked[0]?.reasons).toContain("local-semantic-match");
+    expect(result.selectedIds.filter((id) => id === "receipts")).toHaveLength(1);
+  });
+
+  it("keeps lexical results for ambiguous, slow, invalid and unavailable embeddings", async () => {
+    insert("one", "Session lifetime");
+    insert("two", "Session duration");
+    const baseline = await planTurnContext(input());
+    const { embed } = provider();
+    await warmMemoryIndex(input());
+    expect(
+      (await diagnoseTurnContext(input())).ranked.some((r) => r.retrievalChannel === "semantic"),
+    ).toBe(false);
+    embed.mockRejectedValueOnce(new Error("worker stopped"));
+    expect(await planTurnContext(input())).toEqual(baseline);
+    embed.mockResolvedValueOnce([Float32Array.from([NaN])]);
+    expect(await planTurnContext(input())).toEqual(baseline);
+    embed.mockImplementationOnce(() => new Promise(() => {}));
+    expect(await planTurnContext(input())).toEqual(baseline);
+  });
+});
 
 describe("Context Planner fixed corpus", () => {
   it("ranks exact path and symbol evidence above a generic recent memory", async () => {

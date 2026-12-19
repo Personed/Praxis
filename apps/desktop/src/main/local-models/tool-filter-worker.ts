@@ -13,6 +13,7 @@ import { loadOnnxRuntime } from "./onnx-runtime";
 import {
   type MainToWorker,
   tinyAddModel,
+  validMemoryBatch,
   type WorkerDoc,
   type WorkerToMain,
 } from "./worker-protocol";
@@ -151,8 +152,20 @@ export function createWorkerHandler(
             id: message.id,
             rssBytes: rss(),
             loadMs: Math.round(performance.now() - started),
+            memoryEmbedding: true,
             cachedDocs: cachedOnLoad,
           });
+          return;
+        }
+        case "memory": {
+          if (!embedder || !validMemoryBatch(message.texts, message.query)) {
+            throw new LocalModelError("inference-failed", "Invalid local memory batch");
+          }
+          const vectors: number[][] = [];
+          const limit = message.query ? RERANK03_MODEL.queryMaxLength : docMaxLength;
+          for (const text of message.texts)
+            vectors.push(Array.from(await embedder.embed(text, limit)));
+          post({ type: "memory", id: message.id, vectors });
           return;
         }
         case "warm": {

@@ -164,7 +164,15 @@ function bytesOnDisk(dir: string): number {
   return total;
 }
 
+export type MemoryEncoder = {
+  /** A compatible model is resident, even while tool selection takes priority. */
+  loaded(): boolean;
+  ready(): boolean;
+  embed(texts: string[], query: boolean): Promise<Float32Array[]>;
+};
+
 export type TurnToolFilter = {
+  memory?: MemoryEncoder;
   /** The filter applies to this turn (on, available). Off = today's behaviour exactly. */
   enabled(): boolean;
   select(input: {
@@ -333,6 +341,11 @@ export function createToolFilterController(deps: ToolFilterControllerDeps): Tool
     },
     turnFilter: {
       enabled: isOn,
+      memory: {
+        loaded: () => isOn() && ranker.status().state === "ready" && host.memoryLoaded(),
+        ready: () => isOn() && ranker.status().state === "ready" && host.memoryReady(),
+        embed: (texts, query) => host.embedMemory(texts, query),
+      },
       select: (input) => ranker.select(input),
       warm: (tools) => ranker.warm(tools),
     },
