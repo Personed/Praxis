@@ -1,5 +1,6 @@
 import { posix, win32 } from "node:path";
 import type { ContextItem } from "../../shared/contracts";
+import { workspaceFileMentions } from "../rules/rules-service";
 
 const MAX_PROJECT_MEMORY_CONTEXT_HINTS = 32;
 
@@ -53,4 +54,22 @@ export function projectMemoryHints(
     process.platform === "win32" ? "win32" : "posix",
     process.cwd(),
   );
+}
+
+/** User-supplied references are search keys only. Attachments get the first slots. */
+export function turnMemoryHints(items: ContextItem[] | undefined, cwd: string, message: string) {
+  const attached = projectMemoryHints(items, cwd);
+  const paths = new Set(attached.paths);
+  const text = message.slice(0, 8000).replace(/\\/g, "/");
+  for (const path of workspaceFileMentions(cwd, text, { relativeOnly: true })) {
+    if (paths.size >= MAX_PROJECT_MEMORY_CONTEXT_HINTS) break;
+    paths.add(path);
+  }
+  // Inline code naming a function is a precise index key. Do not treat arbitrary prose as a symbol.
+  const symbols = new Set(attached.symbols);
+  for (const match of text.matchAll(/`([\p{L}_$][\p{L}\p{N}_$]{0,127})\(\)`/gu)) {
+    if (symbols.size >= MAX_PROJECT_MEMORY_CONTEXT_HINTS) break;
+    if (match[1]) symbols.add(match[1]);
+  }
+  return { paths: [...paths], symbols: [...symbols] };
 }

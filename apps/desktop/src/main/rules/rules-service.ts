@@ -164,15 +164,30 @@ export function intelligentRuleApplies(description: string, query: string): bool
 }
 
 /** Path-like workspace references in a user request, including files that do not exist yet. */
-export function workspaceFileMentions(cwd: string, query: string): string[] {
+export function workspaceFileMentions(
+  cwd: string,
+  query: string,
+  options: { relativeOnly?: boolean } = {},
+): string[] {
   const mentions = new Set<string>();
   const pattern =
     /(?:^|[\s`"'(])((?:\.?\/)?(?:[\p{L}\p{N}_.-]+\/)+[\p{L}\p{N}_.-]+|[\p{L}\p{N}_.-]+\.[A-Za-z0-9]{1,12})/gu;
-  for (const match of query.matchAll(pattern)) {
-    const raw = (match[1] ?? "").replace(/[),.;:]+$/, "").replace(/\\/g, "/");
+  // Preserve the rule-scoping grammar. Only memory lookup accepts quoted paths with spaces
+  // and dynamic route segments. A quoted span is consumed whole, even when it is rejected.
+  const memoryPattern =
+    /(?:^|[\s(])(?:([`"'])([^\r\n`"']+)\1|((?:\.\/)?[\p{L}\p{N}_.[\]$@-]+(?:\/[\p{L}\p{N}_.[\]$@-]+)*))/gu;
+  for (const match of query.matchAll(options.relativeOnly ? memoryPattern : pattern)) {
+    const candidate = options.relativeOnly ? (match[2] ?? match[3]) : match[1];
+    const raw = (candidate ?? "").replace(/[),.;:]+$/, "").replace(/\\/g, "/");
     if (!raw || raw.includes("://") || raw.startsWith("..")) continue;
+    if (options.relativeOnly && raw.startsWith("/")) continue;
     const normalized = raw.replace(/^\.\//, "").replace(/^\/+/, "");
     if (!normalized || normalized.split("/").some((part) => part === "..")) continue;
+    if (options.relativeOnly) {
+      if (normalized.includes(":") || /^v?\d+(?:\.\d+)+(?:[-+][\w.-]+)?$/iu.test(normalized))
+        continue;
+      if (!normalized.includes("/") && !/^.+\.[a-z0-9]{1,12}$/iu.test(normalized)) continue;
+    }
     const absolute = resolve(cwd, normalized);
     if (!absolute.startsWith(resolve(cwd))) continue;
     mentions.add(normalized);

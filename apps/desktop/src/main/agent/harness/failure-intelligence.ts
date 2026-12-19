@@ -124,7 +124,8 @@ export function reduceFailureAttemptsFromEvents(
   sessionId: string,
   runId: string,
 ): AdaptiveFailureAttempt[] {
-  const attempts: AdaptiveFailureAttempt[] = [];
+  // Events arrive oldest first. Replay the same bounded, deduplicating ledger as live calls.
+  let ledger = createFailureLedger();
   for (const event of events) {
     if (event.type !== "harness.failure") continue;
     if (event.sessionId !== sessionId || event.runId !== runId) continue;
@@ -132,10 +133,9 @@ export function reduceFailureAttemptsFromEvents(
     if (!SAFE_ID.test(attempt.id) || attempt.sessionId !== sessionId || attempt.runId !== runId) {
       continue;
     }
-    attempts.push(attempt);
-    if (attempts.length >= MAX_FAILURE_ATTEMPTS_PER_RUN) break;
+    ledger = appendFailureAttempt(ledger, attempt);
   }
-  return attempts;
+  return ledger.attempts;
 }
 
 export type FailureLedger = {
@@ -143,7 +143,7 @@ export type FailureLedger = {
 };
 
 export function createFailureLedger(seed: readonly AdaptiveFailureAttempt[] = []): FailureLedger {
-  return { attempts: seed.slice(0, MAX_FAILURE_ATTEMPTS_PER_RUN) };
+  return { attempts: seed.slice(-MAX_FAILURE_ATTEMPTS_PER_RUN) };
 }
 
 export function appendFailureAttempt(

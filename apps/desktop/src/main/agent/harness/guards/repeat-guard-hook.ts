@@ -58,7 +58,11 @@ export const defaultToolCallRepeatGuardHook: HarnessHook<ToolCallInput, ToolCall
       toolName: input.toolName,
       reasonCode: "repeat_guard_tool_loop",
       reason: `Blocked ${input.toolName}: ${pattern.count} ${
-        pattern.patternKind === "alternating" ? "alternating" : "consecutive identical"
+        pattern.patternKind === "periodic"
+          ? "cyclic"
+          : pattern.patternKind === "alternating"
+            ? "alternating"
+            : "consecutive identical"
       } calls made no progress. Change the inputs or approach.`,
       pattern,
       failureLoopAction,

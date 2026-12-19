@@ -99,6 +99,51 @@ describe("failure-intelligence", () => {
     expect(attempts[0]?.strategyCode).toBe("retry");
   });
 
+  it.each([
+    63, 64, 65, 128,
+  ])("retains the same latest window after %i distinct attempts", (count) => {
+    const attempts = Array.from({ length: count }, (_, i) =>
+      createFailureAttempt({
+        sessionId: "s1",
+        runId: "r1",
+        status: "failed",
+        reasonCode: "test_failed",
+        strategyCode: `attempt_${i}`,
+      }),
+    );
+    const live = attempts.reduce(appendFailureAttempt, createFailureLedger());
+    const events = attempts.map((attempt) => ({
+      type: "harness.failure" as const,
+      sessionId: "s1",
+      runId: "r1",
+      attempt,
+    }));
+    const replay = reduceFailureAttemptsFromEvents(events, "s1", "r1");
+    expect(live.attempts).toEqual(attempts.slice(-64));
+    expect(replay).toEqual(live.attempts);
+    expect(createFailureLedger(attempts)).toEqual(live);
+    expect(isDuplicateFailedAttempt(replay, { strategyCode: `attempt_${count - 1}` })).toBe(true);
+    expect(isDuplicateFailedAttempt(replay, { strategyCode: "attempt_0" })).toBe(count <= 64);
+  });
+  it("deduplicates replayed failures and ignores later events belonging to other runs", () => {
+    const attempt = createFailureAttempt({
+      sessionId: "s1",
+      runId: "r1",
+      strategyCode: "retry",
+      status: "failed",
+      reasonCode: "test_failed",
+    });
+    const event = { type: "harness.failure" as const, sessionId: "s1", runId: "r1", attempt };
+    const other = { ...event, runId: "r2", attempt: { ...attempt, runId: "r2" } };
+    expect(
+      reduceFailureAttemptsFromEvents(
+        [event, event, ...Array.from({ length: 66 }, () => other)],
+        "s1",
+        "r1",
+      ),
+    ).toEqual([attempt]);
+  });
+
   it("rejects unsafe owner ids", () => {
     expect(() =>
       createFailureAttempt({
