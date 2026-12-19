@@ -138,6 +138,24 @@ describe("Modus semantic design tokens", () => {
     expect(app).not.toContain("CaptionButton");
   });
 
+  it("hides the Windows menu before enabling glass and showing the window", () => {
+    // Chromium cannot see the native menu painted behind WebView2.
+    const shell = readFileSync(
+      new URL("../../../../src-tauri/src/lib.rs", import.meta.url),
+      "utf8",
+    );
+    const startup = shell.slice(shell.indexOf('WebviewWindowBuilder::new(app, "main"'));
+    expect(startup).toContain(".visible(!cfg!(windows))");
+    const install = startup.indexOf("window.set_menu(");
+    const hide = startup.indexOf("window.hide_menu(");
+    const glass = startup.indexOf("appearance_runtime.attach_window(");
+    const show = startup.indexOf("window.show(");
+    expect(install).toBeGreaterThan(0);
+    expect(hide).toBeGreaterThan(install);
+    expect(glass).toBeGreaterThan(hide);
+    expect(show).toBeGreaterThan(glass);
+  });
+
   it("has no Groups empty state (Groups were retired in PR 4)", () => {
     expect(app).not.toContain('key="groups-empty"');
     expect(app).not.toContain("AGENTIC TEAMS");

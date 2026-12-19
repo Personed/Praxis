@@ -181,6 +181,7 @@ describe("AppSidebar", () => {
     const nav = screen.getByRole("navigation");
     const pin = screen.getByRole("button", { name: "Pin sidebar open" });
     expect(screen.getByTestId("app-rail-brand").contains(pin)).toBe(true);
+    expect(screen.getByTestId("app-rail-brand").textContent).toBe("");
     expect(pin.getAttribute("aria-expanded")).toBe("false");
     fireEvent.mouseEnter(nav);
     fireEvent.mouseLeave(nav);

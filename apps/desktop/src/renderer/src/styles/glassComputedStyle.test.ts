@@ -1,16 +1,15 @@
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile, optimize } from "@tailwindcss/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CdpConnection } from "../../../sidecar/cdp-client";
 
 /**
- * D2 transparency modes, measured with real computed styles: app.css is built
- * the way `electron-vite build` does (Tailwind compile + Lightning CSS
- * optimize) and loaded into headless Chrome over CDP. CI (ubuntu-latest) ships
+ * Measure the renderer styles in main.tsx order after Tailwind compilation
+ * and Lightning CSS optimization in headless Chrome. CI (ubuntu-latest) ships
  * Google Chrome; without a browser the suite fails on CI and skips locally.
  *
  * "Effective alpha" = the element composited over every ancestor up to <html>,
@@ -39,10 +38,15 @@ const PROVIDER_FOOTER = (() => {
 })();
 
 const SCENE = `
-<div id="root"><div class="app-shell"><div class="app-layout-row surface-app">
+<div id="root"><div class="app-shell app-root with-window-controls">
+<div class="toolbar-row" data-testid="window-controls" style="position:fixed;top:0;right:0"></div>
+<div class="app-layout-row surface-app">
   <nav class="app-rail"><button class="app-rail-item" type="button">A</button></nav>
   <aside class="app-context-sidebar bg-panel"><div class="app-context-sidebar-body bg-panel"></div></aside>
   <main class="surface-main rounded-b-lg border border-hairline-strong border-t-0" style="width:600px">
+    <header class="toolbar-row app-drag" data-shell-layer="top-bar">
+      <div class="session-heading"><button data-session-title>Chat</button></div>
+    </header>
     <div class="surface-raised"></div>
     <div class="popup-chrome">${PROVIDER_FOOTER}</div>
     <div class="pdf-page-chrome"></div>
@@ -60,12 +64,17 @@ const SCENE = `
       <textarea class="bg-panel" data-settings-editor></textarea>
     </section>
   </main>
+  <aside class="inspector-surface" style="position:absolute">
+    <div data-panel-content><div class="toolbar-row bg-transparent"></div></div>
+  </aside>
   <div class="app-sidebar-slot" data-destination="settings" style="position:absolute">
     <nav class="nav-rail app-context-sidebar app-sidebar-rail" data-overlay="false"></nav>
     <nav class="nav-rail app-context-sidebar app-sidebar-rail" data-overlay="true"></nav>
   </div>
 </div></div></div>`;
 const CANDIDATES = [
+  "toolbar-row",
+  "bg-transparent",
   "flex",
   "w-full",
   "w-1/2",
@@ -93,6 +102,9 @@ const CANDIDATES = [
 ];
 const PANELS = [".app-rail", ".app-context-sidebar", ".surface-main"];
 const CHROME_PARTS = [".app-rail", ".app-context-sidebar"];
+const SESSION_HEADER = ".surface-main > header";
+const WINDOW_CONTROLS = '[data-testid="window-controls"]';
+const INSPECTOR_HEADER = ".inspector-surface [data-panel-content] > .toolbar-row";
 const SETTINGS_RAILS = [
   '.app-sidebar-rail[data-overlay="false"]',
   '.app-sidebar-rail[data-overlay="true"]',
@@ -109,6 +121,24 @@ const CHAT_SURFACES = [
   "[data-settings-input]",
   "[data-settings-editor]",
 ];
+const PROBES = [
+  ...PANELS,
+  ...SETTINGS_RAILS,
+  ...OVERLAYS,
+  ...CHAT_SURFACES,
+  ...CHAT_AVATARS,
+  "[data-table-menu-card]",
+  '[data-streamdown="table-wrapper"]',
+  "[data-table-frame]",
+  "[data-table-menu]",
+  "[data-settings-sticky-footer]",
+  ".chat-run-status",
+  SESSION_HEADER,
+  WINDOW_CONTROLS,
+  INSPECTOR_HEADER,
+  ".app-shell",
+  "html",
+];
 const THEMES = ["dark", "dark-plus", "light"] as const;
 const OS = ["reduced-transparency", "more-contrast", "forced-colors"] as const;
 type Os = (typeof OS)[number] | undefined;
@@ -117,6 +147,8 @@ type Probe = {
   alpha: number;
   effective: number;
   backdrop: string;
+  backgroundImage: string;
+  borderBottom: number;
   width: number;
   top: number;
   bottom: number;
@@ -178,6 +210,8 @@ const MEASURE = `(${(selectors: string[]) => {
       clientWidth: (element as HTMLElement).clientWidth,
       alpha: alphaOf(style.backgroundColor),
       effective: 1 - through,
+      backgroundImage: style.backgroundImage,
+      borderBottom: parseFloat(style.borderBottomWidth),
       // Chrome aliases -webkit-backdrop-filter to this; glassTokens (e) checks
       // the build emits both declarations.
       backdrop: style.getPropertyValue("backdrop-filter"),
@@ -222,8 +256,15 @@ describe.skipIf(!CHROME)("D2 transparency modes in real computed styles (headles
     theme: string,
     glass: boolean,
     transparency: "full" | "sidebar" | "off",
-    os?: Os,
-    mainWidth = 600,
+    {
+      os,
+      mainWidth = 600,
+      ui = "classic",
+    }: {
+      os?: Os;
+      mainWidth?: number;
+      ui?: "classic" | "new";
+    } = {},
   ): Promise<Measured> {
     await send("Emulation.setDeviceMetricsOverride", {
       width: mainWidth === 360 ? 360 : 800,
@@ -244,6 +285,7 @@ describe.skipIf(!CHROME)("D2 transparency modes in real computed styles (headles
     });
     const root = `Object.assign(document.documentElement.dataset, ${JSON.stringify({
       theme,
+      ui,
       nativeGlass: String(glass),
       transparency,
     })}); document.querySelector('.surface-main').style.width = '${mainWidth}px';`;
@@ -253,7 +295,7 @@ describe.skipIf(!CHROME)("D2 transparency modes in real computed styles (headles
         // Measure the settled palette, including the Composer's existing transition.
         getComputedStyle(document.querySelector('.composer-glass')).backgroundColor;
         await Promise.allSettled(document.getAnimations().map(animation => animation.finished));
-        return ${MEASURE}(${JSON.stringify([...PANELS, ...SETTINGS_RAILS, ...OVERLAYS, ...CHAT_SURFACES, ...CHAT_AVATARS, "[data-table-menu-card]", '[data-streamdown="table-wrapper"]', "[data-table-frame]", "[data-table-menu]", "[data-settings-sticky-footer]", ".chat-run-status", ".app-shell", "html"])});
+        return ${MEASURE}(${JSON.stringify(PROBES)});
       })()`,
       awaitPromise: true,
       returnByValue: true,
@@ -275,9 +317,9 @@ describe.skipIf(!CHROME)("D2 transparency modes in real computed styles (headles
   }
 
   beforeAll(async () => {
-    const cssPath = fileURLToPath(new URL("./app.css", import.meta.url));
-    const compiler = await compile(readFileSync(cssPath, "utf8"), {
-      base: dirname(cssPath),
+    const styles = '@import "./app.css";\n@import "./tokens-new.css";\n@import "./horizonte.css";';
+    const compiler = await compile(styles, {
+      base: fileURLToPath(new URL(".", import.meta.url)),
       onDependency: () => undefined,
     });
     const css = optimize(compiler.build(CANDIDATES), { minify: true }).code;
@@ -364,6 +406,24 @@ describe.skipIf(!CHROME)("D2 transparency modes in real computed styles (headles
     }
   }, 15_000);
 
+  it.each(["light", "dark"])("keeps Horizonte toolbars flush in %s mode", async (theme) => {
+    for (const mode of ["full", "sidebar", "off"] as const) {
+      const m = await measure(theme, mode !== "off", mode, { ui: "new" });
+      for (const selector of [SESSION_HEADER, WINDOW_CONTROLS, INSPECTOR_HEADER]) {
+        const row = m[selector] as Probe;
+        expect(row.bottom - row.top, `${mode} ${selector}`).toBe(62);
+        expect(row, `${mode} ${selector}`).toMatchObject({
+          alpha: 0,
+          backgroundImage: "none",
+          backdrop: "none",
+        });
+      }
+      expect(m[SESSION_HEADER]?.borderBottom, mode).toBe(0);
+      expect(m[SESSION_HEADER]?.effective, mode).toBe(m[".surface-main"]?.effective);
+      expect(m[SESSION_HEADER]?.effective, mode).toBeCloseTo(mode === "full" ? 0.89 : 1, 2);
+    }
+  });
+
   it("Sidebar: one window tint behind rail + sidebar; main opaque without the sidebar|main line", async () => {
     for (const theme of THEMES) {
       const m = await measure(theme, true, "sidebar");
@@ -448,7 +508,7 @@ describe.skipIf(!CHROME)("D2 transparency modes in real computed styles (headles
   it("keeps each complete message row within its role lane at desktop and narrow widths", async () => {
     for (const theme of THEMES) {
       for (const width of [600, 360]) {
-        const m = await measure(theme, true, "full", undefined, width);
+        const m = await measure(theme, true, "full", { mainWidth: width });
         const main = m[".surface-main"] as Probe;
         const split = main.innerLeft + main.innerWidth / 2;
         const user = m["[data-message-card]"] as Probe;
@@ -506,7 +566,7 @@ describe.skipIf(!CHROME)("D2 transparency modes in real computed styles (headles
     for (const theme of THEMES) {
       for (const transparency of ["full", "sidebar"] as const) {
         for (const os of OS) {
-          const m = await measure(theme, true, transparency, os);
+          const m = await measure(theme, true, transparency, { os });
           const at = `${theme} ${transparency} ${os}`;
           for (const part of [...PANELS, ...OVERLAYS, ...CHAT_SURFACES]) {
             expect(m[part]?.effective, `${at} ${part}`).toBe(1);

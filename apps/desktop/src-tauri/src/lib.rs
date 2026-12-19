@@ -1625,6 +1625,7 @@ pub fn run() {
         .inner_size(1440.0, 900.0)
         .resizable(true)
         .decorations(false)
+        .visible(!cfg!(windows))
         .theme(appearance_runtime.preferred_theme())
         .transparent(appearance_runtime.initial_window_transparent())
         .background_color(appearance_runtime.initial_background_color());
@@ -1639,7 +1640,15 @@ pub fn run() {
         })
         .build()?;
       plugins::review_smoke_probe::record_boot_event("window-built");
+      // Keep the native accelerators. On Windows the menu bar would paint
+      // behind the frameless WebView, so hide it before glass or first show.
+      let menu = tauri::menu::Menu::default(app.handle())?;
+      window.set_menu(menu)?;
+      #[cfg(windows)]
+      window.hide_menu()?;
       appearance_runtime.attach_window(window.clone());
+      #[cfg(windows)]
+      window.show()?;
       window_controls_runtime.attach_window(window.clone());
       let language_focus = ui_language_runtime.clone();
       let appearance_focus = appearance_runtime.clone();
@@ -1661,10 +1670,6 @@ pub fn run() {
         }
         _ => {}
       });
-      // Standard OS menu (App/Edit/View/Window/Help) — OS-localized predefined
-      // items, restores the accelerators the Electron Menu provided.
-      let menu = tauri::menu::Menu::default(app.handle())?;
-      window.set_menu(menu)?;
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![
