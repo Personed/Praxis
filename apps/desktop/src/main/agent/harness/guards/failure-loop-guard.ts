@@ -55,13 +55,18 @@ export function detectFailureLoop(input: {
   const hypothesis = input.hypothesisAnalysis ?? detectRepeatHypothesis(failedAttempts, config);
 
   // 1. Hard Circuit Breaker: Maximum consecutive failure attempts reached
-  if (failedAttempts.length >= config.maxFailureAttempts) {
+  // Earlier failures still inform strategy selection, but only the current streak can trip the breaker.
+  const lastBoundary = input.attempts.findLastIndex(
+    (attempt) => attempt.status !== "failed" && attempt.status !== "discarded",
+  );
+  const consecutive = input.attempts.length - lastBoundary - 1;
+  if (consecutive >= config.maxFailureAttempts) {
     return {
       action: "circuit_break",
-      reason: `Circuit breaker tripped: exceeded maximum failed attempts (${failedAttempts.length}/${config.maxFailureAttempts})`,
+      reason: `Circuit breaker tripped: exceeded maximum failed attempts (${consecutive}/${config.maxFailureAttempts})`,
       reasonCodes: [
         "circuit_breaker_max_failures",
-        `failures_${failedAttempts.length}`,
+        `failures_${consecutive}`,
         ...hypothesis.reasons,
       ],
     };

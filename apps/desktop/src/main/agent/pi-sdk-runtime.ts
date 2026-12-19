@@ -358,7 +358,7 @@ import {
 
 export { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
 
-import { projectMemoryHints } from "./project-memory-hints";
+import { projectMemoryHints, turnMemoryHints } from "./project-memory-hints";
 import {
   eligibleCheckScripts,
   planEvidenceFromQA,
@@ -595,6 +595,7 @@ type RunOutputTracker = AdaptiveOracleTrackerFields & {
   adaptiveRetrievalMemoryIds?: string[];
   projectMemoryIds?: string[];
   taskQuery?: string;
+  memoryHints?: ReturnType<typeof turnMemoryHints>;
   forceVerifyGate?: boolean;
   /** Child/MCP safe dispatch deferred until Intent Gate proceeds. */
   pendingAdaptiveSpawn?: Extract<
@@ -1707,8 +1708,8 @@ export class PiSdkRuntime implements AgentRuntime {
               workspaceId: input.workspaceId,
               inbox: false,
               query: tracker.taskQuery ?? input.classification.taskType,
-              contextPaths: [],
-              contextSymbols: [],
+              contextPaths: tracker.memoryHints?.paths ?? [],
+              contextSymbols: tracker.memoryHints?.symbols ?? [],
               git: {
                 ...(projectModelRevision?.head ? { head: projectModelRevision.head } : {}),
                 changedPaths: input.changedPaths ?? [],
@@ -4583,6 +4584,11 @@ export class PiSdkRuntime implements AgentRuntime {
       outputTracker.requiredChecks = requiredChecks;
       outputTracker.prohibitedChecks = requestedCheckKinds(input.message, true);
       outputTracker.taskQuery = input.message.slice(0, 8000);
+      outputTracker.memoryHints = turnMemoryHints(
+        input.context,
+        runtimeSession.info.cwd,
+        input.message,
+      );
       let initialTaskState: HarnessTaskState | undefined;
       try {
         const workspaceId = runtimeSession.info.workspaceId;
@@ -5919,7 +5925,11 @@ export class PiSdkRuntime implements AgentRuntime {
     }
     let projectMemoryText = "";
     if (options.includeProjectMemory !== false) {
-      const { paths, symbols } = projectMemoryHints(input.context, runtimeSession.info.cwd);
+      const { paths, symbols } = turnMemoryHints(
+        input.context,
+        runtimeSession.info.cwd,
+        input.message,
+      );
       let projectModelRevision: string | undefined;
       try {
         projectModelRevision = (await resolveProjectModelRevision(runtimeSession.info.cwd))

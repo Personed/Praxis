@@ -311,35 +311,6 @@ fn slice_head(entries: &[ToolInvocation], count: f64) -> Vec<ToolInvocation> {
     entries[..end].to_vec()
 }
 
-fn validate_alternating_cycle(
-    entries: &[ToolInvocation],
-    tool_name: &str,
-    args_fingerprint: &str,
-) -> bool {
-    let Some(first) = entries.first() else {
-        return false;
-    };
-    let Some(second) = entries.get(1) else {
-        return false;
-    };
-    let first_key = invocation_key(first);
-    let second_key = invocation_key(second);
-    if first_key == second_key {
-        return false;
-    }
-    if !entries.iter().enumerate().all(|(index, invocation)| {
-        invocation_key(invocation)
-            == *if index % 2 == 0 {
-                &first_key
-            } else {
-                &second_key
-            }
-    }) {
-        return false;
-    }
-    format!("{tool_name}\0{args_fingerprint}") == first_key
-}
-
 fn unique_in_order(values: impl Iterator<Item = String>) -> Vec<String> {
     let mut unique = Vec::new();
     for value in values {
@@ -350,42 +321,44 @@ fn unique_in_order(values: impl Iterator<Item = String>) -> Vec<String> {
     unique
 }
 
-fn detect_alternating_unproductive_cycle(
+fn detect_unproductive_cycle(
     recent: &[ToolInvocation],
     tool_name: &str,
     args_fingerprint: &str,
     config: &RepeatGuardConfig,
+    period: usize,
 ) -> Option<RepeatPattern> {
-    if recent.len() < 2 {
+    if recent.len() < 2 * period || config.tool_repeat_threshold < 3.0 {
         return None;
     }
-    let strict_required_history = (config.tool_repeat_threshold - 1.0) * 2.0;
-    if strict_required_history < 4.0 || (recent.len() as f64) < strict_required_history {
+    let cycle = &recent[recent.len() - period..];
+    let keys: Vec<_> = cycle.iter().map(invocation_key).collect();
+    if keys.iter().collect::<HashSet<_>>().len() != period
+        || keys[0] != format!("{tool_name}\0{args_fingerprint}")
+    {
         return None;
     }
-    let mut evidence = slice_tail(recent, strict_required_history);
-    if !validate_alternating_cycle(&evidence, tool_name, args_fingerprint) {
-        return None;
-    }
-
-    let whitelist: HashSet<_> = config.whitelisted_tools.iter().collect();
-    let side_names = unique_in_order(evidence.iter().map(|entry| entry.tool_name.clone()));
-    let has_unwhitelisted_side = side_names
+    let read_only = cycle
         .iter()
-        .any(|cycle_tool_name| !whitelist.contains(cycle_tool_name));
-    let effective_threshold = if has_unwhitelisted_side {
-        config.tool_repeat_threshold
-    } else {
-        config.tool_repeat_threshold * 2.0
-    };
-    let required_history = (effective_threshold - 1.0) * 2.0;
+        .all(|entry| config.whitelisted_tools.contains(&entry.tool_name));
+    let threshold = config.tool_repeat_threshold * if read_only { 2.0 } else { 1.0 };
+    let required_history = (threshold - 1.0) * period as f64;
     if (recent.len() as f64) < required_history {
         return None;
     }
-    evidence = slice_tail(recent, required_history);
-    if !validate_alternating_cycle(&evidence, tool_name, args_fingerprint) {
+    let evidence = slice_tail(recent, required_history);
+    if !evidence
+        .iter()
+        .enumerate()
+        .all(|(index, entry)| invocation_key(entry) == keys[index % period])
+    {
         return None;
     }
+    let pattern_kind = if period == 2 {
+        "alternating"
+    } else {
+        "periodic"
+    };
 
     let same_task_progress = evidence
         .iter()
@@ -422,7 +395,7 @@ fn detect_alternating_unproductive_cycle(
     }
     let same_observable_result_by_side =
         !missing_result && result_sets.iter().all(|(_, results)| results.len() == 1);
-    if !repeated_failures && !same_observable_result_by_side {
+    if !same_observable_result_by_side && (!repeated_failures || period > 2) {
         return None;
     }
 
@@ -434,7 +407,7 @@ fn detect_alternating_unproductive_cycle(
         identical: false,
         args_fingerprint: Some(args_fingerprint.to_owned()),
         reasons: vec![
-            format!("alternating_tool_call_cycle:{}", sides.join("/")),
+            format!("{pattern_kind}_tool_call_cycle:{}", sides.join("/")),
             if repeated_failures {
                 "repeated_tool_failures".to_owned()
             } else {
@@ -446,11 +419,11 @@ fn detect_alternating_unproductive_cycle(
                 duration_seconds(config.tool_repeat_window_ms)
             ),
         ],
-        pattern_kind: Some("alternating".to_owned()),
+        pattern_kind: Some(pattern_kind.to_owned()),
     })
 }
 
-/// Unproductive identical or alternating repeat detection exactly like
+/// Unproductive identical or periodic repeat detection exactly like
 /// `detectUnproductiveToolRepeat`.
 pub fn detect_unproductive_tool_repeat(
     invocations: &[ToolInvocation],
@@ -460,14 +433,16 @@ pub fn detect_unproductive_tool_repeat(
     now: f64,
 ) -> Option<RepeatPattern> {
     let args_fingerprint = fingerprint_tool_args(args);
-    let recent: Vec<_> = invocations
+    let boundary = invocations
         .iter()
-        .filter(|invocation| {
-            invocation.outcome.as_deref() != Some("cancelled")
-                && now - invocation.timestamp <= config.tool_repeat_window_ms
+        .rposition(|call| {
+            !matches!(call.outcome.as_deref(), Some("success" | "failed"))
+                || !call.timestamp.is_finite()
+                || call.timestamp > now
+                || now - call.timestamp > config.tool_repeat_window_ms
         })
-        .cloned()
-        .collect();
+        .map_or(0, |index| index + 1);
+    let recent = &invocations[boundary..];
     let mut streak = Vec::new();
     for invocation in recent.iter().rev() {
         if invocation.tool_name != tool_name || invocation.args_fingerprint != args_fingerprint {
@@ -484,7 +459,7 @@ pub fn detect_unproductive_tool_repeat(
             1.0
         };
     if (streak.len() as f64) >= config.tool_repeat_threshold && (streak.len() as f64) >= threshold {
-        let evidence = slice_head(&streak, config.tool_repeat_threshold);
+        let evidence = slice_head(&streak, threshold);
         let repeated_failures = evidence
             .iter()
             .all(|entry| entry.outcome.as_deref() == Some("failed"));
@@ -531,7 +506,9 @@ pub fn detect_unproductive_tool_repeat(
         }
     }
 
-    detect_alternating_unproductive_cycle(&recent, tool_name, &args_fingerprint, config)
+    (2..=4).find_map(|period| {
+        detect_unproductive_cycle(recent, tool_name, &args_fingerprint, config, period)
+    })
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -705,20 +682,22 @@ pub fn detect_failure_loop(
     let hypothesis =
         hypothesis_analysis.unwrap_or_else(|| detect_repeat_hypothesis(attempts, config));
 
-    if (failed_attempts.len() as f64) >= config.max_failure_attempts {
+    let consecutive = attempts
+        .iter()
+        .rev()
+        .take_while(|attempt| attempt.status == "failed" || attempt.status == "discarded")
+        .count();
+    if (consecutive as f64) >= config.max_failure_attempts {
         return Some(FailureLoopAction::CircuitBreak {
             reason: format!(
                 "Circuit breaker tripped: exceeded maximum failed attempts ({}/{})",
-                number_to_string(failed_attempts.len() as f64),
+                number_to_string(consecutive as f64),
                 number_to_string(config.max_failure_attempts)
             ),
             reason_codes: [
                 vec![
                     "circuit_breaker_max_failures".to_owned(),
-                    format!(
-                        "failures_{}",
-                        number_to_string(failed_attempts.len() as f64)
-                    ),
+                    format!("failures_{}", number_to_string(consecutive as f64)),
                 ],
                 hypothesis.reasons.clone(),
             ]
